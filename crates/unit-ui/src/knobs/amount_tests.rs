@@ -85,7 +85,6 @@ fn native_value(parameter: P, amount: f32) -> f32 {
         | P::EqLowGain
         | P::EqMidGain
         | P::EqHighGain => amount,
-        P::Amplitude => 20.0 * (1.0 - amount.abs()).log10(),
         P::LimiterCeiling | P::SamplerGain | P::Level | P::Volume | P::CompressorThreshold => {
             -amount.abs()
         }
@@ -151,12 +150,9 @@ fn direction(parameter: P, amount: f32) -> f32 {
         | P::EqHighFrequency
         | P::CompressorAttack
         | P::CompressorRelease => 1.0,
-        P::Amplitude
-        | P::LimiterCeiling
-        | P::SamplerGain
-        | P::Level
-        | P::Volume
-        | P::CompressorThreshold => -amount.signum(),
+        P::LimiterCeiling | P::SamplerGain | P::Level | P::Volume | P::CompressorThreshold => {
+            -amount.signum()
+        }
         _ => amount.signum(),
     }
 }

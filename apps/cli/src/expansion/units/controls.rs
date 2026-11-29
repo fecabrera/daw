@@ -104,6 +104,11 @@ pub(super) fn parameters(path: &str, args: &ArgMatches, session: &mut Session) -
             Component::Sampler => scalar(layer.sampler.as_mut().unwrap(), path, args, &[]),
             Component::Amplitude => match &mut layer.amplitude.contour {
                 Some(contour) => scalar(contour, path, args, &[]),
+                None if path.ends_with(".set") && raw(args, "parameter") == "level_db" => {
+                    Err(error(
+                        "Amplitude uses level from 0 to 1. Convert dB with 10^(dB/20), capped at 1. Use 0 for silence.",
+                    ))
+                }
                 None => scalar(&mut layer.amplitude, path, args, &[]),
             },
             Component::Macros => scalar(&mut layer.macro_module, path, args, &[]),
@@ -139,7 +144,9 @@ where
             controls
                 .into_iter()
                 .map(|(key, _, value)| {
-                    let unit = if key.ends_with("_db") {
+                    let unit = if key == "level" {
+                        Some("ratio")
+                    } else if key.ends_with("_db") {
                         Some("dB")
                     } else if key.ends_with("_hz") {
                         Some("Hz")

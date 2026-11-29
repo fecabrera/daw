@@ -4,7 +4,7 @@ use daw_core::{Clip, Id, Project, Track, TrackKind, linear_gain};
 use daw_core::{EnvelopeMode, ModulationSourceId, ModulationValue};
 use daw_envelope::Envelope;
 use daw_oscillator::Oscillator;
-use daw_unit_core::{ModulationContext, process_modulation};
+use daw_unit_core::{AmplitudeNote, ModulationContext, process_modulation};
 use daw_unit_core::{ProcessingContext, SourceUnit};
 
 #[derive(Clone)]
@@ -53,6 +53,7 @@ struct LayerVoice {
     one_shot_target: bool,
     gate: Envelope,
     amplitude: daw_amplitude::Amplitude,
+    amplitude_release_retired: bool,
     contour: Option<Box<Control>>,
     routes: Vec<Route>,
     gain: [f32; 2],
@@ -140,6 +141,9 @@ impl Voice {
                 layer.gain_remaining = 0;
                 layer.oscillator_level.reset();
                 layer.amplitude.reset();
+                for route in &mut layer.routes {
+                    route.reset();
+                }
             }
         }
         self.transition_from = self.previous;
@@ -159,6 +163,7 @@ impl Voice {
         }
         for layer in &mut self.layers {
             layer.one_shot = layer.one_shot_target;
+            layer.amplitude_release_retired = false;
             layer.oscillator_level.note_on();
             for route in &mut layer.oscillator_level_routes {
                 route.reset();
@@ -216,6 +221,7 @@ impl Voice {
         }
         for layer in &mut self.layers {
             layer.gate.note_off();
+            layer.amplitude_release_retired = !layer.amplitude.shaping_active();
             if let Some(contour) = &mut layer.contour {
                 contour.envelope.note_off();
                 if !layer.amplitude.shaping_active() {
@@ -259,6 +265,7 @@ impl Voice {
                 route.reset();
             }
             layer.amplitude.reset();
+            layer.amplitude_release_retired = true;
             for r in &mut layer.routes {
                 r.reset();
             }
@@ -326,6 +333,7 @@ impl Voice {
                 layer.source_output = [0.0; 2];
                 layer.mixed_output = [0.0; 2];
                 layer.previous = [0.0; 2];
+                layer.amplitude_release_retired = true;
             }
             return [0.0; 2];
         }
@@ -515,14 +523,28 @@ impl LayerVoice {
             }
             gain
         } else {
-            process_modulation(
+            let amplitude_note = if held {
+                AmplitudeNote::Held
+            } else if self.amplitude_release_retired {
+                AmplitudeNote::Retired
+            } else {
+                AmplitudeNote::Released
+            };
+            let gain = process_modulation(
                 &mut self.amplitude,
                 &mut self.routes,
                 1.0,
                 local,
                 shared,
-                context,
-            )
+                ModulationContext {
+                    amplitude_note,
+                    ..context
+                },
+            );
+            if !held && !self.amplitude.shaping_active() {
+                self.amplitude_release_retired = true;
+            }
+            gain
         };
         for value in &mut stereo {
             *value *= shaped;
@@ -1222,6 +1244,7 @@ impl MidiTrackRuntime {
                                     max_block_frames: project.buffer_size_frames,
                                 },
                             ),
+                            amplitude_release_retired: true,
                             amplitude: daw_amplitude::Amplitude::new(
                                 &layer.amplitude,
                                 ProcessingContext {

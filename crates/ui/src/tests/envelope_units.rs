@@ -230,7 +230,12 @@ fn amplitude_expands_shared_modulation_strips_without_hiding_regular_controls() 
         assert!(unit_panel(&ctx, expanded).width() > closed_panel.width());
         let shapes = frame_shapes(&mut app, &ctx, vec![], size);
         label(&shapes, "Level");
-        label(&shapes, "0.0 dB");
+        let panel = app.midi_editor.layer_bounds[&layer].amplitude_panel;
+        assert!(shapes.iter().any(|item| matches!(
+            &item.shape,
+            egui::Shape::Text(text)
+                if text.galley.text() == "100%" && panel.contains(text.pos)
+        )));
         let add = Pos2::new(
             closed_panel.right() - panels::HEADER_HEIGHT + 18.0,
             closed_panel.top() + 109.0,
@@ -274,7 +279,7 @@ fn amplitude_expands_shared_modulation_strips_without_hiding_regular_controls() 
         assert_eq!(settings.amplitude.modulations[0].amount, 0.0);
         // Destination controls keep independent route state and use the shared knob/power gestures.
         let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-        let amount = label(&shapes, "+0.0%") + Vec2::new(0.0, 20.0);
+        let amount = label(&shapes, "+0%") + Vec2::new(0.0, 20.0);
         click(&mut app, &ctx, amount, false);
         key(&mut app, &ctx, egui::Key::ArrowUp, false, false);
         assert!(
@@ -286,8 +291,8 @@ fn amplitude_expands_shared_modulation_strips_without_hiding_regular_controls() 
                 .amplitude
                 .modulations[0]
                 .amount
-                - (1.0 - 10.0_f32.powf(-0.1 / 20.0)))
-            .abs()
+                - 0.01)
+                .abs()
                 < 1e-6
         );
         let shapes = frame_shapes(&mut app, &ctx, vec![], size);
@@ -579,7 +584,7 @@ fn parameter_markers_open_their_own_modulation_controls_without_editing_base_val
         connection.source = Some(source);
         connection.amount = 1.0;
         l.amplitude.modulations.push(connection);
-        l.amplitude.level_db = -6.0;
+        l.amplitude.level = 0.5;
         let mut effect = daw_core::EffectInstance::auto_filter();
         let daw_core::EffectSettings::AutoFilter(f) = &mut effect.unit else {
             panic!()
@@ -616,7 +621,7 @@ fn parameter_markers_open_their_own_modulation_controls_without_editing_base_val
             .layers[0]
             .amplitude;
         assert!(amp.modulation_open && !amp.collapsed && amp.enabled);
-        assert_eq!(amp.level_db, -6.0);
+        assert_eq!(amp.level, 0.5);
         assert!(app.dirty);
         for (strip, row) in [(0, 1), (0, 2), (3, 0), (3, 1), (2, 0), (2, 1), (2, 2)] {
             let daw_core::EffectSettings::AutoFilter(f) =

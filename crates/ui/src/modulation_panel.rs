@@ -16,7 +16,6 @@ pub(super) struct Source {
     pub name: String,
     pub scope: ModulationScope,
     pub range: ModulationRange,
-    pub behavior: daw_unit_core::ModulationBehavior,
     pub enabled: bool,
 }
 pub(super) fn sources(instrument: Option<&InstrumentSettings>) -> Vec<Source> {
@@ -42,7 +41,6 @@ pub(super) fn sources(instrument: Option<&InstrumentSettings>) -> Vec<Source> {
                 name: name.into_owned(),
                 scope: source.scope,
                 range: source.output.range,
-                behavior: source.output.behavior,
                 enabled: source.enabled,
             }
         })
@@ -562,14 +560,7 @@ pub(super) fn marker(
     let mut assigned = false;
     let mut active = false;
     let mut offsets = [0.0_f32; 2];
-    let mut amplitude = [[0.0_f32; 2]; 3];
-    let mut grouped: Vec<(
-        ModulationSourceId,
-        ModulationScope,
-        ModulationRange,
-        daw_unit_core::ModulationBehavior,
-        f32,
-    )> = Vec::new();
+    let mut grouped: Vec<(ModulationSourceId, ModulationRange, f32)> = Vec::new();
     for route in routes.iter().filter(|r| r.parameter == parameter) {
         assigned = true;
         let source = route
@@ -603,39 +594,18 @@ pub(super) fn marker(
         }
         active = true;
         let source = source.unwrap();
-        if let Some((_, _, _, _, amount)) =
-            grouped.iter_mut().find(|(id, _, _, _, _)| *id == source.id)
-        {
+        if let Some((_, _, amount)) = grouped.iter_mut().find(|(id, _, _)| *id == source.id) {
             *amount += route.amount;
         } else {
-            grouped.push((
-                source.id,
-                source.scope,
-                source.range,
-                source.behavior,
-                route.amount,
-            ));
+            grouped.push((source.id, source.range, route.amount));
         }
     }
     // Connections to the same source are correlated: opposite amounts cancel.
-    for (_, scope, range, behavior, amount) in grouped {
+    for (_, range, amount) in grouped {
         let [min, max] = range.bounds();
-        if parameter == ModulationParameter::Amplitude {
-            let continuous = behavior == daw_unit_core::ModulationBehavior::Continuous;
-            let group = if continuous {
-                2
-            } else {
-                usize::from(scope != ModulationScope::PerNote)
-            };
-            let (min, max) = if continuous { (0.0, 1.0) } else { (min, max) };
-            let deltas = [(min - 1.0) * amount, (max - 1.0) * amount];
-            amplitude[group][0] += deltas[0].min(deltas[1]);
-            amplitude[group][1] += deltas[0].max(deltas[1]);
-        } else {
-            let deltas = [min * amount, max * amount];
-            offsets[0] += deltas[0].min(deltas[1]);
-            offsets[1] += deltas[0].max(deltas[1]);
-        }
+        let deltas = [min * amount, max * amount];
+        offsets[0] += deltas[0].min(deltas[1]);
+        offsets[1] += deltas[0].max(deltas[1]);
     }
     if let Some((on, depth)) = lfo.filter(|(_, depth)| *depth > 0.0) {
         assigned = true;
@@ -805,7 +775,8 @@ pub(super) fn marker(
         | ModulationParameter::StereoSpreadUpperIntensity => {
             offsets.map(|o| (base + o).clamp(-1.0, 1.0))
         }
-        ModulationParameter::OttLowDepth
+        ModulationParameter::Amplitude
+        | ModulationParameter::OttLowDepth
         | ModulationParameter::OttMidDepth
         | ModulationParameter::OttHighDepth
         | ModulationParameter::MacroValue
@@ -814,18 +785,6 @@ pub(super) fn marker(
         | ModulationParameter::DriveGain
         | ModulationParameter::Tone
         | ModulationParameter::ColorStrength => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
-        ModulationParameter::Amplitude => {
-            let factors = amplitude
-                .map(|[min, max]| [(1.0 + min).clamp(0.0, 16.0), (1.0 + max).clamp(0.0, 16.0)]);
-            std::array::from_fn(|i| {
-                let factor = factors[0][i] * factors[1][i] * factors[2][i];
-                if factor > 0.0 && base > daw_core::SILENT_GAIN_DB {
-                    base + 20.0 * factor.log10()
-                } else {
-                    daw_core::SILENT_GAIN_DB
-                }
-            })
-        }
     };
     Some(knobs::ModulationMarker {
         active,
@@ -981,7 +940,6 @@ mod tests {
             name: "Envelope 1".into(),
             scope: mode.into(),
             range: ModulationRange::Unipolar,
-            behavior: daw_unit_core::ModulationBehavior::Contour,
             enabled: true,
         }
     }
@@ -992,11 +950,13 @@ mod tests {
         route
     }
     #[test]
-    fn continuous_amplitude_ranges_multiply_contours_and_normalize_polarity() {
+    fn amplitude_ranges_add_signed_sources_and_clamp() {
         let contour = source(EnvelopeMode::Legato);
         let mut lfo = source(EnvelopeMode::Legato);
-        lfo.behavior = daw_unit_core::ModulationBehavior::Continuous;
-        for polarity in [ModulationRange::Unipolar, ModulationRange::Bipolar] {
+        for (polarity, min) in [
+            (ModulationRange::Unipolar, 0.25),
+            (ModulationRange::Bipolar, 0.0),
+        ] {
             lfo.range = polarity;
             let routes = [
                 route(&contour, ModulationParameter::Amplitude, 0.5),
@@ -1006,15 +966,13 @@ mod tests {
                 &routes,
                 &[contour.clone(), lfo.clone()],
                 ModulationParameter::Amplitude,
-                0.0,
+                0.25,
                 true,
                 None,
                 [None; 2],
             )
             .unwrap();
-            let range = marker.range;
-            assert!((range[0] - 20.0 * 0.25_f32.log10()).abs() < 0.0001);
-            assert!(range[1].abs() < 0.0001);
+            assert_eq!(marker.range, [min, 1.0]);
         }
     }
     #[test]
@@ -1215,8 +1173,7 @@ mod tests {
             [None; 2],
         )
         .unwrap();
-        assert_eq!(m.range[0], daw_core::SILENT_GAIN_DB);
-        assert!((m.range[1] - 20.0 * 1.5_f32.log10()).abs() < 1e-6);
+        assert_eq!(m.range, [0.0, 1.0]);
     }
     #[test]
     fn drive_modulation_ranges_respect_volume_silence_aggregate_limits_and_color_frequency() {

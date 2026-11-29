@@ -129,7 +129,7 @@ impl EffectUnit for DriveV2 {
     fn process_sample(&mut self, input: [f32; 2]) -> [f32; 2] {
         self.process_with_modulation(
             input,
-            &ModulationInputs::neutral(1.0),
+            &ModulationInputs::neutral(),
             ModulationContext::default(),
         )
     }

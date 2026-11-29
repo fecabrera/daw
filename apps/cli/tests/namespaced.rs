@@ -495,6 +495,80 @@ fn catalog_edits_persist_and_a_rejected_batch_rolls_back() {
 }
 
 #[test]
+fn amplitude_cli_uses_linear_level_and_signed_route_amounts() {
+    let f = Fixture::new();
+    f.json("project.create", &[]);
+    let track = f.json("track.add", &["--type", "midi", "--name", "Lead"]);
+    let owner = format!("track:{}", track["id"].as_str().unwrap());
+    f.json(
+        "instrument.layer.add",
+        &["--owner", &owner, "--name", "Test"],
+    );
+    let layer = ["--owner", &owner, "--layer", "name:Test"];
+    for kind in ["amplitude", "envelope"] {
+        let mut args = layer.to_vec();
+        args.extend(["--type", kind]);
+        f.json("instrument.component.add", &args);
+    }
+    let units = f.json("instrument.component.list", &layer);
+    let amplitude = units["amplitudeId"].as_str().unwrap();
+    let envelope = units["units"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|unit| unit["kind"] == "envelope")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap();
+    let source = format!("{}:{envelope}", units["layerId"].as_str().unwrap());
+    let target = ["--owner", &owner, "--unit", amplitude];
+    assert_eq!(
+        f.json("unit.parameter.list", &target),
+        serde_json::json!([{"key": "level", "unit": "ratio", "type": "number", "value": 1.0}])
+    );
+    let mut set_level = target.to_vec();
+    set_level.extend(["--parameter", "level", "--value", "0"]);
+    assert_eq!(f.json("unit.parameter.set", &set_level)["value"], 0.0);
+
+    let destination = format!("{amplitude}:amplitude");
+    f.json(
+        "modulation.route.set",
+        &[
+            "--owner",
+            &owner,
+            "--source",
+            &source,
+            "--destination",
+            &destination,
+            "--amount=-1",
+        ],
+    );
+    let routes = f.json("modulation.route.list", &["--owner", &owner]);
+    let route = routes
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|route| route["destination"] == destination)
+        .unwrap();
+    assert_eq!(route["route"]["amount"], -1.0);
+    assert_eq!(route["amountLimit"], 1.0);
+
+    let manifest = f.0.join("song/project.json");
+    let before = fs::read(&manifest).unwrap();
+    for (parameter, value) in [("level", "1.01"), ("level_db", "-6")] {
+        let mut command = vec!["--project", "song", "unit.parameter.set"];
+        command.extend(target);
+        command.extend(["--parameter", parameter, "--value", value]);
+        let rejected = f.run(&command, 1);
+        if parameter == "level_db" {
+            assert!(String::from_utf8_lossy(&rejected.stderr).contains("level from 0 to 1"));
+        }
+    }
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+    f.json("project.validate", &[]);
+}
+
+#[test]
 fn clip_and_beat_edits_range_export_and_stem_publication() {
     use daw_media::{AudioEncoder, WavCodec, WavEncoder};
     let f = Fixture::new();

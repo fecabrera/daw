@@ -313,7 +313,7 @@ mod tests {
             let render = |source: &mut Oscillator| {
                 source.process_with_modulation(
                     [0.0; 2],
-                    &ModulationInputs::neutral(1.0),
+                    &ModulationInputs::neutral(),
                     ModulationContext::default(),
                 )
             };

@@ -68,7 +68,8 @@ fn noise_live_export_seek_modulation_and_output_meter_are_passive_and_allocation
             .unwrap()
             .layers[0];
         l.amplitude.present = true;
-        l.amplitude.level_db = SILENT_GAIN_DB;
+        l.amplitude.level = 0.0;
+        l.amplitude.modulations.clear();
         let other = Arc::new(daw_unit_core::BandMeter::<3>::default());
         let mut muted = Renderer::new(isolated);
         muted.set_source_output_peak_meter(key, other.clone());

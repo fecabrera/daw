@@ -17178,3 +17178,30 @@ glide estimator. See the [revision-8 specification](../audio/timestretch.md#long
   `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
 - Both workspace runs skipped 22 native Audio Unit registration checks.
   Native host, audio device, Windows and Linux validation remain open.
+
+## Additive Amplitude — 2026-11-29
+
+- The engine matched plain Amplitude at 0% Level with a +100% Per note
+  Envelope against Amplitude Envelope sample for sample at all six project
+  rates. The test covers overlapping notes, Time and Note timing, seek into
+  attack and release, and re-enable after bypass retires a release. The
+  continuous playback comparison observed zero callback allocations.
+- Model and processor tests covered signed cancellation at the gate, gain
+  bounds, revision 6 private contours, legacy disabled Envelope synthesis,
+  stable route IDs, and revision 7 save and reopen. The edited CLI path
+  verified the 0–1 Level, signed route Amount, and rejection of invalid
+  Level changes without a manifest write. A Beat subtrack exported audible
+  audio at +100% Amount and only PCM16 dither at −100% Amount with Level 0%.
+- Formatting, strict workspace Clippy, and `python3 tools/check_cli.py`
+  passed on macOS arm64.
+- Debug and release workspace coverage passed across the full runs and
+  focused reruns. The workspace binaries used an earlier output telemetry
+  assertion for silence in dB. Both corrected output suites passed all
+  119 enabled tests. The sandbox blocked native AUv2 registration. All 22
+  registration tests passed in each profile with access to macOS audio
+  services.
+- The signed local macOS debug build opened a scratch MIDI project. The
+  Amplitude controls showed the percentage endpoints. Double-click reset
+  Level to 100%, and Undo restored 0%. Amount reset from +100% to 0% and
+  changed to −1% with the Down arrow. Native drag and device listening,
+  and Windows and Linux runs remain unverified.

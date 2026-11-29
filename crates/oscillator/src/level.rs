@@ -157,7 +157,7 @@ mod tests {
             for n in 0..rate / 200 {
                 let gain = unit.process_with_modulation(
                     1.0,
-                    &ModulationInputs::neutral(1.0),
+                    &ModulationInputs::neutral(),
                     Default::default(),
                 );
                 assert_eq!(gain, 1.0);

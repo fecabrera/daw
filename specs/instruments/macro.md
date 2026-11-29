@@ -19,7 +19,7 @@ Select a Macro as Source on Oscillator Pitch, Amplitude, Auto-filter, Drive, LFO
 3. Open Macro's modulation controls, select an LFO, choose Macro 1 · Value, and set Amount +50%.
 4. Use Macro 2 for a second independent group of parameters.
 
-The knob/readout stays at the saved base value while the live dot shows the processed value. Incoming offsets sum with the base value and clamp to 0–100%. A unipolar source moves in one direction; a bipolar LFO moves above and below the base. Output is always unipolar 0–1. At Amplitude, full positive depth makes value zero silence and value one unity. Macro Value is a signal, not a contribution-depth control; power off supplies a neutral contribution through the shared enable weight.
+The knob/readout stays at the saved base value while the live dot shows the processed value. Incoming offsets sum with the base value and clamp to 0–100%. A unipolar source moves in one direction; a bipolar LFO moves above and below the base. Output is always unipolar 0–1. At Amplitude with Level 0 and Amount +1, a Macro value of zero supplies silence and a value of one supplies unity. Macro Value is a signal, not a contribution-depth control; power off supplies a neutral contribution through the shared enable weight.
 
 ## Shared processing and scope
 

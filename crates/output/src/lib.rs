@@ -3493,7 +3493,7 @@ mod modulation_meter_tests {
         );
         assert_eq!(
             f32::from_bits(handles[&amplitude].values[0].load(Ordering::Relaxed)),
-            daw_core::SILENT_GAIN_DB
+            0.0
         );
         assert_eq!(
             renderer.modulation_values(drive_key).unwrap(),

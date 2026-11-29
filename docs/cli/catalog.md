@@ -158,6 +158,11 @@ For a repeated option, pass multiple values after the flag or repeat the flag.
 | `modulation.route.remove` | `--owner OWNER --id ID` | Remove one route without changing unrelated controls. |
 | `plugin.instance.list` | `[--owner OWNER]` | Inspect saved hosted instance identities and roles without activating them. |
 
+For plain Amplitude, use `unit.parameter.set --parameter level` with a ratio
+from 0 to 1. Scripts that used `level_db` must convert to a ratio with
+`10^(dB/20)`, capped at 1. Use 0 for silence. The route destination key remains
+`amplitude`, with Amount from −1 to +1.
+
 ### Copy, recovery, batch edits, and advanced processing
 
 | Dotted path | Options after path | Purpose and effects |

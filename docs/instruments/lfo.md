@@ -15,7 +15,7 @@ An LFO (low-frequency oscillator) repeats a control pattern. It does not generat
 | Depth | 0–100% of the control output | 100% |
 | Restart | Transport, Retrigger, Legato | Transport |
 
-Hz rate is independent of tempo. Note rate follows tempo and offers straight, dotted, and triplet durations. Phase shifts the waveform's starting position. Uni moves from zero to positive values; Bi moves above and below zero. Smooth rounds abrupt changes. Depth controls the contribution without changing a destination's base setting.
+Hz rate is independent of tempo. Note rate follows tempo and offers straight, dotted, and triplet durations. Phase shifts the waveform's starting position. Uni moves from zero to positive values; Bi moves above and below zero. Smooth rounds abrupt changes. Depth controls the contribution without changing a destination's base setting. At Amplitude, a bipolar LFO with +50% Amount can sweep a 50% Level from 0% to 100% at full Depth.
 
 ## Note triggers and loop playback
 

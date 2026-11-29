@@ -494,7 +494,6 @@ pub(super) fn append_sources(
             name: track.name.clone(),
             scope: metadata.scope,
             range: metadata.output.range,
-            behavior: metadata.output.behavior,
             enabled: true,
         });
     }

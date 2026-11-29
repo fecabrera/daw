@@ -11,7 +11,7 @@ A Macro provides a named Value knob that can control several parameters. Add Mac
 
 Double-click a Macro name to rename it. Enter accepts a nonempty name. Escape or focus loss cancels. Names appear in source lists and Value destinations. Duplicate names are allowed.
 
-Header power and individual strip power are independent. Off supplies a neutral contribution. At Amplitude with full positive Amount, Value 0 silences the signal and Value 100% reaches unity. On additive destinations, the receiving Amount defines how far Value moves the parameter.
+Header power and individual strip power are independent. Off supplies a neutral contribution. At Amplitude with Level at 0% and Amount at +100%, Macro Value sets the gain from silence to unity. The receiving Amount defines how far Value moves the parameter.
 
 ## Modulate a Macro
 

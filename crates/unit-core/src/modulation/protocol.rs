@@ -222,6 +222,15 @@ impl ModulationOutput {
     }
 }
 
+/// Determines which contours may carry an Amplitude voice through its note gate.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AmplitudeNote {
+    #[default]
+    Held,
+    Released,
+    Retired,
+}
+
 /// Destination timing and note lifecycle supplied by the host. No transport or device dependency.
 #[derive(Clone, Copy, Debug)]
 pub struct ModulationContext<'a> {
@@ -231,6 +240,7 @@ pub struct ModulationContext<'a> {
     pub tempo_bpm: f32,
     pub musical: Option<MusicalPosition>,
     pub note_gate: f32,
+    pub amplitude_note: AmplitudeNote,
     pub release_age: Option<u64>,
 }
 impl Default for ModulationContext<'_> {
@@ -242,6 +252,7 @@ impl Default for ModulationContext<'_> {
             local_sources: None,
             shared_sources: None,
             note_gate: 1.0,
+            amplitude_note: AmplitudeNote::Held,
             release_age: None,
         }
     }

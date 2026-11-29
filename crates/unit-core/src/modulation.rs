@@ -778,7 +778,7 @@ pub fn valid_mixed_modulations(
             && ids.insert(r.id)
     })
 }
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct AmplitudeSettings {
     pub present: bool,
     pub enabled: bool,
@@ -786,7 +786,7 @@ pub struct AmplitudeSettings {
     /// Saved visibility of this destination's modulation controls.
     #[serde(default)]
     pub modulation_open: bool,
-    pub level_db: f32,
+    pub level: f32,
     pub modulations: Vec<Modulation>,
     /// A private per-note contour. Plain Amplitude leaves this empty.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -799,7 +799,7 @@ impl Default for AmplitudeSettings {
             enabled: true,
             collapsed: false,
             modulation_open: false,
-            level_db: 0.0,
+            level: 1.0,
             modulations: Vec::new(),
             contour: None,
         }
@@ -817,14 +817,72 @@ impl AmplitudeSettings {
     }
 
     pub fn valid(&self) -> bool {
-        self.level_db.is_finite()
-            && (crate::SILENT_GAIN_DB..=12.0).contains(&self.level_db)
+        self.level.is_finite()
+            && (0.0..=1.0).contains(&self.level)
             && self
                 .contour
-                .is_none_or(|contour| self.level_db == 0.0 && contour.valid())
+                .is_none_or(|contour| self.level == 1.0 && contour.valid())
             && crate::ModulationDestinationSettings::valid_modulations(self)
     }
 }
+// Decode old Level values before provider-aware migration. The legacy transfer
+// could boost and multiplied the envelope by the base gain.
+#[derive(Deserialize)]
+pub(crate) struct SavedAmplitude {
+    present: bool,
+    enabled: bool,
+    collapsed: bool,
+    #[serde(default)]
+    modulation_open: bool,
+    #[serde(default, deserialize_with = "saved_level")]
+    level: Option<f32>,
+    #[serde(default, deserialize_with = "saved_level")]
+    level_db: Option<f32>,
+    modulations: Vec<Modulation>,
+    #[serde(default)]
+    contour: Option<crate::EnvelopeSettings>,
+}
+
+fn saved_level<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<f32>, D::Error> {
+    f32::deserialize(d).map(Some)
+}
+
+impl SavedAmplitude {
+    pub(crate) fn decode<E: serde::de::Error>(self) -> Result<(AmplitudeSettings, bool), E> {
+        let (level, unboosted_legacy) = match (self.level, self.level_db) {
+            (Some(level), None) => (level, false),
+            (None, Some(db))
+                if (crate::SILENT_GAIN_DB..=12.0).contains(&db)
+                    && (self.contour.is_none() || db == 0.0) =>
+            {
+                (daw_dsp_support::gain::amplitude(db).min(1.0), db <= 0.0)
+            }
+            _ => return Err(E::custom("Expected one valid Amplitude Level field")),
+        };
+        let settings = AmplitudeSettings {
+            present: self.present,
+            enabled: self.enabled,
+            collapsed: self.collapsed,
+            modulation_open: self.modulation_open,
+            level,
+            modulations: self.modulations,
+            contour: self.contour,
+        };
+        if !settings.valid() {
+            return Err(E::custom("Invalid Amplitude settings or modulation routes"));
+        }
+        Ok((settings, unboosted_legacy))
+    }
+}
+
+impl<'de> Deserialize<'de> for AmplitudeSettings {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        SavedAmplitude::deserialize(d)?
+            .decode()
+            .map(|(settings, _)| settings)
+    }
+}
+
 /// Prepared control values are independent of DAW entities and can fan out without advancing DSP twice.
 #[derive(Clone, Copy, Debug)]
 pub struct ModulationValue {

@@ -237,96 +237,62 @@ fn discovery_uses_generic_identity_scope_and_retained_presence_with_saved_id_com
 }
 
 #[test]
-fn bipolar_sources_cannot_invert_the_amplitude_gate() {
-    let mut routes = [route(id(2), ModulationParameter::Amplitude, 1.0)];
-    let value = ModulationValue {
-        range: ModulationRange::Unipolar,
-        behavior: ModulationBehavior::Contour,
-        source: id(2),
-        value: -0.5,
-        weight: 1.0,
-        release_age: None,
-    };
-    let inputs = ModulationInputs::resolve(
-        &mut routes,
-        &[ModulationParameter::Amplitude],
-        &[value],
-        &[],
-        ModulationContext::default(),
-    );
-    assert_eq!(inputs.amplitude(), 0.0);
-    let absent = ModulationInputs::resolve(
-        &mut routes,
-        &[ModulationParameter::Amplitude],
-        &[],
-        &[],
-        ModulationContext {
-            note_gate: 0.25,
-            ..Default::default()
-        },
-    );
-    assert_eq!(absent.amplitude(), 0.25);
-}
-
-#[test]
-fn continuous_amplitude_multiplies_the_contour_and_never_prolongs_its_release() {
+fn amplitude_resolves_signed_offsets_and_only_eligible_contour_tails() {
     let contour = ModulationValue {
         source: id(2),
-        value: 0.4,
+        value: 0.5,
         weight: 1.0,
         release_age: Some(10),
         range: ModulationRange::Unipolar,
         behavior: ModulationBehavior::Contour,
     };
-    let continuous = ModulationValue {
+    let bipolar = ModulationValue {
         source: id(3),
-        value: 0.25,
-        weight: 1.0,
+        value: -1.0,
+        weight: 0.5,
         release_age: None,
-        range: ModulationRange::Unipolar,
+        range: ModulationRange::Bipolar,
         behavior: ModulationBehavior::Continuous,
     };
-    for (value, range) in [
-        (0.25, ModulationRange::Unipolar),
-        (-0.5, ModulationRange::Bipolar),
+    let mut routes = [
+        route(id(2), ModulationParameter::Amplitude, 1.0),
+        route(id(3), ModulationParameter::Amplitude, 1.0),
+    ];
+    for (amplitude_note, release_age, total, eligible) in [
+        (AmplitudeNote::Held, None, 0.0, 0.5),
+        (AmplitudeNote::Released, Some(10), 0.0, 0.5),
+        (AmplitudeNote::Released, Some(11), 0.0, 0.0),
+        (AmplitudeNote::Retired, Some(10), -0.5, 0.0),
     ] {
-        let mut routes = [
-            route(id(2), ModulationParameter::Amplitude, 1.0),
-            route(id(3), ModulationParameter::Amplitude, 0.8),
-        ];
         let inputs = ModulationInputs::resolve(
             &mut routes,
             &[ModulationParameter::Amplitude],
             &[],
-            &[
-                contour,
-                ModulationValue {
-                    value,
-                    range,
-                    ..continuous
-                },
-            ],
+            &[contour, bipolar],
             ModulationContext {
-                note_gate: 0.0,
-                release_age: Some(10),
+                amplitude_note,
+                release_age,
                 ..Default::default()
             },
         );
-        assert!((inputs.amplitude() - 0.16).abs() < 1e-6);
-        let only_lfo = ModulationInputs::resolve(
-            &mut routes,
-            &[ModulationParameter::Amplitude],
-            &[],
-            &[continuous],
-            ModulationContext {
-                note_gate: 0.0,
-                release_age: Some(10),
-                ..Default::default()
-            },
+        assert_eq!(
+            inputs.amplitude(),
+            AmplitudeModulation {
+                total,
+                contour: eligible
+            }
         );
-        assert_eq!(only_lfo.amplitude(), 0.0);
     }
+    let absent = ModulationInputs::resolve(
+        &mut routes,
+        &[ModulationParameter::Amplitude],
+        &[],
+        &[],
+        ModulationContext::default(),
+    );
+    assert_eq!(absent.amplitude(), AmplitudeModulation::default());
 }
+
 #[test]
 fn lfo_saved_settings_default_empty_and_validate_identity_and_selected_output_metadata() {
     let mut instrument: InstrumentSettings = crate::OscillatorSettings::default().into();
@@ -523,7 +489,7 @@ fn envelope_inputs_migrate_and_share_scope_cycle_and_route_validation() {
 }
 
 #[test]
-fn empty_routes_keep_note_gate_semantics_and_destination_smoothing_after_removal() {
+fn empty_routes_keep_neutral_inputs_and_destination_smoothing_after_removal() {
     struct SmoothedDestination(ModulationSmoother<1>);
     impl ModulationDestination for SmoothedDestination {
         type Audio = [f32; 2];
@@ -540,7 +506,7 @@ fn empty_routes_keep_note_gate_semantics_and_destination_smoothing_after_removal
                 self.0
                     .process([inputs.offset(ModulationParameter::Frequency)])[0]
                     as f32,
-                inputs.amplitude(),
+                inputs.amplitude().total,
             ]
         }
     }
@@ -561,23 +527,8 @@ fn empty_routes_keep_note_gate_semantics_and_destination_smoothing_after_removal
         output[0] > 0.0 && output[0] < 1.0,
         "Removing routes must retain the destination's fade to neutral"
     );
-    for gate in [-1.0, -0.0, 0.0, 0.25, 1.0, 17.0, f32::NAN] {
-        let context = ModulationContext {
-            note_gate: gate,
-            ..Default::default()
-        };
-        let expected = ModulationInputs::resolve(
-            &mut [],
-            SmoothedDestination::MODULATION_PARAMETERS,
-            &[],
-            &[],
-            context,
-        )
-        .amplitude();
-        let actual = process_modulation(&mut unit, &mut [], [0.0; 2], &[], &[], context)[1];
-        assert!(actual.to_bits() == expected.to_bits() || (actual.is_nan() && expected.is_nan()));
-    }
-    for _ in 0..10 {
+    assert_eq!(output[1], 0.0);
+    for _ in 0..32 {
         process_modulation(
             &mut unit,
             &mut [],

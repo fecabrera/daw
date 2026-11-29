@@ -13,7 +13,6 @@ fn source(layer: u128, unit: u128, layer_name: &str, name: &str, scope: Modulati
         name: name.into(),
         scope,
         range: ModulationRange::Unipolar,
-        behavior: daw_unit_core::ModulationBehavior::Contour,
         enabled: true,
     }
 }

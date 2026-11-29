@@ -164,7 +164,6 @@ fn selecting_a_leaf_keeps_identity_clamps_amount_and_checks_target_sources() {
         name: "Source".into(),
         scope: ModulationScope::Shared,
         range: ModulationRange::Unipolar,
-        behavior: daw_unit_core::ModulationBehavior::Continuous,
         enabled: true,
     };
     let sources = [source];

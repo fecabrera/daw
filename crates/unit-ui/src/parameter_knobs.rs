@@ -382,7 +382,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .format(|v| format!("{v:.2} Hz"))
             .endpoint_labels("0.01", "20"),
         Parameter::Pitch => knobs::pitch_spec(),
-        Parameter::Amplitude => knobs::marked_gain_spec(),
+        Parameter::Amplitude => percent("Level", 1.0),
         Parameter::OscillatorCents => knobs::cents_spec(),
         Parameter::OscillatorWidth => KnobSpec::new("Unison width", 0.0..=100.0, 100.0, 1.0)
             .value_label(|v| format!("{v:.0}%"))
@@ -445,9 +445,6 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
 }
 fn signed_percent(value: f32) -> String {
     format!("{:+.0}%", value * 100.0)
-}
-fn signed_depth(value: f32) -> String {
-    format!("{:+.1}%", value * 100.0)
 }
 fn signed_db(value: f32) -> String {
     format!("{value:+.1} dB")
@@ -807,7 +804,6 @@ pub fn amount(parameter: Parameter) -> KnobSpec {
                 |v| format!("{v:+.0}%"),
                 ["−100", "+100"],
             ),
-            Parameter::Amplitude => (AmountMapping::Depth, signed_depth, ["−100", "+100"]),
             Parameter::DriveInput
             | Parameter::OscillatorGain
             | Parameter::SamplerGain
@@ -851,7 +847,8 @@ pub fn amount(parameter: Parameter) -> KnobSpec {
                 signed_q,
                 ["−10", "+10"],
             ),
-            Parameter::EnvelopeSustain
+            Parameter::Amplitude
+            | Parameter::EnvelopeSustain
             | Parameter::EnvelopeAttackCurve
             | Parameter::EnvelopeDecayCurve
             | Parameter::EnvelopeReleaseCurve

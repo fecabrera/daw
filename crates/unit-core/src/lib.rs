@@ -167,7 +167,7 @@ impl Waveform {
 mod oscillator;
 pub use oscillator::{OscillatorSettings, OscillatorUnison};
 
-pub const INSTRUMENT_STATE_VERSION: u32 = 5;
+pub const INSTRUMENT_STATE_VERSION: u32 = 7;
 const AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION: u32 = 6;
 
 /// A parallel layer with per-voice sources and a shared stereo effect bus.
@@ -319,7 +319,12 @@ impl InstrumentLayerSettings {
                 layer: self.id,
                 unit: e.id,
             });
-            route.amount = 1.0;
+            if e.enabled && e.mode == EnvelopeMode::PerNote {
+                route.amount = self.amplitude.level;
+                self.amplitude.level = 0.0;
+            } else {
+                route.amount = 1.0;
+            }
             self.amplitude.modulations.push(route);
         }
     }
@@ -390,7 +395,7 @@ struct SavedLayer {
     #[serde(default)]
     macro_module: MacroModuleSettings,
     #[serde(default, deserialize_with = "saved_amplitude")]
-    amplitude: Option<AmplitudeSettings>,
+    amplitude: Option<modulation::SavedAmplitude>,
 }
 fn saved_envelopes<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -399,8 +404,8 @@ fn saved_envelopes<'de, D: serde::Deserializer<'de>>(
 }
 fn saved_amplitude<'de, D: serde::Deserializer<'de>>(
     d: D,
-) -> Result<Option<AmplitudeSettings>, D::Error> {
-    AmplitudeSettings::deserialize(d).map(Some)
+) -> Result<Option<modulation::SavedAmplitude>, D::Error> {
+    modulation::SavedAmplitude::deserialize(d).map(Some)
 }
 fn saved_layer_name<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
     String::deserialize(d).map(Some)
@@ -409,8 +414,17 @@ fn default_unit_enabled() -> bool {
     true
 }
 impl SavedLayer {
-    fn into_settings(self, index: usize) -> InstrumentLayerSettings {
+    fn into_settings<E: serde::de::Error>(
+        self,
+        index: usize,
+        envelope_lane: Option<&InstrumentBusSettings>,
+    ) -> Result<InstrumentLayerSettings, E> {
         let legacy = self.envelopes.is_none();
+        let (amplitude, unboosted_legacy) = self
+            .amplitude
+            .map(modulation::SavedAmplitude::decode)
+            .transpose()?
+            .unwrap_or_default();
         let mut layer = InstrumentLayerSettings {
             hosted: self.hosted,
             effects: self.effects,
@@ -454,17 +468,61 @@ impl SavedLayer {
             }),
             lfos: self.lfos,
             macro_module: self.macro_module,
-            amplitude: self.amplitude.unwrap_or_default(),
+            amplitude,
         };
-        if legacy && self.has_envelope {
+        if unboosted_legacy && layer.amplitude.contour.is_none() {
+            layer.migrate_legacy_amplitude_routes(envelope_lane);
+        }
+        if legacy && self.has_envelope && layer.amplitude.contour.is_none() {
             layer.install_amplitude_envelope();
         }
-        layer
+        Ok(layer)
     }
 }
 impl<'de> Deserialize<'de> for InstrumentLayerSettings {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        SavedLayer::deserialize(d).map(|layer| layer.into_settings(0))
+        SavedLayer::deserialize(d)?.into_settings(0, None)
+    }
+}
+
+impl InstrumentLayerSettings {
+    fn migrate_legacy_amplitude_routes(&mut self, envelope_lane: Option<&InstrumentBusSettings>) {
+        let mut sum = 0.0;
+        for route in &self.amplitude.modulations {
+            if route.amount == 0.0 {
+                continue;
+            }
+            let envelopes = route.source.and_then(|source| {
+                if source.layer == self.id {
+                    Some((&self.envelopes, source.unit))
+                } else {
+                    envelope_lane
+                        .filter(|lane| lane.id == source.layer)
+                        .map(|lane| (&lane.envelopes, source.unit))
+                }
+            });
+            if !route.enabled
+                || route.amount < 0.0
+                || !envelopes.is_some_and(|(envelopes, id)| {
+                    envelopes.iter().any(|envelope| {
+                        envelope.id == id
+                            && envelope.present
+                            && envelope.enabled
+                            && envelope.mode == EnvelopeMode::PerNote
+                    })
+                })
+            {
+                return;
+            }
+            sum += route.amount;
+        }
+        if sum <= 1.0 {
+            let level = self.amplitude.level;
+            for route in &mut self.amplitude.modulations {
+                route.amount *= level;
+            }
+            self.amplitude.level = level * (1.0 - sum);
+        }
     }
 }
 
@@ -489,16 +547,7 @@ impl Serialize for InstrumentSettings {
             envelope_lane: &'a InstrumentBusSettings,
         }
         Saved {
-            version: if self.version == INSTRUMENT_STATE_VERSION
-                && self
-                    .layers
-                    .iter()
-                    .any(|layer| layer.amplitude.contour.is_some())
-            {
-                AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION
-            } else {
-                self.version
-            },
+            version: self.version,
             layers: &self.layers,
             main: &self.main,
             lfo_lane: &self.lfo_lane,
@@ -686,7 +735,7 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             #[serde(default, deserialize_with = "saved_main")]
             envelope_lane: Option<InstrumentBusSettings>,
             #[serde(default, deserialize_with = "layers")]
-            layers: Option<Vec<InstrumentLayerSettings>>,
+            layers: Option<Vec<SavedLayer>>,
             #[serde(default, deserialize_with = "sources")]
             oscillators: Option<Vec<OscillatorSettings>>,
             #[serde(default, deserialize_with = "oscillator::saved_id")]
@@ -707,16 +756,8 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
         // Explicit malformed collections must fail instead of selecting legacy fields.
         fn layers<'de, D: serde::Deserializer<'de>>(
             d: D,
-        ) -> Result<Option<Vec<InstrumentLayerSettings>>, D::Error> {
-            Vec::<SavedLayer>::deserialize(d).map(|layers| {
-                Some(
-                    layers
-                        .into_iter()
-                        .enumerate()
-                        .map(|(index, layer)| layer.into_settings(index))
-                        .collect(),
-                )
-            })
+        ) -> Result<Option<Vec<SavedLayer>>, D::Error> {
+            Vec::deserialize(d).map(Some)
         }
         fn sources<'de, D: serde::Deserializer<'de>>(
             d: D,
@@ -724,7 +765,7 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             oscillator::saved_oscillators(d).map(Some)
         }
         let saved = Saved::deserialize(deserializer)?;
-        if (4..=AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION).contains(&saved.version)
+        if (4..=INSTRUMENT_STATE_VERSION).contains(&saved.version)
             && (saved.lfo_lane.is_none() || saved.envelope_lane.is_none())
         {
             return Err(serde::de::Error::custom(
@@ -732,6 +773,13 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             ));
         }
         if let Some(layers) = saved.layers {
+            let layers = layers
+                .into_iter()
+                .enumerate()
+                .map(|(index, layer)| {
+                    layer.into_settings::<D::Error>(index, saved.envelope_lane.as_ref())
+                })
+                .collect::<Result<Vec<_>, _>>()?;
             if saved.version < AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION
                 && layers.iter().any(|layer| layer.amplitude.contour.is_some())
             {
@@ -745,7 +793,7 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             let (lfo_lane, envelope_lane) =
                 Self::saved_modulation_lanes(&layers, &main, saved.lfo_lane, saved.envelope_lane);
             return Ok(Self {
-                version: if (2..=AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION).contains(&saved.version) {
+                version: if (2..=INSTRUMENT_STATE_VERSION).contains(&saved.version) {
                     INSTRUMENT_STATE_VERSION
                 } else {
                     saved.version
@@ -899,12 +947,100 @@ mod tests {
 }
 
 #[cfg(test)]
-mod oscillator_level_tests {
+mod instrument_settings_tests {
     use super::*;
     #[test]
-    fn amplitude_envelope_saves_its_revision_and_retains_the_contour_when_removed() {
+    fn legacy_amplitude_routes_convert_once_and_keep_their_identities() {
+        let mut instrument = InstrumentSettings::from(OscillatorSettings::default());
+        // Newer legacy revisions use the fixed Envelope lane, including Per note sources.
+        let layer = &mut instrument.layers[0];
+        instrument.envelope_lane.envelopes = std::mem::take(&mut layer.envelopes);
+        let mut route = layer.amplitude.modulations[0];
+        route.source.as_mut().unwrap().layer = instrument.envelope_lane.id;
+        route.amount = 0.5;
+        layer.amplitude.modulations[0] = route;
+        let mut old = serde_json::to_value(&instrument).unwrap();
+        old["version"] = 5.into();
+        let amplitude = old["layers"][0]["amplitude"].as_object_mut().unwrap();
+        amplitude.remove("level");
+        amplitude.insert("level_db".into(), (-6.0).into());
+
+        let migrated: InstrumentSettings = serde_json::from_value(old.clone()).unwrap();
+        assert!(migrated.valid());
+        let amplitude = &migrated.layers[0].amplitude;
+        let expected = daw_dsp_support::gain::amplitude(-6.0) * 0.5;
+        assert_eq!(amplitude.level, expected);
+        assert_eq!(
+            amplitude.modulations,
+            [Modulation {
+                amount: expected,
+                ..route
+            }]
+        );
+        let saved = serde_json::to_value(&migrated).unwrap();
+        assert_eq!(saved["version"], 7);
+        assert!(saved["layers"][0]["amplitude"].get("level_db").is_none());
+        assert_eq!(
+            serde_json::from_value::<InstrumentSettings>(saved).unwrap(),
+            migrated
+        );
+
+        for (db, level) in [(12.0, 1.0), (SILENT_GAIN_DB, 0.0)] {
+            let mut old = old.clone();
+            let amplitude = &mut old["layers"][0]["amplitude"];
+            amplitude["level_db"] = db.into();
+            amplitude["modulations"][0]["enabled"] = false.into();
+            let reopened: InstrumentSettings = serde_json::from_value(old).unwrap();
+            let amplitude = &reopened.layers[0].amplitude;
+            assert_eq!(amplitude.level, level);
+            assert_eq!(
+                amplitude.modulations,
+                [Modulation {
+                    enabled: false,
+                    ..route
+                }]
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_layer_synthesis_keeps_disabled_envelope_gated_gain() {
+        let instrument = InstrumentSettings::default();
+        let mut old = serde_json::to_value(&instrument).unwrap();
+        old["version"] = 2.into();
+        let layer = old["layers"][0].as_object_mut().unwrap();
+        layer.remove("envelopes");
+        layer.remove("amplitude");
+        layer.insert("has_envelope".into(), true.into());
+        for enabled in [false, true] {
+            old["layers"][0]["envelope_enabled"] = enabled.into();
+            let reopened: InstrumentSettings = serde_json::from_value(old.clone()).unwrap();
+            let layer = &reopened.layers[0];
+            assert_eq!(layer.envelopes[0].enabled, enabled);
+            assert_eq!(layer.amplitude.level, if enabled { 0.0 } else { 1.0 });
+            assert_eq!(layer.amplitude.modulations[0].amount, 1.0);
+        }
+    }
+
+    #[test]
+    fn amplitude_rejects_ambiguous_and_out_of_bounds_saved_levels() {
+        let new = serde_json::to_value(AmplitudeSettings::default()).unwrap();
+        for (key, value) in [
+            ("level_db", 0.0.into()),
+            ("level", serde_json::Value::Null),
+            ("level", (-0.1).into()),
+            ("level", 1.1.into()),
+        ] {
+            let mut malformed = new.clone();
+            malformed[key] = value;
+            assert!(serde_json::from_value::<AmplitudeSettings>(malformed).is_err());
+        }
+    }
+
+    #[test]
+    fn amplitude_envelope_saves_current_revision_and_retains_the_contour_when_removed() {
         let mut instrument = InstrumentSettings::default();
-        assert_eq!(serde_json::to_value(&instrument).unwrap()["version"], 5);
+        assert_eq!(serde_json::to_value(&instrument).unwrap()["version"], 7);
         instrument.layers[0].amplitude.install(true);
         let amplitude = &mut instrument.layers[0].amplitude;
         amplitude.contour.as_mut().unwrap().release.time_ms = 450.0;
@@ -913,7 +1049,15 @@ mod oscillator_level_tests {
         assert_eq!(amplitude.contour.unwrap().release.time_ms, 450.0);
         assert!(instrument.valid());
         let mut saved = serde_json::to_value(&instrument).unwrap();
-        assert_eq!(saved["version"], 6);
+        assert_eq!(saved["version"], 7);
+        assert_eq!(
+            serde_json::from_value::<InstrumentSettings>(saved.clone()).unwrap(),
+            instrument
+        );
+        saved["version"] = 6.into();
+        let amplitude = saved["layers"][0]["amplitude"].as_object_mut().unwrap();
+        amplitude.remove("level");
+        amplitude.insert("level_db".into(), 0.0.into());
         assert_eq!(
             serde_json::from_value::<InstrumentSettings>(saved.clone()).unwrap(),
             instrument

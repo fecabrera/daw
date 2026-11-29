@@ -68,7 +68,8 @@ fn sampler_and_amplitude_taps_are_passive_separate_and_before_layer_gain() {
         let track = p.project.tracks[0].id;
         let layer = &mut p.project.tracks[0].instrument.as_mut().unwrap().layers[0];
         layer.amplitude.present = true;
-        layer.amplitude.level_db = -6.0;
+        layer.amplitude.level = 0.5;
+        layer.amplitude.modulations.clear();
         layer.gain_db = -24.0;
         let source_key = SourceOutputTarget::for_layer(track, layer).unwrap().0;
         let amplitude_key = SourceOutputTarget::amplitude(track, layer.id);
@@ -100,9 +101,7 @@ fn sampler_and_amplitude_taps_are_passive_separate_and_before_layer_gain() {
             );
         }
         assert!(
-            (amplitude.boost_peaks()[0].peak() / source.boost_peaks()[0].peak()
-                - linear_gain(-6.0))
-            .abs()
+            (amplitude.boost_peaks()[0].peak() / source.boost_peaks()[0].peak() - 0.5).abs()
                 < 0.001
         );
         let held = amplitude.boost_peaks()[0].peak();
@@ -188,7 +187,8 @@ fn source_out_meters_are_passive_polyphonic_and_before_layer_controls_at_every_r
                     .layers[0];
                 if amplitude {
                     l.amplitude.present = true;
-                    l.amplitude.level_db = daw_core::SILENT_GAIN_DB;
+                    l.amplitude.level = 0.0;
+                    l.amplitude.modulations.clear();
                 } else {
                     l.gain_db = daw_core::SILENT_GAIN_DB;
                 }

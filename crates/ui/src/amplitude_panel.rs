@@ -57,7 +57,7 @@ pub(super) fn unit(
                             &settings.modulations,
                             sources,
                             daw_core::ModulationParameter::Amplitude,
-                            settings.level_db,
+                            settings.level,
                             settings.enabled,
                             None,
                             [live.map(|values| values[0]), None],
@@ -74,7 +74,7 @@ pub(super) fn unit(
                                         knobs::row(ui, settings, knobs::CHOICE_SIZE, |ui, s| {
                                             ui.add(
                                                 knobs::Knob::new(
-                                                    &mut s.level_db,
+                                                    &mut s.level,
                                                     crate::parameter_knobs::destination(daw_core::ModulationParameter::Amplitude),
                                                 )
                                                 .modulated(marker.as_ref(), &mut s.modulation_open),

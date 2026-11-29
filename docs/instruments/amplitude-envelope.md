@@ -25,4 +25,5 @@ Envelope off restores normal note gating. Removing it retains its settings
 until you add it again or install plain Amplitude in the same slot.
 
 Amplitude Envelope works with built-in sources on regular MIDI instrument
-layers. See [Amplitude](amplitude.md) for the gain and routing processor.
+layers. To match this contour with [Amplitude](amplitude.md), set Level to
+0% and connect a matching Per note Envelope at +100% Amount.

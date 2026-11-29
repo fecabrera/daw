@@ -27,7 +27,7 @@ Per note Envelopes control individual voices. Shared Retrigger/Legato Envelopes,
 
 Positive Amount moves with the source; negative Amount reverses its direction. A unipolar source runs from zero to positive values. A bipolar LFO moves above and below zero. Several connections can affect one parameter, within its available range. At Amplitude, continuous sources such as LFO and Macro change level without controlling note release.
 
-Amount uses the destination's units. Pitch uses semitones, level uses dB, and frequency or time can use octaves: +1 doubles the value, and −1 halves it. Double-click Amount to return it to zero. Shift gives finer adjustment.
+Amount uses the destination's units. Pitch uses semitones, Amplitude uses percentage points, and many gain controls use dB. Frequency or time can use octaves. An amount of +1 octave doubles the value and −1 octave halves it. Double-click Amount to return it to zero. Shift gives finer adjustment.
 
 ## Read the indicators
 
@@ -45,7 +45,7 @@ shows the controls available on that instance.
 | [Sampler](../instruments/sampler.md) | Gain |
 | [Granulizer](../instruments/granulizer.md) | Gain and continuous granular controls |
 | [Noise](../instruments/noise.md) | Color, Width, Level |
-| [Amplitude](../instruments/amplitude.md) | Gain shaping |
+| [Amplitude](../instruments/amplitude.md) | Level (0–100%) |
 | [Envelope](../instruments/envelope.md) | Attack/Decay/Release time, Attack/Decay note fraction, Sustain, and curve strengths |
 | [LFO](../instruments/lfo.md) | Depth, Rate |
 | [Macro](../instruments/macro.md) | Value for each strip |

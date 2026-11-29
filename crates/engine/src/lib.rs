@@ -795,17 +795,7 @@ impl Renderer {
                     return None;
                 }
                 let gain = self.midi[index].as_ref()?.amplitude_gain(layer);
-                Some(parameter_snapshot([
-                    if gain > 0.0 {
-                        20.0 * gain.log10()
-                    } else {
-                        daw_core::SILENT_GAIN_DB
-                    },
-                    0.0,
-                    0.0,
-                    0.0,
-                    0.0,
-                ]))
+                Some(parameter_snapshot([gain, 0.0, 0.0, 0.0, 0.0]))
             }
             ModulationTarget::AmplitudeEnvelope { track, layer } => {
                 self.amplitude_envelope_snapshot(track, layer, false)

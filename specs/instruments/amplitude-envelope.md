@@ -9,12 +9,12 @@ Its optional private `EnvelopeSettings` payload selects the variant. The
 payload reuses the existing five-stage lifecycle from Idle through Release
 and the current `Envelope` DSP. The level in the shared Amplitude stage is
 fixed at unity in this variant. The existing plain Amplitude variant still
-accepts Level modulation. The new variant accepts the nine existing typed
+accepts additive Level modulation. This variant accepts the nine existing typed
 Envelope inputs and has no public modulation source address.
 
-Save instruments with a private contour at revision 6, including retained
-contours. Ordinary instruments save at revision 5. Preserve existing
-constructors and legacy routed patches. Reject an active private contour with
+Save all instruments at revision 7, including retained contours. Revision 6
+introduced the private contour. Preserve existing constructors and convert
+older routed patches through the [instrument reader](midi-patterns.md#envelope-components). Reject an active private contour with
 a hosted source, and reject private contours on beat subtracks. Keep routing,
 source checks, component order, transfers, copy identities, Undo, and
 retained removal on the existing layer transaction.
@@ -28,7 +28,9 @@ blends back to the note gate, or to unity during a running one-shot. A
 bypassed contour can continue on a held note. Retire private release after
 the bypass fade so a later enable cannot revive that voice. Prepare clock
 history for active inputs on the existing worker. Bounce and stem export
-include private releases under the same bound as standalone Envelopes.
+include private releases under the same bound as standalone Envelopes. A
+plain Amplitude at Level 0 with one enabled +1 Per note Envelope route uses
+the same gain samples with matched settings, inputs and note events.
 
 ## Controls
 

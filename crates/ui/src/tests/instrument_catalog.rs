@@ -428,7 +428,7 @@ fn catalog_keyboard_adds_selected_components_only_to_the_selected_layer() {
             .unwrap()
             .layers[1]
             .amplitude
-            .level_db = -6.0;
+            .level = 0.5;
         add_component(&mut app, &ctx, layers[1], 3);
         app.dirty = false;
         let original = serde_json::to_value(&app.session.project).unwrap();
@@ -875,7 +875,7 @@ fn adding_amplitude_envelope_replaces_plain_amplitude_and_undo_restores_it() {
     let (mut app, ctx, track, layers) = fixture(settings::ColorTheme::Dark);
     let mut instrument = app.session.project.instrument_snapshot(track).unwrap();
     instrument.layers[0].install_amplitude_envelope();
-    instrument.layers[0].amplitude.level_db = -9.0;
+    instrument.layers[0].amplitude.level = 0.35;
     let previous = instrument.layers[0].amplitude.clone();
     let order = instrument.layers[0].visible_units();
     let envelopes = instrument.layers[0].envelopes.clone();

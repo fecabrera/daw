@@ -935,8 +935,9 @@ fn layer_mixing_controls_route_stereo_and_share_track_solo_precedence() {
     // Solo excludes peer layers in this instrument, without soloing another track.
     let mut combined = original.clone();
     let instrument = combined.project.tracks[0].instrument.as_mut().unwrap();
-    let mut peer = instrument.layers[0].clone();
-    peer.id = Id::new_v4();
+    let mut peer = InstrumentLayerSettings::duplicate_group(&[&instrument.layers[0]])
+        .pop()
+        .unwrap();
     peer.oscillators[0].waveform = Waveform::Triangle;
     peer.gain_db = -6.0;
     peer.pan = 1.0;
@@ -1088,9 +1089,13 @@ fn unit_enable_states_silence_sources_bypass_adsr_and_match_playback_export() {
         let count = rate as usize;
         let mut gate_audio = vec![[0.0; 2]; count];
         Renderer::new(gate.clone()).render_offline(&mut gate_audio);
-        for (oscillator_enabled, envelope_enabled) in
-            [(false, true), (false, false), (true, false), (true, true)]
-        {
+        for (oscillator_enabled, envelope_enabled, amplitude_enabled) in [
+            (false, true, true),
+            (false, false, true),
+            (true, false, true),
+            (true, true, false),
+            (true, true, true),
+        ] {
             let mut changed = wet.clone();
             let layer = &mut changed.project.tracks[0]
                 .instrument
@@ -1099,11 +1104,12 @@ fn unit_enable_states_silence_sources_bypass_adsr_and_match_playback_export() {
                 .layers[0];
             layer.oscillator_enabled = oscillator_enabled;
             layer.envelopes[0].enabled = envelope_enabled;
+            layer.amplitude.enabled = amplitude_enabled;
             let mut audio = vec![[0.0; 2]; count];
             Renderer::new(changed.clone()).render_offline(&mut audio);
-            if !oscillator_enabled {
+            if !oscillator_enabled || (amplitude_enabled && !envelope_enabled) {
                 assert!(audio.iter().all(|frame| *frame == [0.0; 2]));
-            } else if !envelope_enabled {
+            } else if !amplitude_enabled {
                 assert_eq!(audio, gate_audio, "Bypass uses the legacy note gate");
             } else {
                 assert!(
@@ -1124,13 +1130,14 @@ fn unit_enable_states_silence_sources_bypass_adsr_and_match_playback_export() {
         }
         // Disabling one source unit must not silence another layer.
         let mut combined = gate.clone();
-        let mut peer = combined.project.tracks[0]
+        let parent = &combined.project.tracks[0]
             .instrument
             .as_ref()
             .unwrap()
-            .layers[0]
-            .clone();
-        peer.id = Id::new_v4();
+            .layers[0];
+        let peer = InstrumentLayerSettings::duplicate_group(&[parent])
+            .pop()
+            .unwrap();
         let layers = &mut combined.project.tracks[0]
             .instrument
             .as_mut()
@@ -1146,8 +1153,7 @@ fn unit_enable_states_silence_sources_bypass_adsr_and_match_playback_export() {
 
 #[test]
 fn live_unit_toggles_ramp_without_resetting_source_or_adsr_and_do_not_allocate() {
-    let gate = plan(Waveform::Sine, 48_000);
-    let mut wet = gate.clone();
+    let mut wet = plan(Waveform::Sine, 48_000);
     wet.project.tracks[0].instrument.as_mut().unwrap().layers[0].envelopes[0].settings =
         EnvelopeSettings {
             attack: EnvelopeStageSettings {
@@ -1159,13 +1165,10 @@ fn live_unit_toggles_ramp_without_resetting_source_or_adsr_and_do_not_allocate()
         };
     let mut current = Renderer::new(wet.clone());
     let mut wet_reference = Renderer::new(wet.clone());
-    let mut gate_reference = Renderer::new(gate);
     current.play();
     wet_reference.play();
-    gate_reference.play();
     for _ in 0..4000 {
         assert_eq!(current.next_sample(), wet_reference.next_sample());
-        gate_reference.next_sample();
     }
     let mut gain = 1.0;
     let mut mix = 1.0;
@@ -1194,12 +1197,11 @@ fn live_unit_toggles_ramp_without_resetting_source_or_adsr_and_do_not_allocate()
         for step in 1..=740 {
             let actual = replacement.next_sample();
             let wet_sample = wet_reference.next_sample();
-            let gate_sample = gate_reference.next_sample();
             let progress = (step as f32 / 240.0).min(1.0);
             let gain = gain + (next_gain - gain) * progress;
             let mix = mix + (next_mix - mix) * progress;
             for ch in 0..2 {
-                let expected = (gate_sample[ch] + (wet_sample[ch] - gate_sample[ch]) * mix) * gain;
+                let expected = wet_sample[ch] * mix * gain;
                 assert!(
                     (actual[ch] - expected).abs() < 1e-6,
                     "Unit toggle must retain phase and ADSR progress and ramp over 5 ms"
@@ -1659,10 +1661,15 @@ fn shared_amplitude_releases_the_last_notes_without_reviving_earlier_notes() {
 
 #[test]
 fn amplitude_envelope_matches_a_full_depth_per_note_route_without_allocating() {
-    for timing in [EnvelopeTiming::Time, EnvelopeTiming::Note] {
-        let mut routed = plan(Waveform::Sine, 48_000);
+    for (rate, timing) in SAMPLE_RATES
+        .into_iter()
+        .flat_map(|rate| [EnvelopeTiming::Time, EnvelopeTiming::Note].map(|timing| (rate, timing)))
+    {
+        let mut routed = plan(Waveform::Sine, rate);
         let layer = &mut routed.project.tracks[0].instrument.as_mut().unwrap().layers[0];
         layer.install_amplitude_envelope();
+        layer.amplitude.level = 0.0;
+        layer.amplitude.modulations[0].amount = 1.0;
         layer.envelopes[0].settings = EnvelopeSettings {
             timing,
             ..EnvelopeSettings::default()
@@ -1689,16 +1696,53 @@ fn amplitude_envelope_matches_a_full_depth_per_note_route_without_allocating() {
         actual.play();
         ALLOCATIONS.with(|count| count.set(0));
         TRACK_ALLOCATIONS.with(|enabled| enabled.set(true));
-        for frame in 0..60_000 {
+        for frame in 0..rate * 5 / 4 {
             assert_eq!(
                 actual.next_sample(),
                 reference.next_sample(),
-                "{timing:?} at {frame}"
+                "{rate} Hz {timing:?} at {frame}"
             );
         }
         TRACK_ALLOCATIONS.with(|enabled| enabled.set(false));
         assert_eq!(ALLOCATIONS.with(Cell::get), 0);
         assert!(actual.modulation_snapshot(target).is_none());
+        for frame in [rate / 8, rate + rate / 20] {
+            reference.seek(u64::from(frame));
+            actual.seek(u64::from(frame));
+            for _ in 0..(rate / 100) {
+                assert_eq!(
+                    actual.next_sample(),
+                    reference.next_sample(),
+                    "seek at {frame}"
+                );
+            }
+        }
+        if rate == 48_000 && timing == EnvelopeTiming::Time {
+            // During release, both units retire their tail once the bypass ramp ends.
+            // The public provider can continue independently after that point.
+            for enabled in [false, true] {
+                for render in [&mut actual, &mut reference] {
+                    let mut updated = render.plan.clone();
+                    updated.project.tracks[0]
+                        .instrument
+                        .as_mut()
+                        .unwrap()
+                        .layers[0]
+                        .amplitude
+                        .enabled = enabled;
+                    let mut next = Renderer::new(updated);
+                    next.inherit(render);
+                    *render = next;
+                }
+                for _ in 0..480 {
+                    let sample = actual.next_sample();
+                    assert_eq!(sample, reference.next_sample());
+                    if enabled {
+                        assert_eq!(sample, [0.0; 2], "re-enabling revived a retired tail");
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -1763,7 +1807,7 @@ fn modulation_telemetry_tracks_processed_note_values_and_preserves_audio_without
     assert!((1900.0..2100.0).contains(&values[0]), "{values:?}");
     assert_eq!(values[0], values[1]);
     let gain = observed.modulation_values(amplitude).unwrap()[0];
-    assert!((-6.2..-5.8).contains(&gain), "{gain}");
+    assert!((0.49..0.51).contains(&gain), "{gain}");
     let mut edited = plan;
     edited.project.tracks[0].instrument.as_mut().unwrap().layers[0]
         .amplitude
@@ -1773,17 +1817,14 @@ fn modulation_telemetry_tracks_processed_note_values_and_preserves_audio_without
     for _ in 0..2600 {
         assert_eq!(next.next_sample(), reference.next_sample());
     }
-    assert!(next.modulation_values(amplitude).unwrap()[0].abs() < 1e-4);
+    assert!((next.modulation_values(amplitude).unwrap()[0] - 1.0).abs() < 1e-4);
     assert!((next.modulation_values(filter).unwrap()[0] - 4000.0).abs() < 2.0);
     next.pause();
     let held = next.modulation_values(amplitude);
     next.next_sample();
     assert_eq!(next.modulation_values(amplitude), held);
     next.stop();
-    assert_eq!(
-        next.modulation_values(amplitude).unwrap()[0],
-        SILENT_GAIN_DB
-    );
+    assert_eq!(next.modulation_values(amplitude).unwrap()[0], 0.0);
     assert!(
         next.modulation_values(ModulationTarget::Amplitude {
             track,
@@ -1912,7 +1953,13 @@ fn portable_modulation_protocol_preserves_all_destination_apis_without_callback_
             present: true,
             ..Default::default()
         };
-        let mut amp = Amplitude::new(&amp_settings, context);
+        let mut amp = Amplitude::new(
+            &AmplitudeSettings {
+                level: 0.0,
+                ..amp_settings.clone()
+            },
+            context,
+        );
         let mut amp_reference = Amplitude::new(&amp_settings, context);
         let mut filter = AutoFilter::new(context, &AutoFilterSettings::default());
         let mut filter_reference = AutoFilter::new(context, &AutoFilterSettings::default());
@@ -2050,7 +2097,7 @@ fn portable_modulation_protocol_preserves_all_destination_apis_without_callback_
                     drive_amounts.map(|a| cached[0].value * (a * cached[0].weight))
                 )
             );
-            let factor = 1.0 + cached[0].weight * (cached[0].value - 1.0);
+            let factor = cached[0].weight * cached[0].value;
             assert_eq!(
                 process_modulation(&mut amp, &mut amp_routes, input[0], &[], &cached, c),
                 amp_reference.process(input[0], factor, 1.0)
@@ -3204,9 +3251,9 @@ fn unassigned_and_disabled_macro_modules_preserve_audio_and_never_extend_notes()
         .macro_module
         .enabled = true;
     Renderer::new(p).render_offline(&mut actual);
-    assert_eq!(
+    assert_ne!(
         reference, actual,
-        "Continuous value one is unity at Amplitude"
+        "Continuous value one raises the additive gain"
     );
     assert!(actual[50_000..].iter().flatten().all(|v| *v == 0.0));
 }

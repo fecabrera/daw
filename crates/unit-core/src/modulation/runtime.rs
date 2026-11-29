@@ -168,19 +168,25 @@ impl ModulationRoute {
     }
 }
 
-/// Typed, stack-owned destination inputs. Additive targets use zero as neutral;
-/// Amplitude uses the note gate with no routes. Resolve once for each destination sample.
+/// Additive amplitude offsets and the subset that can carry a voice through its note gate.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct AmplitudeModulation {
+    pub total: f32,
+    pub contour: f32,
+}
+
+/// Typed, stack-owned destination inputs. Resolve once for each destination sample.
 #[derive(Clone, Copy, Debug)]
 pub struct ModulationInputs {
     offsets: [f32; 123],
-    amplitude: f32,
+    amplitude: AmplitudeModulation,
 }
 impl ModulationInputs {
     #[inline]
-    pub fn neutral(note_gate: f32) -> Self {
+    pub fn neutral() -> Self {
         Self {
             offsets: [0.0; 123],
-            amplitude: note_gate,
+            amplitude: AmplitudeModulation::default(),
         }
     }
     #[inline]
@@ -190,7 +196,7 @@ impl ModulationInputs {
     pub fn offsets<const N: usize>(&self, parameters: [ModulationParameter; N]) -> [f32; N] {
         parameters.map(|p| self.offset(p))
     }
-    pub fn amplitude(&self) -> f32 {
+    pub fn amplitude(&self) -> AmplitudeModulation {
         self.amplitude
     }
     pub fn resolve(
@@ -210,62 +216,32 @@ impl ModulationInputs {
         shared: &[ModulationValue],
         context: ModulationContext,
     ) -> Self {
-        let gate = context.note_gate;
-        let mut inputs = Self::neutral(gate);
-        let mut per_note_delta = [0.0; 2];
-        let mut shared_delta = [0.0; 2];
-        let mut shared_release = false;
-        let mut direct = None;
-        let mut effective = 0;
-        let mut continuous = 0.0;
+        let mut inputs = Self::neutral();
         for route in routes {
             // Advance every route ramp once even if a caller supplies an unsupported target.
             let sample = route.sample_context(local, shared, context);
             if route.settings.target != target || !parameters.contains(&route.settings.parameter) {
                 continue;
             }
-            if let Some((value, amount, per_note, range, behavior, owns_release)) = sample {
+            if let Some((value, amount, per_note, _, behavior, owns_release)) = sample {
+                let offset = value * amount;
                 if let Some(index) = route.settings.parameter.offset_index() {
-                    inputs.offsets[index] += value * amount;
-                    continue;
+                    inputs.offsets[index] += offset;
+                } else if route.settings.parameter == ModulationParameter::Amplitude {
+                    let contour = behavior == ModulationBehavior::Contour;
+                    if contour && context.amplitude_note == super::AmplitudeNote::Retired {
+                        continue;
+                    }
+                    inputs.amplitude.total += offset;
+                    if contour
+                        && (context.amplitude_note == super::AmplitudeNote::Held
+                            || per_note
+                            || owns_release)
+                    {
+                        inputs.amplitude.contour += offset;
+                    }
                 }
-                if behavior == ModulationBehavior::Continuous {
-                    // Gain modulation uses a normalized cycle; additive destinations retain polarity.
-                    let normalized = match range {
-                        ModulationRange::Unipolar => value,
-                        ModulationRange::Bipolar => (value + 1.0) * 0.5,
-                    };
-                    continuous += amount * (normalized - 1.0);
-                    continue;
-                }
-                let deltas = if per_note {
-                    &mut per_note_delta
-                } else {
-                    &mut shared_delta
-                };
-                deltas[0] += amount * (value - gate);
-                deltas[1] += amount * (value - 1.0);
-                if !per_note && value > 0.0 {
-                    shared_release |= owns_release;
-                }
-                effective += 1;
-                direct = Some((value, amount, per_note));
             }
-        }
-        inputs.amplitude = if let Some((value, 1.0, true)) = direct.filter(|_| effective == 1) {
-            // Preserve legacy full-depth ADSR arithmetic exactly.
-            value.clamp(0.0, 16.0)
-        } else {
-            // Only final released voices carry a shared tail; earlier voices must not revive.
-            let (shaped, shared_factor) = if shared_release {
-                (1.0 + per_note_delta[1], gate + shared_delta[0])
-            } else {
-                (gate + per_note_delta[0], 1.0 + shared_delta[1])
-            };
-            shaped.clamp(0.0, 16.0) * shared_factor.clamp(0.0, 16.0)
-        };
-        if continuous != 0.0 {
-            inputs.amplitude *= (1.0 + continuous).clamp(0.0, 16.0);
         }
         inputs
     }
@@ -437,7 +413,7 @@ pub fn process_modulation<D: ModulationDestination>(
     if routes.is_empty() {
         // Keep destination smoothing active after routes are removed. Constant neutral
         // inputs let each unit read just its own parameters without resolving an empty graph.
-        let inputs = ModulationInputs::neutral((context.note_gate + 0.0).clamp(0.0, 16.0));
+        let inputs = ModulationInputs::neutral();
         return destination.process_with_modulation(input, &inputs, context);
     }
     let local = if destination

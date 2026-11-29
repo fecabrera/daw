@@ -24,6 +24,19 @@ pub fn voice_gain(level: f32, mix: f32, factor: f32, gate: f32) -> f32 {
     }
 }
 
+/// Apply the note gate to the additive gain, leaving room for an eligible contour tail.
+pub fn additive_voice_gain(level: f32, offset: f32, contour: f32, gate: f32) -> f32 {
+    let gain = (level + offset).clamp(0.0, 1.0);
+    let tail = gain.min(contour.clamp(0.0, 1.0));
+    if gate >= 1.0 || gain == tail {
+        gain
+    } else if gate <= 0.0 {
+        tail
+    } else {
+        tail + (gain - tail) * gate
+    }
+}
+
 pub fn wet_controls(b: [f32; 2], o: [f32; 2]) -> [f32; 2] {
     [
         if b[0] == 0.0 {

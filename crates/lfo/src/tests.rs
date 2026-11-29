@@ -403,13 +403,14 @@ fn published_depth_is_neutral_at_zero_for_amplitude_and_additive_destinations() 
                 &[value],
                 Default::default(),
             );
-            assert!((inputs.amplitude() - (1.0 - depth)).abs() < 1e-6);
             let expected_pitch = if polarity == LfoPolarity::Bipolar {
                 -depth
             } else {
                 0.0
             };
             assert_eq!(inputs.offset(ModulationParameter::Pitch), expected_pitch);
+            assert_eq!(inputs.amplitude().total, expected_pitch);
+            assert_eq!(inputs.amplitude().contour, 0.0);
         }
     }
 }

@@ -255,7 +255,7 @@ mod tests {
     }
     #[test]
     fn every_reverb_destination_fits_the_shared_offset_storage() {
-        let inputs = crate::ModulationInputs::neutral(1.0);
+        let inputs = crate::ModulationInputs::neutral();
         for p in crate::ModulationParameter::PLATE_REVERB
             .into_iter()
             .chain(crate::ModulationParameter::AMBIENT_REVERB)

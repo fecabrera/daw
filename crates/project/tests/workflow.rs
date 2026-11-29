@@ -2592,6 +2592,7 @@ fn midi_patterns_instruments_and_mixed_audio_round_trip_and_export_without_sourc
     layers[1].soloed = true;
     layers[2].muted = true;
     layers[0].envelopes[0].enabled = false;
+    layers[0].amplitude.enabled = false;
     layers[1].oscillator_enabled = false;
     layers[0].collapsed = true;
     layers[0].oscillator_collapsed = true;
