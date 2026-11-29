@@ -14,8 +14,8 @@ Output hosts shared Macro controls. Envelope and LFO components belong to the fi
 
 In Instrument, a MIDI track or beat subtrack shows its shared Macro unit below Layers in All. The unit starts empty and stays visible when no controls are installed. Each Layer tab shows its own effect chain. The beat parent uses the standard empty Layers pane. Its saved Output gain, pan, and Macro settings stay in the processing graph. The bottom Effects Lane shows the selected track or beat subtrack chain.
 
-The Output row starts with the shared Macro units at standard lane padding
-and ends at the lane toolbar. Track headers
+The Output row starts with the shared Macro unit at standard lane padding
+and uses the full lane width. Track headers
 provide gain and stereo meters, including for beat subtracks.
 
 Click a Macro component to select it. With its lane focused, Delete or Backspace removes selected components and retains their settings for catalog restoration. Use the existing component drag and copy gestures for compatible destinations. See [component selection and reordering](../editing/components.md#selecting-and-reordering-component-units).

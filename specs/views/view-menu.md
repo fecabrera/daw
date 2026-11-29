@@ -138,12 +138,11 @@ modulation buttons for audio tracks, groups, and beat parents.
   strip and a passive right header in the unit header style. Keep both within the same shell. Activating the add strip appends an empty layer and
   selects it in All. Match the outer insets of the Effects lane. Scroll
   horizontally when the headers overflow the workspace.
-  Match the standard unit strip footprint, visible card size, content
-  padding, and title font. Stack a horizontal meter
-  that shares the effect gap meter renderer, then the marked unit Gain knob,
-  the Pan knob, and the Mute and Solo buttons. Center these three control
-  rows at the shared unit strip spacing. Place the position label in the
-  footer.
+  Match the standard unit strip width, content padding, and title font.
+  Put the shared horizontal stereo meter above two standard knob rows for
+  Gain and Pan. Put the position label `L<N>` at the left of the footer and
+  compact Mute and Solo buttons at the right. Size the strip to fit the meter,
+  two knob rows, and footer with standard spacing.
   Double-click the header to open
   its numbered tab. Meter and mix controls retain their own interactions.
   Use the same press and drag states for units and layer strips. A
@@ -168,8 +167,11 @@ modulation buttons for audio tracks, groups, and beat parents.
   Center the passive titles vertically, reading from bottom to top. Reuse the
   unit title renderer and keep the neutral panel fill. Continue
   the Tracks toolbar divider under the subview tabs at the same height.
+  Extend the scrolling content and drop areas to the right edge. Use the
+  saved layer compact state for lane height. Each unit keeps its own collapse
+  control.
 - The LFOs, Envelopes, and instrument-wide Macros rows use the standard unit
-  padding from the left edge.
+  padding from the left edge and use the full available width.
 
 Instrument uses the Timeline track header controls, including a pinned Master,
 with shared vertical scroll. Both views use the same track height in the

@@ -84,7 +84,15 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     click(&mut app, mixer_toggle);
     let panel = app.effects_bounds.track_mixer;
     assert_eq!(panel.width(), 2.0 * crate::mixer::STRIP_WIDTH);
-    assert!(app.midi_editor.layer_bounds[&layer].toolbar.right() <= panel.left());
+    assert_eq!(app.midi_editor.layer_bounds[&layer].toolbar, Rect::NOTHING);
+    assert_eq!(app.midi_editor.layer_bounds[&layer].collapse, Rect::NOTHING);
+    let (owner, viewport) = app.instrument_ui.component_viewports[0];
+    assert_eq!(owner, layer);
+    assert_eq!(
+        viewport.right(),
+        app.instrument_catalog_bounds.layer_viewport.right()
+    );
+    assert!(viewport.right() <= panel.left());
 
     let [lfos, envelopes] = app.instrument_catalog_bounds.subviews;
     let [first, second] = [layer, other].map(|id| app.instrument_catalog_bounds.layer_tabs[&id]);
@@ -164,7 +172,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     );
     assert_eq!(first_mix.row.right(), second_mix.row.left());
     assert_eq!(first_mix.row.y_range(), second_mix.row.y_range());
-    for bounds in [first_mix, second_mix] {
+    for (bounds, title) in [(first_mix, "L1"), (second_mix, "L2")] {
         assert_eq!(bounds.row, bounds.label);
         assert_eq!(bounds.toolbar, Rect::NOTHING);
         assert!(
@@ -173,6 +181,23 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
                 .iter()
                 .all(|rect| rect.is_positive() && bounds.label.contains_rect(*rect))
         );
+        let [mute, solo, gain, pan] = bounds.mix_controls;
+        let gap = f32::from(theme::TOOLBAR_PADDING);
+        let margin = f32::from(daw_unit_ui::layout::PANEL_MARGIN);
+        assert_eq!(bounds.mix_meter.top(), bounds.row.top() + margin);
+        let gain_top = bounds.mix_meter.bottom() + gap;
+        let pan_top = gain_top + knobs::CHOICE_SIZE + gap;
+        assert!(gain.top() >= gain_top && gain.bottom() <= gain_top + knobs::CHOICE_SIZE);
+        assert!(pan.top() >= pan_top && pan.bottom() <= pan_top + knobs::CHOICE_SIZE);
+        assert_eq!(mute.top(), pan_top + knobs::CHOICE_SIZE + gap);
+        assert_eq!(mute.y_range(), bounds.name.y_range());
+        assert_eq!(solo.y_range(), bounds.name.y_range());
+        assert_eq!(bounds.name.right() + gap, mute.left());
+        assert_eq!(solo.right() + margin, bounds.row.right());
+        assert_eq!(solo.bottom() + margin, bounds.row.bottom());
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == title
+                && bounds.name.contains_rect(text.visual_bounding_rect()))));
     }
     let first_header = first_mix.label;
     let second_header = second_mix.label;
@@ -229,11 +254,11 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert!(app.effects_bounds.strip.is_positive());
     assert_eq!(app.effects_bounds.chain.len(), 1);
     let effect_shell = panels::unit_shell_rect(app.effects_bounds.chain[0].1);
-    assert_eq!(first_header.height(), effect_shell.height());
+    assert!(first_header.height() < effect_shell.height());
     let layer_card = daw_unit_ui::layout::unit_strip_rect(first_header);
     assert!(effect_shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Rect(rect) if effect_shell.contains_rect(rect.rect)
-            && rect.rect.size() == layer_card.size()
+            && rect.rect.width() == layer_card.width()
             && rect.corner_radius == egui::CornerRadius::same(daw_unit_ui::layout::UNIT_STRIP_CORNER_RADIUS)
             && rect.fill == theme::palette(&ctx).panel
     )));

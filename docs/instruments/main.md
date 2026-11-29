@@ -6,7 +6,7 @@ Layer sources pass through Amplitude, layer effects, and layer mix controls. Out
 
 ## Edit shared Macros
 
-Open **All** to edit the shared Macro unit below Layers. The expand/collapse button on the right shows or hides its controls. The toolbar stays at the right edge while components scroll horizontally. Output cannot be removed, renamed, or reordered.
+Open **All** to edit the shared Macro unit below Layers. Each strip shows a Value knob above its power button and name. Use the dot on the unit’s right header to show modulation controls. Scroll horizontally when the strips do not fit.
 
 Use the track header for track levels and metering. Saved Output gain and pan apply during playback.
 

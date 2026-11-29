@@ -2,6 +2,58 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Full-width numbered instrument lanes, 2026-11-29
+
+Headless checks verified that the numbered Layer and Effects lanes use the
+full canvas width. Checks covered viewport clipping, unit interactions in
+saved compact lanes, and empty lane rendering. The UI suite passed 1,131
+tests and ignored three. Formatting and strict workspace Clippy passed.
+The macOS debug app rebuilt and passed signature verification. Interactive
+macOS checks remain open.
+
+The debug and release workspace suites each passed 3,875 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Layer strip footer and full-width modulation lanes, 2026-11-29
+
+Headless checks verified two Layer knob rows beneath the stereo meter and
+`L1` and `L2` footers with Mute and Solo at the right. The checks covered
+layer numbering after reorder, double-click navigation, and independent mix
+edits. The LFO and Envelope lanes used the full width in both themes. The UI
+suite passed 1,131 tests and ignored three. Formatting and strict workspace
+Clippy passed. The macOS debug app rebuilt and passed signature verification.
+Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,875 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Macro lane height and toolbar, 2026-11-29
+
+Headless checks verified that the shared Macro lane uses the available width
+and has no right lane toolbar in either theme. The unit fits one knob row
+and its footer with modulation closed. Opening modulation restores room for
+the routing controls. The UI suite passed 1,131 tests and ignored three.
+Formatting and strict workspace Clippy passed. The macOS debug app rebuilt
+and passed signature verification. Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,875 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Instrument catalog opacity during unit presses, 2026-11-29
 
 The headless appearance check verified that a stationary installed unit

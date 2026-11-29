@@ -77,6 +77,10 @@ fn modulation_lanes_start_at_the_left_edge_without_title_panels() {
                 .unwrap()
                 .1;
             assert_eq!(viewport.left(), bounds.row.left());
+            assert_eq!(viewport.right(), bounds.row.right());
+            assert_eq!(bounds.row.height(), panels::unit_height(false));
+            assert_eq!(bounds.toolbar, Rect::NOTHING);
+            assert_eq!(bounds.collapse, Rect::NOTHING);
             let header_bottom = app.instrument_catalog_bounds.track_column.top() + toolbars::HEIGHT;
             assert_eq!(bounds.row.top(), header_bottom);
             assert!(shapes.iter().any(|item| matches!(&item.shape,
@@ -185,7 +189,7 @@ fn macro_drags_keep_empty_layers_hidden_and_allow_drops_on_numbered_tabs() {
 }
 
 #[test]
-fn macros_lane_has_no_audio_controls_in_either_row_size() {
+fn macros_lane_has_one_knob_row_and_uses_full_width() {
     use crate::instrument_workspace::InstrumentSubview;
 
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
@@ -201,16 +205,26 @@ fn macros_lane_has_no_audio_controls_in_either_row_size() {
         output.macro_module.add();
         app.set_instrument_subview(InstrumentSubview::All, &ctx);
         let size = Vec2::new(1280.0, 800.0);
-        for compact in [true, false] {
+        for routes_open in [false, true] {
+            let instrument = app.session.project.instrument_settings_mut(track).unwrap();
+            instrument.main.macro_module.modulation_open = routes_open;
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
             let bounds = &app.instrument_ui.macro_bounds;
-            assert_eq!(bounds.row.height(), panels::unit_height(compact));
-            super::instrument_lane_toolbar::assert_toolbar(
-                bounds.row,
-                bounds.left_padding(),
-                bounds.toolbar,
-                bounds.collapse,
+            let full_height = panels::unit_height(false);
+            let expected = if routes_open {
+                full_height
+            } else {
+                full_height - 2.0 * (knobs::CHOICE_SIZE + f32::from(theme::TOOLBAR_PADDING))
+            };
+            assert_eq!(bounds.row.height(), expected);
+            assert_eq!(
+                bounds.macro_unit.height(),
+                expected - 2.0 * panels::UNIT_VERTICAL_MARGIN
             );
+            assert_eq!(bounds.toolbar, Rect::NOTHING);
+            assert_eq!(bounds.collapse, Rect::NOTHING);
+            let viewport = app.instrument_ui.component_viewports[0].1;
+            assert_eq!(viewport.x_range(), bounds.row.x_range());
             let padding = bounds.left_padding();
             assert!(!shapes.iter().any(|item| match &item.shape {
                 egui::Shape::Rect(shape) => padding.contains_rect(shape.rect),
@@ -226,10 +240,6 @@ fn macros_lane_has_no_audio_controls_in_either_row_size() {
             let output = &app.session.project.instrument_settings(track).unwrap().main;
             assert_eq!(output.gain_db, -6.0);
             assert_eq!(output.pan, 0.25);
-            if compact {
-                let collapse = bounds.collapse.center();
-                click(&mut app, &ctx, collapse, false);
-            }
         }
     }
 }

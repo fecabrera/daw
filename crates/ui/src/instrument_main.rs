@@ -66,8 +66,9 @@ impl DawUi {
         if always_visible && !bus.macro_module.present {
             units.push(daw_core::InstrumentComponent::Macros);
         }
-        let compact = bus.collapsed;
-        let height = panels::unit_height(compact);
+        let show_toolbar = subview.combined_modulation();
+        let compact = show_toolbar && bus.collapsed;
+        let height = rect.height();
         let mut child = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt((track, bus.id, "main"))
@@ -116,23 +117,28 @@ impl DawUi {
         child.add_enabled_ui(enabled, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                let toolbar = lane_toolbar::bounds(rect);
-                let collapse = lane_toolbar::show(
-                    ui, toolbar, &mut bus.collapsed,
-                    !self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
-                        && self.editing_enabled() && ui.input(|input| input.focused),
-                    [icons::Lucide::ArrowDownFromLine, icons::Lucide::ArrowUpFromLine],
-                    ["Expand modulation lane", "Collapse modulation lane"],
-                );
-                if collapse.clicked() { ui.ctx().request_repaint(); }
-                #[cfg(test)]
-                {
-                    bounds.collapse = collapse.rect;
-                    bounds.toolbar = toolbar;
-                }
+                let content_right = if !show_toolbar {
+                    rect.right()
+                } else {
+                    let toolbar = lane_toolbar::bounds(rect);
+                    let collapse = lane_toolbar::show(
+                        ui, toolbar, &mut bus.collapsed,
+                        !self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
+                            && self.editing_enabled() && ui.input(|input| input.focused),
+                        [icons::Lucide::ArrowDownFromLine, icons::Lucide::ArrowUpFromLine],
+                        ["Expand modulation lane", "Collapse modulation lane"],
+                    );
+                    if collapse.clicked() { ui.ctx().request_repaint(); }
+                    #[cfg(test)]
+                    {
+                        bounds.collapse = collapse.rect;
+                        bounds.toolbar = toolbar;
+                    }
+                    toolbar.left()
+                };
 
                 let components = egui::ScrollArea::horizontal()
-                    .max_width((toolbar.left() - ui.next_widget_position().x).max(0.0))
+                    .max_width((content_right - ui.next_widget_position().x).max(0.0))
                     .id_salt(("main-units", subview))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
@@ -183,7 +189,7 @@ impl DawUi {
                                             layer: bus.id, sources, available: provider_sources, live: &live,
                                             name_edit: &mut self.instrument_ui.macro_name_edit, always_visible,
                                         }).and_then(|unit| {
-                                            #[cfg(test)] { bounds.macro_unit = panels::unit_shell_rect(unit.response.rect); }
+                                            #[cfg(test)] { bounds.macro_unit = unit.response.rect; }
                                             if installed {
                                                 self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track, bus.id, component);
                                             }
@@ -206,7 +212,6 @@ impl DawUi {
                     });
                 let viewport = Rect::from_min_size(components.inner_rect.min, Vec2::new(components.inner_rect.width(), height)).intersect(components.inner_rect).intersect(ui.clip_rect());
                 self.instrument_ui.component_viewports.push((bus.id,viewport));
-                ui.advance_cursor_after_rect(toolbar);
             });
         });
         panels::ControlPanel::row_dividers(ui, rect, top_divider, false);

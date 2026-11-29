@@ -6,7 +6,11 @@ use crate::{
 use daw_core::{InstrumentLayerSettings, TrackKind};
 
 const MIX_HEADER_GAP: f32 = theme::TOOLBAR_PADDING as f32;
-const MIX_HEADER_HEIGHT: f32 = panels::expanded_unit_shell_height();
+const MIX_CONTROL_HEIGHT: f32 = meters::HORIZONTAL_STEREO_HEIGHT
+    + 2.0 * knobs::CHOICE_SIZE
+    + 3.0 * MIX_HEADER_GAP
+    + icons::COMPACT_BUTTON_SIZE;
+const MIX_HEADER_HEIGHT: f32 = MIX_CONTROL_HEIGHT + 2.0 * daw_unit_ui::layout::PANEL_MARGIN as f32;
 
 pub(super) fn lane_title_panel(ui: &mut egui::Ui, height: f32, title: &str) -> Rect {
     let (panel, _) = ui.allocate_exact_size(
@@ -404,6 +408,7 @@ impl DawUi {
         let subview = self.instrument_subview;
         let overview = subview == InstrumentSubview::All;
         let modulation_rows = overview || subview.is_modulation();
+        let full_width_rows = subview.uses_track_column();
         let overview_selection = overview.then(|| {
             (
                 self.instrument_ui.selected_layer,
@@ -467,9 +472,10 @@ impl DawUi {
                         remove_layer = self.instrument_mix_overview(ui, track.id, &mut settings);
                     }
                     let mut render_bus = |app: &mut Self, ui: &mut egui::Ui, bus: &mut daw_core::InstrumentBusSettings, kind| {
+                        let height = if overview { crate::macro_panel::lane_height(&bus.macro_module) } else { panels::unit_height(!full_width_rows && bus.collapsed) };
                         let rect = Rect::from_min_size(
                             ui.next_widget_position(),
-                            Vec2::new(ui.available_width(), panels::unit_height(bus.collapsed)),
+                            Vec2::new(ui.available_width(), height),
                         );
                         app.instrument_main(
                             ui,
@@ -516,8 +522,8 @@ impl DawUi {
                             egui::UiStackInfo::default().with_tag(panels::SHARED_LEFT_BORDER_TAG)
                         ), |ui| {
                             // Use one presentation snapshot for the entire frame.
-                            let compact = layer.collapsed;
-                            let height = panels::unit_height(compact);
+                            let compact = !overview && layer.collapsed;
+                            let height = if overview { crate::macro_panel::lane_height(&layer.macro_module) } else { panels::unit_height(compact) };
                             let mut layer_click_allowed = false;
                             let row = ui
                                 .add_enabled_ui(self.component_drag.as_ref().is_none_or(|d| !d.active), |ui| {
@@ -529,16 +535,18 @@ impl DawUi {
                                         if selected && show_mix {
                                             ui.painter().rect_filled(lane, 0.0, theme::selected_track_background(ui.ctx()));
                                         }
-                                        let toolbar = lane_toolbar::bounds(lane);
-                                        let collapse = lane_toolbar::show(
+                                        let toolbar = if full_width_rows { Rect::NOTHING } else { lane_toolbar::bounds(lane) };
+                                        let collapse_bounds = if full_width_rows { Rect::NOTHING } else {
+                                            let collapse = lane_toolbar::show(
                                             ui, toolbar, &mut layer.collapsed,
                                             !self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
                                                 && self.editing_enabled() && ui.input(|input| input.focused),
                                             [icons::Lucide::ArrowDownFromLine, icons::Lucide::ArrowUpFromLine],
                                             ["Expand layer", "Collapse layer"],
-                                        );
-                                        let collapse_bounds = collapse.rect;
-                                        if collapse.clicked() { ui.ctx().request_repaint(); }
+                                            );
+                                            if collapse.clicked() { ui.ctx().request_repaint(); }
+                                            collapse.rect
+                                        };
                                         let (label, response) = if show_mix {
                                             let panel = ui.allocate_exact_size(
                                                 Vec2::new(layer_header_width, height),
@@ -680,7 +688,7 @@ impl DawUi {
                                         );
 
                                         let components = egui::ScrollArea::horizontal()
-                                            .max_width((toolbar.left() - ui.next_widget_position().x).max(0.0))
+                                            .max_width(((if full_width_rows { lane.right() } else { toolbar.left() }) - ui.next_widget_position().x).max(0.0))
                                             .id_salt(("layer-units", subview))
                                             .auto_shrink([false, true])
                                             .show(ui, |ui| {
@@ -814,7 +822,7 @@ impl DawUi {
                                         if !layer_page || subview == InstrumentSubview::Sources {
                                             self.instrument_ui.component_viewports.push((layer.id,viewport));
                                         }
-                                        ui.advance_cursor_after_rect(toolbar);
+                                        ui.advance_cursor_after_rect(if full_width_rows { lane } else { toolbar });
                                         #[cfg(test)]
                                         {
                                             if !layer_page || subview == InstrumentSubview::Sources {
@@ -962,8 +970,12 @@ impl DawUi {
             .map(|(id, rect)| {
                 (
                     *id,
-                    Rect::from_min_max(rect.min, lane_toolbar::bounds(*rect).left_bottom())
-                        .intersect(scroll.inner_rect),
+                    (if full_width_rows {
+                        *rect
+                    } else {
+                        Rect::from_min_max(rect.min, lane_toolbar::bounds(*rect).left_bottom())
+                    })
+                    .intersect(scroll.inner_rect),
                 )
             })
             .collect();
@@ -1099,7 +1111,7 @@ impl DawUi {
                                         |ui| {
                                             panels::unit_add_strip(
                                                 ui,
-                                                panels::unit_control_height(),
+                                                MIX_CONTROL_HEIGHT,
                                                 "Add layer",
                                             )
                                             .inner
@@ -1175,71 +1187,67 @@ impl DawUi {
         let strip = ui.scope_builder(
             egui::UiBuilder::new().sense(Sense::click_and_drag()),
             |ui| {
-                panels::unit_strip(
-                    ui,
-                    panels::unit_control_height(),
-                    egui::UiBuilder::new(),
-                    |ui| {
-                        ui.spacing_mut().item_spacing.y = MIX_HEADER_GAP;
-                        let content = ui.min_rect();
-                        let (meter, gain, pan, [mute, solo]) = ui
-                            .add_enabled_ui(mixing_enabled, |ui| {
-                                let meter = meters::horizontal_stereo_held(
-                                    ui,
-                                    content.width(),
-                                    self.output
-                                        .as_ref()
-                                        .and_then(|out| out.layer_meter(track, layer.id)),
-                                )
-                                .rect;
-                                let gain = knobs::row(
-                                    ui,
-                                    &mut layer.gain_db,
-                                    knobs::CHOICE_SIZE,
-                                    knobs::gain_with_markers,
-                                )
-                                .rect;
-                                let pan = rows::centered(ui, knobs::CHOICE_SIZE, |ui| {
-                                    ui.set_min_height(knobs::CHOICE_SIZE);
-                                    ui.add_space((ui.available_width() - knobs::SIZE) * 0.5);
-                                    knobs::pan(ui, &mut layer.pan).rect
-                                })
-                                .inner;
-                                // Keep the unit row center without reserving empty space below the buttons.
-                                ui.add_space((knobs::CHOICE_SIZE - toolbars::CONTROL_HEIGHT) * 0.5);
-                                let buttons = rows::centered(ui, toolbars::CONTROL_HEIGHT, |ui| {
-                                    let width =
-                                        2.0 * toolbars::CONTROL_HEIGHT + rows::GROUP_DIVIDER_WIDTH;
-                                    ui.add_space((ui.available_width() - width) * 0.5);
-                                    mix_controls::mute_solo(
-                                        ui,
-                                        &mut layer.muted,
-                                        &mut layer.soloed,
-                                        ["Mute layer", "Solo layer within this instrument"],
-                                    )
-                                    .map(|button| button.rect)
-                                })
-                                .inner;
-                                (meter, gain, pan, buttons)
+                panels::unit_strip(ui, MIX_CONTROL_HEIGHT, egui::UiBuilder::new(), |ui| {
+                    ui.spacing_mut().item_spacing.y = MIX_HEADER_GAP;
+                    let content = ui.min_rect();
+                    let (meter, gain, pan, [mute, solo], title) = ui
+                        .add_enabled_ui(mixing_enabled, |ui| {
+                            let meter = meters::horizontal_stereo_held(
+                                ui,
+                                content.width(),
+                                self.output
+                                    .as_ref()
+                                    .and_then(|out| out.layer_meter(track, layer.id)),
+                            )
+                            .rect;
+                            let gain = knobs::row(
+                                ui,
+                                &mut layer.gain_db,
+                                knobs::CHOICE_SIZE,
+                                knobs::gain_with_markers,
+                            )
+                            .rect;
+                            let pan = rows::centered(ui, knobs::CHOICE_SIZE, |ui| {
+                                ui.set_min_height(knobs::CHOICE_SIZE);
+                                ui.add_space((ui.available_width() - knobs::SIZE) * 0.5);
+                                knobs::pan(ui, &mut layer.pan).rect
                             })
                             .inner;
-                        let title = Rect::from_min_max(
-                            Pos2::new(
-                                content.left(),
-                                content.bottom() - icons::COMPACT_BUTTON_SIZE,
-                            ),
-                            content.max,
-                        );
-                        ui.painter().text(
-                            title.center(),
-                            egui::Align2::CENTER_CENTER,
-                            &label,
-                            crate::fonts::semibold(panels::HEADER_FONT_SIZE),
-                            theme::palette(ui.ctx()).text,
-                        );
-                        (meter, gain, pan, mute, solo, title)
-                    },
-                )
+                            let size = icons::COMPACT_BUTTON_SIZE;
+                            let (buttons, title) = rows::left_aligned(ui, size, |ui| {
+                                let start = ui.next_widget_position();
+                                let width = 2.0 * size + rows::GROUP_DIVIDER_WIDTH;
+                                ui.add_space((ui.available_width() - width).max(0.0));
+                                let buttons = mix_controls::mute_solo_with_size(
+                                    ui,
+                                    &mut layer.muted,
+                                    &mut layer.soloed,
+                                    ["Mute layer", "Solo layer within this instrument"],
+                                    size,
+                                )
+                                .map(|button| button.rect);
+                                let title = Rect::from_min_max(
+                                    Pos2::new(start.x, buttons[0].top()),
+                                    Pos2::new(
+                                        buttons[0].left() - MIX_HEADER_GAP,
+                                        buttons[0].bottom(),
+                                    ),
+                                );
+                                (buttons, title)
+                            })
+                            .inner;
+                            (meter, gain, pan, buttons, title)
+                        })
+                        .inner;
+                    ui.painter_at(title).text(
+                        title.left_center(),
+                        egui::Align2::LEFT_CENTER,
+                        format!("L{}", index + 1),
+                        crate::fonts::semibold(panels::HEADER_FONT_SIZE),
+                        theme::palette(ui.ctx()).text,
+                    );
+                    (meter, gain, pan, mute, solo, title)
+                })
                 .inner
                 .inner
             },

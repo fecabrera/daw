@@ -14,7 +14,7 @@ pub(super) fn mute_solo(
 ) -> [Response; 2] {
     mute_solo_with_size(ui, muted, soloed, tooltips, toolbars::CONTROL_HEIGHT)
 }
-fn mute_solo_with_size(
+pub(super) fn mute_solo_with_size(
     ui: &mut Ui,
     muted: &mut bool,
     soloed: &mut bool,

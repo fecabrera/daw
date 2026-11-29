@@ -729,24 +729,25 @@ fn layer_mix_controls_stack_and_edit_only_their_layer() {
         );
         let title_font = crate::fonts::semibold(panels::HEADER_FONT_SIZE);
         assert!(shapes.iter().any(|shape| matches!(&shape.shape,
-            egui::Shape::Text(text) if text.galley.text() == "Layer 1"
+            egui::Shape::Text(text) if text.galley.text() == "L1"
                 && bounds.name.contains(text.visual_bounding_rect().center())
                 && text.galley.job.sections.iter().all(|section| section.format.font_id == title_font)
         )));
         let [mute, solo, gain, pan] = bounds.mix_controls;
-        assert_eq!(mute.size(), Vec2::splat(toolbars::CONTROL_HEIGHT));
+        assert_eq!(mute.size(), Vec2::splat(icons::COMPACT_BUTTON_SIZE));
         assert_eq!(solo.size(), mute.size());
         assert_eq!(mute.center().y, solo.center().y);
         assert!(bounds.mix_meter.bottom() < gain.top());
         assert!(gain.bottom() < pan.top());
         assert!(pan.bottom() < mute.top());
-        assert!(mute.bottom() < bounds.name.top());
-        let row_step = knobs::CHOICE_SIZE + f32::from(theme::TOOLBAR_PADDING);
+        assert_eq!(mute.y_range(), bounds.name.y_range());
+        let gap = f32::from(theme::TOOLBAR_PADDING);
+        assert_eq!(bounds.name.right() + gap, mute.left());
+        let row_step = knobs::CHOICE_SIZE + gap;
         assert_eq!(pan.center().y - gain.center().y, row_step);
-        assert_eq!(mute.center().y - pan.center().y, row_step);
         assert_eq!(
-            (mute.center().x + solo.center().x) * 0.5,
-            bounds.label.center().x
+            mute.center().y - pan.center().y,
+            (knobs::CHOICE_SIZE + icons::COMPACT_BUTTON_SIZE) * 0.5 + gap
         );
         for label in ["0.0 dB", "−∞", "+12"] {
             assert!(
@@ -763,6 +764,7 @@ fn layer_mix_controls_stack_and_edit_only_their_layer() {
         assert_eq!(bounds.mix_meter.x_range(), content.x_range());
         assert_eq!(bounds.mix_meter.top(), content.top());
         assert_eq!(bounds.name.bottom(), content.bottom());
+        assert_eq!(solo.right(), content.right());
         assert_eq!(gain.center().x, bounds.label.center().x);
         assert_eq!(pan.center().x, bounds.label.center().x);
         assert!(bounds.mix_meter.width() > bounds.mix_meter.height());
@@ -884,7 +886,7 @@ fn layer_labels_follow_positions_and_double_click_opens_the_numbered_tab() {
     );
     for (index, layer) in expected.iter().enumerate() {
         let bounds = app.midi_editor.layer_bounds[&layer.id].name;
-        let label = format!("Layer {}", index + 1);
+        let label = format!("L{}", index + 1);
         assert!(shapes.iter().any(|shape| matches!(&shape.shape,
             egui::Shape::Text(text) if text.galley.text() == label
                 && bounds.contains(text.visual_bounding_rect().center())
@@ -1651,7 +1653,10 @@ fn instrument_rows_stay_blank_until_components_are_added_from_the_catalog() {
         assert!(app.instrument_catalog_bounds.layer_add_tab.is_positive());
         let blank = Rect::from_min_max(
             Pos2::new(bounds.label.right(), bounds.row.top()),
-            Pos2::new(bounds.toolbar.left(), bounds.row.bottom()),
+            Pos2::new(
+                app.instrument_catalog_bounds.layer_viewport.right(),
+                bounds.row.bottom(),
+            ),
         )
         .shrink(2.0);
         assert!(!shapes.iter().any(|s| matches!(&s.shape,

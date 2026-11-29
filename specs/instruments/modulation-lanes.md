@@ -8,7 +8,7 @@ One instrument owns two fixed lanes: LFO and Envelope. Store them separately fro
 
 These are control lanes, not audio buses. The LFO lane permits only LFO settings; Envelope permits only Envelope settings, including Per note mode. Reject effects, Macro controls, non-neutral audio mix fields and duplicate owner/provider IDs. They do not participate in audio summing, layer solo, latency alignment or audio level metering. Regular audio layers and Output retain their existing processing order and mix behavior.
 
-Reuse the Output row implementation for horizontally scrolling units, power actions, component selection and the right toolbar. Give LFOs and Envelopes their own subviews. Place the shared Macro unit below Layers in All. Start their unit rows at the left edge with standard padding. Their toolbar uses the regular layer expand and collapse directions. Compact state is saved independently of unit collapse. Use the shared row divider so adjacent rows share one border pixel.
+Reuse the Output row implementation for horizontally scrolling units, power actions and component selection. Give LFOs and Envelopes their own full-width subviews at the standard expanded lane height. Retain their saved lane compact flag for older projects and preserve each unit’s header collapse control. Place the shared Macro unit below Layers in All. All Macro rows use the full lane width and size to their controls. Start the instrument-wide rows at the left edge with standard padding. Use the shared row divider so adjacent rows share one border pixel.
 
 ## Catalog and installed gestures
 

@@ -4,6 +4,22 @@ use daw_core::{Id, MacroInstance, MacroModuleSettings, ModulationParameter};
 use daw_unit_core::ModulationScope;
 use egui::{Ui, Vec2};
 
+const STRIP_PADDING: i8 = daw_unit_ui::layout::PANEL_MARGIN;
+
+pub(super) fn lane_height(module: &MacroModuleSettings) -> f32 {
+    if module.present
+        && module.modulation_open
+        && !module.collapsed
+        && module.controls.iter().any(|control| control.present)
+    {
+        return panels::unit_height(false);
+    }
+    knobs::CHOICE_SIZE
+        + f32::from(theme::TOOLBAR_PADDING)
+        + icons::COMPACT_BUTTON_SIZE
+        + 2.0 * (f32::from(STRIP_PADDING) + panels::UNIT_VERTICAL_MARGIN)
+}
+
 pub(super) struct Controls<'a> {
     pub layer: Id,
     pub sources: &'a [modulation_panel::Source],
@@ -129,6 +145,8 @@ pub(super) fn unit(
     let mut enabled = is_enabled;
     let mut collapsed = module.collapsed;
     let open = installed && module.modulation_open;
+    let strip_height = height - 2.0 * panels::UNIT_VERTICAL_MARGIN;
+    let body_height = strip_height - 2.0 * f32::from(STRIP_PADDING);
     let mut add = false;
     let mut remove = None;
     // An empty component still needs room for separate header power and modulation controls.
@@ -149,17 +167,20 @@ pub(super) fn unit(
                     let live = controls.live.iter().find(|(id, _)| *id == control.id).map(|(_, v)| *v);
                     let marker = modulation_panel::marker(&routes, controls.sources, ModulationParameter::MacroValue,
                         control.settings.value, is_enabled && control.enabled, None, [live, None]);
-                    let strip = ui.scope_builder(egui::UiBuilder::new().id_salt(control.id).sense(egui::Sense::click_and_drag()), |ui| daw_unit_ui::layout::unit_strip_frame(ui).inner_margin(10).show(ui, |ui| {
+                    let strip = ui.scope_builder(egui::UiBuilder::new().id_salt(control.id).sense(egui::Sense::click_and_drag()), |ui| daw_unit_ui::layout::unit_strip_frame(ui).inner_margin(STRIP_PADDING).show(ui, |ui| {
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                             ui.spacing_mut().item_spacing.y = f32::from(theme::TOOLBAR_PADDING);
-                            ui.set_width(crate::midi_editor::UNIT_STRIP_WIDTH - 20.0);
-                            ui.set_min_height(envelope_panel::body_height(compact));
+                            ui.set_width(crate::midi_editor::UNIT_STRIP_WIDTH - 2.0 * f32::from(STRIP_PADDING));
+                            ui.set_min_height(body_height);
                             let mut responses = Vec::with_capacity(3);
                             if !compact {
                                 responses.push(knobs::row(ui, &mut control.settings.value, knobs::CHOICE_SIZE, |ui, value|
                                     ui.add(knobs::Knob::new(value, crate::parameter_knobs::destination(ModulationParameter::MacroValue))
                                         .modulated(marker.as_ref(), &mut module.modulation_open))));
-                                for _ in 0..2 { ui.allocate_exact_size(Vec2::new(ui.available_width(), knobs::CHOICE_SIZE), egui::Sense::hover()); }
+                            }
+                            if !compact {
+                                let gap = body_height - knobs::CHOICE_SIZE - f32::from(theme::TOOLBAR_PADDING) - icons::COMPACT_BUTTON_SIZE;
+                                if gap > 0.0 { ui.add_space(gap); }
                             }
                             let footer = rows::centered(ui, if compact { envelope_panel::body_height(true) } else { icons::COMPACT_BUTTON_SIZE }, |ui| {
                                 let name = control.display_name(index).into_owned();
@@ -191,7 +212,7 @@ pub(super) fn unit(
 
                 }
                 add = daw_unit_ui::layout::unit_add_button(ui, "Add macro",
-                    Vec2::new(add_width, envelope_panel::body_height(compact) + 20.0)).clicked();
+                    Vec2::new(add_width, strip_height)).clicked();
                 if open {
 
                     let targets = modulation_targets(module);

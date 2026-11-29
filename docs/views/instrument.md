@@ -36,7 +36,7 @@ horizontal slider and Fit All Clips are available in Timeline.
 
 ## Instrument tabs
 
-**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. Headers in **All** show **Layer 1**, **Layer 2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
+**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. The footers in **All** show **L1**, **L2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
 
 **LFOs** and **Envelopes** stay visible beside the layer tabs. In **All**, the shared Macro unit sits below Layers and starts empty. Use its Plus button to add the first Macro. Layers with Macros have their own rows below the shared unit. Drop a Macro on a numbered layer tab to add it to that layer.
 
@@ -65,7 +65,7 @@ A new MIDI track starts with a sine-wave Oscillator in Layer 1. Play MIDI notes 
 
 The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add Macros in **All**, sources and processors on a numbered tab, and LFOs or envelopes on their matching tabs.
 
-Layer strips in **All** match the size, padding, and title size of the strips in an expanded effect unit. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
+Layer strips in **All** use the width, padding, and title size of effect unit strips. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
 
 Right-click a layer tab for **Duplicate**, **Mute**, **Solo**, or **Delete**. These actions apply to the clicked layer.
 
@@ -92,7 +92,7 @@ accept source or file drops. Failed or cancelled preparation retains the layer.
 
 ### Layer levels
 
-In **All**, each header shows a horizontal stereo meter styled like the meters between effects, a Gain knob with dB markings, a Pan knob, the **M** and **S** buttons, then the layer title. The Gain, Pan, and M/S rows use the same spacing as unit controls. Hover or drag a knob to see its value. Solo applies among the layers of that instrument. The meter shows the layer signal after effects, gain, pan, mute, and solo. Each rail turns red when its level exceeds 0 dBFS. On a numbered tab, the Layer and Effects lanes have expand/collapse buttons on their right toolbars. The toolbars stay at the right while components scroll horizontally.
+In **All**, each strip shows a horizontal stereo meter above two knob rows, **Gain** and **Pan**. The footer shows the layer number on the left and **M** and **S** on the right. Hover or drag a knob to see its value. Solo applies among the layers of that instrument. The meter shows the layer signal after effects, gain, pan, mute, and solo. Each rail turns red when its level exceeds 0 dBFS. On a numbered tab, scroll the Layer or Effects lane horizontally when units do not fit. Double-click a unit’s left header to collapse or expand that unit.
 
 Layer meters show the shared held-peak marker for each stereo
 channel. Peaks remain visible when the signal becomes silent. Click either

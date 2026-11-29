@@ -155,7 +155,10 @@ fn lane_toolbars_reject_catalog_drops_and_dialog_blocked_toggles() {
     app.instrument_catalog_visible = true;
     let ctx = context();
     app.set_view_mode(ViewMode::Instrument, &ctx);
-    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
+    app.set_instrument_subview(
+        crate::instrument_workspace::InstrumentSubview::Sources,
+        &ctx,
+    );
     frame(&mut app, &ctx, vec![]);
     let layer = app.session.project.tracks[0]
         .instrument
@@ -209,7 +212,7 @@ fn lane_toolbars_reject_catalog_drops_and_dialog_blocked_toggles() {
 }
 
 #[test]
-fn selected_effect_outlines_stop_at_their_lane_toolbar() {
+fn numbered_layer_effect_outlines_stop_at_the_full_width_canvas_edge() {
     let mut app = DawUi::default();
     let track = app.session.project.add_midi_track().unwrap();
     let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
@@ -220,18 +223,9 @@ fn selected_effect_outlines_stop_at_their_lane_toolbar() {
     let size = Vec2::new(1280.0, 1100.0);
     ctx.data_mut(|data| data.insert_temp(egui::Id::new("test-frame-size"), size));
     app.set_view_mode(ViewMode::Instrument, &ctx);
-    app.set_instrument_subview(
-        crate::instrument_workspace::InstrumentSubview::Effects,
-        &ctx,
-    );
+    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
     frame(&mut app, &ctx, vec![]);
-    let viewport = app
-        .instrument_ui
-        .component_viewports
-        .iter()
-        .find(|(id, _)| *id == owner)
-        .unwrap()
-        .1;
+    let viewport = app.instrument_catalog_bounds.layer_viewport;
     let (_, effect, rect) = app
         .instrument_ui
         .effect_slots
@@ -240,7 +234,7 @@ fn selected_effect_outlines_stop_at_their_lane_toolbar() {
             *id == owner && r.left() < viewport.right() && r.right() > viewport.right()
         })
         .copied()
-        .expect("partly visible effect at the toolbar edge");
+        .expect("partly visible effect at the canvas edge");
     let point = unit_slot_point(rect);
     super::instrument_catalog::click(&mut app, &ctx, point, false);
     assert!(app.selected_effects.contains(&effect));
