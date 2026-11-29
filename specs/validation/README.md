@@ -2,6 +2,25 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Continuous Transport LFO across loops, 2026-11-29
+
+Renderer checks matched LFO-driven parameter values against uninterrupted
+playback through repeated loop wraps and note-ons in Hz and Note modes,
+with and without Rate modulation. The checks counted zero allocations
+in the sample loop and verified that an explicit seek reanchors the phase.
+A clock test verified that wraps accumulate the musical duration of a loop
+that spans a tempo change. Formatting, strict workspace Clippy, and the
+CLI smoke check passed. The macOS debug app rebuilt and passed signature
+verification. Interactive audio-device checks remain open.
+
+The debug and release workspace suites each passed 3,877 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Full-width numbered instrument lanes, 2026-11-29
 
 Headless checks verified that the numbered Layer and Effects lanes use the

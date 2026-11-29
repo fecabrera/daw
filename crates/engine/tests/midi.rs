@@ -2108,17 +2108,87 @@ fn lfo_fanout_has_live_export_block_seek_and_loop_parity_without_extending_note_
             for sample in &mut first {
                 *sample = looping.next_sample();
             }
-            // The existing loop crossfade and effect history settle after the boundary.
+            // Note-triggered modes repeat once the loop crossfade and effect history settle.
             for (i, sample) in first.iter().enumerate() {
                 let actual = looping.next_sample();
                 assert!(actual.iter().all(|s| s.is_finite()));
-                if i > 2400 {
+                if restart != LfoRestart::Transport && i > 2400 {
                     assert!((actual[0] - sample[0]).abs() < 1e-5, "loop {i}");
                 }
             }
         }
     }
 }
+
+#[test]
+fn transport_lfo_keeps_phase_through_loop_wraps_and_note_ons() {
+    use daw_engine::ModulationTarget;
+
+    let start = 333;
+    let end = 13_451;
+    for rate_mode in [LfoRateMode::Hz, LfoRateMode::Note] {
+        for modulated_rate in [false, true] {
+            let mut linear_plan = lfo_plan(LfoRestart::Transport, LfoPolarity::Bipolar);
+            let track = &mut linear_plan.project.tracks[0];
+            let target = ModulationTarget::Effect(track.effects[0].id);
+            let instrument = track.instrument.as_mut().unwrap();
+            let lfo = &mut instrument.layers[0].lfos[0];
+            lfo.settings.rate_mode = rate_mode;
+            if modulated_rate {
+                let mut source = LfoInstance::default();
+                source.settings.rate_mode = LfoRateMode::Hz;
+                source.settings.rate_hz = 1.25;
+                let mut route = Modulation::new(ModulationParameter::LfoRate);
+                route.source = Some(ModulationSourceId {
+                    layer: instrument.main.id,
+                    unit: source.id,
+                });
+                route.amount = 1.0;
+                lfo.modulations.push(route);
+                instrument.main.lfos.push(source);
+            }
+            linear_plan.project.validate().unwrap();
+            let mut loop_plan = linear_plan.clone();
+            loop_plan.project.transport.r#loop = Loop {
+                enabled: true,
+                start_frame: start,
+                end_frame: end,
+            };
+            let mut linear = Renderer::new(linear_plan);
+            let mut looping = Renderer::new(loop_plan);
+            for renderer in [&mut linear, &mut looping] {
+                renderer.seek(start);
+                renderer.play();
+            }
+
+            ALLOCATIONS.with(|v| v.set(0));
+            TRACK_ALLOCATIONS.with(|v| v.set(true));
+            for elapsed in 0..(end - start) * 3 {
+                linear.next_sample();
+                looping.next_sample();
+                let expected = linear.modulation_values(target).unwrap()[0];
+                let actual = looping.modulation_values(target).unwrap()[0];
+                assert!(
+                    (expected - actual).abs() <= expected.abs() * 1e-6,
+                    "{rate_mode:?}, modulated {modulated_rate}, elapsed {elapsed}: {expected} vs {actual}"
+                );
+            }
+            TRACK_ALLOCATIONS.with(|v| v.set(false));
+            assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+
+            for renderer in [&mut linear, &mut looping] {
+                renderer.seek(start + 500);
+                renderer.next_sample();
+            }
+            assert_eq!(
+                linear.modulation_values(target).unwrap()[0],
+                looping.modulation_values(target).unwrap()[0],
+                "a seek reanchors the LFO after looping"
+            );
+        }
+    }
+}
+
 #[test]
 fn adding_and_retargeting_lfos_retains_note_phase_and_callback_storage() {
     let p = lfo_plan(LfoRestart::Retrigger, LfoPolarity::Bipolar);
@@ -2758,6 +2828,15 @@ fn modulated_lfos_match_live_export_blocks_and_graph_order_without_callback_allo
     Renderer::new(reordered).render_offline(&mut moved);
     assert_eq!(moved, expected);
     let mut loop_plan = p;
+    // A repeating comparison needs both the LFO and its Rate source to retrigger.
+    loop_plan.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .main
+        .lfos[0]
+        .settings
+        .restart = LfoRestart::Retrigger;
     loop_plan.project.transport.r#loop = Loop {
         enabled: true,
         start_frame: 0,

@@ -2,6 +2,46 @@
 use daw_core::Clip;
 use daw_unit_core::ModulationSourceContext;
 
+/// Unwrap the transport positions seen by an instrument, separate from its note clock.
+#[derive(Clone, Default)]
+pub(super) struct TransportClock {
+    previous_frame: Option<u64>,
+    loop_frames: u64,
+    loop_quarters: f64,
+}
+
+impl TransportClock {
+    pub fn advance(
+        &mut self,
+        mut context: ModulationSourceContext,
+        clock: Option<&daw_core::MusicalClock>,
+        loop_region: Option<(u64, u64)>,
+    ) -> ModulationSourceContext {
+        let frame = context.frame;
+        if let Some(previous) = self.previous_frame {
+            if let Some((start, end)) = loop_region
+                && end > start
+                && frame == start
+                && previous.checked_add(1) == Some(end)
+            {
+                self.loop_frames = self.loop_frames.saturating_add(end - start);
+                if let Some(clock) = clock {
+                    self.loop_quarters += clock.quarter_at(end) - clock.quarter_at(start);
+                }
+            } else if frame != previous && frame != previous.saturating_add(1) {
+                self.loop_frames = 0;
+                self.loop_quarters = 0.0;
+            }
+        }
+        self.previous_frame = Some(frame);
+        context.frame = frame.saturating_add(self.loop_frames);
+        if let Some(musical) = &mut context.musical {
+            musical.quarter += self.loop_quarters;
+        }
+        context
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct NoteClip {
     clip: Clip,
@@ -162,6 +202,41 @@ impl NoteSchedule {
 mod tests {
     use super::*;
     use daw_core::{ClipLoop, ClipStretch, Id};
+
+    #[test]
+    fn transport_clock_accumulates_the_tempo_mapped_loop_length() {
+        let mut project = daw_core::Project::default();
+        let rate = u64::from(project.sample_rate_hz);
+        project.timing.tempos = [(0, 120.0), (rate, 60.0)]
+            .map(|(start_frame, bpm)| daw_core::TempoEvent {
+                id: Id::new_v4(),
+                start_frame,
+                bpm,
+            })
+            .into();
+        let clock = daw_core::MusicalClock::compile(&project).unwrap();
+        let context = |frame| ModulationSourceContext {
+            frame,
+            musical: Some(daw_unit_core::MusicalPosition {
+                quarter: clock.quarter_at(frame),
+                note_origin: None,
+                legato_origin: None,
+            }),
+            ..Default::default()
+        };
+        let start = rate / 2;
+        let end = rate * 2;
+        let region = Some((start, end));
+        let mut transport = TransportClock::default();
+        transport.advance(context(end - 1), Some(&clock), region);
+        let wrapped = transport.advance(context(start), Some(&clock), region);
+        assert_eq!(wrapped.frame, end);
+        assert_eq!(wrapped.musical.unwrap().quarter, 3.0);
+        let next = transport.advance(context(start + 1), Some(&clock), region);
+        assert_eq!(next.frame, end + 1);
+        assert_eq!(next.musical.unwrap().quarter, 3.0 + 2.0 / rate as f64);
+    }
+
     fn clip(start_frame: u64, source_offset_frame: u64, length_frames: u64) -> Clip {
         Clip {
             channels: Default::default(),

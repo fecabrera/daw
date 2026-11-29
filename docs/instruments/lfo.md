@@ -17,15 +17,23 @@ An LFO (low-frequency oscillator) repeats a control pattern. It does not generat
 
 Hz rate is independent of tempo. Note rate follows tempo and offers straight, dotted, and triplet durations. Phase shifts the waveform's starting position. Uni moves from zero to positive values; Bi moves above and below zero. Smooth rounds abrupt changes. Depth controls the contribution without changing a destination's base setting.
 
-The **Mode** dropdown below Depth chooses the restart behavior. It is hidden in compact and collapsed views; its setting is retained.
+## Note triggers and loop playback
 
-Restart chooses the clock behavior:
+Use **Mode** below Depth to choose when the phase restarts. The unit keeps this setting when collapsed.
 
-- **Transport:** follow project time.
-- **Retrigger:** restart on every note, including overlapping notes.
-- **Legato:** restart when a note begins with no other note held.
+| Mode | When a note starts | When playback wraps to the loop start |
+| --- | --- | --- |
+| **Transport** (default) | The cycle continues. | The cycle continues from its current phase, including with Rate modulation. |
+| **Retrigger** | The phase restarts on every note-on, including overlapping notes. | The phase follows the note history at the loop start. A note-on there restarts the cycle. |
+| **Legato** | The phase restarts when a note starts with no other note held. Adjacent notes qualify when the first ends as the next starts. | The phase follows the note history at the loop start. A note-on there restarts the cycle if it starts a new phrase. |
 
 All three modes share one signal across destinations. Retrigger and Legato continue cycling after the last note ends. Power disables the contribution while keeping its cycle moving. Adding an LFO alone makes no connection. Removing one retains its settings for later restoration.
+
+## Pause, resume, and seek
+
+In **Transport** mode, Pause freezes the phase during ordinary playback. Resume continues from that phase, including after loop wraps. When the track is processing monitored live MIDI notes or their release tails while paused, the LFO can keep advancing on the live input clock.
+
+Seeking or stopping resets the Transport phase history. Playback then starts from the phase for the current project position. A seek during Rate modulation can sound different from uninterrupted playback because the LFO starts integrating the Rate changes again at the seek position. Export follows the complete history from the project start.
 
 ## Modulate Depth and Rate
 
@@ -37,4 +45,4 @@ For a growing filter sweep, set LFO Depth to 0%, connect a shared rising Envelop
 
 ## Timing limits
 
-Seeking into a note with Rate modulation can produce a different phase from uninterrupted playback because the earlier rate movement is not replayed. Export follows the complete history from the project start. Pause retains the current state. Per-note LFOs, cross-track sources, random/custom waveforms, and stereo LFO outputs are not available. Auto-filter has its own internal stereo LFO.
+Per-note LFOs, cross-track sources, random/custom waveforms, and stereo LFO outputs are not available. Auto-filter has its own internal stereo LFO.

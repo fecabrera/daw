@@ -149,6 +149,7 @@ pub(crate) struct SharedControls {
     note_ages: [u64; 2],
     frame: u64,
     release_frames: u64,
+    transport_clock: super::lfo::TransportClock,
 }
 impl SharedControls {
     pub fn heap_bytes(&self) -> u64 {
@@ -197,6 +198,7 @@ impl SharedControls {
             note_ages: [0; 2],
             frame: 0,
             release_frames: 0,
+            transport_clock: Default::default(),
         }
     }
     pub fn with_providers(mut self, mut providers: Vec<ProviderControl>) -> Self {
@@ -221,6 +223,7 @@ impl SharedControls {
         self
     }
     pub fn reset(&mut self) {
+        self.transport_clock = Default::default();
         self.live_held = 0;
         self.live_release = false;
         self.live_origins = [None; 2];
@@ -388,14 +391,16 @@ impl SharedControls {
     }
     #[cfg(test)]
     pub fn tick(&mut self, context: ModulationSourceContext) {
-        self.tick_clock(context, None);
+        self.tick_clock(context, None, None);
     }
     pub fn tick_clock(
         &mut self,
         mut context: ModulationSourceContext,
         clock: Option<&daw_core::MusicalClock>,
+        loop_region: Option<(u64, u64)>,
     ) {
         self.frame = context.frame;
+        let transport = self.transport_clock.advance(context, clock, loop_region);
         if let Some(origin) = self.live_origins[0] {
             context.note_origin = Some(
                 context
@@ -444,7 +449,12 @@ impl SharedControls {
                 }
                 value
             } else {
-                self.providers[slot - self.controls.len()].tick(&self.values, &self.index, context)
+                self.providers[slot - self.controls.len()].tick(
+                    &self.values,
+                    &self.index,
+                    context,
+                    transport,
+                )
             };
         }
     }

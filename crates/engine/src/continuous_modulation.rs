@@ -75,22 +75,30 @@ impl ProviderControl {
         values: &[ModulationValue],
         index: &ModulationSourceIndex,
         context: ModulationSourceContext,
+        transport: ModulationSourceContext,
     ) -> ModulationValue {
         match &mut self.unit {
-            Unit::Lfo(u) => sample_provider(
-                u.as_mut(),
-                &mut self.output,
-                &mut self.routes,
-                (&[], values),
-                ModulationContext {
-                    shared_sources: Some(index),
-                    frame: context.frame,
-                    tempo_bpm: context.tempo_bpm,
-                    musical: context.musical,
-                    ..Default::default()
-                },
-                context,
-            ),
+            Unit::Lfo(u) => {
+                let context = if u.settings().restart == LfoRestart::Transport {
+                    transport
+                } else {
+                    context
+                };
+                sample_provider(
+                    u.as_mut(),
+                    &mut self.output,
+                    &mut self.routes,
+                    (&[], values),
+                    ModulationContext {
+                        shared_sources: Some(index),
+                        frame: context.frame,
+                        tempo_bpm: context.tempo_bpm,
+                        musical: context.musical,
+                        ..Default::default()
+                    },
+                    context,
+                )
+            }
             Unit::Macro(u) => sample_provider(
                 u,
                 &mut self.output,

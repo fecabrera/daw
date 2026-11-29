@@ -1637,6 +1637,7 @@ impl MidiTrackRuntime {
             self.shared.tick_clock(
                 self.lfo_notes.context(frame, self.tempo_bpm),
                 Some(&self.clock),
+                loop_region,
             );
         }
         let shared_release = self
