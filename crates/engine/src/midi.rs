@@ -53,6 +53,7 @@ struct LayerVoice {
     one_shot_target: bool,
     gate: Envelope,
     amplitude: daw_amplitude::Amplitude,
+    contour: Option<Box<Control>>,
     routes: Vec<Route>,
     gain: [f32; 2],
     gain_target: [f32; 2],
@@ -163,6 +164,9 @@ impl Voice {
                 route.reset();
             }
             layer.gate.note_on();
+            if let Some(contour) = &mut layer.contour {
+                contour.note_on(duration_frames);
+            }
             if let Some(noise) = &mut layer.noise {
                 noise.trigger(id.as_u128());
                 for route in &mut layer.noise_routes {
@@ -212,6 +216,12 @@ impl Voice {
         }
         for layer in &mut self.layers {
             layer.gate.note_off();
+            if let Some(contour) = &mut layer.contour {
+                contour.envelope.note_off();
+                if !layer.amplitude.shaping_active() {
+                    contour.reset();
+                }
+            }
         }
     }
     fn reset(&mut self) {
@@ -229,6 +239,9 @@ impl Voice {
             layer.source_output = [0.0; 2];
             layer.mixed_output = [0.0; 2];
             layer.gate.reset();
+            if let Some(contour) = &mut layer.contour {
+                contour.reset();
+            }
             if let Some(noise) = &mut layer.noise {
                 daw_unit_core::StereoSourceUnit::reset(noise.as_mut());
             }
@@ -278,6 +291,9 @@ impl Voice {
         }
         for layer in &mut self.layers {
             layer.gate.advance(frames);
+            if let Some(contour) = &mut layer.contour {
+                contour.envelope.advance(frames);
+            }
             if let Some(s) = &mut layer.sampler {
                 s.advance(frames);
             }
@@ -334,6 +350,7 @@ impl Voice {
                 &self.local_sources,
                 shared_sources,
                 release_age,
+                self.current.is_some(),
             );
             layer.source_output = layer.source_output.map(|v| v * self.velocity);
             layer.mixed_output = std::array::from_fn(|ch| {
@@ -391,7 +408,11 @@ impl Voice {
 }
 impl LayerVoice {
     fn is_idle(&self) -> bool {
-        self.gate.is_idle() && !(self.one_shot && self.sampler.as_ref().is_some_and(|s| s.active()))
+        self.gate.is_idle()
+            && !self.contour.as_ref().is_some_and(|contour| {
+                self.amplitude.shaping_active() && !contour.envelope.is_idle()
+            })
+            && !(self.one_shot && self.sampler.as_ref().is_some_and(|s| s.active()))
     }
     fn sample(
         &mut self,
@@ -400,6 +421,7 @@ impl LayerVoice {
         local_sources: &daw_unit_core::ModulationSourceIndex,
         shared_sources: &daw_unit_core::ModulationSourceIndex,
         release_age: Option<u64>,
+        held: bool,
     ) -> [f32; 2] {
         if self.gain_remaining > 0 {
             for ch in 0..2 {
@@ -485,14 +507,23 @@ impl LayerVoice {
             );
         }
         self.source_output = stereo;
-        let shaped = process_modulation(
-            &mut self.amplitude,
-            &mut self.routes,
-            1.0,
-            local,
-            shared,
-            context,
-        );
+        let shaped = if let Some(contour) = &mut self.contour {
+            let factor = contour.tick(local, shared, context).value;
+            let gain = self.amplitude.process(1.0, factor, gate);
+            if !held && !self.amplitude.shaping_active() && !contour.envelope.is_idle() {
+                contour.reset();
+            }
+            gain
+        } else {
+            process_modulation(
+                &mut self.amplitude,
+                &mut self.routes,
+                1.0,
+                local,
+                shared,
+                context,
+            )
+        };
         for value in &mut stereo {
             *value *= shaped;
         }
@@ -625,6 +656,10 @@ impl MidiTrackRuntime {
                             .iter()
                             .map(|l| {
                                 vec_bytes(&l.routes)
+                                    + l.contour.as_ref().map_or(0, |c| {
+                                        std::mem::size_of_val(c.as_ref()) as u64
+                                            + vec_bytes(&c.routes)
+                                    })
                                     + vec_bytes(&l.sampler_routes)
                                     + vec_bytes(&l.noise_routes)
                                     + l.noise.as_ref().map_or(0, |_| {
@@ -851,6 +886,7 @@ impl MidiTrackRuntime {
         // Stable layer IDs preserve independent controls and identify topology changes.
         for layer in &layers {
             layer.id.hash(&mut hash);
+            layer.amplitude.contour.is_some().hash(&mut hash);
             layer.noise.as_ref().map(|n| n.id).hash(&mut hash);
             if let Some(s) = &layer.sampler {
                 s.id.hash(&mut hash);
@@ -995,6 +1031,13 @@ impl MidiTrackRuntime {
             envelope_history: layers.iter().any(|l| {
                 // Noise RNG and color-filter state need exact worker replay too.
                 l.noise.is_some()
+                    || (l.amplitude.present
+                        && l.amplitude.enabled
+                        && l.amplitude.contour.is_some()
+                        && l.amplitude
+                            .modulations
+                            .iter()
+                            .any(|r| r.source.is_some() && r.enabled && r.amount != 0.0))
                     || l.sampler.as_ref().is_some_and(|s| {
                         s.granulizer.is_some()
                             && audio.get(&s.id).is_some_and(|a| !a.samples.is_empty())
@@ -1186,10 +1229,22 @@ impl MidiTrackRuntime {
                                     max_block_frames: project.buffer_size_frames,
                                 },
                             ),
+                            contour: layer.amplitude.contour.map(|settings| {
+                                Box::new(Control::private_contour(
+                                    layer.id,
+                                    settings,
+                                    &layer.amplitude.modulations,
+                                    ProcessingContext {
+                                        sample_rate_hz: project.sample_rate_hz,
+                                        max_block_frames: project.buffer_size_frames,
+                                    },
+                                ))
+                            }),
                             routes: layer
                                 .amplitude
                                 .modulations
                                 .iter()
+                                .filter(|_| layer.amplitude.contour.is_none())
                                 .map(|r| Route::new(*r, project.sample_rate_hz))
                                 .collect(),
                         })
@@ -1554,6 +1609,9 @@ impl MidiTrackRuntime {
                     noise.retarget(next);
                 }
                 layer.amplitude.retarget(&next_layer.amplitude);
+                if let (Some(current), Some(next)) = (&mut layer.contour, &mut next_layer.contour) {
+                    current.retarget(next);
+                }
                 layer
                     .oscillator_level
                     .retarget(&next_layer.oscillator_level);
@@ -1805,9 +1863,6 @@ impl MidiTrackRuntime {
         id: ModulationSourceId,
         live_only: bool,
     ) -> Option<super::ModulationSnapshot> {
-        let mut range = [f32::NAN; super::MODULATION_SNAPSHOT_SIZE];
-        let mut found = false;
-        let mut position = None;
         let shared = if !live_only
             || (self.live_enabled || self.live_active()) && self.shared.live_contour_active()
         {
@@ -1815,23 +1870,53 @@ impl MidiTrackRuntime {
         } else {
             None
         };
+        let readings = shared
+            .into_iter()
+            .chain(self.envelope_voices(live_only).filter_map(|v| {
+                v.controls
+                    .iter()
+                    .find(|e| e.source == id)
+                    .map(|e| &e.envelope)
+            }));
+        Self::collect_envelope_snapshot(readings, live_only)
+    }
+
+    pub fn amplitude_envelope_snapshot(
+        &self,
+        layer: Id,
+        live_only: bool,
+    ) -> Option<super::ModulationSnapshot> {
+        let index = self.layer_effects.iter().position(|bus| bus.id == layer)?;
+        let readings = self.envelope_voices(live_only).filter_map(|voice| {
+            voice
+                .layers
+                .get(index)?
+                .contour
+                .as_ref()
+                .map(|c| &c.envelope)
+        });
+        Self::collect_envelope_snapshot(readings, live_only)
+    }
+
+    fn envelope_voices(&self, live_only: bool) -> impl Iterator<Item = &Voice> {
         let scheduled = if live_only {
             &[]
         } else {
             self.voices.as_slice()
         };
-        let readings = shared.into_iter().chain(
-            scheduled
-                .iter()
-                .chain(&self.live_voices)
-                .filter(|v| v.active_last_sample)
-                .filter_map(|v| {
-                    v.controls
-                        .iter()
-                        .find(|e| e.source == id)
-                        .map(|e| &e.envelope)
-                }),
-        );
+        scheduled
+            .iter()
+            .chain(&self.live_voices)
+            .filter(|v| v.active_last_sample)
+    }
+
+    fn collect_envelope_snapshot<'a>(
+        readings: impl Iterator<Item = &'a Envelope>,
+        live_only: bool,
+    ) -> Option<super::ModulationSnapshot> {
+        let mut range = [f32::NAN; super::MODULATION_SNAPSHOT_SIZE];
+        let mut found = false;
+        let mut position = None;
         for envelope in readings {
             if live_only && envelope.is_idle() {
                 continue;

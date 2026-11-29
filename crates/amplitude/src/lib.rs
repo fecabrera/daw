@@ -48,6 +48,10 @@ impl Amplitude {
     pub fn effective_gain(&self) -> f32 {
         self.effective_gain
     }
+    /// True while the processor can contribute, including during its power ramp.
+    pub fn shaping_active(&self) -> bool {
+        self.mix.value() > 0.0 || self.mix.target() > 0.0
+    }
     pub fn process(&mut self, input: f32, factor: f32, gate: f32) -> f32 {
         let level = self.level.next_value();
         let mix = self.mix.next_value();

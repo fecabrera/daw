@@ -7,8 +7,8 @@ pub(super) fn unit(
     sources: &[modulation_panel::Source],
     height: f32,
     compact: bool,
-    live: Option<f32>,
-) -> Option<panels::UnitResponse<()>> {
+    live: Option<daw_engine::ModulationSnapshot>,
+) -> Option<panels::UnitResponse<Option<crate::envelope_panel::Body>>> {
     if !settings.present {
         return None;
     }
@@ -19,15 +19,7 @@ pub(super) fn unit(
                 .ui_stack_info(egui::UiStackInfo::default().with_tag("unit-modulation-button")),
             |ui| {
                 let open = settings.modulation_open;
-                let marker = modulation_panel::marker(
-                    &settings.modulations,
-                    sources,
-                    daw_core::ModulationParameter::Amplitude,
-                    settings.level_db,
-                    settings.enabled,
-                    None,
-                    [live, None],
-                );
+                let name = if settings.contour.is_some() { "Amplitude Envelope" } else { "Amplitude" };
                 let mut enabled = settings.enabled;
                 let mut collapsed = settings.collapsed;
                 let result = panels::PanelStyle {
@@ -36,11 +28,40 @@ pub(super) fn unit(
                 }
                 .unit(
                     ui,
-                    ("Amplitude", compact),
+                    (name, compact),
                     height,
                     &mut enabled,
                     &mut collapsed,
                     |ui| {
+                        if let Some(contour) = settings.contour {
+                            let mut envelope = daw_core::EnvelopeInstance {
+                                id: daw_core::Id::nil(),
+                                present: settings.present,
+                                enabled: settings.enabled,
+                                collapsed: settings.collapsed,
+                                mode: daw_core::EnvelopeMode::PerNote,
+                                modulation_open: settings.modulation_open,
+                                settings: contour,
+                                modulations: std::mem::take(&mut settings.modulations),
+                            };
+                            let body = crate::envelope_panel::body(
+                                ui, &mut envelope, None, compact,
+                                &crate::envelope_panel::Controls { sources, live },
+                            );
+                            settings.contour = Some(envelope.settings);
+                            settings.modulations = envelope.modulations;
+                            settings.modulation_open = envelope.modulation_open;
+                            return Some(body);
+                        }
+                        let marker = modulation_panel::marker(
+                            &settings.modulations,
+                            sources,
+                            daw_core::ModulationParameter::Amplitude,
+                            settings.level_db,
+                            settings.enabled,
+                            None,
+                            [live.map(|values| values[0]), None],
+                        );
                         ui.horizontal_top(|ui| {
                             ui.spacing_mut().item_spacing.x = 0.0;
                             daw_unit_ui::layout::unit_strip_frame(ui).inner_margin(10).show(ui, |ui| {
@@ -88,6 +109,7 @@ pub(super) fn unit(
                                 );
                             }
                         });
+                        None
                     },
                 );
                 settings.enabled = enabled;
@@ -107,7 +129,12 @@ pub(super) fn unit(
         if let Some(menu) = &power_menu {
             menu.show(ui);
         }
-        if ui.button("Remove amplitude").clicked() {
+        let remove = if settings.contour.is_some() {
+            "Remove amplitude envelope"
+        } else {
+            "Remove amplitude"
+        };
+        if ui.button(remove).clicked() {
             settings.present = false;
             ui.close();
         }

@@ -1,0 +1,28 @@
+# Amplitude Envelope
+
+Amplitude Envelope shapes the level of each note on a MIDI instrument layer.
+In the numbered layer tab, open **Instrument components → Processors** and add
+**Amplitude Envelope**. It starts shaping notes as soon as you add it. Each
+layer has one Amplitude slot. Add **Amplitude Envelope** to replace plain
+Amplitude, or add **Amplitude** to switch back. The replacement starts
+with its default settings. Use Undo to restore the previous processor and
+its connections. Standalone Envelopes stay in the instrument.
+
+Use **Shape** or the Attack, Decay, Sustain, and Release controls to edit the
+contour. **Time** sets Attack and Decay in milliseconds. **Note** sets them as
+fractions of the triggering note's duration. Live notes with unknown duration
+use the saved Time values. Release always uses milliseconds and starts from
+the current level at note-off.
+
+The defaults are a 5 ms attack, 100 ms decay, 80% sustain, and 200 ms release.
+Use the layer Gain to adjust overall loudness. The contour shapes audio
+before layer effects. The output meter shows the level after the contour.
+
+Open the modulation dot to connect existing modulation sources to the
+envelope controls. Use the standalone [Envelope](envelope.md) to send a
+contour to other units or use Retrigger or Legato mode. Turning Amplitude
+Envelope off restores normal note gating. Removing it retains its settings
+until you add it again or install plain Amplitude in the same slot.
+
+Amplitude Envelope works with built-in sources on regular MIDI instrument
+layers. See [Amplitude](amplitude.md) for the gain and routing processor.

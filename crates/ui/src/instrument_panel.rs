@@ -786,10 +786,24 @@ impl DawUi {
                                                                     })
                                                                 }
                                                                 daw_core::InstrumentComponent::Amplitude => {
+                                                                    let target = if layer.amplitude.contour.is_some() {
+                                                                        daw_engine::ModulationTarget::AmplitudeEnvelope { track: track.id, layer: layer.id }
+                                                                    } else {
+                                                                        daw_engine::ModulationTarget::Amplitude { track: track.id, layer: layer.id }
+                                                                    };
                                                                     crate::amplitude_panel::unit(ui, &mut layer.amplitude, &modulation_sources, height, compact,
-                                                                        self.output.as_ref().and_then(|o| o.modulation_values(daw_engine::ModulationTarget::Amplitude { track: track.id, layer: layer.id })).map(|v| v[0]))
+                                                                        self.output.as_ref().and_then(|o| o.modulation_snapshot(target)))
                                                                         .map(|unit| {
                                                                             self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track.id, layer.id, component);
+                                                                            if let (Some(before), Some(settings)) = (layer.amplitude.contour, unit.inner.as_ref().and_then(Option::as_ref).and_then(|body| body.preview)) {
+                                                                                self.graph_preview.offer_envelope(ui.ctx().cumulative_frame_nr(), crate::graph_preview::EnvelopePreview {
+                                                                                    project: self.session.project.project_id,
+                                                                                    track: track.id,
+                                                                                    owner: crate::graph_preview::EnvelopeOwner::Amplitude(layer.id),
+                                                                                    before,
+                                                                                    settings,
+                                                                                });
+                                                                            }
                                                                             #[cfg(test)] { amplitude_bounds = (unit.response.rect, unit.header.rect); }
                                                                             unit.response.rect
                                                                         })

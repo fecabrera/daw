@@ -2,6 +2,63 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Replace Amplitude Envelope when adding Amplitude, 2026-11-29
+
+The catalog test verified that plain Amplitude replaces Amplitude Envelope
+in the same slot and starts at its defaults. One Undo restored the contour
+and its modulation route. The CLI check switched both ways in the same
+slot and validated each reopened project. Strict workspace Clippy and the
+CLI smoke suite passed. The macOS debug app rebuilt and passed signature
+verification. Native audio-device and gesture checks remain open.
+
+The debug and release workspace suites each passed 3,882 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Replace Amplitude when adding Amplitude Envelope, 2026-11-29
+
+The catalog test replaced plain Amplitude in its existing slot. The test
+verified that its standalone Envelope stayed installed and that one Undo
+restored the previous gain and modulation route. The CLI check verified the
+same slot ID and component order after save and reopen. Strict workspace
+Clippy and the CLI smoke suite passed. The macOS debug app rebuilt and passed
+signature verification. Native audio-device and gesture checks remain open.
+
+The debug and release workspace suites each passed 3,881 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Amplitude Envelope processor, 2026-11-29
+
+The focused renderer check matched a full-depth per-note Envelope routed to
+Amplitude sample for sample in Time and Note modes. The fixture uses overlapping
+notes and release tails. The sample loop allocated no memory. The model check
+covered removal and restoration, revision selection, and target validation.
+The headless UI check verified the Shape, Timing, Attack, Decay, Sustain, and
+Release order in both themes, with the Time / Note selector and no Level or Mode
+control. A CLI check installed the processor, changed Release, reopened the
+revision 6 project, and validated it. Native audio-device and gesture checks
+remain open.
+
+Formatting, strict workspace Clippy, and the CLI smoke suite passed. The
+macOS debug app rebuilt and passed signature verification.
+
+The debug and release workspace suites each passed 3,880 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Continuous Auto-filter LFO across loops, 2026-11-29
 
 Renderer checks matched Auto-filter's stereo cutoff values against uninterrupted

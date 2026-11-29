@@ -1658,6 +1658,51 @@ fn shared_amplitude_releases_the_last_notes_without_reviving_earlier_notes() {
 }
 
 #[test]
+fn amplitude_envelope_matches_a_full_depth_per_note_route_without_allocating() {
+    for timing in [EnvelopeTiming::Time, EnvelopeTiming::Note] {
+        let mut routed = plan(Waveform::Sine, 48_000);
+        let layer = &mut routed.project.tracks[0].instrument.as_mut().unwrap().layers[0];
+        layer.install_amplitude_envelope();
+        layer.envelopes[0].settings = EnvelopeSettings {
+            timing,
+            ..EnvelopeSettings::default()
+        };
+        let contour = layer.envelopes[0].settings;
+        let mut combined = routed.clone();
+        let track = combined.project.tracks[0].id;
+        let layer = &mut combined.project.tracks[0]
+            .instrument
+            .as_mut()
+            .unwrap()
+            .layers[0];
+        layer.envelopes[0].present = false;
+        layer.amplitude.install(true);
+        layer.amplitude.contour = Some(contour);
+        let target = daw_engine::ModulationTarget::AmplitudeEnvelope {
+            track,
+            layer: layer.id,
+        };
+        combined.project.validate().unwrap();
+        let mut reference = Renderer::new(routed);
+        let mut actual = Renderer::new(combined);
+        reference.play();
+        actual.play();
+        ALLOCATIONS.with(|count| count.set(0));
+        TRACK_ALLOCATIONS.with(|enabled| enabled.set(true));
+        for frame in 0..60_000 {
+            assert_eq!(
+                actual.next_sample(),
+                reference.next_sample(),
+                "{timing:?} at {frame}"
+            );
+        }
+        TRACK_ALLOCATIONS.with(|enabled| enabled.set(false));
+        assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+        assert!(actual.modulation_snapshot(target).is_none());
+    }
+}
+
+#[test]
 fn modulation_telemetry_tracks_processed_note_values_and_preserves_audio_without_allocations() {
     use daw_engine::ModulationTarget;
     let mut plan = plan(Waveform::Saw, 48_000);

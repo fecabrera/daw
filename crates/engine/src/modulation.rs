@@ -1,5 +1,8 @@
 use super::continuous_modulation::ProviderControl;
-use daw_core::{EnvelopeInstance, EnvelopeMode, ModulationSourceId, ModulationValue};
+use daw_core::{
+    EnvelopeInstance, EnvelopeMode, EnvelopeSettings, Modulation, ModulationSourceId,
+    ModulationValue,
+};
 use daw_envelope::Envelope;
 pub(crate) use daw_unit_core::ModulationRoute as Route;
 use daw_unit_core::{ModulationOutput, ModulationSourceContext, ProcessingContext};
@@ -17,17 +20,50 @@ impl Control {
         settings: &EnvelopeInstance,
         context: ProcessingContext,
     ) -> Self {
+        Self::prepare(
+            source,
+            settings.mode,
+            settings.settings,
+            &settings.modulations,
+            settings.present && settings.enabled,
+            context,
+        )
+    }
+    pub fn private_contour(
+        layer: daw_core::Id,
+        settings: EnvelopeSettings,
+        routes: &[Modulation],
+        context: ProcessingContext,
+    ) -> Self {
+        Self::prepare(
+            ModulationSourceId {
+                layer,
+                unit: daw_core::Id::nil(),
+            },
+            EnvelopeMode::PerNote,
+            settings,
+            routes,
+            true,
+            context,
+        )
+    }
+    fn prepare(
+        source: ModulationSourceId,
+        mode: EnvelopeMode,
+        settings: EnvelopeSettings,
+        routes: &[Modulation],
+        enabled: bool,
+        context: ProcessingContext,
+    ) -> Self {
         Self {
             source,
-            mode: settings.mode,
-            routes: settings
-                .modulations
+            mode,
+            routes: routes
                 .iter()
                 .map(|r| Route::new(*r, context.sample_rate_hz))
                 .collect(),
-            envelope: Envelope::new(settings.settings, context)
-                .with_modulation_scope(settings.mode.into()),
-            output: ModulationOutput::new(source, settings.present && settings.enabled, context),
+            envelope: Envelope::new(settings, context).with_modulation_scope(mode.into()),
+            output: ModulationOutput::new(source, enabled, context),
         }
     }
     pub fn retarget(&mut self, next: &mut Self) {

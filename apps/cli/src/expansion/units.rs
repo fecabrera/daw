@@ -197,7 +197,9 @@ fn require_replace(args: &ArgMatches) {
 }
 
 fn instrument(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Value> {
-    let id = instrument_owner(&session.project, raw(args, "owner"))?;
+    let owner = raw(args, "owner");
+    let id = instrument_owner(&session.project, owner)?;
+    let midi = owner.starts_with("track:");
     let mut settings = session
         .project
         .instrument_snapshot(id)
@@ -313,6 +315,10 @@ fn instrument(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Va
                     return Ok(json!({"layerId": layer_id, "input": input}));
                 }
                 "instrument.component.list" => {
+                    let mut add_keys = vec!["oscillator", "envelope", "lfo", "amplitude", "macros"];
+                    if midi && layer.can_install_amplitude_envelope() {
+                        add_keys.push("amplitude-envelope");
+                    }
                     return Ok(json!({
                         "layerId": layer_id,
                         "units": layer.visible_units(),
@@ -321,8 +327,9 @@ fn instrument(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Va
                         "samplerId": layer.sampler.as_ref().map(|sampler| sampler.id),
                         "hostedId": layer.hosted.as_ref().and_then(daw_core::HostedSource::settings).map(|unit| unit.id),
                         "amplitudeId": layer.amplitude.present.then(|| module_id(layer.id, Component::Amplitude)),
+                        "amplitudeType": layer.amplitude.present.then_some(if layer.amplitude.contour.is_some() { "amplitude-envelope" } else { "amplitude" }),
                     "macrosId": layer.macro_module.present.then(|| module_id(layer.id, Component::Macros)),
-                    "addKeys": ["oscillator", "envelope", "lfo", "amplitude", "macros"]
+                    "addKeys": add_keys
                     }));
                 }
                 "instrument.component.add" => {
@@ -347,7 +354,14 @@ fn instrument(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Va
                             present: true,
                             ..Default::default()
                         }),
-                        "amplitude" if !layer.amplitude.present => layer.amplitude.present = true,
+                        "amplitude"
+                            if !layer.amplitude.present || layer.amplitude.contour.is_some() =>
+                        {
+                            layer.amplitude.install(false)
+                        }
+                        "amplitude-envelope" if midi && layer.can_install_amplitude_envelope() => {
+                            layer.amplitude.install(true)
+                        }
                         "macros" if !layer.macro_module.present => {
                             layer.macro_module.present = true
                         }

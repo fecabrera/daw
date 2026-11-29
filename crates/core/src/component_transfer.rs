@@ -353,7 +353,11 @@ pub(super) fn eligible(
         }
         InstrumentComponent::Amplitude => {
             source.is_some_and(|l| l.amplitude.present)
-                && destination.is_some_and(|l| !l.amplitude.present)
+                && destination.is_some_and(|l| {
+                    !l.amplitude.present
+                        && (l.hosted.is_none()
+                            || source.is_some_and(|from| from.amplitude.contour.is_none()))
+                })
         }
         InstrumentComponent::Envelope(id) => {
             let envelopes =

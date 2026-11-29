@@ -53,6 +53,7 @@ need a selection retain their usual empty-selection prompts.
 - [LFO](instruments/lfo.md)
 - [Macro](instruments/macro.md)
 - [Amplitude](instruments/amplitude.md)
+- [Amplitude Envelope](instruments/amplitude-envelope.md)
 - [Instrument modulation lanes](instruments/modulation-lanes.md)
 - [Instrument Output](instruments/main.md)
 

@@ -168,6 +168,7 @@ mod oscillator;
 pub use oscillator::{OscillatorSettings, OscillatorUnison};
 
 pub const INSTRUMENT_STATE_VERSION: u32 = 5;
+const AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION: u32 = 6;
 
 /// A parallel layer with per-voice sources and a shared stereo effect bus.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -242,6 +243,10 @@ impl Default for InstrumentLayerSettings {
     }
 }
 impl InstrumentLayerSettings {
+    pub fn can_install_amplitude_envelope(&self) -> bool {
+        self.hosted.is_none() && (!self.amplitude.present || self.amplitude.contour.is_none())
+    }
+
     pub fn valid(&self) -> bool {
         !self.id.is_nil()
             && !self.name.trim().is_empty()
@@ -265,6 +270,7 @@ impl InstrumentLayerSettings {
                     && self.oscillators.is_empty()
                     && self.sampler.is_none()
                     && self.noise.is_none()
+                    && (!self.amplitude.present || self.amplitude.contour.is_none())
             })
             && self.oscillator_cents.is_finite()
             && (-100.0..=100.0).contains(&self.oscillator_cents)
@@ -463,7 +469,7 @@ impl<'de> Deserialize<'de> for InstrumentLayerSettings {
 }
 
 /// One track instrument, with parallel layers feeding one output bus.
-#[derive(Clone, Debug, PartialEq, Serialize)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct InstrumentSettings {
     pub version: u32,
     pub layers: Vec<InstrumentLayerSettings>,
@@ -471,6 +477,35 @@ pub struct InstrumentSettings {
     /// Fixed control lanes are boxed to keep project edit payloads bounded.
     pub lfo_lane: Box<InstrumentBusSettings>,
     pub envelope_lane: Box<InstrumentBusSettings>,
+}
+impl Serialize for InstrumentSettings {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        #[derive(Serialize)]
+        struct Saved<'a> {
+            version: u32,
+            layers: &'a [InstrumentLayerSettings],
+            main: &'a InstrumentBusSettings,
+            lfo_lane: &'a InstrumentBusSettings,
+            envelope_lane: &'a InstrumentBusSettings,
+        }
+        Saved {
+            version: if self.version == INSTRUMENT_STATE_VERSION
+                && self
+                    .layers
+                    .iter()
+                    .any(|layer| layer.amplitude.contour.is_some())
+            {
+                AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION
+            } else {
+                self.version
+            },
+            layers: &self.layers,
+            main: &self.main,
+            lfo_lane: &self.lfo_lane,
+            envelope_lane: &self.envelope_lane,
+        }
+        .serialize(serializer)
+    }
 }
 /// Compatibility name for callers of the original oscillator-only instrument API.
 pub type OscillatorInstrumentSettings = InstrumentSettings;
@@ -689,7 +724,7 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             oscillator::saved_oscillators(d).map(Some)
         }
         let saved = Saved::deserialize(deserializer)?;
-        if (4..=INSTRUMENT_STATE_VERSION).contains(&saved.version)
+        if (4..=AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION).contains(&saved.version)
             && (saved.lfo_lane.is_none() || saved.envelope_lane.is_none())
         {
             return Err(serde::de::Error::custom(
@@ -697,13 +732,20 @@ impl<'de> Deserialize<'de> for InstrumentSettings {
             ));
         }
         if let Some(layers) = saved.layers {
+            if saved.version < AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION
+                && layers.iter().any(|layer| layer.amplitude.contour.is_some())
+            {
+                return Err(serde::de::Error::custom(
+                    "Amplitude Envelope requires instrument revision 6",
+                ));
+            }
             let main = saved
                 .main
                 .unwrap_or_else(|| InstrumentBusSettings::legacy(&layers));
             let (lfo_lane, envelope_lane) =
                 Self::saved_modulation_lanes(&layers, &main, saved.lfo_lane, saved.envelope_lane);
             return Ok(Self {
-                version: if (2..=4).contains(&saved.version) {
+                version: if (2..=AMPLITUDE_ENVELOPE_INSTRUMENT_VERSION).contains(&saved.version) {
                     INSTRUMENT_STATE_VERSION
                 } else {
                     saved.version
@@ -859,6 +901,32 @@ mod tests {
 #[cfg(test)]
 mod oscillator_level_tests {
     use super::*;
+    #[test]
+    fn amplitude_envelope_saves_its_revision_and_retains_the_contour_when_removed() {
+        let mut instrument = InstrumentSettings::default();
+        assert_eq!(serde_json::to_value(&instrument).unwrap()["version"], 5);
+        instrument.layers[0].amplitude.install(true);
+        let amplitude = &mut instrument.layers[0].amplitude;
+        amplitude.contour.as_mut().unwrap().release.time_ms = 450.0;
+        amplitude.present = false;
+        amplitude.install(true);
+        assert_eq!(amplitude.contour.unwrap().release.time_ms, 450.0);
+        assert!(instrument.valid());
+        let mut saved = serde_json::to_value(&instrument).unwrap();
+        assert_eq!(saved["version"], 6);
+        assert_eq!(
+            serde_json::from_value::<InstrumentSettings>(saved.clone()).unwrap(),
+            instrument
+        );
+        saved["version"] = 5.into();
+        assert!(serde_json::from_value::<InstrumentSettings>(saved).is_err());
+        instrument.layers[0]
+            .amplitude
+            .modulations
+            .push(Modulation::new(ModulationParameter::Amplitude));
+        assert!(!instrument.valid());
+    }
+
     #[test]
     fn oscillator_level_round_trips_defaults_legacy_layers_to_unity_and_validates_bounds() {
         let mut layer = InstrumentLayerSettings::default();

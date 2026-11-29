@@ -244,6 +244,10 @@ pub enum ModulationTarget {
         track: Id,
         layer: Id,
     },
+    AmplitudeEnvelope {
+        track: Id,
+        layer: Id,
+    },
 }
 
 /// Clone only on control/workers: mutable DSP state is independent and meter handles detach.
@@ -803,10 +807,38 @@ impl Renderer {
                     0.0,
                 ]))
             }
+            ModulationTarget::AmplitudeEnvelope { track, layer } => {
+                self.amplitude_envelope_snapshot(track, layer, false)
+            }
         }
+    }
+    fn amplitude_envelope_snapshot(
+        &self,
+        track: Id,
+        layer: Id,
+        live_only: bool,
+    ) -> Option<ModulationSnapshot> {
+        let index = *self.track_index.get(&track)?;
+        self.plan.project.tracks[index]
+            .instrument
+            .as_ref()?
+            .layers
+            .iter()
+            .find(|l| {
+                l.id == layer
+                    && l.amplitude.present
+                    && l.amplitude.enabled
+                    && l.amplitude.contour.is_some()
+            })?;
+        self.midi[index]
+            .as_ref()?
+            .amplitude_envelope_snapshot(layer, live_only)
     }
     /// Monitor readings from live MIDI only, excluding paused arrangement state.
     pub fn live_envelope_snapshot(&self, target: ModulationTarget) -> Option<ModulationSnapshot> {
+        if let ModulationTarget::AmplitudeEnvelope { track, layer } = target {
+            return self.amplitude_envelope_snapshot(track, layer, true);
+        }
         let ModulationTarget::Envelope { track, layer, unit } = target else {
             return None;
         };

@@ -170,7 +170,7 @@ fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
             click(&mut app, &ctx, sources, false);
             assert!(app.instrument_catalog_bounds.entries[0].is_positive());
             assert!(app.instrument_catalog_bounds.entries[5].is_positive());
-            for index in [1, 2, 3, 4] {
+            for index in [1, 2, 3, 4, 8] {
                 assert_eq!(app.instrument_catalog_bounds.entries[index], Rect::NOTHING);
             }
             let toggle = app.effects_bounds.library_toggle.center();
@@ -189,7 +189,7 @@ fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
             let entries = app.instrument_catalog_bounds.entries;
             assert!(entries.iter().all(Rect::is_positive));
             for (subview, enabled) in [
-                (InstrumentSubview::Layer, &[0, 3, 5, 6, 7][..]),
+                (InstrumentSubview::Layer, &[0, 3, 5, 6, 7, 8][..]),
                 (InstrumentSubview::Lfos, &[2][..]),
                 (InstrumentSubview::Envelopes, &[1][..]),
                 (InstrumentSubview::All, &[4][..]),
@@ -868,6 +868,70 @@ fn amplitude_double_click_adds_once_to_the_selected_layer() {
     app.dirty = false;
     key(&mut app, &ctx, egui::Key::Enter, false, false);
     assert!(!app.dirty);
+}
+
+#[test]
+fn adding_amplitude_envelope_replaces_plain_amplitude_and_undo_restores_it() {
+    let (mut app, ctx, track, layers) = fixture(settings::ColorTheme::Dark);
+    let mut instrument = app.session.project.instrument_snapshot(track).unwrap();
+    instrument.layers[0].install_amplitude_envelope();
+    instrument.layers[0].amplitude.level_db = -9.0;
+    let previous = instrument.layers[0].amplitude.clone();
+    let order = instrument.layers[0].visible_units();
+    let envelopes = instrument.layers[0].envelopes.clone();
+    app.edit(Edit::SetInstrument {
+        track_id: track,
+        instrument: Some(instrument),
+    });
+
+    add_component(&mut app, &ctx, layers[0], 8);
+    let instrument = app.session.project.instrument_settings(track).unwrap();
+    assert_eq!(
+        instrument.layers[0].amplitude.contour,
+        Some(daw_core::EnvelopeSettings::default())
+    );
+    assert_eq!(instrument.layers[0].visible_units(), order);
+    assert_eq!(instrument.layers[0].envelopes, envelopes);
+    assert!(instrument.layers[0].amplitude.modulations.is_empty());
+    assert!(!instrument.layers[1].amplitude.present);
+
+    app.perform_history_action(crate::history::HistoryAction::Undo, &ctx);
+    let instrument = app.session.project.instrument_settings(track).unwrap();
+    assert_eq!(instrument.layers[0].amplitude, previous);
+}
+
+#[test]
+fn adding_plain_amplitude_replaces_amplitude_envelope_and_undo_restores_it() {
+    let (mut app, ctx, track, layers) = fixture(settings::ColorTheme::Dark);
+    let mut instrument = app.session.project.instrument_snapshot(track).unwrap();
+    instrument.layers[0].amplitude.install(true);
+    let previous = &mut instrument.layers[0].amplitude;
+    previous.contour.as_mut().unwrap().release.time_ms = 450.0;
+    previous.modulations.push(daw_core::Modulation::new(
+        daw_core::ModulationParameter::EnvelopeRelease,
+    ));
+    let previous = previous.clone();
+    let order = instrument.layers[0].visible_units();
+    app.edit(Edit::SetInstrument {
+        track_id: track,
+        instrument: Some(instrument),
+    });
+
+    add_component(&mut app, &ctx, layers[0], 3);
+    let instrument = app.session.project.instrument_settings(track).unwrap();
+    assert_eq!(
+        instrument.layers[0].amplitude,
+        daw_core::AmplitudeSettings {
+            present: true,
+            ..Default::default()
+        }
+    );
+    assert_eq!(instrument.layers[0].visible_units(), order);
+    assert!(!instrument.layers[1].amplitude.present);
+
+    app.perform_history_action(crate::history::HistoryAction::Undo, &ctx);
+    let instrument = app.session.project.instrument_settings(track).unwrap();
+    assert_eq!(instrument.layers[0].amplitude, previous);
 }
 
 #[test]

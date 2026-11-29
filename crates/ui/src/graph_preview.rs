@@ -19,10 +19,15 @@ pub(super) struct EffectPreview {
     band: Band,
 }
 #[derive(Clone, PartialEq)]
+pub(super) enum EnvelopeOwner {
+    Source(ModulationSourceId),
+    Amplitude(Id),
+}
+#[derive(Clone, PartialEq)]
 pub(super) struct EnvelopePreview {
     pub project: Id,
     pub track: Id,
-    pub source: ModulationSourceId,
+    pub owner: EnvelopeOwner,
     pub before: EnvelopeSettings,
     pub settings: EnvelopeSettings,
 }
@@ -191,11 +196,21 @@ impl State {
         let p = match preview {
             Preview::Effect(p) if p.project == project.project_id => p,
             Preview::Envelope(p) if p.project == project.project_id => {
-                let (_, envelope) = project
-                    .instrument_settings(p.track)?
-                    .envelope_destinations()
-                    .find(|(source, envelope)| *source == p.source && envelope.present)?;
-                return (envelope.settings == p.before).then(|| preview.clone());
+                let instrument = project.instrument_settings(p.track)?;
+                let settings = match p.owner {
+                    EnvelopeOwner::Source(id) => instrument
+                        .envelope_destinations()
+                        .find_map(|(source, e)| (source == id && e.present).then_some(e.settings)),
+                    EnvelopeOwner::Amplitude(id) => {
+                        instrument
+                            .layers
+                            .iter()
+                            .find(|l| l.id == id && l.amplitude.present)?
+                            .amplitude
+                            .contour
+                    }
+                }?;
+                return (settings == p.before).then(|| preview.clone());
             }
             _ => return None,
         };
@@ -273,21 +288,30 @@ impl State {
                 .instrument_settings(p.track)
                 .ok_or("Envelope preview instrument is unavailable")?
                 .clone();
-            let envelopes = if let Some(bus) = instrument.bus_mut(p.source.layer) {
-                &mut bus.envelopes
-            } else {
-                &mut instrument
+            let settings = match p.owner {
+                EnvelopeOwner::Source(source) => {
+                    let envelopes = if let Some(bus) = instrument.bus_mut(source.layer) {
+                        &mut bus.envelopes
+                    } else {
+                        &mut instrument
+                            .layers
+                            .iter_mut()
+                            .find(|layer| layer.id == source.layer)
+                            .ok_or("Envelope preview layer is unavailable")?
+                            .envelopes
+                    };
+                    envelopes
+                        .iter_mut()
+                        .find(|e| e.id == source.unit && e.present)
+                        .map(|e| &mut e.settings)
+                }
+                EnvelopeOwner::Amplitude(id) => instrument
                     .layers
                     .iter_mut()
-                    .find(|layer| layer.id == p.source.layer)
-                    .ok_or("Envelope preview layer is unavailable")?
-                    .envelopes
+                    .find(|layer| layer.id == id && layer.amplitude.present)
+                    .and_then(|layer| layer.amplitude.contour.as_mut()),
             };
-            envelopes
-                .iter_mut()
-                .find(|envelope| envelope.id == p.source.unit && envelope.present)
-                .ok_or("Envelope preview unit is unavailable")?
-                .settings = p.settings;
+            *settings.ok_or("Envelope preview unit is unavailable")? = p.settings;
             plan.project
                 .edit(Edit::SetInstrument {
                     track_id: p.track,

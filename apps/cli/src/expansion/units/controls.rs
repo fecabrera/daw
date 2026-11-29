@@ -102,7 +102,10 @@ pub(super) fn parameters(path: &str, args: &ArgMatches, session: &mut Session) -
             ),
             Component::Noise => scalar(layer.noise.as_mut().unwrap(), path, args, &[]),
             Component::Sampler => scalar(layer.sampler.as_mut().unwrap(), path, args, &[]),
-            Component::Amplitude => scalar(&mut layer.amplitude, path, args, &[]),
+            Component::Amplitude => match &mut layer.amplitude.contour {
+                Some(contour) => scalar(contour, path, args, &[]),
+                None => scalar(&mut layer.amplitude, path, args, &[]),
+            },
             Component::Macros => scalar(&mut layer.macro_module, path, args, &[]),
             _ => Err(error("This component has no editable parameters")),
         }

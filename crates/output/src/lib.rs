@@ -246,12 +246,15 @@ impl PreparedRenderer {
             }
         }
         for (key, meter) in &self.modulation {
-            let reading =
-                if !self.renderer.playing && matches!(key, ModulationTarget::Envelope { .. }) {
-                    self.renderer.live_envelope_snapshot(*key)
-                } else {
-                    self.renderer.modulation_snapshot(*key)
-                };
+            let reading = if !self.renderer.playing
+                && matches!(
+                    key,
+                    ModulationTarget::Envelope { .. } | ModulationTarget::AmplitudeEnvelope { .. }
+                ) {
+                self.renderer.live_envelope_snapshot(*key)
+            } else {
+                self.renderer.modulation_snapshot(*key)
+            };
             let values = reading.unwrap_or([f32::NAN; daw_engine::MODULATION_SNAPSHOT_SIZE]);
             for (cell, value) in meter.values.iter().zip(values) {
                 cell.store(value.to_bits(), Ordering::Relaxed);
@@ -526,9 +529,18 @@ fn modulation_meters(
                 .layers
                 .iter()
                 .filter(|l| l.amplitude.present)
-                .map(move |layer| ModulationTarget::Amplitude {
-                    track: track.id,
-                    layer: layer.id,
+                .map(move |layer| {
+                    if layer.amplitude.contour.is_some() {
+                        ModulationTarget::AmplitudeEnvelope {
+                            track: track.id,
+                            layer: layer.id,
+                        }
+                    } else {
+                        ModulationTarget::Amplitude {
+                            track: track.id,
+                            layer: layer.id,
+                        }
+                    }
                 })
         })
     });
@@ -1291,7 +1303,10 @@ impl AudioOutput {
         key: ModulationTarget,
     ) -> Option<daw_engine::ModulationSnapshot> {
         let playing = self.status.playing.load(Ordering::Relaxed);
-        let is_envelope = matches!(key, ModulationTarget::Envelope { .. });
+        let is_envelope = matches!(
+            key,
+            ModulationTarget::Envelope { .. } | ModulationTarget::AmplitudeEnvelope { .. }
+        );
         self.bindings
             .modulation
             .get(&key)?

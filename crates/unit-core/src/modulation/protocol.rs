@@ -290,11 +290,23 @@ macro_rules! destination_settings {
         }
     };
 }
-destination_settings!(
-    crate::AmplitudeSettings,
-    &[ModulationParameter::Amplitude],
-    PerNote
-);
+impl ModulationDestinationSettings for crate::AmplitudeSettings {
+    const MODULATION_PARAMETERS: &'static [ModulationParameter] = &[ModulationParameter::Amplitude];
+    const MODULATION_SCOPE: ModulationScope = ModulationScope::PerNote;
+
+    fn modulations(&self) -> &[Modulation] {
+        &self.modulations
+    }
+
+    fn valid_modulations(&self) -> bool {
+        let parameters = if self.contour.is_some() {
+            &ModulationParameter::ENVELOPE[..]
+        } else {
+            Self::MODULATION_PARAMETERS
+        };
+        valid_modulations(self.modulations(), parameters)
+    }
+}
 destination_settings!(
     crate::AutoFilterSettings,
     &ModulationParameter::AUTO_FILTER,

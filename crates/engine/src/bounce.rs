@@ -531,11 +531,25 @@ fn track_tail_frames(plan: &RenderPlan, t: &daw_core::Track) -> (u64, bool) {
             .chain(i.buses().flat_map(|b| &b.envelopes))
             .filter(|e| e.present && e.enabled)
         {
-            let release = release_bound(envelope, project.sample_rate_hz);
+            let release = release_bound(
+                &envelope.settings,
+                &envelope.modulations,
+                project.sample_rate_hz,
+            );
             continuation = continuation.max(release);
         }
         for layer in &i.layers {
             continuation = continuation.max(u64::from(project.sample_rate_hz / 200));
+            if layer.amplitude.present
+                && layer.amplitude.enabled
+                && let Some(contour) = &layer.amplitude.contour
+            {
+                continuation = continuation.max(release_bound(
+                    contour,
+                    &layer.amplitude.modulations,
+                    project.sample_rate_hz,
+                ));
+            }
             if let Some(sampler) = &layer.sampler {
                 if sampler.granulizer.is_some() {
                     unknown.set(true);
@@ -584,12 +598,16 @@ fn track_tail_frames(plan: &RenderPlan, t: &daw_core::Track) -> (u64, bool) {
     (tail.saturating_add(continuation), unknown.get())
 }
 
-fn release_bound(envelope: &daw_unit_core::EnvelopeInstance, rate: u32) -> u64 {
-    if envelope.modulations.iter().any(|route| {
+fn release_bound(
+    settings: &daw_unit_core::EnvelopeSettings,
+    modulations: &[daw_unit_core::Modulation],
+    rate: u32,
+) -> u64 {
+    if modulations.iter().any(|route| {
         route.enabled && route.parameter == daw_core::ModulationParameter::EnvelopeRelease
     }) {
         (f64::from(daw_core::MAX_ENVELOPE_TIME_MS) * f64::from(rate) / 1000.0).ceil() as u64
     } else {
-        envelope.settings.release.frames(rate)
+        settings.release.frames(rate)
     }
 }

@@ -1,6 +1,7 @@
 //! Shared drag lifecycle for catalog additions and installed component transfers.
 use super::*;
 use crate::instrument_catalog::add_components;
+use daw_core::TrackKind;
 
 pub(super) struct ComponentDrag {
     pub(super) project: Id,
@@ -128,7 +129,13 @@ impl DawUi {
         let duplicate = ui.input(|i| clip_copy_modifier(i.modifiers));
         let target = target.filter(|(id, _)| match &drag.source {
             ComponentDragSource::Catalog { types, .. } => {
-                crate::instrument_catalog::can_add_components(settings, *id, types)
+                let midi = self
+                    .session
+                    .project
+                    .tracks
+                    .iter()
+                    .any(|t| t.id == track && t.kind == TrackKind::Midi);
+                crate::instrument_catalog::can_add_components(settings, *id, types, midi)
             }
             ComponentDragSource::Installed {
                 owner,

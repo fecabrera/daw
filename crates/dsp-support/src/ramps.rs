@@ -123,6 +123,9 @@ impl ModulationRamp {
     pub fn target(&self) -> f32 {
         self.target
     }
+    pub fn value(&self) -> f32 {
+        self.value
+    }
     pub fn reset(&mut self) {
         self.value = self.target;
         self.left = 0;

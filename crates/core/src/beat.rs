@@ -328,6 +328,11 @@ impl BeatInstrument {
                 || row.trigger_pitch > 127
                 || row.name.trim().is_empty()
                 || !row.instrument.valid()
+                || row
+                    .instrument
+                    .layers
+                    .iter()
+                    .any(|l| l.amplitude.contour.is_some())
             {
                 return Err(Error("Invalid beat subtrack".into()));
             }

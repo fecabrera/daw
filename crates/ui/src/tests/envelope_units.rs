@@ -91,6 +91,30 @@ fn add_legacy_envelope(app: &mut DawUi, ctx: &egui::Context, layer: Id) {
     frame(app, ctx, vec![]);
 }
 #[test]
+fn amplitude_envelope_reuses_shape_timing_and_adsr_without_level_or_mode() {
+    for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
+        let (mut app, ctx, layer) = fixture(theme);
+        let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
+        instrument.layers[0].amplitude.present = false;
+        crate::instrument_catalog::add_components(instrument, layer, &["daw.amplitude-envelope"]);
+        assert!(instrument.layers[0].amplitude.contour.is_some());
+        app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1800.0, 800.0));
+        let mut previous = f32::NEG_INFINITY;
+        for footer in ["Shape", "Timing", "Attack", "Decay", "Sustain", "Release"] {
+            let center = label(&shapes, footer);
+            assert!(center.x > previous, "{footer}");
+            assert_footer_semibold(&shapes, footer);
+            previous = center.x;
+        }
+        assert!(!shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(text) if matches!(text.galley.text(), "Level" | "Mode")
+        )));
+        assert!(label(&shapes, "Time").x < label(&shapes, "Note").x);
+    }
+}
+
+#[test]
 fn legacy_envelope_panels_keep_independent_settings_power_and_collapse() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, layer) = fixture(theme);

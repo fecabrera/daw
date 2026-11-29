@@ -31,10 +31,12 @@ impl crate::DawUi {
                 crate::graph_preview::EnvelopePreview {
                     project: self.session.project.project_id,
                     track,
-                    source: daw_core::ModulationSourceId {
-                        layer,
-                        unit: envelope.id,
-                    },
+                    owner: crate::graph_preview::EnvelopeOwner::Source(
+                        daw_core::ModulationSourceId {
+                            layer,
+                            unit: envelope.id,
+                        },
+                    ),
                     before: envelope.settings,
                     settings,
                 },
@@ -71,7 +73,7 @@ pub(super) fn unit(
                 height,
                 &mut enabled,
                 &mut collapsed,
-                |ui| body(ui, envelope, shared_only, 10, compact, &controls),
+                |ui| body(ui, envelope, Some(shared_only), compact, &controls),
             )
         })
         .inner;
@@ -116,11 +118,11 @@ pub(super) fn body_height(compact: bool) -> f32 {
 pub(super) fn body(
     ui: &mut Ui,
     envelope: &mut daw_core::EnvelopeInstance,
-    shared_only: bool,
-    margin: i8,
+    mode_selector: Option<bool>,
     compact: bool,
     controls: &Controls,
 ) -> Body {
+    let margin = daw_unit_ui::layout::PANEL_MARGIN;
     let defaults = EnvelopeSettings::default();
     let open = envelope.modulation_open;
     let mut settings = envelope.settings;
@@ -171,19 +173,26 @@ pub(super) fn body(
                     ui.set_min_height(body_height(compact));
                     if !compact {
                         knobs::row(ui, &mut settings.timing, knobs::CHOICE_SIZE, timing);
-                        crate::modulation_panel::selector_row(ui, "Mode", |ui| {
-                            let local_inputs = envelope
-                                .modulations
-                                .iter()
-                                .filter_map(|r| r.source)
-                                .any(|id| {
-                                    controls.sources.iter().any(|s| {
-                                        s.id == id
-                                            && s.scope == daw_unit_core::ModulationScope::PerNote
-                                    })
-                                });
-                            note_mode(ui, mode, shared_only, local_inputs)
-                        });
+                        if let Some(shared_only) = mode_selector {
+                            crate::modulation_panel::selector_row(ui, "Mode", |ui| {
+                                let local_inputs =
+                                    envelope.modulations.iter().filter_map(|r| r.source).any(
+                                        |id| {
+                                            controls.sources.iter().any(|s| {
+                                                s.id == id
+                                                    && s.scope
+                                                        == daw_unit_core::ModulationScope::PerNote
+                                            })
+                                        },
+                                    );
+                                note_mode(ui, mode, shared_only, local_inputs)
+                            });
+                        } else {
+                            ui.allocate_exact_size(
+                                Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
+                                Sense::hover(),
+                            );
+                        }
                         ui.allocate_exact_size(
                             Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
                             Sense::hover(),

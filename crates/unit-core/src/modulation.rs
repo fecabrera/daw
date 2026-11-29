@@ -788,6 +788,9 @@ pub struct AmplitudeSettings {
     pub modulation_open: bool,
     pub level_db: f32,
     pub modulations: Vec<Modulation>,
+    /// A private per-note contour. Plain Amplitude leaves this empty.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contour: Option<crate::EnvelopeSettings>,
 }
 impl Default for AmplitudeSettings {
     fn default() -> Self {
@@ -798,13 +801,27 @@ impl Default for AmplitudeSettings {
             modulation_open: false,
             level_db: 0.0,
             modulations: Vec::new(),
+            contour: None,
         }
     }
 }
 impl AmplitudeSettings {
+    pub fn install(&mut self, with_contour: bool) {
+        if self.contour.is_some() != with_contour {
+            *self = Self {
+                contour: with_contour.then(crate::EnvelopeSettings::default),
+                ..Self::default()
+            };
+        }
+        self.present = true;
+    }
+
     pub fn valid(&self) -> bool {
         self.level_db.is_finite()
             && (crate::SILENT_GAIN_DB..=12.0).contains(&self.level_db)
+            && self
+                .contour
+                .is_none_or(|contour| self.level_db == 0.0 && contour.valid())
             && crate::ModulationDestinationSettings::valid_modulations(self)
     }
 }

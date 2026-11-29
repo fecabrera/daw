@@ -60,6 +60,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 - [Noise](instruments/noise.md).
 - [Sampler](instruments/sampler.md).
 - [Envelope inputs](instruments/envelope.md).
+- [Amplitude Envelope](instruments/amplitude-envelope.md).
 - [LFO](instruments/lfo.md).
 - [Macro](instruments/macro.md).
 - [Instrument-wide modulation lanes](instruments/modulation-lanes.md).

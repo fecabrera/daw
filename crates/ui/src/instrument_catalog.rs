@@ -2,7 +2,7 @@
 use super::*;
 use crate::instrument_component_drag::{ComponentDrag, ComponentDragSource};
 use crate::instrument_workspace::InstrumentSubview;
-use daw_core::ModulationLaneKind;
+use daw_core::{ModulationLaneKind, TrackKind};
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Category {
@@ -29,10 +29,12 @@ pub(super) struct Entry {
     pub name: &'static str,
     category: Category,
     add_layer: fn(&mut daw_core::InstrumentLayerSettings),
+    layer_available: fn(&daw_core::InstrumentLayerSettings) -> bool,
     add_main: Option<fn(&mut daw_core::InstrumentBusSettings)>,
     add_provider: Option<fn(&mut daw_core::InstrumentBusSettings)>,
     source: bool,
     provider_lane: Option<ModulationLaneKind>,
+    midi_only: bool,
 }
 impl Entry {
     const fn layer(
@@ -46,14 +48,27 @@ impl Entry {
             name,
             category,
             add_layer: add,
+            layer_available: |_| true,
             add_main: None,
             add_provider: None,
             source: false,
             provider_lane: None,
+            midi_only: false,
         }
     }
     const fn source(mut self) -> Self {
         self.source = true;
+        self
+    }
+    const fn available_on(
+        mut self,
+        predicate: fn(&daw_core::InstrumentLayerSettings) -> bool,
+    ) -> Self {
+        self.layer_available = predicate;
+        self
+    }
+    const fn midi_only(mut self) -> Self {
+        self.midi_only = true;
         self
     }
     const fn with_main(mut self, add: fn(&mut daw_core::InstrumentBusSettings)) -> Self {
@@ -83,7 +98,10 @@ impl Entry {
         } else if owner == settings.main.id {
             self.supports_main()
         } else {
-            settings.layers.iter().any(|layer| layer.id == owner)
+            settings
+                .layers
+                .iter()
+                .any(|layer| layer.id == owner && (self.layer_available)(layer))
         }
     }
     fn add_to(self, settings: &mut daw_core::InstrumentSettings, owner: Id) {
@@ -106,7 +124,7 @@ impl Entry {
 
 pub(super) const MACRO_TYPE: &str = "daw.macro";
 
-pub(super) const ENTRIES: [Entry; 8] = [
+pub(super) const ENTRIES: [Entry; 9] = [
     Entry::layer("daw.oscillator", "Oscillator", Category::Sources, |l| {
         l.oscillators.push(Default::default())
     })
@@ -121,8 +139,9 @@ pub(super) const ENTRIES: [Entry; 8] = [
         add_lfo(&mut bus.lfos)
     }),
     Entry::layer("daw.amplitude", "Amplitude", Category::Processors, |l| {
-        l.amplitude.present = true
-    }),
+        l.amplitude.install(false)
+    })
+    .available_on(|l| !l.amplitude.present || l.amplitude.contour.is_some()),
     Entry::layer(MACRO_TYPE, "Macro", Category::Modulators, |l| {
         l.macro_module.add()
     })
@@ -139,6 +158,14 @@ pub(super) const ENTRIES: [Entry; 8] = [
         l.noise = Some(Default::default());
     })
     .source(),
+    Entry::layer(
+        "daw.amplitude-envelope",
+        "Amplitude Envelope",
+        Category::Processors,
+        |l| l.amplitude.install(true),
+    )
+    .available_on(daw_core::InstrumentLayerSettings::can_install_amplitude_envelope)
+    .midi_only(),
 ];
 
 pub(super) fn catalog() -> catalog::Catalog {
@@ -200,8 +227,13 @@ pub(super) fn can_add_components(
     settings: &daw_core::InstrumentSettings,
     owner: Id,
     types: &[&str],
+    midi: bool,
 ) -> bool {
-    can_add_registered(&ENTRIES, settings, owner, types)
+    (midi
+        || !ENTRIES
+            .iter()
+            .any(|entry| entry.midi_only && types.contains(&entry.type_id)))
+        && can_add_registered(&ENTRIES, settings, owner, types)
 }
 
 fn can_add_registered(
@@ -286,7 +318,16 @@ impl DawUi {
             return [None; ENTRIES.len()];
         };
         let subview = self.instrument_subview;
+        let midi = self
+            .session
+            .project
+            .tracks
+            .iter()
+            .any(|t| t.id == track && t.kind == TrackKind::Midi);
         ENTRIES.map(|entry| {
+            if entry.midi_only && !midi {
+                return None;
+            }
             let destination = match entry.provider_lane {
                 Some(kind) if subview.combined_modulation() => match kind {
                     ModulationLaneKind::Lfo => instrument.lfo_lane.id,
