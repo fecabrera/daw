@@ -28,7 +28,7 @@ The LFO footer switch stops modulation and leaves the static filter active at Fr
 
 ## Shared filter processing
 
-Auto-filter composes the portable [Filter processor](filter.md) with its internal LFO. Cutoff, Q, response mixing, output, bypass, external smoothing and telemetry have one shared implementation in `daw-filter`. Auto-filter retains its existing version-1 state and transport behavior.
+Auto-filter composes the portable [Filter processor](filter.md) with its internal LFO. Cutoff, Q, response mixing, output, bypass, external smoothing and telemetry have one shared implementation in `daw-filter`. Auto-filter uses version-1 state.
 
 ## Processing
 
@@ -38,7 +38,7 @@ The bipolar LFO sweeps around the Frequency control: `cutoff = frequency × 2^(S
 
 Note mode derives cycles from project sample frames and tempo in 4/4. Hz mode derives cycles from project seconds and ignores tempo. Sync phase offsets both channels from that transport position. Stereo phase offsets the right channel relative to the left: positive advances the right waveform, negative delays it. ±180° are equivalent opposite-phase endpoints. Sine and Triangle start at their rising zero crossing; Saw up starts at −1, Saw down at +1, and Square at +1. A 1 ms modulation smoother softens waveform edges; the phase controls describe the target waveform before that smoothing.
 
-Live parameter changes, filter/wave choices, LFO power, output gain, Dry/Wet, and whole-unit bypass transition over 5 ms. Frequency smoothing uses logarithmic space. Rate or tempo changes take the shorter circular path to the new transport phase over 5 ms. Seeks, starts at a saved position, and loop wraps use the destination transport phase. Filter history continues across loops and gaps; seek/Stop reset it, pause retains it. Compatible live updates retain integrators and in-flight transitions by instance ID. Reordering keeps those histories. Standalone callers can provide frame/tempo through `process_at`; the shared `EffectUnit::process_sample` fallback advances at 120 BPM.
+Live parameter changes, filter/wave choices, LFO power, output gain, Dry/Wet, and whole-unit bypass transition over 5 ms. Frequency smoothing uses logarithmic space. Rate or tempo changes take the shorter circular path to the new transport phase over 5 ms. The host uses the instrument Transport LFO clock to unwrap the frames and musical position at each Auto-filter input, after preceding latency. The sweep and filter history continue across loops and gaps. Seeks and Stop reset history. A pause at the loop boundary leaves the wrap for the first resumed sample. Compatible live updates retain the clock, integrators, and in-flight transitions by instance ID. Standalone callers supply transport frame and tempo through `process_at`. The shared `EffectUnit::process_sample` fallback advances at 120 BPM.
 
 Dry/Wet blends dry and filtered samples linearly, then Level scales the blend. Header off passes the unscaled dry signal. Bypassed processing continues so re-enabling has valid filter history. Playback, sequential export, and random-access rendering use the same processor and host frame/tempo. Export retains the existing arranged duration; no extra resonant tail is appended.
 

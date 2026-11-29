@@ -2,7 +2,7 @@
 use daw_core::Clip;
 use daw_unit_core::ModulationSourceContext;
 
-/// Unwrap the transport positions seen by an instrument, separate from its note clock.
+/// Unwrap consecutive transport frames at a processor’s input.
 #[derive(Clone, Default)]
 pub(super) struct TransportClock {
     previous_frame: Option<u64>,

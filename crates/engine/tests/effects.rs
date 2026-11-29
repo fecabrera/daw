@@ -470,41 +470,55 @@ fn auto_filter_live_inheritance_preserves_state_and_processing_reset_and_retarge
 }
 
 #[test]
-fn auto_filter_loop_wrap_locks_phase_and_keeps_filter_history() {
-    let mut plan = plan(48000, false);
-    plan.project.tracks[0]
-        .effects
-        .push(EffectInstance::auto_filter());
-    let EffectSettings::AutoFilter(settings) = &mut plan.project.tracks[0].effects[0].unit else {
-        unreachable!()
-    };
-    settings.frequency_hz = 100.0;
-    settings.q = 5.0;
-    settings.rate_mode = LfoRateMode::Hz;
-    settings.rate_hz = 20.0;
-    settings.strength_octaves = 3.0;
-    settings.stereo_phase_degrees = 90.0;
-    plan.project.transport.r#loop.enabled = true;
-    plan.project.transport.r#loop.start_frame = 128;
-    plan.project.transport.r#loop.end_frame = 1024;
-    let mut live = Renderer::new(plan.clone());
-    live.play();
-    let mut reference = Renderer::new(plan);
-    let mut since_wrap = 0;
-    for _ in 0..5000 {
-        if reference.playhead < 128 || reference.playhead >= 1024 {
-            reference.playhead = 128;
-            since_wrap = 0;
+fn auto_filter_loop_wrap_keeps_phase_and_can_pause_at_the_boundary() {
+    let start = 128;
+    let end = 1024;
+    let loop_length = end - start;
+    for rate_mode in [LfoRateMode::Hz, LfoRateMode::Note] {
+        let mut linear_plan = plan(48_000, false);
+        let mut effect = EffectInstance::auto_filter();
+        let target = daw_engine::ModulationTarget::Effect(effect.id);
+        let EffectSettings::AutoFilter(settings) = &mut effect.unit else {
+            unreachable!()
+        };
+        settings.rate_mode = rate_mode;
+        settings.rate_hz = 20.0;
+        settings.strength_octaves = 3.0;
+        settings.stereo_phase_degrees = 90.0;
+        linear_plan.project.tracks[0].effects.push(effect);
+        let mut loop_plan = linear_plan.clone();
+        loop_plan.project.transport.r#loop = Loop {
+            enabled: true,
+            start_frame: start,
+            end_frame: end,
+        };
+        let mut live = Renderer::new(loop_plan);
+        let mut reference = Renderer::new(linear_plan);
+        for renderer in [&mut live, &mut reference] {
+            renderer.seek(start);
+            renderer.play();
         }
-        let mut expected = [[0.0; 2]];
-        reference.render_offline(&mut expected);
-        let actual = live.next_sample();
-        if since_wrap >= 240 {
-            for ch in 0..2 {
-                assert!((actual[ch] - expected[0][ch]).abs() < 1e-6);
+        for tick in 0..loop_length * 5 {
+            if tick == loop_length * 2 {
+                live.pause();
+                let stopped = live.modulation_values(target).unwrap();
+                for _ in 0..256 {
+                    live.next_sample();
+                }
+                assert_eq!(live.modulation_values(target).unwrap()[..2], stopped[..2]);
+                live.play();
+            }
+            live.next_sample();
+            reference.next_sample();
+            let actual = live.modulation_values(target).unwrap();
+            let expected = reference.modulation_values(target).unwrap();
+            for channel in 0..2 {
+                assert!(
+                    (actual[channel] - expected[channel]).abs() <= expected[channel] * 1e-6,
+                    "{rate_mode:?} sample {tick} channel {channel}: {actual:?} vs {expected:?}"
+                );
             }
         }
-        since_wrap += 1;
     }
 }
 

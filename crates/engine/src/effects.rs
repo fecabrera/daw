@@ -32,7 +32,11 @@ pub(super) enum RuntimeEffect {
     Eq3(Box<Equalizer>, Vec<super::modulation::Route>),
     Drive(Box<Drive>, Vec<super::modulation::Route>),
     DriveV2(Box<DriveV2>, Vec<super::modulation::Route>),
-    AutoFilter(Box<AutoFilter>, Vec<super::modulation::Route>),
+    AutoFilter(
+        Box<AutoFilter>,
+        Vec<super::modulation::Route>,
+        super::lfo::TransportClock,
+    ),
     Filter(Box<Filter>, Vec<super::modulation::Route>),
     Compressor(Box<Compressor>, Vec<super::modulation::Route>),
     Ott(Box<Ott>, Vec<super::modulation::Route>),
@@ -77,7 +81,7 @@ impl RuntimeEffect {
                     + unit.heap_bytes()
                     + daw_unit_core::memory::vec_bytes(routes)
             }
-            Self::AutoFilter(unit, routes) => {
+            Self::AutoFilter(unit, routes, _) => {
                 std::mem::size_of_val(unit.as_ref()) as u64
                     + unit.heap_bytes()
                     + daw_unit_core::memory::vec_bytes(routes)
@@ -162,7 +166,7 @@ impl RuntimeEffect {
             Self::Eq3(unit, _) => unit.latency_frames(),
             Self::Drive(unit, _) => unit.latency_frames(),
             Self::DriveV2(unit, _) => unit.latency_frames(),
-            Self::AutoFilter(unit, _) => unit.latency_frames(),
+            Self::AutoFilter(unit, _, _) => unit.latency_frames(),
             Self::Filter(unit, _) => unit.latency_frames(),
             Self::Compressor(unit, _) => unit.latency_frames(),
             Self::Ott(unit, _) => unit.latency_frames(),
@@ -278,7 +282,7 @@ impl RuntimeEffect {
                     ..Default::default()
                 },
             ),
-            Self::AutoFilter(unit, routes) => process_modulation(
+            Self::AutoFilter(unit, routes, _) => process_modulation(
                 unit.as_mut(),
                 routes,
                 input,
@@ -502,7 +506,8 @@ impl RuntimeEffect {
                     r.reset();
                 }
             }
-            Self::AutoFilter(unit, routes) => {
+            Self::AutoFilter(unit, routes, clock) => {
+                *clock = Default::default();
                 unit.reset();
                 for r in routes {
                     r.reset();
@@ -603,7 +608,7 @@ impl RuntimeEffect {
             Self::Eq3(_, routes)
             | Self::Drive(_, routes)
             | Self::DriveV2(_, routes)
-            | Self::AutoFilter(_, routes)
+            | Self::AutoFilter(_, routes, _)
             | Self::Filter(_, routes)
             | Self::Compressor(_, routes)
             | Self::Ott(_, routes)
@@ -672,7 +677,7 @@ impl RuntimeEffect {
                 Self::Compressor(unit, _),
                 EffectSettings::Compressor(settings) | EffectSettings::Expander(settings),
             ) => unit.retarget(settings),
-            (Self::AutoFilter(unit, _), EffectSettings::AutoFilter(settings)) => {
+            (Self::AutoFilter(unit, _, _), EffectSettings::AutoFilter(settings)) => {
                 unit.retarget(settings)
             }
             (Self::Filter(unit, _), EffectSettings::Filter(settings)) => unit.retarget(settings),
@@ -818,6 +823,7 @@ impl EffectChain {
                                             )
                                         })
                                         .collect(),
+                                    Default::default(),
                                 ))
                             }
                             EffectSettings::Filter(settings) => Some(RuntimeEffect::Filter(
@@ -1019,8 +1025,8 @@ impl EffectChain {
             return;
         }
         if let (
-            RuntimeEffect::AutoFilter(_, old_routes),
-            RuntimeEffect::AutoFilter(_, new_routes),
+            RuntimeEffect::AutoFilter(_, old_routes, _),
+            RuntimeEffect::AutoFilter(_, new_routes, _),
         )
         | (RuntimeEffect::Filter(_, old_routes), RuntimeEffect::Filter(_, new_routes))
         | (RuntimeEffect::Drive(_, old_routes), RuntimeEffect::Drive(_, new_routes))
@@ -1106,7 +1112,7 @@ impl EffectChain {
 
     pub fn modulation_values(&self, id: Id) -> Option<super::ModulationSnapshot> {
         match self.index.get(&id).and_then(|&i| self.units.get(i)) {
-            Some((_, Some(RuntimeEffect::AutoFilter(unit, _)))) => {
+            Some((_, Some(RuntimeEffect::AutoFilter(unit, _, _)))) => {
                 Some(super::parameter_snapshot(unit.modulation_parameters()))
             }
             Some((_, Some(RuntimeEffect::Filter(unit, _)))) => {
@@ -1319,7 +1325,7 @@ impl EffectChain {
             Some((_, Some(RuntimeEffect::Filter(unit, _)))) => {
                 unit.set_output_peak_meter(meter.clone())
             }
-            Some((_, Some(RuntimeEffect::AutoFilter(unit, _)))) => {
+            Some((_, Some(RuntimeEffect::AutoFilter(unit, _, _)))) => {
                 unit.set_output_peak_meter(meter.clone())
             }
             Some((_, Some(RuntimeEffect::MultibandEq(unit)))) => {
@@ -1381,7 +1387,22 @@ impl EffectChain {
                     legato_origin: None,
                 });
                 let tempo = self.clock.as_ref().map_or(tempo, |c| c.tempo_at(frame));
-                input = unit.sample(input, frame, tempo, musical, values);
+                let (unit_frame, musical) = if let RuntimeEffect::AutoFilter(_, _, transport) = unit
+                {
+                    let position = transport.advance(
+                        daw_unit_core::ModulationSourceContext {
+                            frame,
+                            musical,
+                            ..Default::default()
+                        },
+                        self.clock.as_deref(),
+                        loop_region,
+                    );
+                    (position.frame, position.musical)
+                } else {
+                    (frame, musical)
+                };
+                input = unit.sample(input, unit_frame, tempo, musical, values);
                 if let Some(tap) = tap
                     && tap.is_enabled()
                 {
@@ -1556,14 +1577,12 @@ mod clock_tests {
                         for (processor, filter) in &mut reference {
                             expected = processor.process_sample(expected);
                             delay += u64::from(processor.latency_frames());
-                            // Independent clock oracle: signed offset from the loop origin.
+                            // Start at the wrapped input position, then count elapsed samples.
                             let clock = region.map_or_else(
                                 || frame.saturating_sub(delay),
                                 |(start, end)| {
-                                    start
-                                        + (i128::from(frame - start) - i128::from(delay))
-                                            .rem_euclid(i128::from(end - start))
-                                            as u64
+                                    let length = end - start;
+                                    start + (length - delay % length) % length + tick
                                 },
                             );
                             expected = filter.process_at(expected, clock, 120.0);

@@ -2,6 +2,24 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Continuous Auto-filter LFO across loops, 2026-11-29
+
+Renderer checks matched Auto-filter's stereo cutoff values against uninterrupted
+playback in Hz and Note modes through repeated wraps and a pause at a wrap.
+The serial effect check verified clock alignment and filter history at every
+supported sample rate, including bypassed and latency-inducing effects.
+Formatting, strict workspace Clippy, and the CLI smoke check passed. The
+macOS debug app rebuilt and passed signature verification. Interactive
+audio-device checks remain open.
+
+The debug and release workspace suites each passed 3,877 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Continuous Transport LFO across loops, 2026-11-29
 
 Renderer checks matched LFO-driven parameter values against uninterrupted

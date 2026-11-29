@@ -2049,7 +2049,12 @@ impl Renderer {
                 self.transition_from = self.previous;
                 self.transition = (self.plan.project.sample_rate_hz / 200).max(1);
             }
-            if !self.playing && self.alignment.total > 0 {
+            let loop_region = self.loop_region(true);
+            // A pause exactly at the loop end must leave the wrap for the next playing sample.
+            if !self.playing
+                && (self.alignment.total > 0
+                    || loop_region.is_some_and(|(_, end)| self.playhead >= end))
+            {
                 mix = self.latent_held_mix;
             } else {
                 let frame = if self.playing {
@@ -2062,7 +2067,6 @@ impl Renderer {
                 } else {
                     self.playhead
                 };
-                let loop_region = self.loop_region(true);
                 if !self.playing {
                     self.suspend_analysis(true);
                 }
