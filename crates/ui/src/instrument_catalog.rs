@@ -297,7 +297,7 @@ impl DawUi {
             _ => None,
         });
         let target = self.instrument_catalog_target();
-        let enabled = allowed && self.effects_drag.is_none() && target.is_some();
+        let enabled = allowed && !self.effect_drag_active() && target.is_some();
         self.instrument_catalog.enable_external(
             !subview.is_modulation()
                 && target.is_some_and(|(track, owner)| {
@@ -329,6 +329,7 @@ impl DawUi {
             self.add_external_plugin(identity);
         }
         if enabled
+            && self.effects_drag.is_none()
             && self.component_drag.is_none()
             && let Some((track, _)) = target
         {

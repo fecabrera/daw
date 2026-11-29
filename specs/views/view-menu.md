@@ -118,8 +118,9 @@ the lane-specific collapse buttons.
 
 Show two joined control groups at the top of Instrument. The first group lists
 All, the selected instrument’s layers by stable ID, and the Add layer button.
-Show only the number for saved names of the form “Layer N”. Show other saved
-names in full. Round the two outer edges of the group. The second group
+Label each layer tab with its one-based position. Use “Layer N” in headers
+and modulation menus. Derive labels from current order and retain stable
+IDs for selection and routing. Keep legacy names in saved projects. Round the two outer edges of the group. The second group
 contains LFOs, Envelopes, and Macros and stays visible. When the layer group
 does not fit, scroll All and the layer tabs. Pin the Add layer button to the
 right edge of the Layer group, beside the modulation group.
@@ -129,9 +130,29 @@ the modulation group or leave too little room to scroll the layer tabs.
 Place the groups beside the shared Timeline track headers. Disable the
 modulation buttons for audio tracks, groups, and beat parents.
 
-- All shows one compact mix row for every layer in instrument order. Reuse
-  the existing layer header controls, meter, selection, and context menu.
-- The first layer opens by default. Show its source and Effects rows.
+- All arranges rounded layer strips side by side in instrument order.
+  Use the shared unit strip layout and renderer, with the standard fill
+  in every selection state. Use the lighter shell backing around and
+  between the strips. Put a passive vertical Layers header
+  before the first panel. Follow the last panel with the Oscillator add
+  strip and a passive right header in the unit header style. Keep both within the same shell. Activating the add strip appends an empty layer and
+  selects it in All. Match the outer insets of the Effects lane. Scroll
+  horizontally when the headers overflow the workspace.
+  Match the standard unit strip footprint, visible card size, content
+  padding, and title font. Stack a horizontal meter
+  that shares the effect gap meter renderer, then the marked unit Gain knob,
+  the Pan knob, and the Mute and Solo buttons. Center these three control
+  rows at the shared unit strip spacing. Place the position label in the
+  footer.
+  Double-click the header to open
+  its numbered tab. Meter and mix controls retain their own interactions.
+  Use the same press and drag states for units and layer strips. A
+  stationary press keeps unrelated controls available. Drag guards
+  take effect after the pointer crosses the movement threshold.
+  Reorder within the header row. The header context menu offers
+  Duplicate layer and Delete layer.
+- All opens by default for a new or opened project. A numbered layer tab
+  shows its source and Effects rows.
   The bottom Effects Lane shows the track or beat-subtrack chain.
 - LFOs and Envelopes each open their fixed provider lane. Macros opens the
   shared instrument Macros and rows for layers with Macros. Drop a Macro on

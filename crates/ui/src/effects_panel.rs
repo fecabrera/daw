@@ -305,7 +305,7 @@ impl DawUi {
         });
         let mut selected = self.effects_target();
         let (mut compact, mut effects) = self.effects_state(selected);
-        let allowed = self.effects_editing_enabled(ui) && self.component_drag.is_none();
+        let allowed = self.effects_editing_enabled(ui) && !self.component_drag_active();
         let mut timeline_drop = None;
         let mut transferred_selection = None;
         let mut original_compact = compact;

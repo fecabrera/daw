@@ -37,19 +37,45 @@ pub(super) const SHARED_TOP_BORDER_TAG: &str = "shared-unit-top-border";
 /// Three shared knob rows and a footer, before the unit frame and header.
 pub(super) use daw_unit_ui::layout::unit_control_height;
 
+pub(super) const fn expanded_unit_shell_height() -> f32 {
+    unit_control_height() + 2.0 * daw_unit_ui::layout::PANEL_MARGIN as f32
+}
+
 pub(super) fn unit_height(compact: bool) -> f32 {
     if compact {
         crate::ROW_HEIGHT
     } else {
-        unit_control_height()
-            + 2.0 * f32::from(PanelStyle::default().margin)
-            + 2.0 * UNIT_VERTICAL_MARGIN
+        expanded_unit_shell_height() + 2.0 * UNIT_VERTICAL_MARGIN
     }
 }
 
 /// Convert a unit's allocated lane slot to the visible shell bounds.
 pub(super) fn unit_shell_rect(slot: Rect) -> Rect {
     slot.shrink2(Vec2::new(0.0, UNIT_VERTICAL_MARGIN))
+}
+
+/// Passive group label with the same leading edge and title as a unit header.
+pub(super) fn unit_group_header(ui: &mut Ui, height: f32, name: &str) {
+    let (rect, response) = ui.allocate_exact_size(
+        Vec2::new(UNIT_LEFT_HEADER_WIDTH, height),
+        egui::Sense::hover(),
+    );
+    paint_unit_left_header(ui, rect, false);
+    paint_unit_title(
+        ui,
+        rect.shrink(1.0),
+        name,
+        unit_header_text(ui.ctx(), false),
+        true,
+    );
+    response
+        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), name));
+}
+
+/// Passive trailing edge matching the right header of a unit shell.
+pub(super) fn unit_group_end(ui: &mut Ui, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::new(HEADER_HEIGHT, height), egui::Sense::hover());
+    paint_unit_right_header(ui, rect);
 }
 
 /// Standard internally padded control strip, shared by repeated sources and EQ bands.
@@ -697,29 +723,9 @@ impl PanelStyle {
         if ui.is_enabled() && ui.input(|input| input.focused) && power.clicked() {
             *enabled = !*enabled;
         }
-        let fill = crate::theme::unit_header_fill(ui.ctx(), false);
-        let left_radius = if is_collapsed {
-            egui::CornerRadius::same(UNIT_CORNER_RADIUS)
-        } else {
-            egui::CornerRadius {
-                nw: UNIT_CORNER_RADIUS,
-                sw: UNIT_CORNER_RADIUS,
-                ne: 0,
-                se: 0,
-            }
-        };
-        ui.painter().rect_filled(header_rect, left_radius, fill);
+        paint_unit_left_header(ui, header_rect, is_collapsed);
         if !is_collapsed {
-            ui.painter().rect_filled(
-                modulation_header,
-                egui::CornerRadius {
-                    ne: UNIT_CORNER_RADIUS,
-                    se: UNIT_CORNER_RADIUS,
-                    nw: 0,
-                    sw: 0,
-                },
-                fill,
-            );
+            paint_unit_right_header(ui, modulation_header);
         }
         let palette = crate::theme::palette(ui.ctx());
         let header_text = unit_header_text(ui.ctx(), crate::unit_selection::is_selected(ui));
@@ -836,6 +842,37 @@ pub(super) fn unit_header_text(ctx: &egui::Context, selected: bool) -> Color32 {
     } else {
         palette.secondary
     }
+}
+
+fn paint_unit_left_header(ui: &Ui, rect: Rect, collapsed: bool) {
+    let radius = if collapsed {
+        egui::CornerRadius::same(UNIT_CORNER_RADIUS)
+    } else {
+        egui::CornerRadius {
+            nw: UNIT_CORNER_RADIUS,
+            sw: UNIT_CORNER_RADIUS,
+            ne: 0,
+            se: 0,
+        }
+    };
+    ui.painter().rect_filled(
+        rect,
+        radius,
+        crate::theme::unit_header_fill(ui.ctx(), false),
+    );
+}
+
+fn paint_unit_right_header(ui: &Ui, rect: Rect) {
+    ui.painter().rect_filled(
+        rect,
+        egui::CornerRadius {
+            ne: UNIT_CORNER_RADIUS,
+            se: UNIT_CORNER_RADIUS,
+            nw: 0,
+            sw: 0,
+        },
+        crate::theme::unit_header_fill(ui.ctx(), false),
+    );
 }
 
 fn paint_unit_title(ui: &Ui, rect: Rect, name: &str, color: Color32, vertical: bool) {

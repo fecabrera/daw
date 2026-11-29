@@ -20,20 +20,31 @@ pub(super) struct Source {
     pub enabled: bool,
 }
 pub(super) fn sources(instrument: Option<&InstrumentSettings>) -> Vec<Source> {
+    let layer_labels: std::collections::HashMap<_, _> = instrument
+        .into_iter()
+        .flat_map(|instrument| instrument.layers.iter().enumerate())
+        .map(|(index, layer)| (layer.id, crate::instrument_workspace::layer_label(index)))
+        .collect();
     instrument
         .into_iter()
         .flat_map(|i| i.modulation_sources())
         .filter(|source| source.present)
-        .map(|source| Source {
-            audio: false,
-            id: source.id,
-            label: format!("{} · {}", source.layer_name, source.display_name()),
-            layer_name: source.layer_name.into(),
-            name: source.display_name().into_owned(),
-            scope: source.scope,
-            range: source.output.range,
-            behavior: source.output.behavior,
-            enabled: source.enabled,
+        .map(|source| {
+            let layer_name = layer_labels
+                .get(&source.id.layer)
+                .map_or(source.layer_name, String::as_str);
+            let name = source.display_name();
+            Source {
+                audio: false,
+                id: source.id,
+                label: format!("{layer_name} · {name}"),
+                layer_name: layer_name.into(),
+                name: name.into_owned(),
+                scope: source.scope,
+                range: source.output.range,
+                behavior: source.output.behavior,
+                enabled: source.enabled,
+            }
         })
         .collect()
 }

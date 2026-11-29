@@ -150,6 +150,7 @@ fn lane_toolbars_reject_catalog_drops_and_dialog_blocked_toggles() {
     app.instrument_catalog_visible = true;
     let ctx = context();
     app.set_view_mode(ViewMode::Instrument, &ctx);
+    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
     frame(&mut app, &ctx, vec![]);
     let layer = app.session.project.tracks[0]
         .instrument

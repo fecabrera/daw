@@ -262,10 +262,7 @@ impl DawUi {
     ) -> Option<(effects_panel::EffectTarget, Rect)> {
         let bounds = ui.max_rect();
         let rail = timeline_toolbar::right_bounds(bounds);
-        let allowed = self.effects_editing_enabled(ui)
-            && !self.strip_dragging
-            && self.component_drag.is_none()
-            && self.effects_drag.as_ref().is_none_or(|drag| !drag.active);
+        let allowed = self.effects_editing_enabled(ui) && !self.unit_drag_active();
         let (toggle, mixer_toggle) = timeline_toolbar::right_panels(
             ui,
             rail,
@@ -344,6 +341,7 @@ impl DawUi {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         inspector.set_clip_rect(bounds.intersect(ui.clip_rect()));
+        self.unit_header_press_style(&mut inspector);
         inspector.add_enabled_ui(enabled, |ui| self.track_mixer_strips(ui));
         ui.painter().vline(
             bounds.left() + 0.5,

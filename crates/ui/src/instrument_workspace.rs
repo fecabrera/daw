@@ -3,8 +3,8 @@ use daw_core::InstrumentComponent;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(super) enum InstrumentSubview {
-    All,
     #[default]
+    All,
     Layer,
     Sources,
     Effects,
@@ -52,6 +52,10 @@ impl InstrumentSubview {
     }
 }
 
+pub(super) fn layer_label(index: usize) -> String {
+    format!("Layer {}", index + 1)
+}
+
 impl DawUi {
     pub(super) fn visible_instrument_layer(
         &self,
@@ -76,20 +80,11 @@ impl DawUi {
         let current = settings.and_then(|settings| self.visible_instrument_layer(settings));
         let layers: Vec<_> = settings
             .into_iter()
-            .flat_map(|settings| {
-                settings
-                    .layers
-                    .iter()
-                    .map(|layer| (layer.id, layer.name.clone()))
-            })
+            .flat_map(|settings| settings.layers.iter().map(|layer| layer.id))
             .collect();
         let enabled = has_instrument
-            && (self.view_panel_enabled(ViewPanel::TrackMixer, ui.ctx())
-                || (self.instrument_ui.has_layer_gesture()
-                    && self.effects_editing_available(ui.ctx())))
-            && !self.instrument_ui.editing_name()
-            && self.effects_drag.is_none()
-            && self.component_drag.is_none();
+            && self.view_panel_enabled(ViewPanel::TrackMixer, ui.ctx())
+            && !self.instrument_ui.editing_name();
         let show_add = has_instrument && self.instrument_subview.uses_track_column();
         #[cfg(test)]
         {
@@ -99,6 +94,7 @@ impl DawUi {
         }
         let bounds = ui.max_rect();
         ui.spacing_mut().item_spacing.y = 0.0;
+        self.unit_header_press_style(ui);
         toolbars::Toolbar::row(ui, |ui| {
             if has_instrument {
                 let layers_width =
@@ -174,7 +170,7 @@ impl DawUi {
     fn instrument_layer_group(
         &mut self,
         ui: &mut egui::Ui,
-        layers: &[(Id, String)],
+        layers: &[Id],
         current: Option<Id>,
         enabled: bool,
         width: f32,
@@ -199,8 +195,7 @@ impl DawUi {
                     });
             }
             show_add.then(|| {
-                let plus =
-                    Self::layer_add_tab(ui, enabled && !self.instrument_ui.has_layer_gesture());
+                let plus = Self::layer_add_tab(ui, enabled);
                 #[cfg(test)]
                 {
                     self.instrument_catalog_bounds.layer_add_tab = plus.rect;
@@ -247,7 +242,7 @@ impl DawUi {
     fn instrument_layer_tabs(
         &mut self,
         ui: &mut egui::Ui,
-        layers: &[(Id, String)],
+        layers: &[Id],
         current: Option<Id>,
         enabled: bool,
         show_add: bool,
@@ -276,18 +271,13 @@ impl DawUi {
             let tabs = layers
                 .iter()
                 .enumerate()
-                .map(|(index, (layer, name))| {
-                    let label = name
-                        .strip_prefix("Layer ")
-                        .filter(|number| {
-                            !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
-                        })
-                        .unwrap_or(name);
+                .map(|(index, layer)| {
+                    let label = (index + 1).to_string();
                     let result = ui
                         .push_id(*layer, |ui| {
                             Self::instrument_tab(
                                 ui,
-                                label,
+                                &label,
                                 enabled,
                                 matches!(
                                     self.instrument_subview,
@@ -322,8 +312,8 @@ impl DawUi {
                             .or_else(|| {
                                 layers
                                     .iter()
-                                    .find(|(id, _)| self.instrument_ui.selected_layers.contains(id))
-                                    .map(|(id, _)| *id)
+                                    .find(|id| self.instrument_ui.selected_layers.contains(id))
+                                    .copied()
                             });
                         self.instrument_ui.layer_page = selected.or(Some(*layer));
                         self.instrument_ui.selected_layer = selected;
@@ -347,7 +337,7 @@ impl DawUi {
         let rows: Vec<_> = layers
             .iter()
             .zip(&tabs)
-            .map(|((id, _), response)| (*id, response.rect))
+            .map(|(id, response)| (*id, response.rect))
             .collect();
         let mut viewport = group.response.rect.intersect(ui.clip_rect());
         viewport.min.x = viewport.min.x.max(all.rect.right());
@@ -579,6 +569,7 @@ impl DawUi {
                 .max_rect(rail),
         );
         toolbar.set_clip_rect(rail.intersect(ui.clip_rect()));
+        self.unit_header_press_style(&mut toolbar);
         let panel = ViewPanel::TrackMixer;
         let response = timeline_toolbar::toggle_at(
             &mut toolbar,

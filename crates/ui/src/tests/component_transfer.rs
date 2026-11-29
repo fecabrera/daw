@@ -681,7 +681,13 @@ fn oscillator_strip_reorder_uses_insertion_slots_without_changing_pitch_routes()
         );
         let end = app.instrument_ui.oscillator_slots[1].2.right_center() - egui::vec2(2.0, 0.0);
         start(&mut app, &ctx, p);
+        assert!(!app.component_drag_active());
+        assert!(app.view_switch_enabled());
+        assert!(app.view_panel_enabled(ViewPanel::TrackMixer, &ctx));
         frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        assert!(app.component_drag_active());
+        assert!(!app.view_switch_enabled());
+        assert!(!app.view_panel_enabled(ViewPanel::TrackMixer, &ctx));
         let unit = app
             .instrument_ui
             .component_slots
@@ -904,9 +910,10 @@ fn shared_modulation_strips_reorder_on_amplitude_filter_drive_and_oscillator() {
                 vec![egui::Event::PointerMoved(p), button(p, true)],
             );
             assert!(crate::strip_reorder::dragging(&ctx), "kind {kind}");
+            assert!(app.view_switch_enabled());
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
             assert!(!app.file_action_enabled(FileAction::Save));
             assert!(!app.view_switch_enabled());
-            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
             assert!(!app.dirty);
             frame(&mut app, &ctx, vec![button(end, false)]);
             assert!(!crate::strip_reorder::dragging(&ctx));

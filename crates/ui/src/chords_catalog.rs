@@ -122,7 +122,7 @@ impl DawUi {
         panel: &panels::ControlPanel,
         bounds: Rect,
     ) {
-        let allowed = self.effects_editing_enabled(ui) && self.component_drag.is_none();
+        let allowed = self.effects_editing_enabled(ui) && !self.component_drag_active();
         let old_root = self.chords.root;
         self.chords.catalog.filter_folder(old_root);
         let root = &mut self.chords.root;

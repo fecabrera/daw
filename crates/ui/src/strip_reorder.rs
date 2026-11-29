@@ -1,7 +1,7 @@
 //! DAW identity adapters over the shared strip gesture lifecycle.
 use daw_core::{Id, Modulation, MultibandEqBand};
 pub(super) use daw_unit_ui::strip_reorder::{
-    active, begin_frame, dragging, end_frame, owner, scroll,
+    active, begin_frame, drag_active, dragging, end_frame, owner, scroll,
 };
 use egui::{Rect, Response, Ui};
 pub(super) fn arm_items<T: Clone + Send + Sync + 'static>(

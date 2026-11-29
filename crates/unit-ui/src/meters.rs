@@ -221,11 +221,39 @@ impl<'a> StereoOutputLevel<'a> {
 }
 
 /// Stereo output rails centered in the existing sixteen-point unit gap.
+pub const GAP_METER_THICKNESS: f32 = 8.0;
+const GAP_METER_RAIL: f32 = 3.0;
+const GAP_METER_STEP: f32 = GAP_METER_THICKNESS - GAP_METER_RAIL;
+
 pub fn unit_gap_rect(unit: Rect) -> Rect {
     Rect::from_center_size(
         egui::pos2(unit.right() + 8.0, unit.center().y),
-        Vec2::new(8.0, unit.height().min(64.0)),
+        Vec2::new(GAP_METER_THICKNESS, unit.height().min(64.0)),
     )
+}
+
+fn gap_rail(bounds: Rect, channel: usize, vertical: bool) -> Rect {
+    let offset = channel as f32 * GAP_METER_STEP;
+    let (offset, size) = if vertical {
+        (Vec2::X * offset, Vec2::new(GAP_METER_RAIL, bounds.height()))
+    } else {
+        (Vec2::Y * offset, Vec2::new(bounds.width(), GAP_METER_RAIL))
+    };
+    Rect::from_min_size(bounds.min + offset, size)
+}
+
+/// Draw the effect gap meter horizontally with caller-owned level and peak readings.
+pub fn paint_horizontal_gap_meter(ui: &Ui, bounds: Rect, current: [f32; 2], held: [f32; 2]) {
+    for (channel, (level, peak)) in current.into_iter().zip(held).enumerate() {
+        paint_output_rail(
+            ui,
+            gap_rail(bounds, channel, false),
+            level,
+            peak,
+            true,
+            false,
+        );
+    }
 }
 
 /// Paint without allocating space, retaining unit geometry and lane padding.
@@ -241,10 +269,7 @@ pub fn unit_gap_level(
         reading.reset();
     }
     let channels: [Response; 2] = std::array::from_fn(|channel| {
-        let rail = Rect::from_min_size(
-            bounds.min + Vec2::new(channel as f32 * 5.0, 0.0),
-            Vec2::new(3.0, bounds.height()),
-        );
+        let rail = gap_rail(bounds, channel, true);
         output_level(
             ui,
             rail,
@@ -314,47 +339,7 @@ fn output_level(
         0.0
     };
     let held = unit_reading(enabled, reading.peak.map_or(0.0, |p| p.peak()));
-    let palette = theme::palette(ui.ctx());
-    let color = band_color(
-        ui,
-        band_enabled,
-        if current > 1.0 {
-            palette.error
-        } else {
-            palette.meter
-        },
-    );
-    let progress = position_for_peak(current);
-    if vertical.is_some() {
-        ui.painter().rect_filled(rail, 1.0, palette.input);
-        if progress > 0.0 {
-            ui.painter().rect_filled(
-                Rect::from_min_max(
-                    egui::pos2(rail.left(), rail.bottom() - rail.height() * progress),
-                    rail.right_bottom(),
-                ),
-                1.0,
-                color,
-            );
-        }
-    } else {
-        horizontal_rail(ui, rail, progress, color);
-    }
-    if held > 0.0 {
-        if vertical.is_some() {
-            vertical_peak_marker(
-                ui,
-                rail,
-                rail.bottom() - rail.height() * position_for_peak(held),
-            );
-        } else {
-            peak_marker(
-                ui,
-                rail,
-                rail.left() + rail.width() * position_for_peak(held),
-            );
-        }
-    }
+    paint_output_rail(ui, rail, current, held, band_enabled, vertical.is_some());
     let response = ui.interact(
         rail,
         vertical.unwrap_or_else(|| ui.id().with(("effect-output-level", name))),
@@ -395,6 +380,57 @@ fn output_level(
         info
     });
     response.on_hover_text(format!("{name}: {level} dBFS · Peak: {peak} dBFS"))
+}
+
+fn paint_output_rail(
+    ui: &Ui,
+    rail: Rect,
+    current: f32,
+    held: f32,
+    band_enabled: bool,
+    vertical: bool,
+) {
+    let palette = theme::palette(ui.ctx());
+    let color = band_color(
+        ui,
+        band_enabled,
+        if current > 1.0 {
+            palette.error
+        } else {
+            palette.meter
+        },
+    );
+    let progress = position_for_peak(current);
+    if vertical {
+        ui.painter().rect_filled(rail, 1.0, palette.input);
+        if progress > 0.0 {
+            ui.painter().rect_filled(
+                Rect::from_min_max(
+                    egui::pos2(rail.left(), rail.bottom() - rail.height() * progress),
+                    rail.right_bottom(),
+                ),
+                1.0,
+                color,
+            );
+        }
+    } else {
+        horizontal_rail(ui, rail, progress, color);
+    }
+    if held > 0.0 {
+        if vertical {
+            vertical_peak_marker(
+                ui,
+                rail,
+                rail.bottom() - rail.height() * position_for_peak(held),
+            );
+        } else {
+            peak_marker(
+                ui,
+                rail,
+                rail.left() + rail.width() * position_for_peak(held),
+            );
+        }
+    }
 }
 
 #[cfg(test)]

@@ -93,7 +93,13 @@ fn eq_band_reorder_reuses_strip_insertion_preserves_routes_and_commits_one_undo_
             let original = settings(&app).clone();
             let (start, end) = points(&app);
             arm(&mut app, &ctx, start);
+            assert!(!crate::strip_reorder::drag_active(&ctx));
+            assert!(app.view_switch_enabled());
+            assert!(app.view_panel_enabled(ViewPanel::TrackMixer, &ctx));
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+            assert!(crate::strip_reorder::drag_active(&ctx));
+            assert!(!app.view_switch_enabled());
+            assert!(!app.view_panel_enabled(ViewPanel::TrackMixer, &ctx));
             assert_eq!(settings(&app), &original);
             assert!(!app.dirty);
             frame(&mut app, &ctx, vec![button(end, false)]);

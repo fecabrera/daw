@@ -1506,6 +1506,7 @@ impl DawUi {
                 self.saved_navigation_revision = self.navigation_revision;
                 self.midi_editor.cancel();
                 self.instrument_ui = Default::default();
+                self.instrument_subview = Default::default();
                 self.beat_ui = Default::default();
                 #[cfg(test)]
                 self.cancel_browser_interactions();
@@ -1976,6 +1977,7 @@ impl DawUi {
             self.playhead_follow = Default::default();
             self.midi_editor.cancel();
             self.instrument_ui = Default::default();
+            self.instrument_subview = Default::default();
             self.beat_ui = Default::default();
             #[cfg(test)]
             self.cancel_browser_interactions();
@@ -2635,7 +2637,7 @@ impl DawUi {
             )),
             self.edit_environment_available(),
         );
-        self.strip_dragging = strip_reorder::dragging(ui.ctx());
+        self.strip_dragging = strip_reorder::drag_active(ui.ctx());
         self.update_chord_drag(ui);
         self.cancel_unavailable_effect_drag(ui);
         self.cancel_unavailable_component_drag(ui);
@@ -2909,7 +2911,7 @@ impl DawUi {
         self.sync_live_note_pitches(&ctx, self.is_playing());
         self.cancel_released_effect_drag(ui);
         strip_reorder::end_frame(&ctx);
-        self.strip_dragging = strip_reorder::dragging(&ctx);
+        self.strip_dragging = strip_reorder::drag_active(&ctx);
         let wanted = self
             .graph_preview
             .desired(&self.session.project, ctx.cumulative_frame_nr());
@@ -3207,11 +3209,33 @@ impl DawUi {
 
     // A stationary header press blocks actions, but should not dim unrelated controls.
     fn unit_header_press_style(&self, ui: &mut egui::Ui) {
-        if self.effects_drag.as_ref().is_some_and(|drag| !drag.active)
-            && self.edit_environment_available()
-        {
+        let effect_press = self.effects_drag.as_ref().is_some_and(|drag| !drag.active);
+        let component_press = self.component_drag.as_ref().is_some_and(|drag| {
+            !drag.active
+                && matches!(
+                    drag.source,
+                    instrument_component_drag::ComponentDragSource::Installed { .. }
+                )
+        });
+        let layer_press = self.instrument_ui.has_layer_gesture() && !self.instrument_ui.dragging();
+        if (effect_press || component_press || layer_press) && self.edit_environment_available() {
             ui.visuals_mut().disabled_alpha = 1.0;
         }
+    }
+
+    fn component_drag_active(&self) -> bool {
+        self.component_drag.as_ref().is_some_and(|drag| drag.active)
+    }
+
+    fn effect_drag_active(&self) -> bool {
+        self.effects_drag.as_ref().is_some_and(|drag| drag.active)
+    }
+
+    fn unit_drag_active(&self) -> bool {
+        self.strip_dragging
+            || self.component_drag_active()
+            || self.effect_drag_active()
+            || self.instrument_ui.dragging()
     }
 
     fn editing_enabled(&self) -> bool {
@@ -3222,17 +3246,24 @@ impl DawUi {
     // without allowing edits during note moves, drawing, or other gestures.
     fn editing_enabled_with_midi_selection(&self, allow_selection: bool) -> bool {
         !self.beat_dragging()
-            && !self.strip_dragging
+            && !self.unit_drag_active()
+            && !self
+                .effects_drag
+                .as_ref()
+                .is_some_and(|drag| drag.is_library())
+            && !self.component_drag.as_ref().is_some_and(|drag| {
+                matches!(
+                    drag.source,
+                    instrument_component_drag::ComponentDragSource::Catalog { .. }
+                )
+            })
             && self.chords.drag.is_none()
-            && self.effects_drag.is_none()
-            && self.component_drag.is_none()
             && self.drag.is_none()
             && !(if allow_selection {
                 self.midi_editor.editing_note()
             } else {
                 self.midi_editor.dragging()
             })
-            && !self.instrument_ui.dragging()
             && self.edit_environment_available()
     }
 
@@ -3819,10 +3850,7 @@ impl DawUi {
             bounds.min,
             Pos2::new(bounds.left() + timeline_toolbar::WIDTH, bounds.bottom()),
         );
-        let enabled = self.effects_editing_enabled(ui)
-            && !self.strip_dragging
-            && self.component_drag.is_none()
-            && self.effects_drag.as_ref().is_none_or(|drag| !drag.active);
+        let enabled = self.effects_editing_enabled(ui) && !self.unit_drag_active();
         let toggles = timeline_toolbar::show(
             ui,
             rail,

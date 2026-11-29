@@ -311,12 +311,13 @@ fn every_component_menu_toggles_in_expanded_and_collapsed_rows() {
             app.select_track(track, false);
             let ctx = context();
             app.set_view_mode(ViewMode::Instrument, &ctx);
-            if matches!(kind, "envelope" | "lfo" | "macro") {
-                app.set_instrument_subview(
-                    crate::instrument_workspace::InstrumentSubview::Modulation,
-                    &ctx,
-                );
-            }
+            use crate::instrument_workspace::InstrumentSubview;
+            let subview = if matches!(kind, "envelope" | "lfo" | "macro") {
+                InstrumentSubview::Modulation
+            } else {
+                InstrumentSubview::Layer
+            };
+            app.set_instrument_subview(subview, &ctx);
             for _ in 0..3 {
                 frame(&mut app, &ctx, vec![]);
             }

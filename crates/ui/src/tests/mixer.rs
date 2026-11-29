@@ -1240,7 +1240,7 @@ fn instrument_and_timeline_use_their_track_scope_without_project_changes() {
         assert_eq!(app.selected_track, Some(midi));
         assert_eq!(app.selected_clip, Some(clip));
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        assert!(has(&shapes, "Layer"));
+        assert!(has(&shapes, "Layers"));
         assert!(!has(&shapes, "Add source"));
         assert!(!has(&shapes, "Add envelope"));
         assert!(app.instrument_catalog_bounds.toggle.is_positive());
@@ -1344,7 +1344,7 @@ fn instrument_empty_states_disable_editor_controls_until_midi_selection() {
             }
             for tab in app.instrument_catalog_bounds.subviews {
                 super::instrument_catalog::click(&mut app, &ctx, tab.center(), false);
-                assert_eq!(app.instrument_subview, InstrumentSubview::Layer);
+                assert_eq!(app.instrument_subview, InstrumentSubview::All);
             }
             assert_eq!(app.session.project, before);
             assert_eq!(app.selected_clip, selected_clip);

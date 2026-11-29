@@ -36,7 +36,7 @@ horizontal slider and Fit All Clips are available in Timeline.
 
 ## Instrument tabs
 
-**All** is the first tab in the layer group. It shows the mix rows for every layer in order. Click a numbered layer tab to edit that layer’s sources, processors, and effects. Layer tabs show numbers for default names such as Layer 1 and show custom names in full. The first layer opens by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
+**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. Headers in **All** show **Layer 1**, **Layer 2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
 
 **LFOs**, **Envelopes**, and **Macros** stay visible beside the layer tabs. Each opens its own controls. The Macros tab shows the instrument’s Output row and layers that contain Macros. Drop a Macro on a numbered layer tab to add it to that layer. All layers continue to process audio and modulation as you switch tabs.
 
@@ -63,21 +63,21 @@ With an audio track, group, Master, or no track selected, the instrument workspa
 
 A new MIDI track starts with a sine-wave Oscillator in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
 
-Layer names use the same semibold text as track headers. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
+Layer strips in **All** match the size, padding, and title size of the strips in an expanded effect unit. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
 
 Right-click a layer tab for **Duplicate**, **Mute**, **Solo**, or **Delete**. These actions apply to the clicked layer.
 
-In **All**, right-click a layer mix row for **Rename layer**, **Duplicate layer**, and **Delete layer**. Duplicate inserts a copy immediately after that layer. Delete is disabled for the last layer. Press Enter to apply a rename or Escape to cancel it.
+In **All**, right-click a layer header for **Duplicate layer** and **Delete layer**. Duplicate inserts a copy immediately after that layer. Delete is disabled for the last layer.
 
 Track shortcuts apply to the selected tracks. M toggles track mute and S toggles track solo. Use the layer mix buttons or context menus for layer actions. Use Timeline for clip shortcuts. Escape clears layer selection after text editing or an active gesture ends.
 
-Drag a selected layer tab to move the selected layers together. They keep their existing order, even if you selected them in a different order. Dragging an unselected layer moves only that layer. Hold Option on macOS or Ctrl on Windows/Linux to duplicate the group at the insertion line. The modifier held at release chooses move or copy. Escape or dropping outside the layer area cancels the drag and keeps the layer selection. Output and the two modulation lanes cannot be moved or duplicated.
+Drag a selected layer tab or layer header to move the selected layers together. They keep their existing order, even if you selected them in a different order. Dragging an unselected layer moves only that layer. Hold Option on macOS or Ctrl on Windows/Linux to duplicate the group at the insertion line. The modifier held at release chooses move or copy. Escape or dropping outside the layer area cancels the drag and keeps the layer selection. Output and the two modulation lanes cannot be moved or duplicated.
 
-Copies keep their names, controls, components, effects, and modulation settings. Connections within the copied group point to the copied sources. Inputs from Output or layers outside the group keep their original sources. Existing connections outside the group also keep their original sources.
+Copies keep their controls, components, effects, and modulation settings. Connections within the copied group point to the copied sources. Inputs from Output or layers outside the group keep their original sources. Existing connections outside the group also keep their original sources.
 
 Moved layers remain selected after release. If copies need sample preparation, the original layers stay selected until preparation succeeds. The copies then become selected. Failure or cancellation keeps the original layers selected. Undo restores the previous arrangement.
 
-Selected mix rows in **All** use the track selection colors. Lane title panels label the editing lanes. Use the Plus button at the end of the layer tab group to add another layer.
+Lane title panels label the editing lanes. Use the Plus strip at the end of the **All** row to add an empty layer and keep the overview open. You can also add a layer from the Plus button in the tab group.
 
 ### Add or replace a source
 
@@ -90,7 +90,7 @@ accept source or file drops. Failed or cancelled preparation retains the layer.
 
 ### Layer levels
 
-Each layer has gain, pan, mute, and solo controls. The second row puts Mute and Solo at the left and Pan and Gain at the right. Layer gain and pan use compact knobs. Hover or drag a knob to see its value. Solo applies among the layers of that instrument. The stereo meter beside Gain shows the layer signal after effects, gain, pan, mute, and solo. Either channel exceeding 0 dBFS lights both clipping indicators. Each layer has an expand/collapse button on its right toolbar. The toolbar stays at the right while components scroll horizontally.
+In **All**, each header shows a horizontal stereo meter styled like the meters between effects, a Gain knob with dB markings, a Pan knob, the **M** and **S** buttons, then the layer title. The Gain, Pan, and M/S rows use the same spacing as unit controls. Hover or drag a knob to see its value. Solo applies among the layers of that instrument. The meter shows the layer signal after effects, gain, pan, mute, and solo. Each rail turns red when its level exceeds 0 dBFS. On a numbered tab, the Layer and Effects lanes have expand/collapse buttons on their right toolbars. The toolbars stay at the right while components scroll horizontally.
 
 Layer meters show the shared held-peak marker for each stereo
 channel. Peaks remain visible when the signal becomes silent. Click either

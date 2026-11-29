@@ -44,6 +44,10 @@ fn sources_keep_gap_meters_without_horizontal_output_rails_or_meter_drags() {
                             },
                         );
                         app.set_view_mode(ViewMode::Instrument, &ctx);
+                        app.set_instrument_subview(
+                            crate::instrument_workspace::InstrumentSubview::Layer,
+                            &ctx,
+                        );
                         app.set_effects_lane_visible(false);
                         let size = Vec2::new(1600.0, 1000.0);
                         for _ in 0..2 {

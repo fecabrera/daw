@@ -2,6 +2,243 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Unit strip press and drag guards, 2026-11-28
+
+Headless checks held a Multiband EQ band and an Oscillator strip without
+moving the pointer. View controls and Track Mixer stayed available.
+Movement past the threshold activated the drag guards. Tests also
+checked fast release, Escape cancellation, and catalog drag ownership.
+The UI suite passed 1,129 tests and ignored three. Strict workspace
+Clippy passed. The signed macOS debug app rebuilt and passed signature
+verification. Interactive native UI checks remain open.
+
+Formatting passed. The debug workspace suite passed 3,873 tests and
+ignored 25. The release workspace suite passed 3,873 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All default and shared strip press styling, 2026-11-28
+
+The UI suite passed 1,129 tests and ignored three. The checks verified
+that Instrument opens on All, that the Plus strip keeps its normal color
+during a stationary layer press, and that the next click adds one layer.
+The strip press style is shared by layer and installed-unit gestures.
+Strict workspace Clippy passed. The signed macOS debug app rebuilt and
+passed signature verification. Interactive native UI checks remain open.
+
+Formatting passed. The debug and release workspace suites each passed
+3,873 tests, ignored 25, and excluded 22 native Audio Unit registration
+cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All shared unit strip renderer, 2026-11-28
+
+Headless UI checks compared the shared layer strip with Drive strip
+geometry. The selected strip used the standard fill. Tests also checked
+layer mix edits, selection, reorder, add, Undo, and double-click navigation.
+Strict workspace Clippy passed. The signed macOS debug app rebuilt and
+passed signature verification. Interactive native UI checks remain open.
+
+Formatting passed. The debug and release workspace suites each passed
+3,873 tests, ignored 25, and excluded 22 native Audio Unit registration
+cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All rounded unit strips, 2026-11-28
+
+Headless UI checks compared the rounded layer surface with a rendered
+Drive strip. The checks verified the shared footprint, visible size,
+corner radius, content padding, inter-strip spacing, and shell backing.
+Both themes passed the layer layout checks. The add strip and layer
+navigation tests also passed. Strict workspace Clippy passed.
+
+Formatting passed. The signed macOS debug app rebuilt and passed signature
+verification. Interactive native UI checks remain open. The debug and
+release workspace suites each passed 3,873 tests, ignored 25, and excluded
+22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All add strip and right header, 2026-11-28
+
+Headless UI tests checked the shared Oscillator add control and the
+passive right header. The add strip begins at the last layer’s right
+edge and its full area adds one empty layer on release. All stays open
+and selects the new layer. Undo restores the previous layer list.
+The right header matches the unit shell and leaves selection in place.
+Strict workspace Clippy passed. The signed macOS debug app rebuilt
+and passed signature verification. Interactive native UI checks remain
+open.
+
+The debug and release workspace suites each passed 3,873 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All vertical Layers header, 2026-11-28
+
+Headless UI tests checked that the vertical Layers title uses the shared
+unit header style and sits flush against the first layer. Clicks on the
+title leave the subview and layer selection in place. Formatting and
+strict workspace Clippy passed. The signed macOS debug app rebuilt and
+passed signature verification. Interactive native UI checks remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All effect-unit height, 2026-11-28
+
+Headless UI tests compared the All panel height with the expanded effect
+shell in the Effects lane. They verified the outer insets, flush panel
+edges, unit control spacing, and double-click navigation. The signed local
+macOS debug app rebuilt and passed signature verification. Interactive
+native UI checks remain open.
+
+Formatting and strict workspace Clippy passed. The debug and release
+workspace suites each passed 3,872 tests, ignored 25, and excluded 22
+native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All marked Gain and spacing, 2026-11-28
+
+Headless UI tests checked the unit Gain readout and endpoints, standard
+Pan control, centered M/S buttons, and shared unit strip row spacing.
+They also verified the panel insets, the Effects lane’s outer spacing,
+adjacent panels with no gaps, and double-click navigation. Formatting
+and strict workspace Clippy passed. The local macOS debug app rebuilt
+and passed signature verification. Interactive native UI checks remain
+open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All standard-size mix knobs, 2026-11-28
+
+Headless UI tests checked centered, standard-size Gain and Pan knobs on
+separate rows below the meter. They verified the order, panel insets,
+per-layer mix edits, and double-click navigation. Formatting and strict
+workspace Clippy passed. The local macOS debug app rebuilt and passed
+signature verification. Interactive native UI checks remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All unit-strip sizing, 2026-11-28
+
+Headless UI tests checked that the All headers use the shared 90-point unit
+strip width and 11-point semibold title font in both themes. The checks also
+covered panel insets, centered knobs, mix controls, and double-click
+navigation. Formatting and strict workspace Clippy passed. The local macOS
+debug app rebuilt and passed signature verification. Interactive native UI
+checks remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All header spacing and meter style, 2026-11-28
+
+Headless UI tests checked equal panel insets, Pan and Gain centered as a
+pair, and the title below Mute and Solo. The horizontal meter uses the
+effect gap rail dimensions and renderer. The tests verified both held-peak
+markers and reset from either rail or the gap. Header double-click still
+opens the numbered tab, and double-clicks on the meter stay in All.
+The shared gap-meter test passed for the existing vertical unit meters.
+
+Formatting and strict workspace Clippy passed. The local macOS debug app
+rebuilt and passed signature verification. Interactive native UI checks
+remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All horizontal layer overview, 2026-11-28
+
+Headless UI tests checked the side-by-side headers, control order, and
+horizontal reordering. Double-clicking a header opens its numbered tab
+without editing the project. Double-clicking the meter stays in All.
+The meter tests checked both horizontal rails, their held peaks, and reset
+from either rail or the gap. Tests also exercised beat-subtrack selection
+and the layer mix controls in both themes.
+
+Formatting and strict workspace Clippy passed. The local macOS debug app
+rebuilt and passed signature verification. Interactive native UI checks
+remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument All layer headers and positional labels, 2026-11-28
+
+Headless UI checks verified that All stacks the layer headers edge to edge
+without lane dividers or toolbars. A click to the right of the stack keeps
+the layer selection. The checks verified that reordering updates header,
+tab, and modulation labels by position. They also exercised legacy saved
+names, double-clicks on headers, and the Duplicate and Delete menu items.
+
+Formatting and strict workspace Clippy passed. The local macOS debug app
+rebuilt and passed signature verification. Interactive native UI checks
+remain open.
+
+The debug and release workspace suites each passed 3,872 tests, ignored 25,
+and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Oscillator waveform submenus and noise, 2026-11-28
 
 Focused tests passed for Waveform selection through Basic and Noise, saved

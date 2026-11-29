@@ -501,6 +501,10 @@ fn modulation_visibility_is_saved_per_unit_and_follows_replacement_project_value
         let fresh = context();
         reopened.set_settings(&fresh, app.settings);
         reopened.set_view_mode(ViewMode::Instrument, &fresh);
+        reopened.set_instrument_subview(
+            crate::instrument_workspace::InstrumentSubview::Layer,
+            &fresh,
+        );
         frame(&mut reopened, &fresh, vec![]);
         assert!(
             reopened.midi_editor.layer_bounds[&layer]

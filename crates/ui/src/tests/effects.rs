@@ -1972,10 +1972,13 @@ fn unit_header_click_keeps_timeline_colors_while_a_drag_is_only_armed() {
                         expected_toolbar,
                         "toolbar must not fade on an armed header press"
                     );
-                    assert!(!app.view_switch_enabled());
-                    assert!(!app.track_action_enabled(TrackAction::Add, &ctx));
-                    assert!(!app.track_action_enabled(TrackAction::Duplicate, &ctx));
-                    assert!(!app.editing_enabled(), "armed gestures retain edit guards");
+                    assert!(app.view_switch_enabled());
+                    assert!(app.track_action_enabled(TrackAction::Add, &ctx));
+                    assert!(app.track_action_enabled(TrackAction::Duplicate, &ctx));
+                    assert!(
+                        app.editing_enabled(),
+                        "a stationary press keeps controls enabled"
+                    );
                     assert_eq!(
                         fills(&shapes),
                         expected,

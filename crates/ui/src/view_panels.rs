@@ -67,15 +67,10 @@ impl DawUi {
         if panel == ViewPanel::Tracks && !self.compact_tracks_available() {
             return false;
         }
-        let changes_instrument_layout =
-            self.view_mode == ViewMode::Instrument && panel == ViewPanel::TrackMixer;
         panel.available_in(self.view_mode)
             && self.effects_editing_available(ctx)
-            && !self.strip_dragging
+            && !self.unit_drag_active()
             && !self.timeline_editor.resizing()
-            && self.component_drag.is_none()
-            && self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
-            && !(changes_instrument_layout && self.instrument_ui.has_layer_gesture())
     }
 
     pub fn view_panel_selected(&self, panel: ViewPanel) -> bool {

@@ -27,18 +27,25 @@ fn state(ctx: &Context) -> Option<State> {
 fn clear(ctx: &Context) {
     ctx.data_mut(|d| d.remove::<State>(key()));
 }
+/// True while a strip owns a press, including before movement starts.
 pub fn dragging(ctx: &Context) -> bool {
     state(ctx).is_some()
 }
+/// True once the pointer has moved far enough to start a reorder.
+pub fn drag_active(ctx: &Context) -> bool {
+    state(ctx).is_some_and(|s| s.active)
+}
 pub fn begin_frame(ui: &Ui, host: egui::Id, allowed: bool) {
     ui.ctx().data_mut(|d| d.insert_temp(host_key(), host));
-    if let Some(s) = state(ui.ctx())
-        && (!allowed || drag::cancelled(ui) || s.host != host)
-    {
+    let Some(mut s) = state(ui.ctx()) else { return };
+    if !allowed || drag::cancelled(ui) || s.host != host {
         if ui.input(|i| i.focused && i.key_pressed(egui::Key::Escape)) {
             drag::restore_focus(ui.ctx(), s.focus);
         }
         clear(ui.ctx());
+    } else if !s.active && drag::crossed_threshold(ui, s.origin) {
+        s.active = true;
+        ui.ctx().data_mut(|d| d.insert_temp(key(), s));
     }
 }
 pub fn end_frame(ctx: &Context) {

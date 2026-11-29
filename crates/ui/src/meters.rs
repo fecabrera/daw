@@ -10,6 +10,7 @@ use daw_unit_ui::meters::{peak_text, position_for_dbfs, position_for_peak};
 
 const CHANNEL_WIDTH: f32 = 8.0;
 const CHANNEL_SPACING: f32 = 4.0;
+pub(super) const HORIZONTAL_STEREO_HEIGHT: f32 = daw_unit_ui::meters::GAP_METER_THICKNESS;
 const SCALE_INSET: f32 = 5.0;
 pub const SCALE_WIDTH: f32 = 24.0;
 pub const STEREO_WIDTH: f32 = SCALE_WIDTH + 2.0 * CHANNEL_WIDTH + CHANNEL_SPACING;
@@ -63,6 +64,39 @@ pub fn stereo_held(
 ) -> [bool; 2] {
     let channels = stereo(ui, height, levels);
     held_channel_controls(ui, channels, held)
+}
+
+/// Two horizontal rails with a shared held-peak reset target.
+pub(super) fn horizontal_stereo_held(
+    ui: &mut Ui,
+    width: f32,
+    meter: Option<&daw_output::StereoMeter>,
+) -> Response {
+    let (current, held) = meter.map_or(([0.0; 2], [0.0; 2]), |meter| {
+        (meter.levels().map(|(level, _)| level), meter.held_peaks())
+    });
+    let (rect, response) =
+        ui.allocate_exact_size(Vec2::new(width, HORIZONTAL_STEREO_HEIGHT), Sense::click());
+    daw_unit_ui::meters::paint_horizontal_gap_meter(ui, rect, current, held);
+    if current
+        .into_iter()
+        .any(|level| position_for_peak(level) > 0.0)
+    {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
+    }
+    reset_on_click(ui, meter, [response.clicked(), false]);
+    let label = format!(
+        "L: {} dBFS · Peak: {} dBFS · R: {} dBFS · Peak: {} dBFS\nClick to reset held peaks and clipping",
+        peak_text(current[0]),
+        peak_text(held[0]),
+        peak_text(current[1]),
+        peak_text(held[1]),
+    );
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &label)
+    });
+    response.on_hover_text(label)
 }
 
 fn held_channel_controls(ui: &mut Ui, channels: [Response; 2], held: [f32; 2]) -> [bool; 2] {
@@ -298,10 +332,16 @@ mod tests {
 
     #[test]
     fn mixer_channel_and_gap_clicks_reset_both_shared_peak_markers() {
-        for (compact, height, target) in [(false, 100.0), (true, 42.0), (true, 14.0)]
-            .into_iter()
-            .flat_map(|(compact, height)| (0..3).map(move |target| (compact, height, target)))
-        {
+        for (horizontal, compact, length, target) in [
+            (false, false, 100.0),
+            (false, true, 42.0),
+            (false, true, 14.0),
+            (true, true, 88.0),
+        ]
+        .into_iter()
+        .flat_map(|(horizontal, compact, length)| {
+            (0..3).map(move |target| (horizontal, compact, length, target))
+        }) {
             let ctx = egui::Context::default();
             theme::configure(&ctx);
             let meter = daw_output::StereoMeter::default();
@@ -313,10 +353,7 @@ mod tests {
                     let point = match target {
                         0 => rails[0].center(),
                         1 => rails[1].center(),
-                        _ => Pos2::new(
-                            (rails[0].right() + rails[1].left()) / 2.0,
-                            rails[0].center().y,
-                        ),
+                        _ => rails[0].center().lerp(rails[1].center(), 0.5),
                     };
                     vec![
                         egui::Event::PointerMoved(point),
@@ -336,29 +373,38 @@ mod tests {
                         ..Default::default()
                     },
                     |ui| {
+                        if horizontal {
+                            horizontal_stereo_held(ui, length, Some(&meter));
+                            return;
+                        }
                         let clicked = if compact {
                             stereo_panel_held(
                                 ui,
-                                height,
+                                length,
                                 meter.levels(),
                                 meter.held_peaks(),
                                 |_| {},
                             )
                         } else {
-                            stereo_held(ui, height, meter.levels(), meter.held_peaks())
+                            stereo_held(ui, length, meter.levels(), meter.held_peaks())
                         };
                         reset_on_click(ui, Some(&meter), clicked);
                     },
                 );
                 output.textures_delta.clear();
+                let rail_thickness = if horizontal { 3.0 } else { CHANNEL_WIDTH };
+                let rail_size = if horizontal {
+                    Vec2::new(length, rail_thickness)
+                } else {
+                    Vec2::new(CHANNEL_WIDTH, length)
+                };
                 rails = output
                     .shapes
                     .iter()
                     .filter_map(|shape| match &shape.shape {
                         egui::Shape::Rect(r)
                             if r.fill == theme::palette(&ctx).input
-                                && r.rect.width() == CHANNEL_WIDTH
-                                && r.rect.height() == height =>
+                                && r.rect.size() == rail_size =>
                         {
                             Some(r.rect)
                         }
@@ -366,6 +412,7 @@ mod tests {
                     })
                     .collect();
                 assert_eq!(rails.len(), 2);
+                let marker_span = if horizontal { Vec2::Y } else { Vec2::X } * rail_thickness;
                 let markers: Vec<_> = output
                     .shapes
                     .iter()
@@ -373,8 +420,7 @@ mod tests {
                         egui::Shape::LineSegment { points, stroke }
                             if stroke.color == theme::palette(&ctx).secondary
                                 && stroke.width == 1.0
-                                && points[0].y == points[1].y
-                                && (points[1].x - points[0].x - CHANNEL_WIDTH).abs() < 0.01 =>
+                                && (points[1] - points[0] - marker_span).length() < 0.01 =>
                         {
                             Some(points)
                         }
@@ -385,9 +431,16 @@ mod tests {
                 if phase == 0 {
                     for (index, peak) in [1.25, 0.5].into_iter().enumerate() {
                         let rail = rails[index];
-                        let y = (rail.bottom() - rail.height() * position_for_peak(peak))
-                            .clamp(rail.top() + 0.5, rail.bottom() - 0.5);
-                        assert!((markers[index][0].y - y).abs() < 0.01);
+                        let progress = position_for_peak(peak);
+                        if horizontal {
+                            let x = (rail.left() + length * progress)
+                                .clamp(rail.left() + 0.5, rail.right() - 0.5);
+                            assert!((markers[index][0].x - x).abs() < 0.01);
+                        } else {
+                            let y = (rail.bottom() - length * progress)
+                                .clamp(rail.top() + 0.5, rail.bottom() - 0.5);
+                            assert!((markers[index][0].y - y).abs() < 0.01);
+                        }
                     }
                 }
                 assert_eq!(

@@ -1421,6 +1421,7 @@ fn sample_preview_uses_presentation_color_for_midi_and_nested_sources() {
             layer.sampler = Some(sampler);
             app.selected_track = Some(parent);
             app.view_mode = ViewMode::Instrument;
+            app.instrument_subview = crate::instrument_workspace::InstrumentSubview::Layer;
             if nested {
                 app.navigate_beat_owner(parent, Some(owner), false);
             }
@@ -1537,6 +1538,7 @@ fn layer_file_targets_install_sampler_for_midi_and_beat_sources_atomically() {
             let layer_id = layer.id;
             app.select_track(parent, false);
             app.view_mode = ViewMode::Instrument;
+            app.instrument_subview = crate::instrument_workspace::InstrumentSubview::Layer;
             if nested {
                 app.navigate_beat_owner(parent, Some(owner), false);
             }
@@ -1684,6 +1686,7 @@ fn audio_file_drops_on_sample_units_keep_sampler_or_granulizer_settings() {
             layer.sampler = Some(source.clone());
             app.select_track(parent, false);
             app.view_mode = ViewMode::Instrument;
+            app.instrument_subview = crate::instrument_workspace::InstrumentSubview::Layer;
             if nested {
                 app.navigate_beat_owner(parent, Some(owner), false);
             }

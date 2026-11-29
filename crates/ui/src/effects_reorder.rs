@@ -102,7 +102,9 @@ impl DawUi {
         unit: Id,
         order: &[Id],
     ) {
-        if header.is_pointer_button_down_on()
+        if self.component_drag.is_none()
+            && !strip_reorder::dragging(ui.ctx())
+            && header.is_pointer_button_down_on()
             && ui.is_enabled()
             && ui.input(|input| {
                 input.focused

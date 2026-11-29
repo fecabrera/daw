@@ -77,6 +77,8 @@ impl DawUi {
     pub(super) fn selection_escape_available(&self, ctx: &egui::Context) -> bool {
         self.selection_shortcut_environment_available(ctx)
             && !self.compact_tracks_gesture_active()
+            && self.effects_drag.is_none()
+            && self.component_drag.is_none()
             && !self.instrument_ui.has_layer_gesture()
             && !strip_reorder::dragging(ctx)
     }

@@ -28,7 +28,10 @@ fn draw_click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
     frame(app, ctx, vec![]);
 }
 pub(super) fn fixture() -> (DawUi, Id, Id, Id) {
-    let mut app = DawUi::default();
+    let mut app = DawUi {
+        instrument_subview: crate::instrument_workspace::InstrumentSubview::Layer,
+        ..Default::default()
+    };
     let track = app.session.project.add_midi_track().unwrap();
     app.session.project.tracks[0].instrument = Some(daw_core::OscillatorSettings::default().into());
     let clip = app.session.project.add_midi_pattern(track, 0).unwrap();
@@ -273,39 +276,6 @@ pub(super) fn layer_header_fixture()
     frame(&mut app, &ctx, vec![]);
     (app, ctx, layers)
 }
-fn begin_layer_rename(app: &mut DawUi, ctx: &egui::Context, id: Id) {
-    // Start a separate double-click gesture after the previous edit's clicks.
-    let mut output = ctx.run_ui(
-        egui::RawInput {
-            time: Some(ctx.input(|input| input.time) + 0.6),
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
-            ..Default::default()
-        },
-        |ui| app.show(ui),
-    );
-    output.textures_delta.clear();
-    let point = app.midi_editor.layer_bounds[&id].name.center();
-    for _ in 0..2 {
-        frame(
-            app,
-            ctx,
-            vec![egui::Event::PointerMoved(point), button(point, true)],
-        );
-        frame(app, ctx, vec![button(point, false)]);
-    }
-    frame(app, ctx, vec![]);
-    assert!(
-        app.instrument_ui.editing_name(),
-        "name at {point:?}, model={}, focus={:?}",
-        app.session.project.tracks[0]
-            .instrument
-            .as_ref()
-            .unwrap()
-            .layers[0]
-            .name,
-        ctx.memory(|m| m.focused())
-    );
-}
 fn layer_key(key: egui::Key) -> egui::Event {
     egui::Event::Key {
         key,
@@ -354,7 +324,8 @@ fn layer_headers_share_track_geometry_and_leave_the_header_workspace_dark() {
                 + 10.0,
         );
         assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect.contains(below) && r.fill == theme::palette(&ctx).panel)));
-        for layer in &layers {
+        for (index, layer) in layers.iter().enumerate() {
+            let layer_label = format!("Layer {}", index + 1);
             let bounds = &app.midi_editor.layer_bounds[&layer.id];
             let full_height = app.midi_editor.layer_bounds[&layers[0].id].row.height();
             assert_eq!(bounds.row.height(), full_height, "{}", layer.name);
@@ -385,7 +356,7 @@ fn layer_headers_share_track_geometry_and_leave_the_header_workspace_dark() {
             let text = shapes
                 .iter()
                 .find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == layer.name => Some(t),
+                    egui::Shape::Text(t) if t.galley.text() == layer_label => Some(t),
                     _ => None,
                 })
                 .unwrap();
@@ -722,10 +693,10 @@ fn saved_unit_collapse_restores_in_a_fresh_ui_and_project_replacement_uses_its_o
 }
 
 #[test]
-fn layer_mix_controls_share_track_layout_and_edit_only_their_layer() {
+fn layer_mix_controls_stack_and_edit_only_their_layer() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, layers) = layer_header_fixture();
-        app.instrument_subview = crate::instrument_workspace::InstrumentSubview::All;
+        app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::All, &ctx);
         app.set_settings(
             &ctx,
             settings::AppSettings {
@@ -733,7 +704,7 @@ fn layer_mix_controls_share_track_layout_and_edit_only_their_layer() {
                 ..Default::default()
             },
         );
-        frame(&mut app, &ctx, vec![]);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let first = layers[0].id;
         let original_peer = layers[1].clone();
         let original_track = (
@@ -743,28 +714,67 @@ fn layer_mix_controls_share_track_layout_and_edit_only_their_layer() {
             app.session.project.tracks[0].soloed,
         );
         let bounds = &app.midi_editor.layer_bounds[&first];
+        assert_eq!(bounds.label.width(), panels::UNIT_STRIP_WIDTH);
+        let card = daw_unit_ui::layout::unit_strip_rect(bounds.label);
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Rect(rect) if rect.rect == card
+                && rect.corner_radius == egui::CornerRadius::same(daw_unit_ui::layout::UNIT_STRIP_CORNER_RADIUS)
+                && rect.fill == theme::palette(&ctx).panel
+        )));
+        let next =
+            daw_unit_ui::layout::unit_strip_rect(app.midi_editor.layer_bounds[&layers[1].id].label);
+        assert_eq!(
+            next.left() - card.right(),
+            daw_unit_ui::layout::UNIT_STRIP_GAP
+        );
+        let title_font = crate::fonts::semibold(panels::HEADER_FONT_SIZE);
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == "Layer 1"
+                && bounds.name.contains(text.visual_bounding_rect().center())
+                && text.galley.job.sections.iter().all(|section| section.format.font_id == title_font)
+        )));
         let [mute, solo, gain, pan] = bounds.mix_controls;
         assert_eq!(mute.size(), Vec2::splat(toolbars::CONTROL_HEIGHT));
         assert_eq!(solo.size(), mute.size());
-        assert_eq!(mute.center().y, gain.center().y);
-        assert_eq!(solo.center().y, pan.center().y);
+        assert_eq!(mute.center().y, solo.center().y);
+        assert!(bounds.mix_meter.bottom() < gain.top());
+        assert!(gain.bottom() < pan.top());
+        assert!(pan.bottom() < mute.top());
+        assert!(mute.bottom() < bounds.name.top());
+        let row_step = knobs::CHOICE_SIZE + f32::from(theme::TOOLBAR_PADDING);
+        assert_eq!(pan.center().y - gain.center().y, row_step);
+        assert_eq!(mute.center().y - pan.center().y, row_step);
+        assert_eq!(
+            (mute.center().x + solo.center().x) * 0.5,
+            bounds.label.center().x
+        );
+        for label in ["0.0 dB", "−∞", "+12"] {
+            assert!(
+                shapes.iter().any(|shape| matches!(&shape.shape,
+                    egui::Shape::Text(text) if text.galley.text() == label
+                        && gain.contains(text.visual_bounding_rect().center())
+                )),
+                "missing Gain label {label}"
+            );
+        }
+        let content = bounds
+            .label
+            .shrink(f32::from(daw_unit_ui::layout::PANEL_MARGIN));
+        assert_eq!(bounds.mix_meter.x_range(), content.x_range());
+        assert_eq!(bounds.mix_meter.top(), content.top());
+        assert_eq!(bounds.name.bottom(), content.bottom());
+        assert_eq!(gain.center().x, bounds.label.center().x);
+        assert_eq!(pan.center().x, bounds.label.center().x);
+        assert!(bounds.mix_meter.width() > bounds.mix_meter.height());
         assert_eq!(bounds.collapse, Rect::NOTHING);
         assert_eq!(solo.left() - mute.right(), 1.0);
         for peer in &layers[1..] {
             let controls = app.midi_editor.layer_bounds[&peer.id].mix_controls;
-            assert_eq!(controls[0].x_range(), mute.x_range());
-            assert_eq!(controls[1].x_range(), solo.x_range());
+            assert_eq!(controls[0].y_range(), mute.y_range());
+            assert_eq!(controls[1].y_range(), solo.y_range());
         }
-        assert_eq!(gain.size(), Vec2::splat(knobs::HEADER_SIZE));
-        assert_eq!(pan.size(), gain.size());
-        assert_eq!(
-            gain.center(),
-            Pos2::new(bounds.label.right() - 47.0, bounds.label.top() + 47.0)
-        );
-        assert_eq!(
-            pan.center(),
-            Pos2::new(bounds.label.right() - 79.0, bounds.label.top() + 47.0)
-        );
+        assert_eq!(gain.size(), Vec2::splat(knobs::CHOICE_SIZE));
+        assert_eq!(pan.size(), Vec2::splat(knobs::SIZE));
         let point = mute.center();
         app.dirty = false;
         frame(
@@ -833,28 +843,37 @@ fn layer_mix_controls_share_track_layout_and_edit_only_their_layer() {
 }
 
 #[test]
-fn layer_names_commit_on_enter_and_cancel_without_changing_instrument_settings() {
-    let (mut app, ctx, layers) = layer_header_fixture();
-    let id = layers[0].id;
-    app.dirty = false;
-    begin_layer_rename(&mut app, &ctx, id);
+fn layer_labels_follow_positions_and_double_click_opens_the_numbered_tab() {
+    let (mut app, ctx, mut layers) = layer_header_fixture();
+    layers[0].macro_module.add();
+    app.session.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .layers
+        .clone_from(&layers);
+    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::All, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let first = layers[0].id;
+    let second = layers[1].id;
+    let start = app.midi_editor.layer_bounds[&first].name.center();
+    let end = Pos2::new(
+        app.midi_editor.layer_bounds[&second].row.right() - 8.0,
+        start.y,
+    );
     frame(
         &mut app,
         &ctx,
-        vec![egui::Event::Text("  Lead 🎹  ".into())],
+        vec![egui::Event::PointerMoved(start), button(start, true)],
     );
-    assert!(!app.dirty);
-    assert_eq!(
-        app.session.project.tracks[0]
-            .instrument
-            .as_ref()
-            .unwrap()
-            .layers,
-        layers
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(end), button(end, false)],
     );
-    frame(&mut app, &ctx, vec![layer_key(egui::Key::Enter)]);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let mut expected = layers;
-    expected[0].name = "Lead 🎹".into();
+    expected.swap(0, 1);
     assert_eq!(
         app.session.project.tracks[0]
             .instrument
@@ -863,78 +882,44 @@ fn layer_names_commit_on_enter_and_cancel_without_changing_instrument_settings()
             .layers,
         expected
     );
-    assert!(app.dirty);
-    for cancel in [
-        "escape",
-        "blur",
-        "view",
-        "empty",
-        "unchanged",
-        "window",
-        "track",
-    ] {
-        app.dirty = false;
-        begin_layer_rename(&mut app, &ctx, id);
-        if cancel != "unchanged" {
-            frame(
-                &mut app,
-                &ctx,
-                vec![egui::Event::Text(
-                    if cancel == "empty" { "  " } else { "Discard" }.into(),
-                )],
-            );
-        }
-        match cancel {
-            "escape" => frame(&mut app, &ctx, vec![layer_key(egui::Key::Escape)]),
-            "empty" | "unchanged" => frame(&mut app, &ctx, vec![layer_key(egui::Key::Enter)]),
-            "view" => {
-                app.set_view_mode(ViewMode::Timeline, &ctx);
-                frame(&mut app, &ctx, vec![]);
-                app.set_view_mode(ViewMode::Instrument, &ctx);
-            }
-            "track" => {
-                let other = app.session.project.add_midi_track().unwrap();
-                app.select_track(other, false);
-                frame(&mut app, &ctx, vec![]);
-                app.select_track(app.session.project.tracks[0].id, false);
-            }
-            "window" => {
-                let mut output = ctx.run_ui(
-                    egui::RawInput {
-                        focused: false,
-                        screen_rect: Some(Rect::from_min_size(
-                            Pos2::ZERO,
-                            Vec2::new(1280.0, 800.0),
-                        )),
-                        ..Default::default()
-                    },
-                    |ui| app.show(ui),
-                );
-                output.textures_delta.clear();
-            }
-            _ => {
-                let point = Pos2::new(1200.0, 750.0);
-                frame(
-                    &mut app,
-                    &ctx,
-                    vec![egui::Event::PointerMoved(point), button(point, true)],
-                );
-                frame(&mut app, &ctx, vec![button(point, false)]);
-            }
-        }
-        assert!(!app.instrument_ui.editing_name(), "{cancel}");
-        assert_eq!(
-            app.session.project.tracks[0]
-                .instrument
-                .as_ref()
-                .unwrap()
-                .layers,
-            expected,
-            "{cancel}"
-        );
-        assert!(!app.dirty, "{cancel}");
-        frame(&mut app, &ctx, vec![]);
+    for (index, layer) in expected.iter().enumerate() {
+        let bounds = app.midi_editor.layer_bounds[&layer.id].name;
+        let label = format!("Layer {}", index + 1);
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == label
+                && bounds.contains(text.visual_bounding_rect().center())
+        )));
+        let tab = app.instrument_catalog_bounds.layer_tabs[&layer.id];
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == (index + 1).to_string()
+                && tab.contains(text.visual_bounding_rect().center())
+        )));
     }
+    let instrument = app.session.project.tracks[0].instrument.as_ref();
+    assert!(
+        crate::modulation_panel::sources(instrument)
+            .iter()
+            .any(|source| source.id.layer == first && source.label == "Layer 2 · Macro 1")
+    );
+    let before = app.session.project.clone();
+    app.dirty = false;
+    let meter = app.midi_editor.layer_bounds[&first].mix_meter.center();
+    double_click_unit_header(&mut app, &ctx, meter);
+    assert_eq!(
+        app.instrument_subview,
+        crate::instrument_workspace::InstrumentSubview::All
+    );
+    let point = app.midi_editor.layer_bounds[&first].name.center();
+    double_click_unit_header(&mut app, &ctx, point);
+    assert_eq!(
+        app.instrument_subview,
+        crate::instrument_workspace::InstrumentSubview::Layer
+    );
+    assert_eq!(app.instrument_ui.layer_page, Some(first));
+    assert_eq!(app.instrument_ui.selected_layer, Some(first));
+    assert!(!app.instrument_ui.editing_name());
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
 }
 #[test]
 fn layer_headers_preview_and_commit_reorders_and_cancel_invalid_drops() {
@@ -1516,14 +1501,11 @@ fn layer_copy_modifier_can_be_released_and_invalid_drops_do_not_copy() {
 }
 
 #[test]
-fn layer_control_and_name_editor_drags_do_not_reorder_layers() {
-    for control in 0..6 {
+fn layer_control_drags_do_not_reorder_layers() {
+    for control in 0..5 {
         let (mut app, ctx, layers) = layer_header_fixture();
         let id = layers[0].id;
         let start = if control == 4 {
-            begin_layer_rename(&mut app, &ctx, id);
-            app.midi_editor.layer_bounds[&id].name.center()
-        } else if control == 5 {
             app.midi_editor.layer_bounds[&id].collapse.center()
         } else {
             app.midi_editor.layer_bounds[&id].mix_controls[control].center()
@@ -1553,10 +1535,7 @@ fn layer_control_and_name_editor_drags_do_not_reorder_layers() {
         } else if control == 3 {
             assert!(current[0].pan > layers[0].pan);
         }
-        if control == 4 {
-            assert!(app.instrument_ui.editing_name());
-            frame(&mut app, &ctx, vec![layer_key(egui::Key::Escape)]);
-        }
+        assert_eq!(current[0].collapsed, layers[0].collapsed);
     }
 }
 
@@ -1580,7 +1559,7 @@ fn dragging_layers_scrolls_the_rows_while_the_instrument_header_stays_fixed() {
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let viewport = shapes
         .iter()
-        .find(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Lead" && t.pos.y >= app.midi_editor.layer_bounds[&layers[0].id].row.top()))
+        .find(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Layer 1" && t.pos.y >= app.midi_editor.layer_bounds[&layers[0].id].row.top()))
         .unwrap()
         .clip_rect;
     let header = app.midi_editor.instrument_header_bounds;
@@ -1618,6 +1597,7 @@ fn instrument_rows_stay_blank_until_components_are_added_from_the_catalog() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let mut app = DawUi {
             effects_lane_open: false,
+            instrument_subview: crate::instrument_workspace::InstrumentSubview::Layer,
             ..Default::default()
         };
         let track = app.session.project.add_midi_track().unwrap();
@@ -1794,94 +1774,72 @@ fn open_layer_menu(
 }
 
 #[test]
-fn layer_context_menu_orders_actions_and_renames_or_duplicates_on_release() {
+fn layer_context_menu_orders_actions_and_duplicates_on_release() {
     for collapsed in [false, true] {
-        for action in ["Rename layer", "Duplicate layer"] {
-            let (mut app, ctx, layers) = layer_header_fixture();
-            app.session.project.tracks[0]
-                .instrument
-                .as_mut()
-                .unwrap()
-                .layers[1]
-                .collapsed = collapsed;
-            frame(&mut app, &ctx, vec![]);
-            app.history = None;
-            app.ensure_history();
-            let original = app.session.project.clone();
-            let shapes = open_layer_menu(&mut app, &ctx, layers[1].id);
-            let items: Vec<_> = ["Rename layer", "Duplicate layer", "Delete layer"]
-                .into_iter()
-                .map(|label| {
-                    shapes
-                        .iter()
-                        .find_map(|shape| match &shape.shape {
-                            egui::Shape::Text(t) if t.galley.text() == label => {
-                                Some(t.pos + t.galley.size() * 0.5)
-                            }
-                            _ => None,
-                        })
-                        .expect("layer menu item")
-                })
-                .collect();
-            assert!(items[0].y < items[1].y && items[1].y < items[2].y);
-            assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        let (mut app, ctx, layers) = layer_header_fixture();
+        app.session.project.tracks[0]
+            .instrument
+            .as_mut()
+            .unwrap()
+            .layers[1]
+            .collapsed = collapsed;
+        frame(&mut app, &ctx, vec![]);
+        app.history = None;
+        app.ensure_history();
+        let original = app.session.project.clone();
+        let shapes = open_layer_menu(&mut app, &ctx, layers[1].id);
+        let items: Vec<_> = ["Duplicate layer", "Delete layer"]
+            .into_iter()
+            .map(|label| {
+                shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(t) if t.galley.text() == label => {
+                            Some(t.pos + t.galley.size() * 0.5)
+                        }
+                        _ => None,
+                    })
+                    .expect("layer menu item")
+            })
+            .collect();
+        assert!(items[0].y < items[1].y);
+        assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == "Rename layer"
+        )));
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
                 egui::Shape::LineSegment { points, .. } if points[0].y == points[1].y
-                    && points[0].y > items[1].y && points[0].y < items[2].y)));
-            assert_eq!(app.session.project, original);
-            assert!(!app.dirty);
-            let point = items[usize::from(action == "Duplicate layer")];
-            frame(
-                &mut app,
-                &ctx,
-                vec![egui::Event::PointerMoved(point), button(point, true)],
-            );
-            assert_eq!(app.session.project, original);
-            frame(&mut app, &ctx, vec![button(point, false)]);
-            assert!(!egui::Popup::is_any_open(&ctx));
-            if action == "Rename layer" {
-                assert!(app.instrument_ui.editing_name());
-                frame(&mut app, &ctx, vec![]);
-                frame(
-                    &mut app,
-                    &ctx,
-                    vec![
-                        egui::Event::Text("New name".into()),
-                        layer_key(egui::Key::Enter),
-                    ],
-                );
-                assert_eq!(
-                    app.session.project.tracks[0]
-                        .instrument
-                        .as_ref()
-                        .unwrap()
-                        .layers[1]
-                        .name,
-                    "New name"
-                );
-                assert!(app.track_name_edit.is_none());
-            } else {
-                let actual = &app.session.project.tracks[0]
-                    .instrument
-                    .as_ref()
-                    .unwrap()
-                    .layers;
-                let before = &original.tracks[0].instrument.as_ref().unwrap().layers;
-                assert_eq!(actual.len(), 4);
-                assert_eq!(&actual[..2], &before[..2]);
-                assert_eq!(actual[3], before[2]);
-                assert_ne!(actual[2].id, before[1].id);
-                assert_ne!(actual[2].oscillators[0].id, before[1].oscillators[0].id);
-                assert_eq!(actual[2].name, before[1].name);
-                assert_eq!(
-                    actual[2].oscillators[0].transpose,
-                    before[1].oscillators[0].transpose
-                );
-                assert_eq!(app.instrument_ui.selected_layer, Some(actual[2].id));
-            }
-            assert!(app.dirty);
-            app.perform_history_action(HistoryAction::Undo, &ctx);
-            assert_eq!(app.session.project, original);
-        }
+                    && points[0].y > items[0].y && points[0].y < items[1].y)));
+        assert_eq!(app.session.project, original);
+        assert!(!app.dirty);
+        let point = items[0];
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), button(point, true)],
+        );
+        assert_eq!(app.session.project, original);
+        frame(&mut app, &ctx, vec![button(point, false)]);
+        assert!(!egui::Popup::is_any_open(&ctx));
+        let actual = &app.session.project.tracks[0]
+            .instrument
+            .as_ref()
+            .unwrap()
+            .layers;
+        let before = &original.tracks[0].instrument.as_ref().unwrap().layers;
+        assert_eq!(actual.len(), 4);
+        assert_eq!(&actual[..2], &before[..2]);
+        assert_eq!(actual[3], before[2]);
+        assert_ne!(actual[2].id, before[1].id);
+        assert_ne!(actual[2].oscillators[0].id, before[1].oscillators[0].id);
+        assert_eq!(actual[2].name, before[1].name);
+        assert_eq!(
+            actual[2].oscillators[0].transpose,
+            before[1].oscillators[0].transpose
+        );
+        assert_eq!(app.instrument_ui.selected_layer, Some(actual[2].id));
+        assert!(app.dirty);
+        app.perform_history_action(HistoryAction::Undo, &ctx);
+        assert_eq!(app.session.project, original);
     }
 }
 
@@ -1946,7 +1904,7 @@ fn instrument_command_delete_targets_track_with_selected_layers() {
 
 #[test]
 fn layer_menu_dismissal_and_rename_shortcut_guards_preserve_the_project() {
-    for blocked in ["dismiss", "repeat", "shift", "job", "focus", "text"] {
+    for blocked in ["dismiss", "repeat", "shift", "job", "focus"] {
         let (mut app, ctx, layers) = layer_header_fixture();
         app.instrument_ui.select_layer(layers[1].id);
         let original = app.session.project.clone();
@@ -1958,9 +1916,6 @@ fn layer_menu_dismissal_and_rename_shortcut_guards_preserve_the_project() {
         } else {
             if blocked == "job" {
                 app.job = Some(receiver);
-            }
-            if blocked == "text" {
-                begin_layer_rename(&mut app, &ctx, layers[0].id);
             }
             if blocked == "repeat" {
                 frame(&mut app, &ctx, vec![layer_key(egui::Key::R)]);
@@ -1983,34 +1938,6 @@ fn layer_menu_dismissal_and_rename_shortcut_guards_preserve_the_project() {
             };
             let mut output = ctx.run_ui(input, |ui| app.show(ui));
             output.textures_delta.clear();
-            if blocked == "text" {
-                frame(
-                    &mut app,
-                    &ctx,
-                    vec![
-                        egui::Event::Text("Original editor".into()),
-                        layer_key(egui::Key::Enter),
-                    ],
-                );
-                assert_eq!(
-                    app.session.project.tracks[0]
-                        .instrument
-                        .as_ref()
-                        .unwrap()
-                        .layers[0]
-                        .name,
-                    "Original editor"
-                );
-                assert_eq!(
-                    app.session.project.tracks[0]
-                        .instrument
-                        .as_ref()
-                        .unwrap()
-                        .layers[1],
-                    layers[1]
-                );
-                continue;
-            }
             assert!(!app.instrument_ui.editing_name(), "{blocked}");
         }
         assert!(app.track_name_edit.is_none());
@@ -6833,7 +6760,6 @@ fn compact_layer_collapse_is_guarded_and_preserves_independent_unit_states_and_o
         bounds.oscillator_panel.width(),
         panels::UNIT_LEFT_HEADER_WIDTH
     );
-    let track = app.session.project.tracks[0].id;
     app.set_view_mode(ViewMode::Timeline, &ctx);
     frame(&mut app, &ctx, vec![]);
     app.set_view_mode(ViewMode::Instrument, &ctx);
@@ -6842,21 +6768,6 @@ fn compact_layer_collapse_is_guarded_and_preserves_independent_unit_states_and_o
         app.midi_editor.layer_bounds[&layers[2].id].row.height(),
         ROW_HEIGHT
     );
-    app.select_track(track, false);
-    begin_layer_rename(&mut app, &ctx, first);
-    app.dirty = false;
-    let point = app.midi_editor.layer_bounds[&first].collapse.center();
-    click_note_or_lane(&mut app, &ctx, point);
-    frame(&mut app, &ctx, vec![]);
-    assert!(
-        !app.session.project.tracks[0]
-            .instrument
-            .as_ref()
-            .unwrap()
-            .layers[2]
-            .collapsed
-    );
-    assert!(!app.dirty);
 }
 
 #[test]

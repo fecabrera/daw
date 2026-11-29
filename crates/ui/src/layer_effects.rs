@@ -61,7 +61,7 @@ impl DawUi {
         sources: &[crate::modulation_panel::Source],
     ) -> Rect {
         let (height, compact) = dimensions;
-        let allowed = self.effects_editing_enabled(ui) && self.component_drag.is_none();
+        let allowed = self.effects_editing_enabled(ui) && !self.component_drag_active();
         let pane = Rect::from_min_max(
             ui.cursor().min,
             Pos2::new(ui.clip_rect().right(), ui.cursor().min.y + height),
@@ -148,7 +148,7 @@ impl DawUi {
         self.instrument_ui
             .inline_power_actions
             .retain(|(owner, _, _)| *owner != layer.id);
-        let allowed = self.effects_editing_enabled(ui) && self.component_drag.is_none();
+        let allowed = self.effects_editing_enabled(ui) && !self.component_drag_active();
         let target = EffectTarget::Layer {
             track,
             layer: layer.id,

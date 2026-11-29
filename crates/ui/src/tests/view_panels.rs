@@ -62,6 +62,13 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     app.set_effects_lane_visible(false);
     frame(&mut app, &ctx, vec![]);
     let before = app.session.project.clone();
+    let click = |app: &mut DawUi, rect: Rect| {
+        super::instrument_catalog::click(app, &ctx, rect.center(), false);
+        frame(app, &ctx, vec![]);
+    };
+    assert_eq!(app.instrument_subview, InstrumentSubview::All);
+    let initial_layer_tab = app.instrument_catalog_bounds.layer_tabs[&layer];
+    click(&mut app, initial_layer_tab);
     assert_eq!(app.instrument_subview, InstrumentSubview::Layer);
     let bounds = &app.midi_editor.layer_bounds[&layer];
     let effect = app.instrument_ui.effect_slots[0].2;
@@ -73,10 +80,6 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
         Some(daw_core::EffectChainTarget::Track(track))
     );
 
-    let click = |app: &mut DawUi, rect: Rect| {
-        super::instrument_catalog::click(app, &ctx, rect.center(), false);
-        frame(app, &ctx, vec![]);
-    };
     let mixer_toggle = app.effects_bounds.track_mixer_toggle;
     click(&mut app, mixer_toggle);
     let panel = app.effects_bounds.track_mixer;
@@ -140,10 +143,33 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     let all = app.instrument_catalog_bounds.all_tab;
     click(&mut app, all);
     assert_eq!(app.instrument_subview, InstrumentSubview::All);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1600.0, 1200.0));
     let [first_mix, second_mix] = [layer, other].map(|id| &app.midi_editor.layer_bounds[&id]);
-    assert!(first_mix.row.top() < second_mix.row.top());
+    let viewport = app.instrument_catalog_bounds.layer_viewport;
+    let edge = daw_unit_ui::layout::UNIT_STRIP_GAP * 0.5;
+    let group_header = Rect::from_min_size(
+        first_mix.row.left_top() - Vec2::X * (panels::UNIT_LEFT_HEADER_WIDTH + edge),
+        Vec2::new(panels::UNIT_LEFT_HEADER_WIDTH, first_mix.row.height()),
+    );
+    assert_eq!(group_header.left() - viewport.left(), panels::UNIT_GAP);
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == group_header
+            && rect.fill == theme::unit_header_fill(&ctx, false)
+    )));
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "Layers"
+            && text.angle == -std::f32::consts::FRAC_PI_2
+            && group_header.contains_rect(text.visual_bounding_rect())
+    )));
+    assert_eq!(
+        first_mix.row.top() - viewport.top(),
+        panels::UNIT_VERTICAL_MARGIN
+    );
+    assert_eq!(first_mix.row.right(), second_mix.row.left());
+    assert_eq!(first_mix.row.y_range(), second_mix.row.y_range());
     for bounds in [first_mix, second_mix] {
-        assert_eq!(bounds.row.height(), ROW_HEIGHT);
+        assert_eq!(bounds.row, bounds.label);
+        assert_eq!(bounds.toolbar, Rect::NOTHING);
         assert!(
             bounds
                 .mix_controls
@@ -151,16 +177,69 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
                 .all(|rect| rect.is_positive() && bounds.label.contains_rect(*rect))
         );
     }
+    let first_header = first_mix.label;
+    let second_header = second_mix.label;
+    assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::LineSegment { points, stroke }
+            if stroke.color == theme::palette(&ctx).border
+                && points[0].x == points[1].x
+                && (points[0].x - first_header.right()).abs() < 1.0
+                && points[0].y <= first_header.top()
+                && points[1].y >= first_header.bottom()
+    )));
+    let first_title = first_mix.name;
+    click(&mut app, group_header);
+    assert_eq!(app.instrument_ui.selected_layer, None);
+    assert_eq!(app.instrument_subview, InstrumentSubview::All);
+    click(&mut app, first_title);
+    assert_eq!(app.instrument_ui.selected_layer, Some(layer));
+    let selected_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1600.0, 1200.0));
+    let card = daw_unit_ui::layout::unit_strip_rect(first_header);
+    let fills: Vec<_> = selected_shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if rect.rect == card => Some(rect.fill),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills, [theme::palette(&ctx).panel]);
+    let add_width = icons::COMPACT_BUTTON_SIZE + 2.0 * f32::from(daw_unit_ui::layout::PANEL_MARGIN);
+    let end_header = Rect::from_min_size(
+        second_header.right_top() + Vec2::X * (add_width + edge),
+        Vec2::new(panels::HEADER_HEIGHT, second_header.height()),
+    );
+    let backing = Rect::from_min_max(group_header.right_top(), end_header.left_bottom());
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == backing && rect.fill == theme::unit_separator(&ctx)
+    )));
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == end_header
+            && rect.fill == theme::unit_header_fill(&ctx, false)
+            && rect.corner_radius.ne > 0 && rect.corner_radius.se > 0
+            && rect.corner_radius.nw == 0 && rect.corner_radius.sw == 0
+    )));
+    click(&mut app, end_header);
+    assert_eq!(app.instrument_ui.selected_layer, Some(layer));
     assert!(app.instrument_ui.component_slots.is_empty());
     assert!(app.instrument_ui.effect_slots.is_empty());
+    assert!(app.instrument_ui.component_viewports.is_empty());
     assert!(app.instrument_ui.source_drop_rows.is_empty());
     assert_eq!(app.instrument_catalog_target(), None);
     assert_eq!(app.effects_bounds.track_mixer, panel);
 
     app.toggle_view_panel(ViewPanel::EffectsLane, &ctx);
-    frame(&mut app, &ctx, vec![]);
+    let effect_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1600.0, 1200.0));
     assert!(app.effects_bounds.strip.is_positive());
     assert_eq!(app.effects_bounds.chain.len(), 1);
+    let effect_shell = panels::unit_shell_rect(app.effects_bounds.chain[0].1);
+    assert_eq!(first_header.height(), effect_shell.height());
+    let layer_card = daw_unit_ui::layout::unit_strip_rect(first_header);
+    assert!(effect_shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if effect_shell.contains_rect(rect.rect)
+            && rect.rect.size() == layer_card.size()
+            && rect.corner_radius == egui::CornerRadius::same(daw_unit_ui::layout::UNIT_STRIP_CORNER_RADIUS)
+            && rect.fill == theme::palette(&ctx).panel
+    )));
     assert_eq!(app.effects_bounds.track_mixer_toggle, mixer_toggle);
     click(&mut app, second);
     assert_eq!(app.instrument_subview, InstrumentSubview::Layer);
@@ -171,6 +250,86 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert!(app.view_panel_selected(ViewPanel::TrackMixer));
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
+}
+
+#[test]
+fn instrument_all_add_strip_appends_a_layer_on_release() {
+    use crate::instrument_workspace::InstrumentSubview;
+
+    let (mut app, ctx, original) = super::midi::layer_header_fixture();
+    app.set_instrument_subview(InstrumentSubview::All, &ctx);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let track = app.session.project.tracks[0].id;
+    let last = app.midi_editor.layer_bounds[&original.last().unwrap().id].row;
+    let add_width = icons::COMPACT_BUTTON_SIZE + 2.0 * f32::from(daw_unit_ui::layout::PANEL_MARGIN);
+    let add = Rect::from_min_size(last.right_top(), Vec2::new(add_width, last.height()));
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Circle(circle) if circle.center == add.center()
+            && circle.radius * 2.0 + circle.stroke.width == icons::COMPACT_BUTTON_SIZE
+    )));
+    let plus_color = |shapes: &[egui::epaint::ClippedShape]| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Circle(circle) if circle.center == add.center() => {
+                    Some(circle.stroke.color)
+                }
+                _ => None,
+            })
+            .unwrap()
+    };
+    let title = app.midi_editor.layer_bounds[&original[0].id].name.center();
+    let held = frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(title), button(title, true)],
+        Vec2::new(1280.0, 800.0),
+    );
+    assert!(app.instrument_ui.has_layer_gesture());
+    assert!(!app.instrument_ui.dragging());
+    assert_eq!(plus_color(&held), plus_color(&shapes));
+    frame(&mut app, &ctx, vec![button(title, false)]);
+    let point = add.left_top() + Vec2::splat(4.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(point), button(point, true)],
+    );
+    assert_eq!(
+        app.session
+            .project
+            .instrument_settings(track)
+            .unwrap()
+            .layers,
+        original
+    );
+    frame(&mut app, &ctx, vec![button(point, false)]);
+    frame(&mut app, &ctx, vec![]);
+    let layers = &app
+        .session
+        .project
+        .instrument_settings(track)
+        .unwrap()
+        .layers;
+    assert_eq!(layers.len(), original.len() + 1);
+    assert_eq!(layers[..original.len()], original);
+    let added = layers.last().unwrap();
+    assert!(added.visible_units().is_empty());
+    assert_eq!(app.instrument_subview, InstrumentSubview::All);
+    assert_eq!(app.instrument_ui.selected_layer, Some(added.id));
+    assert_eq!(
+        app.midi_editor.layer_bounds[&added.id].row.left(),
+        last.right()
+    );
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(
+        app.session
+            .project
+            .instrument_settings(track)
+            .unwrap()
+            .layers,
+        original
+    );
 }
 
 #[test]
@@ -621,6 +780,7 @@ fn layer_tabs_reorder_and_receive_effects_on_release() {
     let ctx = context();
     app.select_track(track, false);
     app.set_view_mode(ViewMode::Instrument, &ctx);
+    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
     frame(&mut app, &ctx, vec![]);
     let first = app.instrument_catalog_bounds.layer_tabs[&first_id].center();
     let second = app.instrument_catalog_bounds.layer_tabs[&second_id];
@@ -827,7 +987,7 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
             shapes
                 .iter()
                 .any(|item| matches!(&item.shape, egui::Shape::Rect(shape)
-            if shape.rect == all && shape.fill != egui::Color32::TRANSPARENT
+            if shape.rect == all && shape.fill == ctx.global_style().visuals.selection.bg_fill
                 && [shape.corner_radius.nw, shape.corner_radius.ne,
                     shape.corner_radius.sw, shape.corner_radius.se] == [5, 0, 5, 0]))
         );
@@ -843,7 +1003,7 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
             shapes.iter().any(|item| {
                 matches!(&item.shape, egui::Shape::Rect(shape)
                 if shape.rect == tab
-                    && shape.fill == ctx.global_style().visuals.selection.bg_fill
+                    && shape.fill != ctx.global_style().visuals.selection.bg_fill
                     && [shape.corner_radius.nw, shape.corner_radius.ne,
                         shape.corner_radius.sw, shape.corner_radius.se] == [0, 0, 0, 0])
             }),
