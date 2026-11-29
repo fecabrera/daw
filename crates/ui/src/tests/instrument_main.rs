@@ -23,7 +23,7 @@ fn setup(theme: settings::ColorTheme) -> (DawUi, egui::Context, Id) {
     (app, ctx, track)
 }
 #[test]
-fn modulation_lanes_use_the_same_title_panel_as_layer_and_effects() {
+fn modulation_lanes_start_at_the_left_edge_without_title_panels() {
     use crate::instrument_workspace::InstrumentSubview;
 
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
@@ -31,18 +31,21 @@ fn modulation_lanes_use_the_same_title_panel_as_layer_and_effects() {
         let size = Vec2::new(1280.0, 950.0);
         app.set_instrument_subview(InstrumentSubview::Layer, &ctx);
         let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-        let title_position = |shapes: &[egui::epaint::ClippedShape], title: &str, row: Rect| {
-            shapes
+        let title_clip = |shapes: &[egui::epaint::ClippedShape], title: &str| {
+            let (text, clip) = shapes
                 .iter()
                 .find_map(|item| match &item.shape {
                     egui::Shape::Text(text)
-                        if text.galley.text() == title && row.contains(text.pos) =>
+                        if text.galley.text() == title
+                            && text.angle == -std::f32::consts::FRAC_PI_2 =>
                     {
-                        Some(text.pos - row.min)
+                        Some((text, item.clip_rect))
                     }
                     _ => None,
                 })
-                .unwrap_or_else(|| panic!("missing title {title}"))
+                .unwrap_or_else(|| panic!("missing vertical title {title}"));
+            assert!(clip.contains_rect(text.visual_bounding_rect()));
+            clip
         };
         let (layer, lfo, envelope) = {
             let settings = app.session.project.instrument_settings(track).unwrap();
@@ -52,19 +55,28 @@ fn modulation_lanes_use_the_same_title_panel_as_layer_and_effects() {
                 settings.envelope_lane.id,
             )
         };
-        let expected = title_position(&shapes, "Layer", app.midi_editor.layer_bounds[&layer].row);
+        let label = app.midi_editor.layer_bounds[&layer].label;
+        assert_eq!(label.width(), panels::UNIT_LEFT_HEADER_WIDTH);
+        assert_eq!(title_clip(&shapes, "Layer"), label.shrink(1.0));
+        assert_eq!(
+            title_clip(&shapes, "Effects").x_range(),
+            label.shrink(1.0).x_range()
+        );
         for (subview, owner, title) in [
-            (InstrumentSubview::Lfos, Some(lfo), "LFO"),
-            (InstrumentSubview::Envelopes, Some(envelope), "Envelope"),
-            (InstrumentSubview::Macros, None, "Macros"),
+            (InstrumentSubview::Lfos, lfo, "LFOs"),
+            (InstrumentSubview::Envelopes, envelope, "Envelopes"),
         ] {
             app.set_instrument_subview(subview, &ctx);
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-            let bounds = owner.map_or(&app.instrument_ui.macro_bounds, |owner| {
-                &app.instrument_ui.modulation_lane_bounds[&owner]
-            });
-            let label = bounds.label;
-            assert_eq!(label.width(), instrument_panel::LANE_TITLE_WIDTH);
+            let bounds = &app.instrument_ui.modulation_lane_bounds[&owner];
+            let viewport = app
+                .instrument_ui
+                .component_viewports
+                .iter()
+                .find(|(id, _)| *id == owner)
+                .unwrap()
+                .1;
+            assert_eq!(viewport.left(), bounds.row.left());
             let header_bottom = app.instrument_catalog_bounds.track_column.top() + toolbars::HEIGHT;
             assert_eq!(bounds.row.top(), header_bottom);
             assert!(shapes.iter().any(|item| matches!(&item.shape,
@@ -72,18 +84,46 @@ fn modulation_lanes_use_the_same_title_panel_as_layer_and_effects() {
                 if stroke.color == theme::palette(&ctx).border
                     && points[0] == Pos2::new(bounds.row.left(), header_bottom - 0.5)
                     && points[1] == Pos2::new(bounds.row.right(), header_bottom - 0.5))));
-            let title = title_position(&shapes, title, bounds.row);
-            assert_eq!(title.x, expected.x);
-            assert_eq!(title.y, expected.y);
-            assert!(!shapes.iter().any(|item| match &item.shape {
-                egui::Shape::Mesh(mesh) => mesh.vertices.iter().any(|vertex| {
-                    label.contains(vertex.pos) && vertex.pos.y < label.top() + 28.0
-                }),
-                _ => false,
-            }));
+            assert!(!shapes.iter().any(|item| matches!(&item.shape,
+                egui::Shape::Text(text) if text.galley.text() == title && text.angle != 0.0)));
         }
         assert!(!app.dirty);
     }
+}
+
+#[test]
+fn all_shows_empty_shared_macro_unit_below_layers_and_plus_adds_the_first_macro() {
+    let mut app = DawUi::default();
+    let track = app.session.project.add_midi_track().unwrap();
+    let before = app.session.project.clone();
+    let layer = before.instrument_settings(track).unwrap().layers[0].id;
+    let ctx = context();
+    app.select_track(track, false);
+    app.set_view_mode(ViewMode::Instrument, &ctx);
+    app.set_effects_lane_visible(false);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 950.0));
+    let bounds = &app.instrument_ui.macro_bounds;
+    let shell = bounds.macro_unit;
+    assert!(shell.is_positive());
+    assert!(app.midi_editor.layer_bounds[&layer].row.bottom() < bounds.row.top());
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "Macro" && text.angle != 0.0
+            && shell.contains_rect(text.visual_bounding_rect()))));
+    assert!(app.instrument_ui.component_slots.is_empty());
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+
+    click(&mut app, &ctx, shell.center(), false);
+    let module = &app
+        .session
+        .project
+        .instrument_settings(track)
+        .unwrap()
+        .main
+        .macro_module;
+    assert!(module.present);
+    assert_eq!(module.controls.len(), 1);
+    assert!(module.controls[0].present);
 }
 
 #[test]
@@ -92,13 +132,13 @@ fn macro_drags_keep_empty_layers_hidden_and_allow_drops_on_numbered_tabs() {
 
     for drop_on_tab in [false, true] {
         let (mut app, ctx, track) = setup(settings::ColorTheme::Dark);
-        app.set_instrument_subview(InstrumentSubview::Macros, &ctx);
+        app.set_instrument_subview(InstrumentSubview::All, &ctx);
         app.set_effects_lane_visible(false);
         frame(&mut app, &ctx, vec![]);
         let before = app.session.project.instrument_snapshot(track).unwrap();
         let layer = before.layers[0].id;
         let source = app.instrument_catalog_bounds.entries[4].center();
-        let output = app.instrument_ui.macro_bounds.label.center();
+        let output = app.instrument_ui.macro_bounds.left_padding().center();
         let target = if drop_on_tab {
             app.instrument_catalog_bounds.layer_tabs[&layer].center()
         } else {
@@ -111,7 +151,7 @@ fn macro_drags_keep_empty_layers_hidden_and_allow_drops_on_numbered_tabs() {
         );
         frame(&mut app, &ctx, vec![egui::Event::PointerMoved(output)]);
         assert!(app.component_drag.as_ref().is_some_and(|drag| drag.active));
-        assert!(app.midi_editor.layer_bounds.is_empty());
+        assert!(app.instrument_ui.component_slots.is_empty());
         assert_eq!(
             app.instrument_catalog_bounds.drop_target,
             Some(before.main.id)
@@ -133,16 +173,19 @@ fn macro_drags_keep_empty_layers_hidden_and_allow_drops_on_numbered_tabs() {
             usize::from(!drop_on_tab)
         );
         assert_eq!(
-            app.midi_editor.layer_bounds.contains_key(&layer),
+            app.instrument_ui
+                .component_slots
+                .iter()
+                .any(|(owner, _, _)| *owner == layer),
             drop_on_tab
         );
-        assert_eq!(app.instrument_subview, InstrumentSubview::Macros);
+        assert_eq!(app.instrument_subview, InstrumentSubview::All);
         assert!(app.component_drag.is_none());
     }
 }
 
 #[test]
-fn macros_title_panel_has_no_audio_controls_in_either_row_size() {
+fn macros_lane_has_no_audio_controls_in_either_row_size() {
     use crate::instrument_workspace::InstrumentSubview;
 
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
@@ -156,7 +199,7 @@ fn macros_title_panel_has_no_audio_controls_in_either_row_size() {
         output.gain_db = -6.0;
         output.pan = 0.25;
         output.macro_module.add();
-        app.set_instrument_subview(InstrumentSubview::Macros, &ctx);
+        app.set_instrument_subview(InstrumentSubview::All, &ctx);
         let size = Vec2::new(1280.0, 800.0);
         for compact in [true, false] {
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
@@ -164,15 +207,14 @@ fn macros_title_panel_has_no_audio_controls_in_either_row_size() {
             assert_eq!(bounds.row.height(), panels::unit_height(compact));
             super::instrument_lane_toolbar::assert_toolbar(
                 bounds.row,
-                bounds.label,
+                bounds.left_padding(),
                 bounds.toolbar,
                 bounds.collapse,
             );
-            let below_title =
-                Rect::from_min_max(bounds.label.min + Vec2::new(0.0, 29.0), bounds.label.max);
+            let padding = bounds.left_padding();
             assert!(!shapes.iter().any(|item| match &item.shape {
-                egui::Shape::Rect(shape) => below_title.contains_rect(shape.rect),
-                egui::Shape::Circle(shape) => below_title.contains(shape.center),
+                egui::Shape::Rect(shape) => padding.contains_rect(shape.rect),
+                egui::Shape::Circle(shape) => padding.contains(shape.center),
                 _ => false,
             }));
             assert!(
@@ -220,11 +262,11 @@ fn output_accepts_macros_and_rejects_sources_and_dedicated_lane_providers() {
 }
 
 #[test]
-fn empty_main_accepts_catalog_drops_across_its_label_and_body() {
+fn empty_main_accepts_catalog_drops_across_its_row() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for compact in [false, true] {
             for index in [1, 2, 4] {
-                for label in [false, true] {
+                for leading in [false, true] {
                     for fast in [false, true] {
                         let (mut app, ctx, _) = setup(theme);
                         app.effects_lane_open = false;
@@ -241,8 +283,8 @@ fn empty_main_accepts_catalog_drops_across_its_label_and_body() {
                         let original = serde_json::to_value(&app.session.project).unwrap();
                         let source = app.instrument_catalog_bounds.entries[index].center();
                         let row = app.instrument_ui.macro_bounds.row;
-                        let end = if label {
-                            app.instrument_ui.macro_bounds.label.center()
+                        let end = if leading {
+                            app.instrument_ui.macro_bounds.left_padding().center()
                         } else {
                             Pos2::new(
                                 app.instrument_ui.macro_bounds.toolbar.left() - 20.0,
@@ -261,7 +303,7 @@ fn empty_main_accepts_catalog_drops_across_its_label_and_body() {
                             assert_eq!(
                                 app.instrument_catalog_bounds.drop_target,
                                 supported.then_some(main),
-                                "index {index}, compact {compact}, label {label}"
+                                "index {index}, compact {compact}, leading edge {leading}"
                             );
                             assert_eq!(
                                 serde_json::to_value(&app.session.project).unwrap(),
@@ -300,33 +342,24 @@ fn empty_main_accepts_catalog_drops_across_its_label_and_body() {
 }
 
 #[test]
-fn selected_mix_headers_use_highlight_and_passive_titles_use_panel_fill() {
+fn selected_mix_headers_use_highlight() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for compact in [false, true] {
-            for main in [false, true] {
-                let (mut app, ctx, _) = setup(theme);
-                app.effects_lane_open = false;
-                let i = app.session.project.tracks[0].instrument.as_mut().unwrap();
-                i.layers[0].collapsed = compact;
-                i.main.collapsed = compact;
-                let layer = i.layers[0].id;
-                app.instrument_ui.selected_layer = Some(if main { i.main.id } else { layer });
-                if main {
-                    app.set_instrument_subview(
-                        crate::instrument_workspace::InstrumentSubview::Modulation,
-                        &ctx,
-                    );
-                }
-                let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-                let label = if main {
-                    app.instrument_ui.macro_bounds.label
-                } else {
-                    app.midi_editor.layer_bounds[&layer].label
-                };
-                assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == label && r.stroke == theme::selection_outline(&ctx))));
-                assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == label && r.fill == if main { theme::palette(&ctx).panel } else { theme::selected_track_header_background(&ctx) })));
-                assert!(!app.dirty);
-            }
+            let (mut app, ctx, _) = setup(theme);
+            app.effects_lane_open = false;
+            let layer = &mut app.session.project.tracks[0]
+                .instrument
+                .as_mut()
+                .unwrap()
+                .layers[0];
+            layer.collapsed = compact;
+            let layer = layer.id;
+            app.instrument_ui.selected_layer = Some(layer);
+            let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+            let label = app.midi_editor.layer_bounds[&layer].label;
+            assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == label && r.stroke == theme::selection_outline(&ctx))));
+            assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == label && r.fill == theme::selected_track_header_background(&ctx))));
+            assert!(!app.dirty);
         }
     }
 }
@@ -392,7 +425,7 @@ fn every_first_component_shares_one_divider_with_the_layers_column() {
                         app.dirty = false;
                         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                         let label = if main {
-                            app.instrument_ui.macro_bounds.label
+                            app.instrument_ui.macro_bounds.left_padding()
                         } else {
                             app.midi_editor.layer_bounds[&owner].label
                         };
@@ -405,7 +438,11 @@ fn every_first_component_shares_one_divider_with_the_layers_column() {
                             .2;
                         assert_eq!(
                             first.left(),
-                            label.right() + panels::UNIT_GAP,
+                            if main {
+                                label.right()
+                            } else {
+                                label.right() + panels::UNIT_GAP
+                            },
                             "{} main {main} compact {compact} collapsed {collapsed}",
                             entry.name
                         );
@@ -436,7 +473,8 @@ fn every_first_component_shares_one_divider_with_the_layers_column() {
                             })
                             .count();
                         assert_eq!(
-                            strokes, 1,
+                            strokes,
+                            usize::from(!main),
                             "{} main {main} compact {compact} collapsed {collapsed}",
                             entry.name
                         );

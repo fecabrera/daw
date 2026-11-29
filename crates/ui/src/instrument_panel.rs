@@ -5,21 +5,22 @@ use crate::{
 };
 use daw_core::{InstrumentLayerSettings, TrackKind};
 
-pub(super) const LANE_TITLE_WIDTH: f32 = 64.0;
-
 const MIX_HEADER_GAP: f32 = theme::TOOLBAR_PADDING as f32;
 const MIX_HEADER_HEIGHT: f32 = panels::expanded_unit_shell_height();
 
 pub(super) fn lane_title_panel(ui: &mut egui::Ui, height: f32, title: &str) -> Rect {
-    let (panel, _) = ui.allocate_exact_size(Vec2::new(LANE_TITLE_WIDTH, height), Sense::hover());
+    let (panel, _) = ui.allocate_exact_size(
+        Vec2::new(panels::UNIT_LEFT_HEADER_WIDTH, height),
+        Sense::hover(),
+    );
     paint_lane_panel(ui, panel, false);
     panels::ControlPanel::row_right_divider(ui, panel);
-    ui.painter_at(panel).text(
-        panel.min + Vec2::new(8.0, 16.0),
-        egui::Align2::LEFT_CENTER,
+    panels::paint_unit_title(
+        ui,
+        panel.shrink(1.0),
         title,
-        crate::fonts::semibold(rows::NAME_FONT_SIZE),
         theme::palette(ui.ctx()).text,
+        true,
     );
     panel
 }
@@ -357,8 +358,9 @@ impl DawUi {
             self.instrument_ui.effects_layer = None;
             self.instrument_ui.track_effects_target = false;
             self.instrument_ui.selected_layers.clear();
-            self.instrument_ui.selected_layer = if group
-                && (self.beat_ui.primary != Some(track.id) || self.beat_ui.output_selected)
+            self.instrument_ui.selected_layer = if self.instrument_subview == InstrumentSubview::All
+                || (group
+                    && (self.beat_ui.primary != Some(track.id) || self.beat_ui.output_selected))
             {
                 None
             } else {
@@ -376,10 +378,6 @@ impl DawUi {
             self.instrument_ui.macro_name_edit = None;
         }
         self.sidechain_context(ui.ctx(), track.id);
-        if self.instrument_subview == InstrumentSubview::All {
-            self.instrument_mix_overview(ui, &track, settings, owns_gesture);
-            return;
-        }
         let layer_order: Vec<_> = settings.layers.iter().map(|l| l.id).collect();
         let (modulation_sources, provider_sources) =
             crate::modulation_panel::instrument_sources(&settings, &self.session.project);
@@ -404,6 +402,15 @@ impl DawUi {
         let mut remove_layer = None;
         let mut duplicate_layer = None;
         let subview = self.instrument_subview;
+        let overview = subview == InstrumentSubview::All;
+        let modulation_rows = overview || subview.is_modulation();
+        let overview_selection = overview.then(|| {
+            (
+                self.instrument_ui.selected_layer,
+                self.instrument_ui.selected_layers.clone(),
+                self.instrument_ui.layer_page,
+            )
+        });
         // All subviews edit the same instrument snapshot.
         let children_rect = ui.available_rect_before_wrap();
         let column = panels::GroupPanel::bounds(children_rect, TRACK_WIDTH, usize::from(group));
@@ -456,6 +463,9 @@ impl DawUi {
                     {
                         self.scroll_layer_drag(ui);
                     }
+                    if overview {
+                        remove_layer = self.instrument_mix_overview(ui, track.id, &mut settings);
+                    }
                     let mut render_bus = |app: &mut Self, ui: &mut egui::Ui, bus: &mut daw_core::InstrumentBusSettings, kind| {
                         let rect = Rect::from_min_size(
                             ui.next_widget_position(),
@@ -468,7 +478,7 @@ impl DawUi {
                             crate::instrument_main::LaneRow {
                                 rect,
                                 kind,
-                                top_divider: !track_column || !lane_rows.is_empty(),
+                                top_divider: overview || !track_column || !lane_rows.is_empty(),
                                 shared_sources: &shared_sources,
                             },
                             &modulation_sources,
@@ -498,10 +508,10 @@ impl DawUi {
                         let layer = &mut settings.layers[index];
                         let layer_label = layer_label(index);
                         let units: Vec<_> = layer.visible_units().into_iter().filter(|unit| subview.shows(*unit)).collect();
-                        if subview.is_modulation() && units.is_empty() {
+                        if modulation_rows && units.is_empty() {
                             continue;
                         }
-                        let show_mix = !layer_page && !subview.is_modulation();
+                        let show_mix = !layer_page && !modulation_rows;
                         ui.scope_builder(egui::UiBuilder::new().id_salt((track.id, layer.id, subview)).ui_stack_info(
                             egui::UiStackInfo::default().with_tag(panels::SHARED_LEFT_BORDER_TAG)
                         ), |ui| {
@@ -761,7 +771,7 @@ impl DawUi {
                                                                         self.output.as_ref().and_then(|o| o.modulation_values(daw_engine::ModulationTarget::Macro { track: track.id, layer: layer.id, unit: c.id })).map(|v| (c.id, v[0]))).collect();
                                                                     crate::macro_panel::unit(ui, &mut layer.macro_module, height, compact, crate::macro_panel::Controls {
                                                                         layer: layer.id, sources: &modulation_sources, available: &provider_sources, live: &live,
-                                                                        name_edit: &mut self.instrument_ui.macro_name_edit,
+                                                                        name_edit: &mut self.instrument_ui.macro_name_edit, always_visible: false,
                                                                     }).map(|unit| {
                                                                         self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track.id, layer.id, component);
                                                                         unit.response.rect
@@ -814,7 +824,7 @@ impl DawUi {
                                                     self.midi_editor.add_oscillator_bounds = Rect::NOTHING;
                                                 }
                                             }
-                                            if !layer_page || subview == InstrumentSubview::Sources {
+                                            if !overview && (!layer_page || subview == InstrumentSubview::Sources) {
                                             self.midi_editor.layer_bounds.insert(
                                                 layer.id,
                                                 LayerUiBounds {
@@ -877,7 +887,7 @@ impl DawUi {
                                 input.focused && !input.modifiers.shift
                                     && input.pointer.button_pressed(egui::PointerButton::Primary)
                                     && input.pointer.press_origin().is_some_and(|p| {
-                                        bounds.contains(p) && (show_mix || p.x >= row_rect.left() + LANE_TITLE_WIDTH)
+                                        bounds.contains(p) && (show_mix || p.x >= row_rect.left() + panels::UNIT_LEFT_HEADER_WIDTH)
                                     })
                             }) {
                                 if !self.instrument_ui.selected_layers.contains(&layer.id) {
@@ -911,7 +921,7 @@ impl DawUi {
                             }
                             panels::ControlPanel::row_dividers(ui, row_rect, top_divider, false);
                             #[cfg(test)]
-                            if !layer_page || subview == InstrumentSubview::Sources {
+                            if !overview && (!layer_page || subview == InstrumentSubview::Sources) {
                                 self.midi_editor
                                     .layer_bounds
                                     .get_mut(&layer.id)
@@ -970,7 +980,7 @@ impl DawUi {
             );
         }
         #[cfg(test)]
-        {
+        if !overview {
             self.instrument_catalog_bounds.layer_viewport = scroll.inner_rect;
             self.instrument_catalog_bounds.layer_scroll = scroll.state.offset.y;
         }
@@ -985,12 +995,14 @@ impl DawUi {
         {
             return;
         }
-        let previous_layer_selection = (
-            self.instrument_ui.selected_layer,
-            self.instrument_ui.selected_layers.clone(),
-            self.instrument_ui.layer_page,
-        );
-        if !layer_page && !subview.is_modulation() {
+        let previous_layer_selection = overview_selection.unwrap_or_else(|| {
+            (
+                self.instrument_ui.selected_layer,
+                self.instrument_ui.selected_layers.clone(),
+                self.instrument_ui.layer_page,
+            )
+        });
+        if !layer_page && !modulation_rows {
             self.layer_reorder(
                 ui,
                 &mut settings,
@@ -1008,17 +1020,16 @@ impl DawUi {
     fn instrument_mix_overview(
         &mut self,
         ui: &mut egui::Ui,
-        track: &daw_core::Track,
-        mut settings: daw_core::InstrumentSettings,
-        owns_gesture: bool,
-    ) {
+        track: Id,
+        settings: &mut daw_core::InstrumentSettings,
+    ) -> Option<Id> {
         let order: Vec<_> = settings.layers.iter().map(|layer| layer.id).collect();
         let mut open_layer = None;
         let mut menu_action = None;
         let mut add_layer = false;
         let scroll = egui::ScrollArea::horizontal()
             .auto_shrink([false, true])
-            .id_salt(("instrument-mix", track.id))
+            .id_salt(("instrument-mix", track))
             .show(ui, |ui| {
                 let drag_area = Rect::from_min_size(
                     Pos2::new(
@@ -1063,7 +1074,7 @@ impl DawUi {
                                         .push_id(layer.id, |ui| {
                                             ui.add_enabled_ui(enabled, |ui| {
                                                 self.instrument_mix_header(
-                                                    ui, track.id, layer, index, &order,
+                                                    ui, track, layer, index, &order,
                                                 )
                                             })
                                             .inner
@@ -1121,32 +1132,16 @@ impl DawUi {
             self.instrument_catalog_bounds.layer_viewport = scroll.inner_rect;
             self.instrument_catalog_bounds.layer_scroll = scroll.state.offset.x;
         }
-        if owns_gesture
-            && self.finish_instrument_components(
-                ui,
-                track.id,
-                &mut settings,
-                &[],
-                scroll.inner_rect,
-            )
-        {
-            return;
-        }
-        let previous_selection = (
-            self.instrument_ui.selected_layer,
-            self.instrument_ui.selected_layers.clone(),
-            self.instrument_ui.layer_page,
-        );
         let mut remove = None;
         if let Some((layer, action)) = menu_action {
             match action {
-                TrackAction::Duplicate => self.copy_layer(&mut settings, layer),
+                TrackAction::Duplicate => self.copy_layer(settings, layer),
                 TrackAction::Delete => remove = Some(layer),
                 _ => {}
             }
         }
         if add_layer {
-            self.append_instrument_layer(&mut settings);
+            self.append_instrument_layer(settings);
         } else if let Some(layer) = open_layer {
             self.set_instrument_subview(InstrumentSubview::Layer, ui.ctx());
             self.instrument_ui.select_layer(layer);
@@ -1157,13 +1152,13 @@ impl DawUi {
                 .intersect(scroll.inner_rect);
             self.layer_reorder(
                 ui,
-                &mut settings,
+                settings,
                 &scroll.inner,
                 viewport,
                 drag::Axis::Horizontal,
             );
         }
-        self.commit_instrument_panel(track, settings, previous_selection, remove);
+        remove
     }
 
     fn instrument_mix_header(

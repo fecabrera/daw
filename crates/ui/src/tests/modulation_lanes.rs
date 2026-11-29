@@ -312,7 +312,7 @@ fn lane_unit_selection_delete_undo_and_invalid_cross_lane_drop_reuse_shared_gest
     let header = app.instrument_ui.modulation_lane_bounds[&owners[0]].lfos[0];
     let start = unit_title_point(header);
     let end = app.instrument_ui.modulation_lane_bounds[&owners[1]]
-        .label
+        .left_padding()
         .center();
     frame(
         &mut app,

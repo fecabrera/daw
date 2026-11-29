@@ -1086,7 +1086,7 @@ fn layer_shift_selection_toggles_backgrounds_and_keeps_output_exclusive() {
             &ctx,
         );
         frame_sized(&mut app, &ctx, vec![], Vec2::new(1280.0, 1400.0));
-        let output = app.instrument_ui.macro_bounds.label.right_top() + Vec2::new(12.0, 16.0);
+        let output = app.instrument_ui.macro_bounds.left_padding().center();
         super::instrument_catalog::click(&mut app, &ctx, output, true);
         let bus = app.session.project.tracks[0]
             .instrument

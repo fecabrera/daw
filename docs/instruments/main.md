@@ -6,13 +6,13 @@ Layer sources pass through Amplitude, layer effects, and layer mix controls. Out
 
 ## Edit shared Macros
 
-Open **Macros** to edit Macro controls shared across the instrument. The expand/collapse button at the top of its right toolbar shows or hides its controls. The toolbar stays at the right edge while components scroll horizontally. Output cannot be removed, renamed, or reordered.
+Open **All** to edit the shared Macro unit below Layers. The expand/collapse button on the right shows or hides its controls. The toolbar stays at the right edge while components scroll horizontally. Output cannot be removed, renamed, or reordered.
 
 Use the track header for track levels and metering. Saved Output gain and pan apply during playback.
 
 ## Add shared controls
 
-In **Macros**, select the Output Macros row, then add Macro from Modulators in the component catalog. You can also drag compatible installed components onto that row. Output does not accept audio sources, Amplitude, LFOs, or envelopes.
+The shared Macro unit starts empty. Click its Plus button or add **Macro** from Modulators in the component catalog. You can also drag a layer’s Macro unit onto the shared row.
 
 LFOs and envelopes belong to their dedicated [instrument-wide lanes](modulation-lanes.md). Output Macros appear in destination lists with the Output prefix. They can control compatible parameters throughout the same instrument, including its track effects.
 

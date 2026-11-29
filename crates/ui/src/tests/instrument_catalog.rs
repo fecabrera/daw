@@ -103,6 +103,7 @@ fn fixture(theme: settings::ColorTheme) -> (DawUi, egui::Context, Id, [Id; 2]) {
 
 #[test]
 fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
+    use crate::instrument_workspace::InstrumentSubview;
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for view in [ViewMode::Timeline, ViewMode::Instrument] {
             let mut app = DawUi::default();
@@ -156,9 +157,10 @@ fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
             frame(&mut app, &ctx, vec![]);
             open(&mut app, &ctx);
             assert!(
-                [0, 2]
-                    .into_iter()
-                    .all(|index| app.instrument_catalog_bounds.folders[index].is_positive())
+                app.instrument_catalog_bounds
+                    .folders
+                    .iter()
+                    .all(Rect::is_positive)
             );
             assert_eq!(
                 app.instrument_catalog_bounds.entries,
@@ -180,16 +182,47 @@ fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
             click(&mut app, &ctx, toggle, false);
             assert!(app.instrument_catalog_bounds.entries[0].is_positive());
             assert_eq!(app.instrument_catalog_bounds.entries[1], Rect::NOTHING);
-            app.set_instrument_subview(
-                crate::instrument_workspace::InstrumentSubview::Modulation,
-                &ctx,
-            );
-            frame(&mut app, &ctx, vec![]);
-            for index in [1, 2, 4] {
-                assert!(app.instrument_catalog_bounds.entries[index].is_positive());
+            for index in [1, 2] {
+                let folder = app.instrument_catalog_bounds.folders[index].center();
+                click(&mut app, &ctx, folder, false);
             }
-            assert_eq!(app.instrument_catalog_bounds.entries[0], Rect::NOTHING);
-            assert_eq!(app.instrument_catalog_bounds.entries[3], Rect::NOTHING);
+            let entries = app.instrument_catalog_bounds.entries;
+            assert!(entries.iter().all(Rect::is_positive));
+            for (subview, enabled) in [
+                (InstrumentSubview::Layer, &[0, 3, 5, 6, 7][..]),
+                (InstrumentSubview::Lfos, &[2][..]),
+                (InstrumentSubview::Envelopes, &[1][..]),
+                (InstrumentSubview::All, &[4][..]),
+            ] {
+                app.set_instrument_subview(subview, &ctx);
+                frame(&mut app, &ctx, vec![]);
+                assert_eq!(
+                    app.instrument_catalog_bounds.entries, entries,
+                    "{subview:?}"
+                );
+                assert_eq!(
+                    app.instrument_catalog_bounds.entries_enabled,
+                    std::array::from_fn(|index| enabled.contains(&index)),
+                    "{subview:?}"
+                );
+            }
+            app.set_instrument_subview(InstrumentSubview::Lfos, &ctx);
+            frame(&mut app, &ctx, vec![]);
+            let disabled = entries[1].center();
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(disabled), button(disabled, true)],
+            );
+            assert!(app.component_drag.is_none());
+            frame(&mut app, &ctx, vec![button(disabled, false)]);
+            click(&mut app, &ctx, disabled, false);
+            assert!(app.instrument_catalog.selection.is_empty());
+            let folder = app.instrument_catalog_bounds.folders[1].center();
+            click(&mut app, &ctx, folder, false);
+            key(&mut app, &ctx, egui::Key::ArrowRight, false, false);
+            key(&mut app, &ctx, egui::Key::ArrowDown, false, false);
+            assert_eq!(app.instrument_catalog.selection, HashSet::from(["daw.lfo"]));
             assert!(app.component_drag.is_none() && app.effects_drag.is_none());
             assert_eq!(
                 serde_json::to_value(&app.session.project).unwrap(),
@@ -222,13 +255,13 @@ pub(super) fn add_component(app: &mut DawUi, ctx: &egui::Context, layer: Id, ind
     }
     if app.instrument_ui.selected_layer != Some(layer) {
         let point = if let Some(bounds) = app.instrument_ui.modulation_lane_bounds.get(&layer) {
-            bounds.label.right_top() + Vec2::new(14.0, 16.0)
+            bounds.left_padding().center()
         } else if app.session.project.tracks[0]
             .instrument
             .as_ref()
             .is_some_and(|i| i.main.id == layer)
         {
-            app.instrument_ui.macro_bounds.label.right_top() + Vec2::new(14.0, 16.0)
+            app.instrument_ui.macro_bounds.left_padding().center()
         } else if let Some(bounds) = app.midi_editor.layer_bounds.get(&layer) {
             if bounds.name.is_positive() {
                 bounds.name.center()
@@ -434,6 +467,8 @@ fn component_double_click_adds_once_and_catalog_focus_and_selection_follow_share
     let envelope = app.instrument_catalog_bounds.entries[3].center();
     click(&mut app, &ctx, envelope, true);
     assert_eq!(app.instrument_catalog.selection.len(), 2);
+    key(&mut app, &ctx, egui::Key::ArrowUp, false, false);
+    assert!(app.instrument_catalog.selection.is_empty()); // Processors folder.
     key(&mut app, &ctx, egui::Key::ArrowUp, false, false);
     assert!(app.instrument_catalog.selection.is_empty()); // Modulators folder.
     key(&mut app, &ctx, egui::Key::ArrowUp, false, false);
@@ -833,6 +868,56 @@ fn amplitude_double_click_adds_once_to_the_selected_layer() {
     app.dirty = false;
     key(&mut app, &ctx, egui::Key::Enter, false, false);
     assert!(!app.dirty);
+}
+
+#[test]
+fn installed_unit_header_press_keeps_catalog_folders_at_normal_opacity() {
+    for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
+        let (mut app, ctx, track, [layer, _]) = fixture(theme);
+        app.session
+            .project
+            .instrument_settings_mut(track)
+            .unwrap()
+            .layers[0]
+            .oscillators
+            .push(Default::default());
+        open(&mut app, &ctx);
+        let size = Vec2::new(1280.0, 950.0);
+        let draw = |app: &mut DawUi, events| frame_shapes(app, &ctx, events, size);
+        let folder_style = |shapes: &[egui::epaint::ClippedShape]| {
+            shapes
+                .iter()
+                .find_map(|item| match &item.shape {
+                    egui::Shape::Text(text) if text.galley.text() == "Sources" => Some((
+                        text.override_text_color,
+                        text.fallback_color,
+                        text.opacity_factor,
+                    )),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let before = folder_style(&draw(&mut app, vec![]));
+        let header = unit_title_point(app.midi_editor.layer_bounds[&layer].oscillator_header);
+        let press = vec![egui::Event::PointerMoved(header), button(header, true)];
+        let held = draw(&mut app, press.clone());
+        assert!(app.component_drag.is_some());
+        assert!(!app.component_drag_active());
+        assert_eq!(folder_style(&held), before);
+        assert_eq!(folder_style(&draw(&mut app, vec![])), before);
+        assert_eq!(
+            folder_style(&draw(&mut app, vec![button(header, false)])),
+            before
+        );
+
+        draw(&mut app, press);
+        draw(
+            &mut app,
+            vec![egui::Event::PointerMoved(header + Vec2::X * 50.0)],
+        );
+        assert!(app.component_drag_active());
+        assert_ne!(folder_style(&draw(&mut app, vec![])), before);
+    }
 }
 
 #[test]

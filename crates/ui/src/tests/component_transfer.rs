@@ -359,7 +359,7 @@ fn component_click_selection_keeps_no_outline_and_stays_out_of_project_data() {
                     assert_eq!(app.session.project.tracks[0].instrument, before);
                     assert!(!app.dirty);
                     let label = if main {
-                        app.instrument_ui.macro_bounds.label.center()
+                        app.instrument_ui.macro_bounds.left_padding().center()
                     } else {
                         app.midi_editor.layer_bounds[&owner].label.center()
                     };
@@ -615,7 +615,7 @@ fn shared_provider_can_move_to_main_and_copy_back() {
         .id;
     let c = InstrumentComponent::Envelope(id);
     let p = source(&app, owners[0], c);
-    let end = app.instrument_ui.macro_bounds.label.center();
+    let end = app.instrument_ui.macro_bounds.left_padding().center();
     start(&mut app, &ctx, p);
     frame(
         &mut app,

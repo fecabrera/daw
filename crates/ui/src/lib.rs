@@ -3238,6 +3238,18 @@ impl DawUi {
             || self.instrument_ui.dragging()
     }
 
+    fn has_library_drag(&self) -> bool {
+        self.effects_drag
+            .as_ref()
+            .is_some_and(|drag| drag.is_library())
+            || self.component_drag.as_ref().is_some_and(|drag| {
+                matches!(
+                    drag.source,
+                    instrument_component_drag::ComponentDragSource::Catalog { .. }
+                )
+            })
+    }
+
     fn editing_enabled(&self) -> bool {
         self.editing_enabled_with_midi_selection(false)
     }
@@ -3247,16 +3259,7 @@ impl DawUi {
     fn editing_enabled_with_midi_selection(&self, allow_selection: bool) -> bool {
         !self.beat_dragging()
             && !self.unit_drag_active()
-            && !self
-                .effects_drag
-                .as_ref()
-                .is_some_and(|drag| drag.is_library())
-            && !self.component_drag.as_ref().is_some_and(|drag| {
-                matches!(
-                    drag.source,
-                    instrument_component_drag::ComponentDragSource::Catalog { .. }
-                )
-            })
+            && !self.has_library_drag()
             && self.chords.drag.is_none()
             && self.drag.is_none()
             && !(if allow_selection {

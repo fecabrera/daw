@@ -38,7 +38,7 @@ horizontal slider and Fit All Clips are available in Timeline.
 
 **All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. Headers in **All** show **Layer 1**, **Layer 2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
 
-**LFOs**, **Envelopes**, and **Macros** stay visible beside the layer tabs. Each opens its own controls. The Macros tab shows the instrument’s Output row and layers that contain Macros. Drop a Macro on a numbered layer tab to add it to that layer. All layers continue to process audio and modulation as you switch tabs.
+**LFOs** and **Envelopes** stay visible beside the layer tabs. In **All**, the shared Macro unit sits below Layers and starts empty. Use its Plus button to add the first Macro. Layers with Macros have their own rows below the shared unit. Drop a Macro on a numbered layer tab to add it to that layer.
 
 ## Instrument components
 
@@ -63,6 +63,8 @@ With an audio track, group, Master, or no track selected, the instrument workspa
 
 A new MIDI track starts with a sine-wave Oscillator in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
 
+The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add Macros in **All**, sources and processors on a numbered tab, and LFOs or envelopes on their matching tabs.
+
 Layer strips in **All** match the size, padding, and title size of the strips in an expanded effect unit. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
 
 Right-click a layer tab for **Duplicate**, **Mute**, **Solo**, or **Delete**. These actions apply to the clicked layer.
@@ -77,7 +79,7 @@ Copies keep their controls, components, effects, and modulation settings. Connec
 
 Moved layers remain selected after release. If copies need sample preparation, the original layers stay selected until preparation succeeds. The copies then become selected. Failure or cancellation keeps the original layers selected. Undo restores the previous arrangement.
 
-Lane title panels label the editing lanes. Use the Plus strip at the end of the **All** row to add an empty layer and keep the overview open. You can also add a layer from the Plus button in the tab group.
+On a numbered tab, vertical titles on the left identify **Layer** and **Effects**. Use the Plus strip at the end of the **All** row to add an empty layer and keep the overview open. You can also add a layer from the Plus button in the tab group.
 
 ### Add or replace a source
 

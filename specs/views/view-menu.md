@@ -121,7 +121,7 @@ All, the selected instrument’s layers by stable ID, and the Add layer button.
 Label each layer tab with its one-based position. Use “Layer N” in headers
 and modulation menus. Derive labels from current order and retain stable
 IDs for selection and routing. Keep legacy names in saved projects. Round the two outer edges of the group. The second group
-contains LFOs, Envelopes, and Macros and stays visible. When the layer group
+contains LFOs and Envelopes and stays visible. When the layer group
 does not fit, scroll All and the layer tabs. Pin the Add layer button to the
 right edge of the Layer group, beside the modulation group.
 Use the toolbar's 8-point padding between the two groups.
@@ -154,14 +154,22 @@ modulation buttons for audio tracks, groups, and beat parents.
 - All opens by default for a new or opened project. A numbered layer tab
   shows its source and Effects rows.
   The bottom Effects Lane shows the track or beat-subtrack chain.
-- LFOs and Envelopes each open their fixed provider lane. Macros opens the
-  shared instrument Macros and rows for layers with Macros. Drop a Macro on
+- LFOs and Envelopes each open their fixed provider lane. All shows the shared
+  Macro unit below Layers, followed by rows for layers with Macros. The shared
+  unit is visible when empty and starts with zero controls. Drop a Macro on
   a numbered layer tab to target an empty layer. Preview the drop on the tab
-  and display the layer row after installation. Show only the matching type
-  in the Instrument components catalog.
-- Layer, Effects, LFO, Envelope, and Macros use the shared 64-point title panel.
-  Paint the titles as passive labels with the neutral panel fill. Continue
+  and display the layer row after installation. The Instrument components
+  catalog keeps every category and entry across subviews. Expanded folders
+  show disabled entries alongside available entries. All enables Macro.
+  Numbered tabs enable sources and processors. LFOs and Envelopes enable their
+  matching components.
+- Layer and Effects use a shared title panel with the
+  same 26-point width as the unit left header.
+  Center the passive titles vertically, reading from bottom to top. Reuse the
+  unit title renderer and keep the neutral panel fill. Continue
   the Tracks toolbar divider under the subview tabs at the same height.
+- The LFOs, Envelopes, and instrument-wide Macros rows use the standard unit
+  padding from the left edge.
 
 Instrument uses the Timeline track header controls, including a pinned Master,
 with shared vertical scroll. Both views use the same track height in the
@@ -182,7 +190,7 @@ existing lane editors, collapse state, owner IDs and edit transactions. Keep
 audio rendering, saved component order and modulation discovery independent of
 the active subview.
 
-Draw one full-width bottom divider on the last displayed row in each instrument subview,
-including Macros. Adjacent rows share a single divider.
+Draw one full-width bottom divider on the last displayed row in each instrument subview.
+Adjacent rows share a single divider.
 Clip the dividers to the lane scroll area. New rows start expanded. Loading a
 project restores its saved row heights.

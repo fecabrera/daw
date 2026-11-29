@@ -10,6 +10,7 @@ pub(super) struct Controls<'a> {
     pub available: &'a [(daw_core::ModulationSourceId, Vec<modulation_panel::Source>)],
     pub live: &'a [(Id, f32)],
     pub name_edit: &'a mut Option<NameEdit>,
+    pub always_visible: bool,
 }
 pub(super) struct NameEdit {
     layer: Id,
@@ -111,7 +112,8 @@ pub(super) fn unit(
     compact: bool,
     controls: Controls<'_>,
 ) -> Option<panels::UnitResponse<()>> {
-    if !module.present {
+    let installed = module.present;
+    if !installed && !controls.always_visible {
         return None;
     }
     let owner = ui.make_persistent_id("macro-strip-order");
@@ -119,18 +121,18 @@ pub(super) fn unit(
     let original: Vec<_> = module
         .controls
         .iter()
-        .filter(|c| c.present)
+        .filter(|c| installed && c.present)
         .cloned()
         .collect();
     let mut slots = Vec::new();
     let is_enabled = module.enabled;
     let mut enabled = is_enabled;
     let mut collapsed = module.collapsed;
-    let open = module.modulation_open;
+    let open = installed && module.modulation_open;
     let mut add = false;
     let mut remove = None;
     // An empty component still needs room for separate header power and modulation controls.
-    let add_width = if module.controls.iter().any(|c| c.present) {
+    let add_width = if !original.is_empty() {
         icons::COMPACT_BUTTON_SIZE + 20.0
     } else {
         crate::midi_editor::UNIT_STRIP_WIDTH
@@ -142,7 +144,7 @@ pub(super) fn unit(
             &mut enabled, &mut collapsed, |ui| {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
-                for (index, control) in module.controls.iter_mut().enumerate().filter(|(_, c)| c.present) {
+                for (index, control) in module.controls.iter_mut().enumerate().filter(|(_, c)| installed && c.present) {
                     let routes: Vec<_> = module.modulations.iter().filter(|r| r.target == Some(control.id)).copied().collect();
                     let live = controls.live.iter().find(|(id, _)| *id == control.id).map(|(_, v)| *v);
                     let marker = modulation_panel::marker(&routes, controls.sources, ModulationParameter::MacroValue,
@@ -232,7 +234,7 @@ pub(super) fn unit(
         if let Some(menu) = &power_menu {
             menu.show(ui);
         }
-        if ui.button("Remove Macro component").clicked() {
+        if installed && ui.button("Remove Macro component").clicked() {
             module.present = false;
             ui.close();
         }

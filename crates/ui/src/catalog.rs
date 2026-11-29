@@ -11,10 +11,9 @@ pub(super) struct Catalog {
     builtin_folders: usize,
     external_enabled: bool,
     pub selection: HashSet<&'static str>,
+    disabled_entries: HashSet<&'static str>,
     folders: Vec<Folder>,
     folder_filter: Option<usize>,
-    entry_filter: Option<&'static str>,
-    excluded_folder: Option<usize>,
     cursor: Row,
     anchor: Row,
     range_base: Option<HashSet<&'static str>>,
@@ -82,6 +81,9 @@ pub(super) struct DragStart {
 
 impl Catalog {
     pub fn start_drag(&mut self, ui: &Ui, response: &Response, index: usize) -> Option<DragStart> {
+        if !self.entry_enabled(index) {
+            return None;
+        }
         let origin = crate::drag::press_origin(ui, response)?;
         self.focus_row(ui, response);
         let id = self.entries[index].0;
@@ -192,6 +194,9 @@ impl Catalog {
 
     pub fn enable_external(&mut self, enabled: bool) {
         self.external_enabled = enabled;
+        if !enabled {
+            self.external_selection = None;
+        }
     }
     /// Set up control tests that require visible entries; startup tests use the default.
     #[cfg(test)]
@@ -216,18 +221,22 @@ impl Catalog {
         self.anchor = self.cursor;
     }
 
-    pub fn exclude_folder(&mut self, folder: Option<usize>) {
-        if self.excluded_folder != folder {
-            self.excluded_folder = folder;
-            self.clear();
+    pub fn disable_entries(&mut self, entries: impl IntoIterator<Item = &'static str>) {
+        self.disabled_entries.clear();
+        self.disabled_entries.extend(entries);
+        self.selection
+            .retain(|id| !self.disabled_entries.contains(id));
+        if let Some(base) = &mut self.range_base {
+            base.retain(|id| !self.disabled_entries.contains(id));
         }
     }
 
-    pub fn filter_entry(&mut self, entry: Option<&'static str>) {
-        if self.entry_filter != entry {
-            self.entry_filter = entry;
-            self.clear();
-        }
+    fn entry_enabled(&self, index: usize) -> bool {
+        self.entries
+            .get(index)
+            .map_or(self.external_enabled, |entry| {
+                !self.disabled_entries.contains(entry.0)
+            })
     }
 
     fn visible_rows(&self) -> Vec<Row> {
@@ -237,22 +246,14 @@ impl Catalog {
         self.folders
             .iter()
             .enumerate()
-            .filter(|(index, _)| {
-                self.folder_filter.is_none_or(|filter| filter == *index)
-                    && self.excluded_folder != Some(*index)
-            })
+            .filter(|(index, _)| self.folder_filter.is_none_or(|filter| filter == *index))
             .flat_map(|(index, folder)| {
                 std::iter::once(Row::Folder(index)).chain(
                     folder
                         .entries
                         .iter()
                         .copied()
-                        .filter(|&index| {
-                            folder.open
-                                && self.entry_filter.is_none_or(|id| {
-                                    self.entries.get(index).is_some_and(|entry| entry.0 == id)
-                                })
-                        })
+                        .filter(|_| folder.open)
                         .map(Row::Entry),
                 )
             })
@@ -393,9 +394,7 @@ impl Catalog {
                                             )
                                         };
                                         ui.add_enabled_ui(
-                                            interaction.rows_enabled
-                                                && (index < self.entries.len()
-                                                    || self.external_enabled),
+                                            interaction.rows_enabled && self.entry_enabled(index),
                                             |ui| {
                                                 panel
                                                     .catalog_item(
@@ -563,6 +562,9 @@ impl Catalog {
     }
 
     pub fn click(&mut self, index: usize, shift: bool) {
+        if !self.entry_enabled(index) {
+            return;
+        }
         if index >= self.entries.len() {
             let identity = self.external[index - self.entries.len()].identity.clone();
             let deselect = shift && self.external_selection.as_ref() == Some(&identity);
@@ -664,7 +666,14 @@ impl Catalog {
                 }
             }
         }
-        let rows = self.visible_rows();
+        let rows: Vec<_> = self
+            .visible_rows()
+            .into_iter()
+            .filter(|row| match *row {
+                Row::Folder(_) => true,
+                Row::Entry(index) => self.entry_enabled(index),
+            })
+            .collect();
         let Some(current) = rows.iter().position(|row| *row == self.cursor) else {
             return Action::None;
         };

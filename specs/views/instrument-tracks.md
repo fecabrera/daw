@@ -63,6 +63,6 @@ All framed dropdowns and send-row destination groups follow the shared
 
 ## Layer header typography
 
-Regular layer labels and the instrument-wide LFO, Envelope and Output header
-labels use `fonts::semibold(rows::NAME_FONT_SIZE)`, matching track-header
-names at 13 points. The instrument subviews use the shared title panel.
+The shared Layer and Effects title panel uses the unit left header's width and
+typography. Center each title, rotated to read from bottom to top. Use the shared
+title renderer to fit longer labels in compact rows.

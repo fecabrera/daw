@@ -321,7 +321,7 @@ fn lfo_catalog_enter_and_drag_share_the_existing_component_actions() {
         .lfo_lane
         .id;
     let end = app.instrument_ui.modulation_lane_bounds[&layer]
-        .label
+        .left_padding()
         .center();
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
     frame(&mut app, &ctx, vec![button(end, false)]);

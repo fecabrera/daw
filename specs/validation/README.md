@@ -2,6 +2,107 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Instrument catalog opacity during unit presses, 2026-11-29
+
+The headless appearance check verified that a stationary installed unit
+header press and release preserve the Sources folder opacity in both themes.
+The folder dims during the active drag. The UI suite passed 1,131 tests and
+ignored three. Formatting and strict workspace Clippy passed. The macOS
+debug app rebuilt and passed signature verification. Interactive macOS checks
+remain open.
+
+The debug and release workspace suites each passed 3,875 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Shared Macro unit in All, 2026-11-29
+
+Headless checks verified the empty shared Macro unit below Layers, a clean
+project on first display, and adding the first control through Plus. The
+checks also covered catalog drops into the shared row and onto numbered
+layer tabs. The UI suite passed 1,130 tests and ignored three. Formatting and
+strict workspace Clippy passed. The macOS debug app rebuilt and passed
+signature verification. Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,874 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument-wide modulation rows without title panels, 2026-11-29
+
+Headless checks verified that LFOs, Envelopes, and instrument-wide Macros
+start at the lane's left edge with standard unit padding. The Layer and
+Effects titles still render on the numbered tab. Empty-lane drops and the
+fixed toolbar passed their interaction checks. The UI suite passed 1,129
+tests and ignored three. Formatting and strict workspace Clippy passed.
+The macOS debug app rebuilt and passed signature verification. Interactive
+macOS checks remain open.
+
+The debug and release workspace suites each passed 3,873 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument catalog availability by subview, 2026-11-28
+
+Headless checks verified that the catalog keeps its folders and row positions
+across subviews in both themes. Disabled entries reject clicks and drag
+presses. Keyboard navigation skips disabled entries. The UI suite passed
+1,129 tests and ignored three. Formatting and strict workspace Clippy
+passed. The macOS debug app rebuilt and passed signature verification.
+Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,873 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Instrument lane title width and labels, 2026-11-28
+
+The headless layout check matched all five lane title panels to the unit
+left header width in both themes and verified the LFOs and Envelopes
+titles. The UI suite passed 1,129 tests and ignored three. Formatting and
+strict workspace Clippy passed. The macOS debug app rebuilt and passed
+signature verification. Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,873 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Vertical instrument lane titles, 2026-11-28
+
+The headless layout check verified bottom-to-top text for Layer, Effects,
+LFO, Envelope, and Macros in both themes. The rotated labels fit their
+panels in expanded layer rows and compact modulation rows. Formatting
+and strict workspace Clippy passed. The macOS debug app rebuilt and passed
+signature verification. Interactive macOS checks remain open.
+
+The debug and release workspace suites each passed 3,873 tests and ignored
+25. Each run excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Unit strip press and drag guards, 2026-11-28
 
 Headless checks held a Multiband EQ band and an Oscillator strip without

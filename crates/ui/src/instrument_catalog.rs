@@ -13,10 +13,6 @@ pub(super) enum Category {
 impl Category {
     const ALL: [Self; 3] = [Self::Sources, Self::Modulators, Self::Processors];
 
-    fn index(self) -> usize {
-        self as usize
-    }
-
     fn name(self) -> &'static str {
         match self {
             Self::Sources => "Sources",
@@ -239,7 +235,7 @@ fn can_add_registered(
 #[cfg(test)]
 pub(crate) struct Bounds {
     pub toggle: Rect,
-    pub subviews: [Rect; 3],
+    pub subviews: [Rect; InstrumentSubview::PROVIDERS.len()],
     pub all_tab: Rect,
     pub layer_tabs: HashMap<Id, Rect>,
     pub layer_add_tab: Rect,
@@ -247,6 +243,7 @@ pub(crate) struct Bounds {
     pub library: Rect,
     pub header: Rect,
     pub entries: [Rect; ENTRIES.len()],
+    pub entries_enabled: [bool; ENTRIES.len()],
     pub folders: [Rect; Category::ALL.len()],
     pub drop_target: Option<Id>,
     pub drop_bounds: Rect,
@@ -259,7 +256,7 @@ impl Default for Bounds {
     fn default() -> Self {
         Self {
             toggle: Rect::NOTHING,
-            subviews: [Rect::NOTHING; 3],
+            subviews: [Rect::NOTHING; InstrumentSubview::PROVIDERS.len()],
             all_tab: Rect::NOTHING,
             layer_tabs: HashMap::new(),
             layer_add_tab: Rect::NOTHING,
@@ -267,6 +264,7 @@ impl Default for Bounds {
             library: Rect::NOTHING,
             header: Rect::NOTHING,
             entries: [Rect::NOTHING; ENTRIES.len()],
+            entries_enabled: [false; ENTRIES.len()],
             folders: [Rect::NOTHING; Category::ALL.len()],
             drop_target: None,
             drop_bounds: Rect::NOTHING,
@@ -277,6 +275,55 @@ impl Default for Bounds {
 }
 
 impl DawUi {
+    fn instrument_catalog_destinations(
+        &self,
+        target: Option<(Id, Id)>,
+    ) -> [Option<Id>; ENTRIES.len()] {
+        let Some((track, owner)) = target else {
+            return [None; ENTRIES.len()];
+        };
+        let Some(instrument) = self.session.project.instrument_settings(track) else {
+            return [None; ENTRIES.len()];
+        };
+        let subview = self.instrument_subview;
+        ENTRIES.map(|entry| {
+            let destination = match entry.provider_lane {
+                Some(kind) if subview.combined_modulation() => match kind {
+                    ModulationLaneKind::Lfo => instrument.lfo_lane.id,
+                    ModulationLaneKind::Envelope => instrument.envelope_lane.id,
+                },
+                Some(_)
+                    if matches!(
+                        subview,
+                        InstrumentSubview::Lfos | InstrumentSubview::Envelopes
+                    ) =>
+                {
+                    owner
+                }
+                None if entry.category == Category::Modulators
+                    && entry.supports_main()
+                    && subview.shows(daw_core::InstrumentComponent::Macros) =>
+                {
+                    if instrument.modulation_lane_kind(owner).is_some() {
+                        instrument.main.id
+                    } else {
+                        owner
+                    }
+                }
+                None if !subview.shows(daw_core::InstrumentComponent::Macros)
+                    && !subview.is_modulation()
+                    && entry.category != Category::Modulators =>
+                {
+                    owner
+                }
+                _ => return None,
+            };
+            entry
+                .can_add(instrument, destination)
+                .then_some(destination)
+        })
+    }
+
     pub(super) fn instrument_catalog_panel(
         &mut self,
         ui: &mut egui::Ui,
@@ -285,21 +332,19 @@ impl DawUi {
         allowed: bool,
     ) {
         let subview = self.instrument_subview;
-        let modulators = Category::Modulators.index();
-        self.instrument_catalog
-            .exclude_folder((!subview.is_modulation()).then_some(modulators));
-        self.instrument_catalog
-            .filter_folder(subview.is_modulation().then_some(modulators));
-        self.instrument_catalog.filter_entry(match subview {
-            InstrumentSubview::Lfos => Some("daw.lfo"),
-            InstrumentSubview::Envelopes => Some("daw.envelope"),
-            InstrumentSubview::Macros => Some("daw.macro"),
-            _ => None,
-        });
         let target = self.instrument_catalog_target();
-        let enabled = allowed && !self.effect_drag_active() && target.is_some();
+        let destinations = self.instrument_catalog_destinations(target);
+        self.instrument_catalog.disable_entries(
+            ENTRIES
+                .iter()
+                .zip(destinations)
+                .filter_map(|(entry, destination)| destination.is_none().then_some(entry.type_id)),
+        );
+        let enabled = allowed && !self.effect_drag_active();
+        let pointer_enabled = enabled && !self.component_drag_active();
         self.instrument_catalog.enable_external(
-            !subview.is_modulation()
+            subview != InstrumentSubview::All
+                && !subview.is_modulation()
                 && target.is_some_and(|(track, owner)| {
                     self.session
                         .project
@@ -313,14 +358,11 @@ impl DawUi {
             bounds,
             ("Instrument components", "components"),
             catalog::Interaction {
-                rows_enabled: enabled
-                    && self.component_drag.as_ref().is_none_or(|drag| !drag.active),
+                rows_enabled: pointer_enabled,
                 keyboard_enabled: enabled
                     && self.component_drag.is_none()
                     && !ui.input(|input| input.pointer.primary_down()),
-                clear_on_empty: allowed
-                    && self.effects_drag.is_none()
-                    && self.component_drag.is_none(),
+                clear_on_empty: pointer_enabled && !self.has_library_drag(),
                 empty_enabled: allowed,
             },
             |_| egui::Rect::NOTHING,
@@ -358,8 +400,10 @@ impl DawUi {
             self.instrument_catalog_bounds.library = bounds;
             self.instrument_catalog_bounds.header = output.header;
             self.instrument_catalog_bounds.entries = [Rect::NOTHING; ENTRIES.len()];
+            self.instrument_catalog_bounds.entries_enabled = [false; ENTRIES.len()];
             for (index, response) in &output.rows {
                 self.instrument_catalog_bounds.entries[*index] = response.rect;
+                self.instrument_catalog_bounds.entries_enabled[*index] = response.enabled();
             }
             for (index, response) in &output.folders {
                 if let Some(bounds) = self.instrument_catalog_bounds.folders.get_mut(*index) {
@@ -380,24 +424,10 @@ impl DawUi {
             let original = settings.clone();
             let types: Vec<_> = self.instrument_catalog.selected_types();
             if subview.is_modulation() {
-                let has_provider_lanes =
-                    self.session.project.instrument_settings(track_id).is_some();
-                for entry in ENTRIES
-                    .iter()
-                    .filter(|entry| types.contains(&entry.type_id))
-                {
-                    if entry.provider_lane.is_some() && !has_provider_lanes {
-                        continue;
-                    }
-                    let owner = match entry.provider_lane {
-                        Some(ModulationLaneKind::Lfo) => settings.lfo_lane.id,
-                        Some(ModulationLaneKind::Envelope) => settings.envelope_lane.id,
-                        None if settings.modulation_lane_kind(layer_id).is_some() => {
-                            settings.main.id
-                        }
-                        None => layer_id,
-                    };
-                    if entry.can_add(&settings, owner) {
+                for (entry, destination) in ENTRIES.iter().zip(destinations) {
+                    if let Some(owner) = destination
+                        && types.contains(&entry.type_id)
+                    {
                         entry.add_to(&mut settings, owner);
                     }
                 }
@@ -414,28 +444,28 @@ impl DawUi {
     }
 
     pub(super) fn instrument_catalog_target(&self) -> Option<(Id, Id)> {
-        let track = self
-            .session
-            .project
-            .instrument_track(self.selected_instrument_owner()?)?;
-        let instrument = track.instrument.as_ref()?;
+        let track = self.selected_instrument_owner()?;
+        let instrument = self.session.project.instrument_settings(track)?;
         let subview = self.instrument_subview;
         if subview.shows(daw_core::InstrumentComponent::Macros) {
             let owner = self.instrument_ui.selected_layer.filter(|owner| {
-                self.instrument_ui.track == Some(track.id)
+                self.instrument_ui.track == Some(track)
                     && (instrument.bus(*owner).is_some()
-                        || instrument.layers.iter().any(|layer| layer.id == *owner))
+                        || instrument.layers.iter().any(|layer| {
+                            layer.id == *owner
+                                && (subview != InstrumentSubview::All || layer.macro_module.present)
+                        }))
             });
-            return Some((track.id, owner.unwrap_or(instrument.main.id)));
+            return Some((track, owner.unwrap_or(instrument.main.id)));
         }
         match subview {
-            InstrumentSubview::All | InstrumentSubview::Effects => return None,
-            InstrumentSubview::Lfos => return Some((track.id, instrument.lfo_lane.id)),
-            InstrumentSubview::Envelopes => return Some((track.id, instrument.envelope_lane.id)),
+            InstrumentSubview::Effects => return None,
+            InstrumentSubview::Lfos => return Some((track, instrument.lfo_lane.id)),
+            InstrumentSubview::Envelopes => return Some((track, instrument.envelope_lane.id)),
             InstrumentSubview::Layer => {
                 return self
                     .visible_instrument_layer(instrument)
-                    .map(|layer| (track.id, layer));
+                    .map(|layer| (track, layer));
             }
             _ => {}
         }
@@ -443,11 +473,11 @@ impl DawUi {
             .layers
             .iter()
             .find(|layer| {
-                self.instrument_ui.track == Some(track.id)
+                self.instrument_ui.track == Some(track)
                     && Some(layer.id) == self.instrument_ui.selected_layer
             })
             .or_else(|| instrument.layers.first())?;
-        Some((track.id, layer.id))
+        Some((track, layer.id))
     }
 }
 

@@ -122,7 +122,12 @@ fn each_lane_keeps_its_toolbar_fixed_outside_scrolling_components() {
             );
             frame_shapes(&mut app, &ctx, vec![], size);
             let output = &app.instrument_ui.macro_bounds;
-            assert_toolbar(output.row, output.label, output.toolbar, output.collapse);
+            assert_toolbar(
+                output.row,
+                output.left_padding(),
+                output.toolbar,
+                output.collapse,
+            );
             for (id, viewport) in &app.instrument_ui.component_viewports {
                 let toolbar = if *id == main.id {
                     output.toolbar
@@ -294,8 +299,8 @@ fn output_toolbar_shares_one_top_separator_with_the_whole_row() {
                     let shapes = frame_shapes(&mut app, &ctx, vec![], size);
                     let bounds = &app.instrument_ui.macro_bounds;
                     for x in [
-                        bounds.label.center().x,
-                        bounds.label.right() + 18.0,
+                        bounds.left_padding().center().x,
+                        bounds.left_padding().right() + 18.0,
                         bounds.toolbar.left() - 12.0,
                         bounds.toolbar.center().x,
                     ] {

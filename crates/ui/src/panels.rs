@@ -875,7 +875,7 @@ fn paint_unit_right_header(ui: &Ui, rect: Rect) {
     );
 }
 
-fn paint_unit_title(ui: &Ui, rect: Rect, name: &str, color: Color32, vertical: bool) {
+pub(super) fn paint_unit_title(ui: &Ui, rect: Rect, name: &str, color: Color32, vertical: bool) {
     let mut galley = ui.painter().layout_no_wrap(
         name.to_owned(),
         crate::fonts::semibold(HEADER_FONT_SIZE),

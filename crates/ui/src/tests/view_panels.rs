@@ -86,7 +86,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert_eq!(panel.width(), 2.0 * crate::mixer::STRIP_WIDTH);
     assert!(app.midi_editor.layer_bounds[&layer].toolbar.right() <= panel.left());
 
-    let [lfos, envelopes, macros] = app.instrument_catalog_bounds.subviews;
+    let [lfos, envelopes] = app.instrument_catalog_bounds.subviews;
     let [first, second] = [layer, other].map(|id| app.instrument_catalog_bounds.layer_tabs[&id]);
     assert_eq!(first.y_range(), second.y_range());
     assert_eq!(
@@ -96,10 +96,6 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert!(lfos.left() - second.right() > crate::rows::GROUP_DIVIDER_WIDTH);
     assert_eq!(
         envelopes.left() - lfos.right(),
-        crate::rows::GROUP_DIVIDER_WIDTH
-    );
-    assert_eq!(
-        macros.left() - envelopes.right(),
         crate::rows::GROUP_DIVIDER_WIDTH
     );
     click(&mut app, second);
@@ -122,8 +118,9 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
         assert!(app.instrument_ui.effect_slots.is_empty());
         assert!(app.instrument_ui.source_drop_rows.is_empty());
     }
-    click(&mut app, macros);
-    assert_eq!(app.instrument_subview, InstrumentSubview::Macros);
+    let all = app.instrument_catalog_bounds.all_tab;
+    click(&mut app, all);
+    assert_eq!(app.instrument_subview, InstrumentSubview::All);
     assert!(app.instrument_ui.modulation_lane_bounds.is_empty());
     assert_eq!(
         app.instrument_ui
@@ -220,11 +217,11 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     )));
     click(&mut app, end_header);
     assert_eq!(app.instrument_ui.selected_layer, Some(layer));
-    assert!(app.instrument_ui.component_slots.is_empty());
+    assert_eq!(app.instrument_ui.component_slots.len(), 2);
     assert!(app.instrument_ui.effect_slots.is_empty());
-    assert!(app.instrument_ui.component_viewports.is_empty());
+    assert_eq!(app.instrument_ui.component_viewports.len(), 2);
     assert!(app.instrument_ui.source_drop_rows.is_empty());
-    assert_eq!(app.instrument_catalog_target(), None);
+    assert_eq!(app.instrument_catalog_target(), Some((track, layer)));
     assert_eq!(app.effects_bounds.track_mixer, panel);
 
     app.toggle_view_panel(ViewPanel::EffectsLane, &ctx);
@@ -333,7 +330,7 @@ fn instrument_all_add_strip_appends_a_layer_on_release() {
 }
 
 #[test]
-fn instrument_lane_titles_do_not_select_layers_or_buses() {
+fn instrument_layer_and_effects_titles_do_not_select_the_layer() {
     use crate::instrument_workspace::InstrumentSubview;
     let mut app = DawUi::default();
     let track = app.session.project.add_midi_track().unwrap();
@@ -341,53 +338,25 @@ fn instrument_lane_titles_do_not_select_layers_or_buses() {
     instrument.layers[0]
         .effects
         .push(daw_core::EffectInstance::drive());
-    let [layer, lfo, envelope] = [
-        instrument.layers[0].id,
-        instrument.lfo_lane.id,
-        instrument.envelope_lane.id,
-    ];
+    let layer = instrument.layers[0].id;
     let ctx = context();
     app.select_track(track, false);
     app.set_view_mode(ViewMode::Instrument, &ctx);
     app.set_effects_lane_visible(false);
-    for subview in [
-        InstrumentSubview::Layer,
-        InstrumentSubview::Lfos,
-        InstrumentSubview::Envelopes,
-        InstrumentSubview::Macros,
+    app.set_instrument_subview(InstrumentSubview::Layer, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let title = app.midi_editor.layer_bounds[&layer].label;
+    for point in [
+        title.center(),
+        Pos2::new(
+            title.center().x,
+            app.instrument_ui.effect_slots[0].2.center().y,
+        ),
     ] {
-        app.set_instrument_subview(subview, &ctx);
-        frame(&mut app, &ctx, vec![]);
-        let points = match subview {
-            InstrumentSubview::Layer => {
-                let title = app.midi_editor.layer_bounds[&layer].label;
-                vec![
-                    title.center(),
-                    Pos2::new(
-                        title.center().x,
-                        app.instrument_ui.effect_slots[0].2.center().y,
-                    ),
-                ]
-            }
-            InstrumentSubview::Lfos => vec![
-                app.instrument_ui.modulation_lane_bounds[&lfo]
-                    .label
-                    .center(),
-            ],
-            InstrumentSubview::Envelopes => vec![
-                app.instrument_ui.modulation_lane_bounds[&envelope]
-                    .label
-                    .center(),
-            ],
-            InstrumentSubview::Macros => vec![app.instrument_ui.macro_bounds.label.center()],
-            _ => unreachable!(),
-        };
-        for point in points {
-            app.instrument_ui.clear_layer_selection();
-            super::instrument_catalog::click(&mut app, &ctx, point, false);
-            assert!(app.instrument_ui.selected_layers.is_empty(), "{subview:?}");
-            assert!(app.instrument_ui.selected_layer.is_none(), "{subview:?}");
-        }
+        app.instrument_ui.clear_layer_selection();
+        super::instrument_catalog::click(&mut app, &ctx, point, false);
+        assert!(app.instrument_ui.selected_layers.is_empty());
+        assert!(app.instrument_ui.selected_layer.is_none());
     }
 }
 
@@ -1042,7 +1011,7 @@ fn overflowing_layers_scroll_without_moving_add_or_modulation_tabs() {
         providers[0].left() - plus.right(),
         f32::from(theme::TOOLBAR_PADDING)
     );
-    assert!(providers[2].right() < size.x - timeline_toolbar::WIDTH);
+    assert!(providers[1].right() < size.x - timeline_toolbar::WIDTH);
     for tab in [plus, providers[1]] {
         frame(
             &mut app,
@@ -1074,7 +1043,6 @@ fn overflowing_layers_scroll_without_moving_add_or_modulation_tabs() {
     for (tab, subview) in providers.into_iter().zip([
         crate::instrument_workspace::InstrumentSubview::Lfos,
         crate::instrument_workspace::InstrumentSubview::Envelopes,
-        crate::instrument_workspace::InstrumentSubview::Macros,
     ]) {
         super::instrument_catalog::click(&mut app, &ctx, tab.center(), false);
         assert_eq!(app.instrument_subview, subview);

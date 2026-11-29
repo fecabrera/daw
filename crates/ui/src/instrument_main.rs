@@ -1,10 +1,10 @@
 //! Shared instrument-wide modulation rows.
 use super::*;
-use daw_core::InstrumentBusSettings;
+use daw_core::{InstrumentBusSettings, ModulationLaneKind};
 
 pub(super) struct LaneRow<'a> {
     pub rect: Rect,
-    pub kind: Option<daw_core::ModulationLaneKind>,
+    pub kind: Option<ModulationLaneKind>,
     pub top_divider: bool,
     pub shared_sources: &'a [daw_core::ModulationSourceId],
 }
@@ -12,22 +12,28 @@ pub(super) struct LaneRow<'a> {
 #[cfg(test)]
 pub(super) struct MainBounds {
     pub row: Rect,
-    pub label: Rect,
     pub collapse: Rect,
     pub toolbar: Rect,
+    pub macro_unit: Rect,
     pub envelopes: Vec<Rect>,
     pub lfos: Vec<Rect>,
     pub powers: Vec<Rect>,
     pub envelope_stages: Vec<[Rect; 4]>,
 }
 #[cfg(test)]
+impl MainBounds {
+    pub fn left_padding(&self) -> Rect {
+        Rect::from_min_size(self.row.min, Vec2::new(panels::UNIT_GAP, self.row.height()))
+    }
+}
+#[cfg(test)]
 impl Default for MainBounds {
     fn default() -> Self {
         Self {
             row: Rect::NOTHING,
-            label: Rect::NOTHING,
             collapse: Rect::NOTHING,
             toolbar: Rect::NOTHING,
+            macro_unit: Rect::NOTHING,
             envelopes: Vec::new(),
             lfos: Vec::new(),
             powers: Vec::new(),
@@ -55,8 +61,11 @@ impl DawUi {
             shared_sources,
         } = row;
         let subview = self.instrument_subview;
-        let title = kind.map_or("Macros", daw_core::ModulationLaneKind::name);
-        let units = bus.visible_components();
+        let always_visible = subview == crate::instrument_workspace::InstrumentSubview::All;
+        let mut units = bus.visible_components();
+        if always_visible && !bus.macro_module.present {
+            units.push(daw_core::InstrumentComponent::Macros);
+        }
         let compact = bus.collapsed;
         let height = panels::unit_height(compact);
         let mut child = ui.new_child(
@@ -90,10 +99,9 @@ impl DawUi {
             && ui.input(|i| {
                 i.focused
                     && i.pointer.button_pressed(egui::PointerButton::Primary)
-                    && i.pointer.press_origin().is_some_and(|p| {
-                        rect.intersect(ui.clip_rect()).contains(p)
-                            && p.x >= rect.left() + instrument_panel::LANE_TITLE_WIDTH
-                    })
+                    && i.pointer
+                        .press_origin()
+                        .is_some_and(|p| rect.intersect(ui.clip_rect()).contains(p))
             })
         {
             self.instrument_ui.select_layer(bus.id);
@@ -117,10 +125,8 @@ impl DawUi {
                     ["Expand modulation lane", "Collapse modulation lane"],
                 );
                 if collapse.clicked() { ui.ctx().request_repaint(); }
-                let label = instrument_panel::lane_title_panel(ui, height, title);
                 #[cfg(test)]
                 {
-                    bounds.label = label;
                     bounds.collapse = collapse.rect;
                     bounds.toolbar = toolbar;
                 }
@@ -132,7 +138,7 @@ impl DawUi {
                     .show(ui, |ui| {
                         panels::unit_row(ui, true, |ui| {
                             if self.component_drag.as_ref().is_some_and(|d| d.active) {
-                                drag::scroll_drag(ui, drag::Axis::Horizontal, 360.0, self.edit_environment_available(), Rect::from_x_y_ranges(ui.clip_rect().x_range(), label.y_range()));
+                                drag::scroll_drag(ui, drag::Axis::Horizontal, 360.0, self.edit_environment_available(), Rect::from_x_y_ranges(ui.clip_rect().x_range(), rect.y_range()));
                             }
                             for &component in &units {
                                 let selected = self.instrument_ui.selected_components.iter()
@@ -170,14 +176,18 @@ impl DawUi {
                                         })
                                     }
                                     daw_core::InstrumentComponent::Macros => {
+                                        let installed = bus.macro_module.present;
                                         let live: Vec<_> = bus.macro_module.controls.iter().filter_map(|c|
                                             self.output.as_ref().and_then(|o| o.modulation_values(daw_engine::ModulationTarget::Macro { track, layer: bus.id, unit: c.id })).map(|v| (c.id, v[0]))).collect();
                                         crate::macro_panel::unit(ui, &mut bus.macro_module, height, compact, crate::macro_panel::Controls {
                                             layer: bus.id, sources, available: provider_sources, live: &live,
-                                            name_edit: &mut self.instrument_ui.macro_name_edit,
-                                        }).map(|unit| {
-                                            self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track, bus.id, component);
-                                            unit.response.rect
+                                            name_edit: &mut self.instrument_ui.macro_name_edit, always_visible,
+                                        }).and_then(|unit| {
+                                            #[cfg(test)] { bounds.macro_unit = panels::unit_shell_rect(unit.response.rect); }
+                                            if installed {
+                                                self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track, bus.id, component);
+                                            }
+                                            installed.then_some(unit.response.rect)
                                         })
                                     }
                                     _ => None,

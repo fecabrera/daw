@@ -38,7 +38,7 @@ same fills as its outlines. Paint the lane background before controls/units and
 the selection outline after shared borders. Unselected rows retain their normal
 surfaces. Do not recolor unit bodies/headers or change selection, data or gestures.
 
-Each Layer tab shows the selected layer’s effects in a separate row below its sources. The bottom Effects Lane shows effects for the selected track or beat subtrack. Instrument Output controls stay available in Macros. The saved mixed order remains readable and round-trippable.
+Each Layer tab shows the selected layer’s effects in a separate row below its sources. The bottom Effects Lane shows effects for the selected track or beat subtrack. The shared Macro unit sits below Layers in All. The saved mixed order remains readable and round-trippable.
 
 The Effects catalog adds to the layer on its Layer tab. Clicking the bottom Effects Lane targets the selected track or beat subtrack chain. Library drag targets resolve from layer geometry and reuse the common insertion preview, release-only commit, and cancellation. Empty layers and a hidden bottom lane remain valid destinations. Previewing does not construct effect instances.
 

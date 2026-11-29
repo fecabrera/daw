@@ -76,8 +76,8 @@ fn macro_catalog_adds_multiple_named_powered_strips_to_layers_and_main() {
             .layers[0]
             .macro_module;
         assert!(m.controls[0].enabled && !m.controls[1].enabled);
-        let main_label = app.instrument_ui.macro_bounds.label.right_top() + Vec2::new(14.0, 16.0);
-        click(&mut app, &ctx, main_label, false);
+        let main_padding = app.instrument_ui.macro_bounds.left_padding().center();
+        click(&mut app, &ctx, main_padding, false);
         add_component(&mut app, &ctx, main, 4);
         let i = app.session.project.tracks[0].instrument.as_ref().unwrap();
         assert_eq!(i.main.macro_module.controls.len(), 1);
@@ -145,6 +145,7 @@ fn macro_panel_uses_one_knob_per_strip_plus_power_add_and_shared_route_controls(
                             available: &available,
                             live: &[],
                             name_edit: &mut name_edit,
+                            always_visible: false,
                         },
                     )
                 },

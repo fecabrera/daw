@@ -93,6 +93,14 @@ Register each catalog component once in `instrument_catalog.rs::ENTRIES`, with i
 
 The catalog list, double-click/Enter additions, drag eligibility, and unsupported-target tooltips read this registration. No component type allowlist belongs in the drag handler. A new registration automatically participates in catalog drops for its supported destinations, including empty and compact rows. Unknown IDs and unsupported targets remain invalid. Mixed selections add only compatible entries on regular layers and Output, in catalog order. A dedicated modulation lane rejects the complete catalog group if it contains an unsupported type.
 
+The Instrument catalog keeps folder expansion and row order across subviews.
+Each entry uses its registered install destinations and the active subview to
+determine availability. Disabled rows stay visible in open folders and cannot
+be selected, added, or dragged. Keyboard navigation skips disabled entries.
+A stationary press on an installed unit header keeps catalog folders and
+entries at their normal opacity. An active installed effect or component
+drag disables the catalog rows and folders.
+
 Eligibility checks inspect the registered functions without calling them. They must not create units, assign IDs, or change settings during preview. Only a valid release or explicit catalog addition invokes installation. Installed component moves and copies continue to use core `Project::can_transfer_component` and the shared transaction; a new transferable component needs its core editing behavior, not another UI drop filter. Portable DSP construction remains in the host.
 
 ## Instrument catalog folders

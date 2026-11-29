@@ -12,21 +12,17 @@ pub(super) enum InstrumentSubview {
     Modulation,
     Lfos,
     Envelopes,
-    Macros,
 }
 
 impl InstrumentSubview {
-    const PROVIDERS: [Self; 3] = [Self::Lfos, Self::Envelopes, Self::Macros];
+    pub(super) const PROVIDERS: [Self; 2] = [Self::Lfos, Self::Envelopes];
 
     pub(super) fn uses_track_column(self) -> bool {
-        matches!(
-            self,
-            Self::All | Self::Layer | Self::Lfos | Self::Envelopes | Self::Macros
-        )
+        matches!(self, Self::All | Self::Layer | Self::Lfos | Self::Envelopes)
     }
 
     pub(super) fn is_modulation(self) -> bool {
-        matches!(self, Self::Lfos | Self::Envelopes | Self::Macros) || self.combined_modulation()
+        matches!(self, Self::Lfos | Self::Envelopes) || self.combined_modulation()
     }
 
     pub(super) fn combined_modulation(self) -> bool {
@@ -40,14 +36,13 @@ impl InstrumentSubview {
     pub(super) fn shows(self, component: InstrumentComponent) -> bool {
         use InstrumentComponent::*;
         match self {
-            Self::All => false,
+            Self::All => component == Macros,
             Self::Layer | Self::Sources => component.is_source() || component == Amplitude,
             Self::Effects => matches!(component, Effect(_)),
             #[cfg(test)]
             Self::Modulation => matches!(component, Envelope(_) | Lfo(_) | Macros),
             Self::Lfos => matches!(component, Lfo(_)),
             Self::Envelopes => matches!(component, Envelope(_)),
-            Self::Macros => component == Macros,
         }
     }
 }
@@ -147,8 +142,8 @@ impl DawUi {
         ui: &mut egui::Ui,
         enabled: bool,
         active: Option<InstrumentSubview>,
-    ) -> egui::InnerResponse<[egui::Response; 3]> {
-        let labels = ["LFOs", "Envelopes", "Macros"];
+    ) -> egui::InnerResponse<[egui::Response; InstrumentSubview::PROVIDERS.len()]> {
+        let labels = ["LFOs", "Envelopes"];
         let group = rows::input_group(ui, |ui| {
             std::array::from_fn(|index| {
                 Self::instrument_tab(
@@ -345,8 +340,7 @@ impl DawUi {
             self.reorder_layer_tabs(ui, &rows, viewport);
         }
         if self.instrument_subview == InstrumentSubview::Layer
-            || (self.instrument_subview == InstrumentSubview::Macros
-                && self.component_drag.is_some())
+            || (self.instrument_subview == InstrumentSubview::All && self.component_drag.is_some())
         {
             self.finish_layer_tab_drops(ui, &rows, viewport);
         }
@@ -502,10 +496,7 @@ impl DawUi {
         self.instrument_ui.cancel();
         if matches!(
             subview,
-            InstrumentSubview::All
-                | InstrumentSubview::Lfos
-                | InstrumentSubview::Envelopes
-                | InstrumentSubview::Macros
+            InstrumentSubview::All | InstrumentSubview::Lfos | InstrumentSubview::Envelopes
         ) {
             self.instrument_ui.clear_layer_selection();
         }

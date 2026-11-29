@@ -310,16 +310,16 @@ fn selected_subtrack_reuses_the_midi_layers_body_and_parent_uses_empty_panel() {
     assert!(app.midi_editor.layer_bounds.is_empty());
     assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if matches!(text.galley.text(), "Output" | "Layer 1" | "LFO" | "Envelope" | "Subtracks"))));
     assert_eq!(app.selected_instrument_owner(), None);
-    let [sources, _, modulation] = app.instrument_catalog_bounds.subviews;
-    for tab in [sources, modulation] {
+    let [lfos, envelopes] = app.instrument_catalog_bounds.subviews;
+    for tab in [lfos, envelopes] {
         click(&mut app, &ctx, tab.center());
         assert_eq!(app.instrument_subview, InstrumentSubview::Effects);
     }
     app.navigate_beat_owner(track, Some(row), false);
     frame_shapes(&mut app, &ctx, vec![], size);
-    let modulation = app.instrument_catalog_bounds.subviews[2];
-    click(&mut app, &ctx, modulation.center());
-    assert_eq!(app.instrument_subview, InstrumentSubview::Macros);
+    let overview = app.instrument_catalog_bounds.all_tab;
+    click(&mut app, &ctx, overview.center());
+    assert_eq!(app.instrument_subview, InstrumentSubview::All);
 }
 
 #[test]
@@ -918,10 +918,7 @@ fn subtrack_meters_share_track_rails_in_the_editor_and_instrument_tracks() {
 
             app.navigate_beat_owner(app.track_context().unwrap(), app.beat_ui.primary, false);
             app.view_mode = ViewMode::Instrument;
-            app.set_instrument_subview(
-                crate::instrument_workspace::InstrumentSubview::Macros,
-                &ctx,
-            );
+            app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::All, &ctx);
             frame_shapes(&mut app, &ctx, vec![], size);
 
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
