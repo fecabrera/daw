@@ -63,9 +63,12 @@ Use the lower editor's topbar to adjust the clip length and step resolution.
 Subtrack names and mix controls appear in the left panel, with a right-pinned
 Plus button in the **Beat subtracks** header. Headers and steps scroll together.
 Each header shows the name, followed by mute, solo, pan, gain and the shared
-stereo level meter pinned right. The meter reads that subtrack's output and shares
-its clipping indication with Instrument. Click either bar to reset its held peak
-and clipping warning. The ruler above the steps follows the same
+stereo level meter pinned right. The meter reads the instrument Output after
+gain and pan, before the subtrack's separate effects chain. Timeline, Mixer,
+the Beat editor and Instrument Tracks share its readings. When playback stops,
+the live bars fade. Timeline, Mixer and Instrument Tracks keep showing the
+held peaks. Click either bar to reset both held peaks and the clipping warning
+across views. The ruler above the steps follows the same
 zoom and scroll position as the pattern. The gutter between the left panel and
 the steps contains the same headphones audition control as the MIDI editor.
 Audition is off by default. Removing a step or clicking a disabled step is silent.

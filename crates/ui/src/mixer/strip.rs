@@ -53,11 +53,14 @@ impl<'a> StripTarget<'a> {
             ),
         }
     }
-    fn meter(self, output: &daw_output::AudioOutput) -> Option<&daw_output::StereoMeter> {
+    fn meter(self, app: &DawUi) -> Option<&daw_output::StereoMeter> {
         match self {
-            Self::Master => Some(&output.status.meter),
-            Self::Track(t) => output.track_meter(t.id),
-            Self::Beat { row, .. } => output.layer_meter(row.id, row.instrument.main.id),
+            Self::Master => app.output.as_ref().map(|output| &output.status.meter),
+            Self::Track(t) => app
+                .output
+                .as_ref()
+                .and_then(|output| output.track_meter(t.id)),
+            Self::Beat { row, .. } => app.beat_subtrack_meter(row.id, row.instrument.main.id),
         }
     }
 }
@@ -312,10 +315,8 @@ impl DawUi {
                 knobs::PAN_VISIBLE_HEIGHT + numeric_height + OUT_CONTROL_SPACING,
             ));
         }
-        let levels = self
-            .output
-            .as_ref()
-            .and_then(|output| target.meter(output))
+        let levels = target
+            .meter(self)
             .map_or([(0.0, false); 2], |meter| meter.levels());
         let mut cleared = [false; 2];
         let column_widths = [
@@ -363,11 +364,7 @@ impl DawUi {
                     egui::Layout::top_down(egui::Align::Min),
                     |ui| {
                         let idle_meter = daw_output::StereoMeter::default();
-                        let meter = self
-                            .output
-                            .as_ref()
-                            .and_then(|output| target.meter(output))
-                            .unwrap_or(&idle_meter);
+                        let meter = target.meter(self).unwrap_or(&idle_meter);
                         ui.spacing_mut().interact_size.y = numeric_height;
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 0.0;
@@ -446,7 +443,7 @@ impl DawUi {
                 self.changed();
             }
         }
-        let meter = self.output.as_ref().and_then(|output| target.meter(output));
+        let meter = target.meter(self);
         meters::reset_on_click(ui, meter, cleared);
         rack_bounds
     }

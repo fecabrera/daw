@@ -90,9 +90,34 @@ impl Bindings {
         renderer.bind_live_midi_pitches(&self.live_pitches);
     }
     pub fn prepare(plan: &RenderPlan, previous: &Self) -> Self {
+        Self::prepare_with_bus_meters(
+            plan,
+            previous,
+            track_meters(plan, &previous.tracks),
+            layer_meters::prepare(plan, &previous.layers),
+        )
+    }
+
+    pub(super) fn prepare_effect_update(plan: &RenderPlan, previous: &Self) -> Self {
+        // In-place updates keep the active renderer's meter writers. Its maps also
+        // contain owners created when Beats are lowered for rendering.
+        Self::prepare_with_bus_meters(
+            plan,
+            previous,
+            previous.tracks.clone(),
+            previous.layers.clone(),
+        )
+    }
+
+    fn prepare_with_bus_meters(
+        plan: &RenderPlan,
+        previous: &Self,
+        tracks: HashMap<Id, Arc<StereoMeter>>,
+        layers: layer_meters::Layers,
+    ) -> Self {
         Self {
-            tracks: track_meters(plan, &previous.tracks),
-            layers: layer_meters::prepare(plan, &previous.layers),
+            tracks,
+            layers,
             effects: effect_meters(plan, &previous.effects),
             exciter_solos: effect_audition::prepare(plan, &previous.exciter_solos),
             outputs: output_meters(plan, &previous.outputs),

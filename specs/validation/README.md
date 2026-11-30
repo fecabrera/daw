@@ -2,6 +2,35 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Beat subtrack meter continuity, 2026-11-30
+
+An output regression checked cold and prewarmed playback with a Beat
+oscillator, an asymmetric stereo sample and a silent MIDI track. The
+initial and active renderers shared meter handles. Expanding the Beat
+folder, refreshing an unchanged plan, applying either effect worker's
+update and seeking kept the handles and held peaks. Stop cleared live
+levels while retaining held peaks. Removing the sample row pruned its
+handle after acknowledgement. The test checked the callback for
+allocations and deallocations during activation and meter publication.
+
+A hosted engine regression matched scalar audio, regular-layer peaks
+and stereo instrument Output peaks with effects on the layer, Output
+and subtrack. The headless UI test drew unequal channels in Timeline
+and Mixer, then cleared the shared held peaks and clipping in Mixer.
+The subsequent Timeline frame kept the live readings and showed the
+cleared clipping state. See the [meter contract](../instruments/layer-effects.md#layer-bus-level-meters).
+
+Formatting, strict workspace Clippy, the CLI smoke suite and the macOS
+debug build passed. The debug and release workspace suites each passed
+3,895 tests and ignored 25. Both runs excluded 22 native Audio Unit
+registration cases. The output regression also passed 12 repeat runs.
+Native windows, physical devices and third-party plugin hosts remain open.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Continuous Limiter True Peak gain, 2026-11-30
 
 The old guard muted a 32-frame block under fixed controls. The new guard

@@ -835,8 +835,9 @@ impl HostedGraph {
                         }
                     }
                 }
+                let main_bus = &mut runtime.layer_effects[regular];
                 instrument.main.process(
-                    &mut runtime.layer_effects[regular].chain,
+                    &mut main_bus.chain,
                     &mut block.samples[..count],
                     &block.controls,
                     clock,
@@ -850,6 +851,7 @@ impl HostedGraph {
                 for (sample, gain) in block.samples.iter_mut().zip(&instrument.gains).take(count) {
                     for ch in 0..2 {
                         sample[ch] *= gain[ch];
+                        main_bus.peak[ch] = main_bus.peak[ch].max(sample[ch].abs());
                     }
                 }
             }
@@ -1015,6 +1017,91 @@ mod tests {
             .effects
             .push(daw_core::EffectInstance::saturator());
         compare(plan);
+    }
+
+    #[test]
+    fn hosted_beat_main_peaks_match_scalar_audio_before_track_effects() {
+        use daw_core::{BeatEdit, BeatStep, BeatSubtrack, Edit, EffectInstance};
+
+        let mut plan = super::super::tests::plan();
+        plan.project.tracks.clear();
+        let track = plan.project.add_beat_track().unwrap();
+        let mut row = BeatSubtrack::new("Tone".into());
+        let layer = &mut row.instrument.layers[0];
+        let layer_key = (row.id, layer.id);
+        layer.oscillators.push(Default::default());
+        layer.effects.push(EffectInstance::drive());
+        let main = &mut row.instrument.main;
+        let main_key = (row.id, main.id);
+        main.pan = -0.5;
+        main.gain_db = 3.0;
+        main.effects.push(EffectInstance::drive());
+        row.effects.push(EffectInstance::drive());
+        plan.project
+            .edit(Edit::Beat {
+                track_id: track,
+                edit: BeatEdit::Add {
+                    subtrack: Box::new(row),
+                    index: 0,
+                },
+            })
+            .unwrap();
+        let clip = plan.project.add_beat_pattern(track, 0).unwrap();
+        let mut pattern = plan
+            .project
+            .assets
+            .iter()
+            .find_map(|asset| asset.beat_pattern.as_ref())
+            .unwrap()
+            .pattern
+            .clone();
+        pattern.steps.push(BeatStep {
+            id: Id::new_v4(),
+            subtrack_id: main_key.0,
+            start_tick: 0,
+            velocity: 100,
+        });
+        plan.project
+            .edit(Edit::ReplaceBeatPattern {
+                clip_id: clip,
+                pattern,
+            })
+            .unwrap();
+
+        let render = |hosted| {
+            let mut renderer = Renderer::new(plan.clone());
+            if hosted {
+                renderer.hosted =
+                    Some(HostedGraph::prepare(&mut renderer, &mut Default::default()).unwrap());
+            }
+            renderer.play();
+            renderer.reset_track_peaks();
+            let output: Vec<_> = (0..1024).map(|_| renderer.next_sample()).collect();
+            let peak = |key| {
+                renderer
+                    .layer_peaks()
+                    .find(|(owner, _)| *owner == key)
+                    .unwrap()
+                    .1
+            };
+            let readings = (peak(layer_key), peak(main_key));
+            renderer.reset_track_peaks();
+            assert!(renderer.layer_peaks().all(|(_, peak)| peak == [0.0; 2]));
+            (output, readings)
+        };
+        let (scalar, (scalar_layer, scalar_main)) = render(false);
+        let (hosted, (hosted_layer, hosted_main)) = render(true);
+        assert!(scalar.iter().any(|sample| sample[0].abs() > 0.01));
+        assert!(scalar_main[0] > scalar_main[1] && scalar_main[1] > 0.01);
+        for (scalar, hosted) in scalar
+            .into_iter()
+            .chain([scalar_layer, scalar_main])
+            .zip(hosted.into_iter().chain([hosted_layer, hosted_main]))
+        {
+            for (scalar, hosted) in scalar.into_iter().zip(hosted) {
+                assert!((scalar - hosted).abs() < 1e-6, "{scalar} vs {hosted}");
+            }
+        }
     }
 
     #[test]

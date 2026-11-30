@@ -83,7 +83,7 @@ Accepted on 2026-10-11 through B19–B24, with current navigation defined by B25
 | Playback | Steps trigger instruments and send note-off after one step. Source trigger modes, envelopes and Amplitude determine audible duration. New triggers replace the current voice. | Customizable trigger-duration modes and subtrack polyphony. |
 | Lane stops | Simple directional stop connections, with a short fade. The stopping lane wins when connected lanes trigger together. | More advanced trigger-control rules. |
 | Navigation | Double-click a beat clip or choose Edit clip to open the Timeline editor pane and fit the source pattern. Retain the clip and subtrack context in Instrument. Add an instrument subtrack, then configure its source layers. | Additional step-editor tools. |
-| Controls and audio routing | Shared lane gain, pan, mute, and solo in the Timeline editor pane and Instrument. Apply serial lane effects followed by lane gain/pan, summed lanes, then serial track effects followed by track gain/pan. Mixer exposes whole-track and subtrack controls. | Parallel audio paths, shared-effect sends, audio sidechains. |
+| Controls and audio routing | Share subtrack gain, pan, mute, and solo across views. Apply each subtrack instrument Output gain and pan before its separate effects chain. Sum the subtracks into Beat Output, then apply the parent track effects and gain/pan. Mixer exposes whole-track and subtrack controls. | Parallel audio paths, shared-effect sends, audio sidechains. |
 
 Preserve the source rules in B10–B11 throughout. Editing the pattern or its grid creates a new source; clip trims and loops preserve the source.
 
@@ -195,15 +195,18 @@ use the same project-frame transform as the ruler, including zoom and scroll.
 There is no second pattern ruler.
 
 Reuse `meters::stereo_panel_with_content` and `meters::reset_on_click` for the
-Beat editor subtrack meter. Read the existing `(subtrack ID, instrument Main ID)`
-layer-meter handle, also used by its Instrument Output.
+Beat editor subtrack meter. Timeline, Mixer, the Beat editor and Instrument
+Tracks share the `(subtrack ID, instrument Main ID)` handle. It measures the
+subtrack instrument Output after its gain and pan, before the separate subtrack
+effects chain.
 Do not create another monitor or analyze audio in the UI. Keep the shared two
 eight-point rails, four-point channel gap, green/red track palette, dBFS mapping,
 tooltips and stereo clipping reset. Reserve the meter at the right seven-point
 inset after Gain. The thin beat editor row retains two-point vertical insets and its
 existing control/step alignment; Instrument retains its normal header geometry.
-Unavailable or stopped output displays empty rails. Meter clicks must not change
-project data, add hits, or start subtrack reordering.
+Unavailable output displays empty rails. When playback stops, live levels
+decay and held peaks remain until reset. Meter clicks must not change project
+data, add hits, or start subtrack reordering.
 
 ## Selected subtrack and final Output
 

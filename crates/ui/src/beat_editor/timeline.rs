@@ -7,6 +7,8 @@ pub(crate) struct TimelineState {
     pub(crate) rows: HashMap<Id, (Id, Rect, Rect)>,
     #[cfg(test)]
     pub(crate) disclosure: HashMap<Id, Rect>,
+    #[cfg(test)]
+    pub(crate) test_meters: HashMap<(Id, Id), daw_output::StereoMeter>,
 }
 
 impl DawUi {
@@ -210,10 +212,7 @@ impl DawUi {
                     theme::clip_colors(track.color, None).body,
                 );
             }
-            let meter = self
-                .output
-                .as_ref()
-                .and_then(|output| output.layer_meter(row.id, row.mix.id));
+            let meter = self.beat_subtrack_meter(row.id, row.mix.id);
             let levels = meter.map_or([(0.0, false); 2], |meter| meter.levels());
             let held = meter.map_or([0.0; 2], |meter| meter.held_peaks());
             let (mut gain, mut pan, mut muted, mut soloed) =
@@ -279,13 +278,7 @@ impl DawUi {
                         let _ = (knobs, toggles);
                     });
                 });
-            meters::reset_on_click(
-                ui,
-                self.output
-                    .as_ref()
-                    .and_then(|output| output.layer_meter(row.id, row.mix.id)),
-                cleared,
-            );
+            meters::reset_on_click(ui, self.beat_subtrack_meter(row.id, row.mix.id), cleared);
             if enabled
                 && ui.rect_contains_pointer(panel)
                 && ui.input(|input| input.focused && input.pointer.primary_pressed())

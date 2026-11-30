@@ -62,6 +62,63 @@ fn text(app: &mut DawUi, ctx: &egui::Context, label: &str, within: Rect) -> Pos2
 }
 
 #[test]
+fn timeline_and_mixer_draw_and_reset_the_same_beat_subtrack_meter() {
+    let (mut app, ctx, parent, rows) = setup(settings::ColorTheme::Dark);
+    app.set_view_mode(ViewMode::Timeline, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let row = &app.session.project.beat(parent).unwrap().subtracks[0];
+    let key = (row.id, row.instrument.main.id);
+    let meter = app.timeline_beats.test_meters.entry(key).or_default();
+    meter.publish_peaks([1.25, 0.25]);
+    meter.publish_peaks([0.75, 0.25]);
+
+    let fills = |shapes: &[egui::epaint::ClippedShape], bounds: Rect, color| {
+        let mut fills: Vec<_> = shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill == color
+                        && rect.rect.width() == 8.0
+                        && rect.rect.height() > 3.0
+                        && bounds.contains_rect(rect.rect) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        fills.sort_by(|left, right| left.left().total_cmp(&right.left()));
+        fills
+    };
+    let size = Vec2::new(1280.0, 800.0);
+    let palette = theme::palette(&ctx);
+
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let timeline = fills(&shapes, app.timeline_beats.rows[&rows[0]].1, palette.error);
+    assert_eq!(timeline.len(), 2);
+    assert!(timeline[0].height() > timeline[1].height());
+
+    app.set_view_mode(ViewMode::Mixer, &ctx);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let mixer = fills(&shapes, app.mixer_bounds[&rows[0]], palette.error);
+    assert_eq!(mixer.len(), 2);
+    assert!(mixer[0].height() > mixer[1].height());
+    let project = app.session.project.clone();
+    click(&mut app, &ctx, mixer[0].center());
+    let meter = &app.timeline_beats.test_meters[&key];
+    assert_eq!(meter.held_peaks(), [0.0; 2]);
+    assert_eq!(meter.levels(), [(0.75, false), (0.25, false)]);
+    assert_eq!(app.session.project, project);
+    assert!(!app.dirty);
+
+    app.set_view_mode(ViewMode::Timeline, &ctx);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let timeline = app.timeline_beats.rows[&rows[0]].1;
+    assert!(fills(&shapes, timeline, palette.error).is_empty());
+    assert_eq!(fills(&shapes, timeline, palette.meter).len(), 2);
+}
+
+#[test]
 fn beat_mixer_children_share_group_gutters_destinations_and_aligned_output_controls() {
     for color in [
         settings::ColorTheme::Dark,

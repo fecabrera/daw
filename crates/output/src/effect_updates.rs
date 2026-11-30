@@ -74,7 +74,10 @@ impl Worker {
                     let bindings = if controls {
                         request.bindings.clone()
                     } else {
-                        preparation::Bindings::prepare(&request.desired, &request.bindings)
+                        preparation::Bindings::prepare_effect_update(
+                            &request.desired,
+                            &request.bindings,
+                        )
                     };
                     let (update, fallback) = if controls {
                         (

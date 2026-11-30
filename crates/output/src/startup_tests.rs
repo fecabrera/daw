@@ -365,3 +365,212 @@ fn retry_reconciles_active_bindings_with_added_beat_tracks() {
     worker.submit(compiled, retried.bindings, None);
     let _ = ready(&worker);
 }
+
+fn add_meter_sampler(plan: &mut RenderPlan, parent: Id) -> (Id, Id) {
+    let mut source = crate::tests::transport_plan();
+    let asset = source.project.assets.pop().unwrap();
+    let mut audio = source.audio.remove(&asset.id).unwrap();
+    audio.samples = Arc::new(vec![[0.5, 0.2]; audio.samples.len()]);
+    let mut row = BeatSubtrack::new("Stereo sample".into());
+    let key = (row.id, row.instrument.main.id);
+    let settings = daw_core::SamplerSettings {
+        root_note: row.trigger_pitch,
+        end_frame: asset.decoded_frame_count,
+        input: Some(daw_core::SamplerInput {
+            asset_id: asset.id,
+            name: asset.name.clone(),
+            length_frames: asset.decoded_frame_count,
+            source_offset_frame: 0,
+            reversed: false,
+            repeat: None,
+            stretch: None,
+        }),
+        ..Default::default()
+    };
+    let prepared = daw_media::PreparedSampler::new_cancellable(
+        &audio,
+        &settings,
+        asset.decoded_frame_count,
+        plan.project.stretch_engine,
+        &[row.trigger_pitch],
+        None,
+        &|| false,
+    )
+    .unwrap();
+    plan.audio.insert(asset.id, audio);
+    plan.project.assets.push(asset);
+    plan.sampler_audio.insert(settings.id, prepared);
+    row.instrument.layers[0].sampler = Some(settings);
+    plan.project
+        .edit(Edit::Beat {
+            track_id: parent,
+            edit: BeatEdit::Add {
+                index: 1,
+                subtrack: Box::new(row),
+            },
+        })
+        .unwrap();
+    let clip = &plan.project.tracks[0].clips[0];
+    let clip_id = clip.id;
+    let mut pattern = plan
+        .project
+        .assets
+        .iter()
+        .find(|asset| asset.id == clip.asset_id)
+        .unwrap()
+        .beat_pattern
+        .as_ref()
+        .unwrap()
+        .pattern
+        .clone();
+    pattern.steps.push(BeatStep {
+        id: Id::new_v4(),
+        subtrack_id: key.0,
+        start_tick: 0,
+        velocity: 100,
+    });
+    plan.project
+        .edit(Edit::ReplaceBeatPattern { clip_id, pattern })
+        .unwrap();
+    key
+}
+
+fn acknowledge_meter_update(output: &mut AudioOutput, callback: &mut Callback) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while output.active_revision != output.prepare_revision {
+        output.drain();
+        realtime(|| callback.update());
+        assert!(output.take_preparation_error().is_none());
+        assert!(
+            std::time::Instant::now() < deadline,
+            "meter update timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn beat_meters_keep_startup_handles_through_disclosure_effect_updates_and_seek() {
+    for warm in [false, true] {
+        let mut plan = beat_plan();
+        plan.project.transport.playhead_frame = 0;
+        let parent = plan.project.tracks[0].id;
+        let row = &mut plan.project.tracks[0].beat.as_mut().unwrap().subtracks[0];
+        let tone = (row.id, row.instrument.main.id);
+        row.effects.push(daw_core::EffectInstance::drive());
+        let sample = add_meter_sampler(&mut plan, parent);
+        let midi = plan.project.add_midi_track().unwrap();
+        let instrument = plan.project.instrument_settings(midi).unwrap();
+        let silent = (midi, instrument.main.id);
+        let initial = preparation::initial_plan(&plan);
+        let (mut output, mut callback) =
+            crate::preparation_tests::controlled_output_for_plan(48_000, initial);
+        callback.initial_renderer = true;
+        output.bindings = Bindings::prepare(&plan, &Bindings::default());
+        output.bindings.attach(&mut callback.renderer);
+        output.plan = Arc::new(plan.clone());
+        output.preparation = Worker::new(output.status.clone()).unwrap();
+        let handles = [tone, sample, silent].map(|key| output.bindings.layers[&key].clone());
+        assert!(handles.iter().all(|meter| meter.held_peak() == 0.0));
+        if warm {
+            output.preparation.prewarm(output.plan.clone());
+            output.prepare_dispatched(None);
+            acknowledge_meter_update(&mut output, &mut callback);
+            assert!(!callback.renderer.playing);
+        }
+        output.play().unwrap();
+        acknowledge_meter_update(&mut output, &mut callback);
+        let tracks = output.bindings.tracks.clone();
+        assert!(tracks.contains_key(&tone.0));
+        assert!(tracks.contains_key(&sample.0));
+
+        let assert_playing_meters = |output: &AudioOutput, callback: &mut Callback| {
+            realtime(|| {
+                callback.renderer.reset_track_peaks();
+                let audio = (0..512)
+                    .map(|_| callback.next()[0].abs())
+                    .fold(0.0_f32, f32::max);
+                assert!(audio > 0.01);
+                callback.renderer.publish_track_peaks(0.0);
+            });
+            for (key, handle) in [tone, sample, silent].into_iter().zip(&handles) {
+                let meter = output.layer_meter(key.0, key.1).unwrap();
+                assert!(std::ptr::eq(meter, handle.as_ref()));
+                assert!(Arc::ptr_eq(&callback.renderer.layer_meters[&key], handle));
+            }
+            assert!(
+                handles[0].held_peak() > 0.01,
+                "oscillator meter at frame {} (warm={warm}): {:?}",
+                callback.renderer.playhead,
+                handles[0].levels()
+            );
+            let [left, right] = handles[1].levels().map(|(value, _)| value);
+            assert!(left > right && right > 0.01);
+            assert_eq!(handles[2].levels(), [(0.0, false); 2]);
+            for (id, handle) in &tracks {
+                assert!(Arc::ptr_eq(&output.bindings.tracks[id], handle));
+            }
+        };
+        assert_playing_meters(&output, &mut callback);
+        let held = handles[1].held_peaks();
+
+        plan.project
+            .edit(Edit::SetGroupCollapsed {
+                track_id: parent,
+                collapsed: false,
+            })
+            .unwrap();
+        for desired in [plan.clone(), plan.clone()] {
+            output.sync(desired).unwrap();
+            acknowledge_meter_update(&mut output, &mut callback);
+            assert_playing_meters(&output, &mut callback);
+        }
+        for controls in [false, true] {
+            let row = &mut plan.project.tracks[0].beat.as_mut().unwrap().subtracks[0];
+            *row.effects[0].unit.enabled_mut().unwrap() = controls;
+            output.sync(plan.clone()).unwrap();
+            // Exercise both accepted publications without depending on worker ordering.
+            if controls {
+                output.effects.cancel(output.prepare_revision + 1);
+            } else {
+                output.controls.cancel(output.prepare_revision + 1);
+            }
+            acknowledge_meter_update(&mut output, &mut callback);
+            assert_playing_meters(&output, &mut callback);
+        }
+        assert!(
+            handles[1]
+                .held_peaks()
+                .into_iter()
+                .zip(held)
+                .all(|(a, b)| a >= b)
+        );
+        output.seek(0).unwrap();
+        acknowledge_meter_update(&mut output, &mut callback);
+        assert_playing_meters(&output, &mut callback);
+
+        output.stop().unwrap();
+        acknowledge_meter_update(&mut output, &mut callback);
+        realtime(|| {
+            callback.renderer.reset_track_peaks();
+            callback.renderer.publish_track_peaks(0.0);
+        });
+        assert_eq!(handles[1].levels(), [(0.0, false); 2]);
+        assert!(handles[1].held_peak() > 0.01);
+
+        plan.project
+            .edit(Edit::Beat {
+                track_id: parent,
+                edit: BeatEdit::Remove {
+                    ids: vec![sample.0],
+                },
+            })
+            .unwrap();
+        output.sync(plan).unwrap();
+        assert!(output.layer_meter(sample.0, sample.1).is_some());
+        acknowledge_meter_update(&mut output, &mut callback);
+        assert!(output.layer_meter(sample.0, sample.1).is_none());
+        assert!(!callback.renderer.layer_meters.contains_key(&sample));
+        assert!(Arc::ptr_eq(&output.bindings.layers[&tone], &handles[0]));
+    }
+}

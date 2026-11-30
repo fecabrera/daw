@@ -5,20 +5,17 @@ pub(super) type Layers = HashMap<(Id, Id), Arc<StereoMeter>>;
 
 pub(super) fn prepare(plan: &RenderPlan, previous: &Layers) -> Layers {
     plan.project
-        .tracks
-        .iter()
-        .flat_map(|track| {
-            track.instrument.iter().flat_map(move |instrument| {
-                instrument
-                    .layers
-                    .iter()
-                    .map(|layer| layer.id)
-                    .chain(std::iter::once(instrument.main.id))
-                    .map(move |layer| {
-                        let key = (track.id, layer);
-                        (key, previous.get(&key).cloned().unwrap_or_default())
-                    })
-            })
+        .instrument_owners()
+        .flat_map(|(_, owner, instrument)| {
+            instrument
+                .layers
+                .iter()
+                .map(|layer| layer.id)
+                .chain(std::iter::once(instrument.main.id))
+                .map(move |layer| {
+                    let key = (owner, layer);
+                    (key, previous.get(&key).cloned().unwrap_or_default())
+                })
         })
         .collect()
 }

@@ -9,6 +9,22 @@ const STEP_INSETS: Vec2 = Vec2::new(1.0, 2.0);
 const SUBTRACK_AUDITION_WIDTH: f32 = 16.0;
 pub(super) const SUBTRACK_LANE_HEIGHT: f32 = 32.0;
 
+impl DawUi {
+    pub(crate) fn beat_subtrack_meter(
+        &self,
+        subtrack: Id,
+        main: Id,
+    ) -> Option<&daw_output::StereoMeter> {
+        #[cfg(test)]
+        if let Some(meter) = self.timeline_beats.test_meters.get(&(subtrack, main)) {
+            return Some(meter);
+        }
+        self.output
+            .as_ref()
+            .and_then(|output| output.layer_meter(subtrack, main))
+    }
+}
+
 pub(super) fn trigger_note_name(pitch: u8) -> String {
     let name = daw_unit_core::note_name(pitch);
     if name.contains('#') {
@@ -1037,9 +1053,7 @@ impl DawUi {
                         let mut bus = row.mix;
                         let (mut muted, mut soloed) = (row.muted, row.soloed);
                         let levels = self
-                            .output
-                            .as_ref()
-                            .and_then(|o| o.layer_meter(row.id, row.mix.id))
+                            .beat_subtrack_meter(row.id, row.mix.id)
                             .map_or([(0.0, false); 2], |meter| meter.levels());
                         let ((response, knobs, toggles), cleared) =
                             meters::stereo_panel_with_content(
@@ -1066,9 +1080,7 @@ impl DawUi {
                             );
                         meters::reset_on_click(
                             ui,
-                            self.output
-                                .as_ref()
-                                .and_then(|o| o.layer_meter(row.id, row.mix.id)),
+                            self.beat_subtrack_meter(row.id, row.mix.id),
                             cleared,
                         );
                         #[cfg(test)]
