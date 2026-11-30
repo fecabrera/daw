@@ -24,6 +24,9 @@ New Sampler pitches prepare in the background. A target whose exact pitch is
 not ready stays silent for that press. Press the key again after preparation;
 held notes do not start late. Recording still captures the performance.
 
+Releasing a key starts the instrument’s release. A sample can run out
+before the release finishes. Panic and other forced releases use a short fade.
+
 ## Restore live input
 
 Stop, loss of window focus, device disconnection, and queue pressure release live

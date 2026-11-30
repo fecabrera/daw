@@ -704,7 +704,7 @@ impl Session {
             renderer.try_seek(0).map_err(error)?;
             let start = region.start_frame;
             let requested_tail = if region.include_tail {
-                renderer.offline_tail_frames()
+                renderer.offline_tail_frames_at(region.end_frame)
             } else {
                 0
             };
@@ -727,6 +727,11 @@ impl Session {
             while position < end {
                 let count = (end - position).min(block_size as u64) as usize;
                 renderer.render_offline(&mut block[..count]);
+                if renderer.midi_clip_release_fault() {
+                    return Err(error(
+                        "MIDI clip release voice reserve was exhausted during export",
+                    ));
+                }
                 if let Some(unit) = renderer.hosted_fault() {
                     return Err(error(format!(
                         "Plugin processing failed in unit {unit}; export was not published"

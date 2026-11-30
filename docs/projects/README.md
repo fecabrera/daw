@@ -220,11 +220,15 @@ exports include codec priming and a padded final frame. Reimported AAC clips can
 therefore start with a short delay and last slightly longer than the arrangement.
 Use WAV when exact sample alignment is required.
 
-### Include effect tails
+### Include audio tails
 
-**Include audio tail** is on by default. It lets enabled effects decay for up
-to ten seconds after End. Clips stop at End. Clear the checkbox to end the file
-at the selected boundary. Bypassed effects add no tail. The completion report warns about the cutoff only if the rendered mix reaches −60 dBFS in the final 50 ms of a capped tail. Extend the arrangement with silence for longer fades.
+**Include audio tail** is on by default. At End, MIDI notes that are still held
+enter Release. The export can include existing and new releases and effect tails
+for up to ten seconds after End. Clear the checkbox to write only the selected
+range, including any release already audible inside it. Bypassed effects add no
+tail. The completion report warns about the cutoff if the rendered mix reaches
+−60 dBFS in the final 50 ms of a capped tail. Extend the export range for longer
+fades.
 
 ### Save and check completion
 

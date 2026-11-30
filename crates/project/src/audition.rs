@@ -759,6 +759,40 @@ mod tests {
     }
 
     #[test]
+    fn held_piano_roll_note_preserves_release_within_its_preview_window() {
+        for routed in [false, true] {
+            let (mut session, track) = session();
+            let instrument = session.project.instrument_settings_mut(track).unwrap();
+            let layer = &mut instrument.layers[0];
+            let layer_id = layer.id;
+            layer.amplitude.install(true);
+            let contour = layer.amplitude.contour.as_mut().unwrap();
+            contour.release.time_ms = 2_000.0;
+            contour.release.shape = daw_core::CurveShape::Linear;
+            if routed {
+                assert!(instrument.split_amplitude_envelope(layer_id));
+            }
+            let rate = session.project.sample_rate_hz as usize;
+            let mut note = session.held_note_audition(track, 60, &|| false).unwrap();
+            note.set_chunk_frames(512);
+            let mut held = 0;
+            while held < rate {
+                held += note.next_chunk(false).unwrap().len();
+            }
+            let tail: Vec<_> = std::iter::from_fn(|| note.next_chunk(true))
+                .flatten()
+                .collect();
+            assert_eq!(tail.len(), rate);
+            assert!(
+                tail[rate * 9 / 10..rate * 95 / 100]
+                    .iter()
+                    .any(|s| s[0].abs() > 0.02)
+            );
+            assert_eq!(tail.last(), Some(&[0.0; 2]));
+        }
+    }
+
+    #[test]
     fn note_preview_is_bounded_at_all_rates_and_keeps_the_live_project() {
         for rate in [44_100, 48_000, 88_200, 96_000, 176_400, 192_000] {
             let (mut session, track) = session();

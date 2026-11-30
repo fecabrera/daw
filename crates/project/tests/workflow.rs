@@ -654,6 +654,91 @@ fn export_region_appends_only_the_tail_of_audio_before_its_end() {
 }
 
 #[test]
+fn midi_clip_release_matches_playback_in_export_ranges_and_include_tail() {
+    use daw_media::{ExportSettings, WavCodec};
+    use daw_project::ExportRegion;
+    const END: u64 = 12_000;
+    const RELEASE: u64 = 9_600;
+    let fixture = Fixture::new();
+    let mut session = Session::default();
+    let track = session.project.add_midi_track().unwrap();
+    let clip_id = session.project.add_midi_pattern(track, 0).unwrap();
+    session
+        .project
+        .edit(daw_core::Edit::ReplaceMidiPattern {
+            clip_id,
+            pattern: daw_core::MidiPattern {
+                length_ticks: 3840,
+                notes: vec![daw_core::MidiNote {
+                    id: daw_core::Id::new_v4(),
+                    start_tick: 0,
+                    length_ticks: 960,
+                    pitch: 69,
+                    velocity: 127,
+                }],
+            },
+        })
+        .unwrap();
+    session.project.tracks[0].clips[0].length_frames = END;
+    let layer = &mut session
+        .project
+        .instrument_settings_mut(track)
+        .unwrap()
+        .layers[0];
+    layer.amplitude.install(true);
+    let contour = layer.amplitude.contour.as_mut().unwrap();
+    contour.release.time_ms = 200.0;
+    contour.release.shape = daw_core::CurveShape::Linear;
+    let mut renderer = daw_engine::Renderer::new(session.plan());
+    renderer.play();
+    let playback: Vec<_> = (0..END + RELEASE)
+        .flat_map(|_| renderer.next_sample())
+        .collect();
+    assert!(
+        playback[END as usize * 2..]
+            .iter()
+            .any(|sample| sample.abs() > 0.03)
+    );
+    let settings = ExportSettings {
+        wav_codec: WavCodec::Float32,
+        ..Default::default()
+    };
+    for (name, end_frame, include_tail) in
+        [("exact.wav", END + 1200, false), ("tail.wav", END, true)]
+    {
+        let path = fixture.0.join(name);
+        let start_frame = END - 1200;
+        session
+            .export_region_with_progress(
+                &path,
+                false,
+                settings,
+                ExportRegion {
+                    start_frame,
+                    end_frame,
+                    include_tail,
+                },
+                |_, _| {},
+            )
+            .unwrap();
+        let output = hound::WavReader::open(path)
+            .unwrap()
+            .samples::<f32>()
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let expected_end = if include_tail {
+            END + RELEASE
+        } else {
+            end_frame
+        };
+        assert_eq!(
+            output,
+            playback[start_frame as usize * 2..expected_end as usize * 2]
+        );
+    }
+}
+
+#[test]
 fn export_formats_write_selected_codecs_and_mp3_preserves_gapless_length() {
     use daw_media::{ExportFormat, ExportSettings, Mp3Bitrate, WavCodec};
     use symphonia::core::{

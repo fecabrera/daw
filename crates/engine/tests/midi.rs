@@ -754,6 +754,13 @@ fn oscillator_mute_silences_only_its_source_and_unmute_restores_saved_gain() {
 fn trimmed_clip_does_not_restart_a_release_tail_in_the_gap_and_mute_keeps_processing() {
     let mut original = plan(Waveform::Sine, 48_000);
     original.project.tracks[0].clips[0].length_frames = 18_000;
+    original.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .layers[0]
+        .amplitude
+        .present = false;
     let mut output = vec![[0.0; 2]; 19_000];
     Renderer::new(original).render_offline(&mut output);
     assert!(output[18_000..].iter().all(|s| *s == [0.0; 2]));
@@ -5651,6 +5658,300 @@ mod modulation_lanes;
 
 #[path = "support/beat.rs"]
 mod beat;
+
+#[test]
+fn releasing_voice_uses_its_own_clips_pitch_across_transport_wrap() {
+    const WRAP: usize = 48_000;
+    const ATTACK: usize = 12_000;
+    for (routed, sampler) in [(false, false), (true, false), (false, true)] {
+        for gap in [0, 3_000] {
+            let (mut first, pitch) = if sampler {
+                let mut p = sampler_plan(48_000, SamplerTrigger::Gate);
+                let sampler = p.project.tracks[0].instrument.as_mut().unwrap().layers[0]
+                    .sampler
+                    .as_mut()
+                    .unwrap();
+                let length = 48_000;
+                sampler.end_frame = length;
+                let input = sampler.input.as_mut().unwrap();
+                input.length_frames = length;
+                let asset = input.asset_id;
+                p.project
+                    .assets
+                    .iter_mut()
+                    .find(|a| a.id == asset)
+                    .unwrap()
+                    .decoded_frame_count = length;
+                let audio = p.audio.get_mut(&asset).unwrap();
+                audio.samples = std::sync::Arc::new(
+                    (0..length)
+                        .map(|frame| {
+                            let value = (frame as f32 * 0.04).sin() * 0.4;
+                            [value, -value]
+                        })
+                        .collect(),
+                );
+                p.audio.insert(sampler.id, p.audio[&asset].clone());
+                (p, 20)
+            } else {
+                (plan(Waveform::Sine, 48_000), 69)
+            };
+            let track = first.project.tracks[0].id;
+            let layer = &mut first.project.tracks[0].instrument.as_mut().unwrap().layers[0];
+            let layer_id = layer.id;
+            layer.amplitude.install(true);
+            let contour = layer.amplitude.contour.as_mut().unwrap();
+            contour.release.time_ms = 2_000.0;
+            contour.release.shape = CurveShape::Linear;
+            if routed {
+                assert!(
+                    first.project.tracks[0]
+                        .instrument
+                        .as_mut()
+                        .unwrap()
+                        .split_amplitude_envelope(layer_id)
+                );
+            }
+            let incoming = first.project.tracks[0].clips[0].id;
+            first.project.tracks[0].clips[0].start_frame = gap;
+            first.project.tracks[0].clips[0].length_frames = 24_000 - gap;
+            first.project.tracks[0].clips[0].transpose = 12;
+            let outgoing = first.project.add_midi_pattern(track, 24_000).unwrap();
+            first.project.tracks[0].clips[1].length_frames = 24_000;
+            let pattern = |pitch, start_tick, length_ticks| MidiPattern {
+                length_ticks: 3840,
+                notes: vec![MidiNote {
+                    id: Id::new_v4(),
+                    start_tick,
+                    length_ticks,
+                    pitch,
+                    velocity: 127,
+                }],
+            };
+            first
+                .project
+                .edit(Edit::ReplaceMidiPattern {
+                    clip_id: outgoing,
+                    pattern: pattern(pitch, 0, 960),
+                })
+                .unwrap();
+            let incoming_pattern = pattern(pitch - 12, 480 - if gap == 0 { 0 } else { 120 }, 240);
+            first
+                .project
+                .edit(Edit::ReplaceMidiPattern {
+                    clip_id: incoming,
+                    pattern: incoming_pattern.clone(),
+                })
+                .unwrap();
+            first.project.transport.r#loop = Loop {
+                enabled: true,
+                start_frame: 0,
+                end_frame: WRAP as u64,
+            };
+            let mut second = first.clone();
+            let mut transposed = incoming_pattern;
+            transposed.notes[0].pitch = pitch;
+            second
+                .project
+                .edit(Edit::ReplaceMidiPattern {
+                    clip_id: incoming,
+                    pattern: transposed,
+                })
+                .unwrap();
+            let mut reference = Renderer::new(first.clone());
+            let mut edited = Renderer::new(first);
+            let mut different = Renderer::new(second.clone());
+            let mut replacement = Renderer::new(second);
+            for renderer in [&mut reference, &mut edited, &mut different] {
+                renderer
+                    .prepare_fast_seek(daw_engine::TransportState {
+                        frame: 24_000,
+                        playing: true,
+                        paused: false,
+                        playback_start: None,
+                    })
+                    .unwrap();
+            }
+            let mut peak = 0.0_f32;
+            for frame in 24_000..WRAP + ATTACK {
+                if frame == WRAP + 600 {
+                    assert!(replacement.can_inherit_without_preroll(&edited));
+                    ALLOCATIONS.with(|count| count.set(0));
+                    TRACK_ALLOCATIONS.with(|flag| flag.set(true));
+                    replacement.inherit(&mut edited);
+                    TRACK_ALLOCATIONS.with(|flag| flag.set(false));
+                    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+                }
+                ALLOCATIONS.with(|count| count.set(0));
+                TRACK_ALLOCATIONS.with(|flag| flag.set(true));
+                let a = reference.next_sample();
+                let b = different.next_sample();
+                let c = if frame < WRAP + 600 {
+                    edited.next_sample()
+                } else {
+                    replacement.next_sample()
+                };
+                TRACK_ALLOCATIONS.with(|flag| flag.set(false));
+                assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+                if frame >= 24_240 {
+                    assert_eq!(a, b, "destination pitch reached outgoing voice at {frame}");
+                    assert_eq!(
+                        a, c,
+                        "compatible pitch publication changed outgoing voice at {frame}"
+                    );
+                }
+                if frame >= WRAP + 6_000 {
+                    peak = peak.max(a[0].abs());
+                }
+            }
+            assert!(peak > 0.02, "the outgoing note must still be audible");
+            let mut changed = false;
+            for _ in 0..960 {
+                let expected = different.next_sample();
+                assert_eq!(replacement.next_sample(), expected);
+                changed |= reference.next_sample() != expected;
+            }
+            assert!(
+                changed,
+                "the incoming attack uses its own pitch on slot reuse"
+            );
+        }
+    }
+}
+
+#[test]
+fn ordinary_midi_clip_releases_held_notes_and_preserves_existing_tails() {
+    for rate in SAMPLE_RATES {
+        for release_ms in [0.0, 200.0, 10_000.0] {
+            let mut p = plan(Waveform::Sine, rate);
+            let clip = p.project.tracks[0].clips[0].id;
+            let layer = &mut p.project.tracks[0].instrument.as_mut().unwrap().layers[0];
+            layer.amplitude.install(true);
+            let contour = layer.amplitude.contour.as_mut().unwrap();
+            contour.release.time_ms = release_ms;
+            contour.release.shape = CurveShape::Linear;
+            p.project
+                .edit(Edit::ReplaceMidiPattern {
+                    clip_id: clip,
+                    pattern: MidiPattern {
+                        length_ticks: 3840,
+                        notes: vec![MidiNote {
+                            id: Id::new_v4(),
+                            start_tick: 0,
+                            length_ticks: 960,
+                            pitch: 69,
+                            velocity: 127,
+                        }],
+                    },
+                })
+                .unwrap();
+            let off = u64::from(rate) / 2;
+            for end in [off - 1, off, off + 1, u64::from(rate)] {
+                p.project.tracks[0].clips[0].length_frames = end;
+                let mut renderer = Renderer::new(p.clone());
+                // Start before note-off so the first sample just outside the clip exercises its reset.
+                let start = off - u64::from(rate / 100);
+                renderer.seek(start);
+                let mut audio = vec![[0.0; 2]; (end - start + u64::from(rate / 50)) as usize];
+                renderer.render_offline(&mut audio);
+                let interior_tail = (off - start) as usize + (rate / 100) as usize;
+                if end > off + 1 {
+                    let peak = audio[interior_tail..interior_tail + (rate / 100) as usize]
+                        .iter()
+                        .map(|s| s[0].abs())
+                        .fold(0.0, f32::max);
+                    assert_eq!(peak > 0.03, release_ms > 0.0);
+                }
+                let audible_tail = audio[(end - start) as usize..]
+                    .iter()
+                    .any(|sample| sample[0].abs() > 0.02);
+                assert_eq!(
+                    audible_tail,
+                    release_ms > 0.0 && (release_ms == 10_000.0 || end < off + u64::from(rate / 5))
+                );
+                let mut realtime = Renderer::new(p.clone());
+                realtime.play();
+                for _ in 0..start {
+                    realtime.next_sample();
+                }
+                for expected in audio {
+                    assert_eq!(realtime.next_sample(), expected);
+                }
+            }
+            p.project.tracks[0].clips[0].fades.fade_out.length_frames = 32;
+            assert!(
+                p.project.validate().is_err(),
+                "MIDI clips reject custom fades"
+            );
+        }
+    }
+}
+
+#[test]
+fn adjacent_midi_clip_cannot_replace_the_prior_shared_release() {
+    const EDGE: usize = 24_000;
+    for mode in [EnvelopeMode::Retrigger, EnvelopeMode::Legato] {
+        for length in [840, 1440] {
+            let mut outgoing = plan(Waveform::Sine, 48_000);
+            let track = outgoing.project.tracks[0].id;
+            let clip = outgoing.project.tracks[0].clips[0].id;
+            let instrument = outgoing.project.instrument_settings_mut(track).unwrap();
+            let layer = &mut instrument.layers[0];
+            let owner = layer.id;
+            layer.amplitude.install(true);
+            let contour = layer.amplitude.contour.as_mut().unwrap();
+            contour.release.time_ms = 500.0;
+            contour.release.shape = CurveShape::Linear;
+            assert!(instrument.split_amplitude_envelope(owner));
+            instrument.envelope_lane.envelopes[0].mode = mode;
+            let set_note = |p: &mut RenderPlan, clip_id, pitch, length_ticks| {
+                p.project
+                    .edit(Edit::ReplaceMidiPattern {
+                        clip_id,
+                        pattern: MidiPattern {
+                            length_ticks: 3840,
+                            notes: vec![MidiNote {
+                                id: Id::new_v4(),
+                                start_tick: 0,
+                                length_ticks,
+                                pitch,
+                                velocity: 127,
+                            }],
+                        },
+                    })
+                    .unwrap();
+            };
+            outgoing.project.tracks[0].clips[0].length_frames = EDGE as u64;
+            outgoing.project.tracks[0].clips[0].gain_db = -6.0;
+            set_note(&mut outgoing, clip, 69, length);
+            let mut adjacent = outgoing.clone();
+            let next = adjacent
+                .project
+                .add_midi_pattern(track, EDGE as u64)
+                .unwrap();
+            adjacent.project.tracks[0].clips[1].gain_db = -96.0;
+            set_note(&mut adjacent, next, 77, 960);
+            let mut with_next = Renderer::new(adjacent.clone());
+            let mut alone = Renderer::new(outgoing);
+            let mut audio = vec![[0.0; 2]; EDGE + 12_000];
+            let mut expected = audio.clone();
+            with_next.render_offline(&mut audio);
+            alone.render_offline(&mut expected);
+            assert!(expected[EDGE..].iter().any(|sample| sample[0].abs() > 0.03));
+            for (actual, expected) in audio.iter().zip(&expected) {
+                assert!(
+                    (actual[0] - expected[0]).abs() < 0.0001,
+                    "{mode:?} gate {length}"
+                );
+            }
+            let mut seek = Renderer::new(adjacent);
+            seek.seek((EDGE + 2_000) as u64);
+            let mut sought = [[0.0; 2]; 512];
+            seek.render_offline(&mut sought);
+            assert_eq!(sought, audio[EDGE + 2_000..EDGE + 2_512]);
+        }
+    }
+}
 
 #[test]
 fn midi_loop_wrap_retains_one_shots_and_envelope_releases() {

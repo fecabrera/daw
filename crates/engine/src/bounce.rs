@@ -277,6 +277,9 @@ impl BounceCapture {
         {
             return Err(e);
         }
+        if self.reference.midi_clip_release_fault() || self.isolated.midi_clip_release_fault() {
+            return Err("MIDI clip release voice reserve was exhausted during capture".into());
+        }
         self.frame = self.frame.checked_add(1).ok_or("Bounce clock overflow")?;
         Ok((frame >= self.latency).then_some(BounceFrame {
             main,
@@ -610,4 +613,47 @@ fn release_bound(
     } else {
         settings.release.frames(rate)
     }
+}
+
+pub(super) fn midi_clip_release_bound(track: &daw_core::Track, end: u64, rate: u32) -> u64 {
+    let Some(instrument) = &track.instrument else {
+        return 0;
+    };
+    let mut release = 0;
+    for layer in &instrument.layers {
+        if !layer.amplitude.present || !layer.amplitude.enabled || layer.hosted.is_some() {
+            continue;
+        }
+        if let Some(contour) = &layer.amplitude.contour {
+            release = release.max(release_bound(contour, &layer.amplitude.modulations, rate));
+        } else {
+            for route in &layer.amplitude.modulations {
+                if route.enabled
+                    && route.amount > 0.0
+                    && let Some((_, envelope)) =
+                        instrument.envelope_destinations().find(|(source, env)| {
+                            Some(*source) == route.source && env.present && env.enabled
+                        })
+                {
+                    release = release.max(release_bound(
+                        &envelope.settings,
+                        &envelope.modulations,
+                        rate,
+                    ));
+                }
+            }
+        }
+    }
+    track
+        .clips
+        .iter()
+        .filter(|c| !c.muted && c.start_frame < end)
+        .map(|clip| {
+            clip.end()
+                .min(end)
+                .saturating_add(release)
+                .saturating_sub(end)
+        })
+        .max()
+        .unwrap_or(0)
 }

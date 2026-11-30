@@ -1,7 +1,11 @@
 use super::continuous_modulation::ProviderControl;
-use super::modulation::{Control, Route, SharedControls};
+use super::modulation::{Control, DetachedRelease, Route, SharedControls};
 use daw_core::{Clip, Id, Project, Track, TrackKind, linear_gain};
 use daw_core::{EnvelopeMode, ModulationSourceId, ModulationValue};
+
+fn max_clip_release_frames(rate: u32) -> u64 {
+    u64::from(rate) * daw_core::MAX_ENVELOPE_TIME_MS as u64 / 1000
+}
 use daw_envelope::Envelope;
 use daw_oscillator::Oscillator;
 use daw_unit_core::{AmplitudeNote, ModulationContext, process_modulation};
@@ -31,6 +35,23 @@ struct NotePitch {
     base: u8,
     input: super::live_midi_pitch::PitchInput,
 }
+#[derive(Clone, Copy)]
+struct ScheduledPitch {
+    clip_index: usize,
+    clip_id: Id,
+    pitch_index: usize,
+    note_id: Id,
+}
+impl PatternClip {
+    fn scheduled_pitch(&self, clip_index: usize, event: &NoteEvent) -> ScheduledPitch {
+        ScheduledPitch {
+            clip_index,
+            clip_id: self.clip.id,
+            pitch_index: event.pitch_index,
+            note_id: event.note,
+        }
+    }
+}
 #[derive(Clone)]
 struct LayerVoice {
     // Read-only tap before Amplitude; Voice applies note velocity before bus summing.
@@ -54,6 +75,7 @@ struct LayerVoice {
     gate: Envelope,
     amplitude: daw_amplitude::Amplitude,
     amplitude_release_retired: bool,
+    carries_clip_release: bool,
     split_source: Option<ModulationSourceId>,
     contour: Option<Box<Control>>,
     routes: Vec<Route>,
@@ -73,7 +95,10 @@ struct Voice {
     values: Vec<ModulationValue>,
     local_sources: daw_unit_core::ModulationSourceIndex,
     current: Option<Id>,
-    pitch_index: Option<usize>,
+    // A release can outlive the current clip. Its mailbox and transpose come from its origin.
+    scheduled_pitch: Option<ScheduledPitch>,
+    arrangement_tail: bool,
+    clip_gain: f32,
     velocity: f32,
     pitch: u8,
     reconstructed_at: u64,
@@ -168,6 +193,8 @@ impl Voice {
     ) {
         self.sleeping = false;
         self.panic_remaining = 0;
+        self.scheduled_pitch = None;
+        self.arrangement_tail = false;
         let idle = self.transition == 0
             && self.layers.iter().all(LayerVoice::is_idle)
             && self.controls.iter().all(|e| e.envelope.is_idle());
@@ -246,6 +273,18 @@ impl Voice {
             sampler.set_live_pitch(pitch, preview);
         }
     }
+    fn retune_scheduled_pitch(&mut self, clips: &[PatternClip]) {
+        if (self.current.is_some() || self.active_last_sample)
+            && let Some(origin) = self.scheduled_pitch
+            && let Some(clip) = clips.get(origin.clip_index)
+            && clip.clip.id == origin.clip_id
+            && let Some(note) = clip.pitches.get(origin.pitch_index)
+            && note.note == origin.note_id
+        {
+            let (pitch, preview) = note.input.read(note.base);
+            self.retune_pitch(clip_pitch(pitch, clip.clip.transpose), preview);
+        }
+    }
     fn end_note(&mut self) {
         if self.current.take().is_none() {
             return;
@@ -270,7 +309,8 @@ impl Voice {
         self.active_last_sample = false;
         self.panic_remaining = 0;
         self.sleeping = true;
-        self.pitch_index = None;
+        self.scheduled_pitch = None;
+        self.arrangement_tail = false;
         self.end_note();
         for e in &mut self.controls {
             e.reset();
@@ -344,6 +384,7 @@ impl Voice {
     }
     fn sample(
         &mut self,
+        clips: &[PatternClip],
         shared: &[ModulationValue],
         shared_sources: &daw_unit_core::ModulationSourceIndex,
         shared_release: Option<u64>,
@@ -375,6 +416,7 @@ impl Voice {
             mark_idle();
             return [0.0; 2];
         }
+        self.retune_scheduled_pitch(clips);
         self.sleeping = false;
         self.active_last_sample = true;
         for &slot in &self.control_order {
@@ -633,6 +675,16 @@ pub(crate) struct MidiTrackRuntime {
     beat_stopped: bool,
     loop_wrapped: bool,
     tail_clip_gain: f32,
+    clip_release_slots: usize,
+    clip_release_offset: usize,
+    clip_release_loop_end: u64,
+    clip_release_loop_start: u64,
+    reuse_release_bank_after_wrap: bool,
+    clip_release_capacity_exceeded: bool,
+    clip_release_fault: bool,
+    clip_fade_in: f32,
+    clip_fade_out: f32,
+    detached_releases: Vec<DetachedRelease>,
     carried_stop_gain: Option<f32>,
     previous_stop_gain: f32,
     // Regular buses follow canonical layer order; Main is always the final bus.
@@ -702,6 +754,12 @@ impl MidiTrackRuntime {
             + self.shared.heap_bytes()
             + vec_bytes(&self.voices)
             + vec_bytes(&self.live_voices)
+            + vec_bytes(&self.detached_releases)
+            + self
+                .detached_releases
+                .iter()
+                .map(DetachedRelease::heap_bytes)
+                .sum::<u64>()
             + self
                 .voices
                 .iter()
@@ -776,6 +834,40 @@ impl MidiTrackRuntime {
         // UI order and names do not change routing. Keep DSP order stable across row moves.
         let mut layers: Vec<_> = instrument.layers.iter().collect();
         layers.sort_by_key(|layer| layer.id);
+        let can_carry = |layer: &daw_core::InstrumentLayerSettings| {
+            layer.hosted.is_none()
+                && layer.amplitude.present
+                && (layer.amplitude.contour.is_some()
+                    || layer.amplitude.modulations.iter().any(|route| {
+                        route.source.is_some_and(|source| {
+                            instrument
+                                .envelope_destinations()
+                                .any(|(id, envelope)| id == source && envelope.present)
+                        })
+                    }))
+        };
+        let has_release = |layer: &daw_core::InstrumentLayerSettings| {
+            let amplitude = &layer.amplitude;
+            can_carry(layer)
+                && if let Some(contour) = &amplitude.contour {
+                    contour.release.time_ms > 0.0
+                } else {
+                    amplitude.modulations.iter().any(|route| {
+                        route.amount > 0.0
+                            && route.source.is_some_and(|source| {
+                                instrument.envelope_destinations().any(|(id, envelope)| {
+                                    id == source
+                                        && envelope.present
+                                        && envelope.settings.release.time_ms > 0.0
+                                })
+                            })
+                    })
+                }
+        };
+        let carries_clips = beat.is_none()
+            && track.kind == TrackKind::Midi
+            && !track.clips.is_empty()
+            && layers.iter().any(|layer| can_carry(layer));
         let banks: Vec<_> = layers
             .iter()
             .map(|layer| {
@@ -935,6 +1027,48 @@ impl MidiTrackRuntime {
                 })
             })
             .collect();
+        // Each bank holds the largest prepared clip layout. Count actual clip ends
+        // in the longest release window, including repeated transport traversals.
+        let clip_release_slots = if carries_clips { voice_count.max(1) } else { 0 };
+        let mut clip_release_capacity_exceeded = false;
+        if carries_clips {
+            let window = max_clip_release_frames(project.sample_rate_hz) + u64::from(fade_frames);
+            let mut earliest = 0;
+            let mut overlapping = 0;
+            for (index, clip) in clips.iter().enumerate() {
+                while clip.clip.end() - clips[earliest].clip.end() > window {
+                    earliest += 1;
+                }
+                overlapping = overlapping.max(index - earliest + 1);
+            }
+            let region = &project.transport.r#loop;
+            if region.enabled && region.end_frame > region.start_frame {
+                let mut loop_ends = clips
+                    .iter()
+                    .filter(|clip| {
+                        clip.clip.end() > region.start_frame && clip.clip.end() <= region.end_frame
+                    })
+                    .count();
+                if let Some(clip) = clips.iter().find(|clip| {
+                    clip.clip.start_frame < region.end_frame && clip.clip.end() > region.end_frame
+                }) && clip.clip.start_frame > region.start_frame
+                {
+                    loop_ends += 1;
+                }
+                if loop_ends != 0 {
+                    let passes = window.div_ceil(region.end_frame - region.start_frame);
+                    overlapping = overlapping.saturating_add(
+                        loop_ends.saturating_mul(usize::try_from(passes).unwrap_or(usize::MAX)),
+                    );
+                }
+            }
+            let required = clip_release_slots.saturating_mul(overlapping.saturating_add(1));
+            // Avoid constructing a huge bank before the renderer's byte admission check.
+            clip_release_capacity_exceeded = required > 4096;
+            if !clip_release_capacity_exceeded {
+                voice_count = required;
+            }
+        }
         use std::hash::{Hash, Hasher};
         let mut hash = std::collections::hash_map::DefaultHasher::new();
         for clip in &track.clips {
@@ -943,6 +1077,10 @@ impl MidiTrackRuntime {
             format!("{shape:?}").hash(&mut hash);
         }
         instrument.version.hash(&mut hash);
+        if carries_clips {
+            voice_count.hash(&mut hash);
+            project.transport.r#loop.end_frame.hash(&mut hash);
+        }
         instrument.layers.len().hash(&mut hash);
         // Stable layer IDs preserve independent controls and identify topology changes.
         for layer in &layers {
@@ -1049,10 +1187,20 @@ impl MidiTrackRuntime {
         let parallel_latency =
             super::layer_effects::parallel_latency(instrument, project.sample_rate_hz);
         let clock = std::sync::Arc::new(project.musical_clock().expect("validated MIDI timing"));
-        Some(Self {
+        let mut runtime = Self {
             beat_stopped: false,
             loop_wrapped: false,
             tail_clip_gain: 1.0,
+            clip_release_slots,
+            clip_release_offset: 0,
+            clip_release_loop_end: project.transport.r#loop.end_frame,
+            clip_release_loop_start: project.transport.r#loop.start_frame,
+            reuse_release_bank_after_wrap: false,
+            clip_release_capacity_exceeded,
+            clip_release_fault: false,
+            clip_fade_in: 1.0,
+            clip_fade_out: 1.0,
+            detached_releases: Vec::new(),
             carried_stop_gain: None,
             previous_stop_gain: 1.0,
             layer_effects: layers
@@ -1111,25 +1259,27 @@ impl MidiTrackRuntime {
             block_output_gain: [1.0; 2],
             block_source_fade: 1.0,
             effect_latency,
-            envelope_history: layers.iter().any(|l| {
-                // Noise RNG and color-filter state need exact worker replay too.
-                l.noise.is_some()
-                    || (l.amplitude.present
-                        && l.amplitude.enabled
-                        && l.amplitude.contour.is_some()
-                        && l.amplitude
-                            .modulations
-                            .iter()
-                            .any(|r| r.source.is_some() && r.enabled && r.amount != 0.0))
-                    || l.sampler.as_ref().is_some_and(|s| {
-                        s.granulizer.is_some()
-                            && audio.get(&s.id).is_some_and(|a| !a.samples.is_empty())
-                    })
-            }) || instrument.envelope_destinations().any(|(_, e)| {
-                e.modulations
-                    .iter()
-                    .any(|r| r.source.is_some() && r.enabled && r.amount != 0.0)
-            }),
+            envelope_history: carries_clips
+                || layers.iter().any(|l| {
+                    // Noise RNG and color-filter state need exact worker replay too.
+                    l.noise.is_some()
+                        || (l.amplitude.present
+                            && l.amplitude.enabled
+                            && l.amplitude.contour.is_some()
+                            && l.amplitude
+                                .modulations
+                                .iter()
+                                .any(|r| r.source.is_some() && r.enabled && r.amount != 0.0))
+                        || l.sampler.as_ref().is_some_and(|s| {
+                            s.granulizer.is_some()
+                                && audio.get(&s.id).is_some_and(|a| !a.samples.is_empty())
+                        })
+                })
+                || instrument.envelope_destinations().any(|(_, e)| {
+                    e.modulations
+                        .iter()
+                        .any(|r| r.source.is_some() && r.enabled && r.amount != 0.0)
+                }),
             parallel_latency,
             mono: super::track_processing::instrument_is_mono(instrument, &track.effects),
             has_bus_effects: layers.iter().any(|l| !l.effects.is_empty())
@@ -1307,6 +1457,7 @@ impl MidiTrackRuntime {
                                 },
                             ),
                             amplitude_release_retired: true,
+                            carries_clip_release: has_release(layer),
                             split_source,
                             amplitude: daw_amplitude::Amplitude::new(
                                 &layer.amplitude,
@@ -1369,7 +1520,9 @@ impl MidiTrackRuntime {
                             .map(|(id, _)| id),
                     ),
                     current: None,
-                    pitch_index: None,
+                    scheduled_pitch: None,
+                    arrangement_tail: false,
+                    clip_gain: 1.0,
                     velocity: 0.0,
                     pitch: 69,
                     reconstructed_at: 0,
@@ -1438,7 +1591,13 @@ impl MidiTrackRuntime {
                     }))
                     .collect(),
             ),
-        })
+        };
+        if carries_clips && !clip_release_capacity_exceeded && !runtime.shared.controls.is_empty() {
+            runtime.detached_releases = (0..voice_count / clip_release_slots)
+                .map(|_| DetachedRelease::new(&runtime.shared))
+                .collect();
+        }
+        Some(runtime)
     }
     pub(super) fn refresh_effect_metadata(&mut self, track: &daw_core::Track) {
         if let Some(instrument) = &track.instrument {
@@ -1457,7 +1616,13 @@ impl MidiTrackRuntime {
         }
     }
     pub fn compatible(&self, other: &Self) -> bool {
-        self.effect_latency == other.effect_latency
+        self.detached_releases.len() == other.detached_releases.len()
+            && self
+                .detached_releases
+                .first()
+                .zip(other.detached_releases.first())
+                .is_none_or(|(old, new)| old.compatible(new))
+            && self.effect_latency == other.effect_latency
             && self.voice_state_compatible(other)
             && self.parallel_latency == other.parallel_latency
             && self
@@ -1606,17 +1771,8 @@ impl MidiTrackRuntime {
         // Pitch-only edits retain the schedule shape and voice slots. Transfer the newly
         // prepared pitches/mailboxes while leaving envelopes, clocks and source phase alive.
         std::mem::swap(&mut self.clips, &mut prepared.clips);
-        if let Some(clip) = self
-            .clips
-            .iter()
-            .find(|c| Some(c.clip.id) == self.last_clip)
-        {
-            for voice in &mut self.voices {
-                if let Some(pitch) = voice.pitch_index.and_then(|i| clip.pitches.get(i)) {
-                    let (pitch, preview) = pitch.input.read(pitch.base);
-                    voice.retune_pitch(clip_pitch(pitch, clip.clip.transpose), preview);
-                }
-            }
+        for voice in &mut self.voices {
+            voice.retune_scheduled_pitch(&self.clips);
         }
         for next in &mut prepared.layer_effects {
             for old in &mut self.layer_effects {
@@ -1642,6 +1798,13 @@ impl MidiTrackRuntime {
             self.main_remaining = fade_frames;
         }
         self.shared.retarget(&mut prepared.shared);
+        for (old, next) in self
+            .detached_releases
+            .iter_mut()
+            .zip(&mut prepared.detached_releases)
+        {
+            old.retarget(next);
+        }
         std::mem::swap(&mut self.layer_index, &mut prepared.layer_index);
         std::mem::swap(&mut self.oscillator_index, &mut prepared.oscillator_index);
         // Adding the first LFO also installs its prepared note-origin schedule.
@@ -1738,6 +1901,7 @@ impl MidiTrackRuntime {
                     }
                 }
                 layer.split_source = next_layer.split_source;
+                layer.carries_clip_release = next_layer.carries_clip_release;
                 layer
                     .oscillator_level
                     .retarget(&next_layer.oscillator_level);
@@ -1819,11 +1983,21 @@ impl MidiTrackRuntime {
             }
         }
         if advance_voices {
-            self.shared.tick_clock(
-                self.lfo_notes.context(frame, self.tempo_bpm),
-                Some(&self.clock),
-                loop_region,
-            );
+            let context = self.lfo_notes.context(frame, self.tempo_bpm);
+            self.shared
+                .tick_clock(context, Some(&self.clock), loop_region);
+            if self.clip_release_slots != 0 && !self.voices.is_empty() {
+                for (bank, voices) in self
+                    .detached_releases
+                    .iter_mut()
+                    .zip(self.voices.chunks_exact(self.clip_release_slots))
+                {
+                    if bank.age.is_some() && voices.iter().all(|voice| voice.sleeping) {
+                        bank.age = None;
+                    }
+                    bank.tick(&self.shared, context);
+                }
+            }
         }
         let shared_release = self
             .shared
@@ -1832,52 +2006,97 @@ impl MidiTrackRuntime {
             .find(|v| v.owns_release(v.release_age))
             .and_then(|v| v.release_age);
         let live = self.live_active();
-        let scheduled_gain = if live {
+        let carries_clips = self.clip_release_slots != 0;
+        let scheduled_gain = if live && !carries_clips {
             fade * self.tail_clip_gain
         } else {
             1.0
         };
         let fade = if live { 1.0 } else { fade };
-        for (is_live, voice) in self
+        for (index, (is_live, voice)) in self
             .voices
             .iter_mut()
             .map(|v| (false, v))
             .chain(self.live_voices.iter_mut().map(|v| (true, v)))
+            .enumerate()
             .take(if advance_voices { usize::MAX } else { 0 })
         {
-            let gain = if is_live { 1.0 } else { scheduled_gain };
+            let portable_clip = carries_clips && !is_live && voice.scheduled_pitch.is_some();
+            let gain = if portable_clip {
+                voice.clip_gain
+            } else if is_live {
+                1.0
+            } else {
+                scheduled_gain
+            };
+            if voice.arrangement_tail
+                && voice.panic_remaining == 0
+                && voice.release_frames >= max_clip_release_frames(self.sample_rate_hz)
+            {
+                voice.panic_remaining = voice.fade_frames;
+            }
+            let (values, release) = if portable_clip && voice.arrangement_tail {
+                self.detached_releases
+                    .get(index / self.clip_release_slots)
+                    .map_or((&self.shared.values, None), |bank| (&bank.values, bank.age))
+            } else {
+                (&self.shared.values, shared_release)
+            };
             let mut idle = false;
-            let sample = voice.sample(
-                &self.shared.values,
-                &self.shared.index,
-                shared_release,
-                || idle = SKIP_IDLE_MIX,
-            );
+            let sample = voice.sample(&self.clips, values, &self.shared.index, release, || {
+                idle = SKIP_IDLE_MIX
+            });
             // The idle branch has already written its state and telemetry.
             // Each accumulator starts at +0.0 and the unity-gain idle
             // contribution is +0.0 in the stopped scalar path.
             if SKIP_IDLE_MIX && idle && gain == 1.0 {
                 continue;
             }
+            let mut weighted = [0.0; 2];
+            let tap_gain = if portable_clip { 1.0 } else { gain };
             for ((sum, bus), layer) in self
                 .layer_samples
                 .iter_mut()
                 .zip(&mut self.layer_effects)
                 .zip(&voice.layers)
             {
-                for (ch, sum) in sum.iter_mut().enumerate() {
-                    *sum += layer.output[ch] * gain;
-                    bus.meter_sample[ch] += layer.mixed_output[ch] * gain;
-                    if let Some(source) = &mut bus.source_output {
-                        source.sample[ch] += layer.source_output[ch] * gain;
+                let gain = if portable_clip {
+                    if voice.arrangement_tail {
+                        if layer.carries_clip_release && layer.amplitude.shaping_active() {
+                            gain
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        gain * if layer.carries_clip_release {
+                            self.clip_fade_in
+                        } else {
+                            self.clip_fade_in.min(self.clip_fade_out)
+                        }
                     }
-                    if let Some(amplitude) = &mut bus.amplitude_output {
-                        amplitude.sample[ch] += layer.output[ch] * gain;
+                } else {
+                    gain
+                };
+                for (ch, layer_sum) in sum.iter_mut().enumerate() {
+                    *layer_sum += layer.output[ch] * gain;
+                    bus.meter_sample[ch] += layer.mixed_output[ch] * gain;
+                    weighted[ch] += layer.mixed_output[ch] * gain;
+                    if !voice.arrangement_tail || layer.carries_clip_release {
+                        if let Some(source) = &mut bus.source_output {
+                            source.sample[ch] += layer.source_output[ch] * tap_gain;
+                        }
+                        if let Some(amplitude) = &mut bus.amplitude_output {
+                            amplitude.sample[ch] += layer.output[ch] * tap_gain;
+                        }
                     }
                 }
             }
             for ch in 0..2 {
-                sum[ch] += sample[ch] * gain;
+                sum[ch] += if portable_clip {
+                    weighted[ch]
+                } else {
+                    sample[ch] * gain
+                };
             }
         }
         for bus in &mut self.layer_effects {
@@ -1895,7 +2114,14 @@ impl MidiTrackRuntime {
             }
         }
         if self.block_sources {
-            self.block_source_fade = if advance_voices { fade } else { 0.0 };
+            self.block_source_fade = if !advance_voices {
+                0.0
+            } else if carries_clips {
+                // Native source buffers are separate from the weighted portable inputs.
+                self.tail_clip_gain * self.clip_fade_in.min(self.clip_fade_out)
+            } else {
+                fade
+            };
             for source in &mut self.layer_samples {
                 *source = source.map(|v| v * fade);
             }
@@ -1952,13 +2178,38 @@ impl MidiTrackRuntime {
         self.block_output_gain
     }
     pub(super) fn block_notes(&self) -> impl Iterator<Item = (Option<Id>, u8, f32, u64)> + '_ {
+        let start = if self.clip_release_slots == 0 {
+            0
+        } else {
+            self.clip_release_offset
+        };
+        let count = if self.clip_release_slots == 0 {
+            self.voices.len()
+        } else {
+            self.clip_release_slots
+        };
         self.voices
             .iter()
+            .skip(start)
+            .take(count)
             .chain(&self.live_voices)
-            .map(|v| (v.current, v.pitch, v.velocity, v.generation))
+            .enumerate()
+            .map(move |(i, v)| {
+                let generation = if i < count {
+                    v.generation
+                        .wrapping_mul(self.voices.len() as u64)
+                        .wrapping_add(start as u64)
+                } else {
+                    v.generation
+                };
+                (v.current, v.pitch, v.velocity, generation)
+            })
     }
     pub(super) fn block_note_capacity(&self) -> usize {
         self.voices.len() + 128
+    }
+    pub(super) fn carries_clip_releases(&self) -> bool {
+        self.clip_release_slots != 0
     }
     pub fn needs_envelope_history(&self) -> bool {
         self.envelope_history
@@ -2216,6 +2467,12 @@ impl MidiTrackRuntime {
         self.loop_wrapped = false;
         self.audition_gate = None;
         self.tail_clip_gain = 1.0;
+        self.clip_release_offset = 0;
+        self.reuse_release_bank_after_wrap = false;
+        self.clip_release_fault = false;
+        for bank in &mut self.detached_releases {
+            bank.age = None;
+        }
         self.carried_stop_gain = None;
         self.shared.reset();
         self.beat_stopped = false;
@@ -2366,7 +2623,9 @@ impl MidiTrackRuntime {
         // Scheduled notes are frozen while paused/stopped; only the live reserve advances.
         let mut scheduled = std::mem::take(&mut self.voices);
         std::mem::swap(&mut self.voices, &mut self.live_voices);
+        let release_slots = std::mem::take(&mut self.clip_release_slots);
         let sample = self.voice_sample::<SKIP_IDLE_MIX>(frame, None, 1.0, advance_voices);
+        self.clip_release_slots = release_slots;
         std::mem::swap(&mut self.voices, &mut self.live_voices);
         std::mem::swap(&mut self.voices, &mut scheduled);
         if self.main_remaining > 0 {
@@ -2386,6 +2645,7 @@ impl MidiTrackRuntime {
         sample
     }
     pub fn begin_note_audition(&mut self, pitch: u8) {
+        self.clip_release_slots = 0;
         // The isolated preview keeps prepared voices/banks but bypasses clip scheduling.
         self.clips.clear();
         self.clip_ranges = super::schedule::Ranges::new(std::iter::empty());
@@ -2422,6 +2682,7 @@ impl MidiTrackRuntime {
     }
 
     pub fn begin_finite_audition(&mut self, gate: u64) {
+        self.clip_release_slots = 0;
         // Chords and automatic Beat previews prepare simultaneous, equal-length
         // notes at frame zero. Their gate can be shorter than the trigger length.
         if let Some(clip) = self.clips.first() {
@@ -2458,10 +2719,78 @@ impl MidiTrackRuntime {
 
     /// Release note gates at a continuous wrap while retaining source/release state.
     pub fn wrap_loop(&mut self) {
-        self.release_at_wrap();
+        self.reuse_release_bank_after_wrap = false;
+        let close = self.clip_release_slots != 0
+            && self.last_clip.is_some_and(|id| {
+                let destination = self
+                    .clip_ranges
+                    .at(self.clip_release_loop_start)
+                    .map(|index| self.clips[index].clip.id);
+                destination != Some(id)
+                    || self.clips.iter().any(|clip| {
+                        clip.clip.id == id && clip.clip.end() == self.clip_release_loop_end
+                    })
+            });
+        if close {
+            self.close_release_clip();
+        } else {
+            self.reuse_release_bank_after_wrap = self.last_clip.is_some();
+            self.release_at_wrap();
+        }
         self.last_clip = None;
         self.loop_wrapped = true;
     }
+    pub(super) fn clip_release_fault(&self) -> bool {
+        self.clip_release_fault
+    }
+
+    pub(super) fn release_capacity_exceeded(&self) -> bool {
+        self.clip_release_capacity_exceeded
+    }
+
+    fn close_release_clip(&mut self) {
+        let start = self.clip_release_offset;
+        if let Some(voices) = self
+            .voices
+            .get_mut(start..start.saturating_add(self.clip_release_slots))
+        {
+            self.shared.end();
+            for voice in voices.iter_mut().filter(|voice| !voice.sleeping) {
+                voice.end_note();
+                voice.arrangement_tail = true;
+                for layer in &mut voice.layers {
+                    layer.one_shot = false;
+                }
+            }
+            if let Some(bank) = self
+                .detached_releases
+                .get_mut(start / self.clip_release_slots)
+            {
+                bank.capture(&self.shared);
+                for voice in voices {
+                    if voice.shared_release_age() != bank.age {
+                        voice.shared_release_eligible = false;
+                    }
+                }
+            }
+        }
+    }
+
+    fn select_release_clip_bank(&mut self) {
+        self.clip_release_offset = self
+            .voices
+            .chunks_exact(self.clip_release_slots)
+            .position(|bank| bank.iter().all(|voice| voice.sleeping))
+            .map_or(self.voices.len(), |index| index * self.clip_release_slots);
+        self.clip_release_fault |= self.clip_release_offset == self.voices.len();
+        if let Some(bank) = self
+            .detached_releases
+            .get_mut(self.clip_release_offset / self.clip_release_slots)
+        {
+            bank.age = None;
+        }
+    }
+
     fn release_at_wrap(&mut self) {
         self.end_scheduled_gates();
         let gain = self.previous_stop_gain;
@@ -2665,8 +2994,12 @@ impl MidiTrackRuntime {
         let live_gain = if self.live_active() { 1.0 } else { 0.0 };
         let wrapped = self.loop_wrapped;
         let retain_tails = loop_region.is_some();
-        let clip_position = self.clip_ranges.at(frame).map(|index| {
+        let carries_clips = self.clip_release_slots != 0;
+        let clip_position = self.clip_ranges.at(frame).and_then(|index| {
             let clip = &self.clips[index].clip;
+            if carries_clips && clip.length_frames < 2 {
+                return None;
+            }
             let local =
                 self.clock
                     .sample_reference_position(clip.start_frame, frame, self.tempo_bpm);
@@ -2674,8 +3007,17 @@ impl MidiTrackRuntime {
                 (u128::from(local) + u128::from(repeat.phase_frame))
                     / u128::from(repeat.length_frames)
             });
-            (index, local, pass)
+            Some((index, local, pass))
         });
+        let changes_clip = clip_position.map(|(i, _, _)| self.clips[i].clip.id) != self.last_clip;
+        if carries_clips && changes_clip {
+            if self.last_clip.is_some() {
+                self.close_release_clip();
+            }
+            if clip_position.is_some() && !self.reuse_release_bank_after_wrap {
+                self.select_release_clip_bank();
+            }
+        }
         let repeat_wrapped = clip_position.is_some_and(|(index, _, pass)| {
             self.last_clip == Some(self.clips[index].clip.id) && pass > self.last_repeat_pass
         });
@@ -2704,10 +3046,27 @@ impl MidiTrackRuntime {
         let sample = if let Some((index, local_reference, repeat_pass)) = clip_position {
             // Preserve the wrap marker across a leading gap until scheduling resumes.
             self.loop_wrapped = false;
+            self.reuse_release_bank_after_wrap = false;
             let prepared = &self.clips[index];
             let clip = &prepared.clip;
             clip_gain = linear_gain(clip.gain_db);
             self.tail_clip_gain = clip_gain;
+            self.clip_fade_in = 1.0;
+            self.clip_fade_out = 1.0;
+            if carries_clips && !retain_tails {
+                let length = clip.length_frames;
+                let local = frame - clip.start_frame;
+                let ramp = u64::from(self.sample_rate_hz / 200)
+                    .max(1)
+                    .min(length / 2)
+                    .max(1);
+                self.clip_fade_in = if length < 2 {
+                    0.0
+                } else {
+                    (local as f32 / ramp as f32).min(1.0)
+                };
+                self.clip_fade_out = ((length - 1 - local) as f32 / ramp as f32).min(1.0);
+            }
             let position = clip.source_frame(local_reference);
             let occurrence = |event: &NoteEvent| {
                 let start_ref = i128::from(local_reference)
@@ -2755,7 +3114,10 @@ impl MidiTrackRuntime {
                     .next_event
                     .checked_sub(1)
                     .map_or_else(Default::default, |i| prepared.note_states[i]);
-                let preserve_live_release = if self.clock.is_constant() {
+                let chase_prefix = !carries_clips || frame > clip.start_frame;
+                let preserve_live_release = if !chase_prefix {
+                    false
+                } else if self.clock.is_constant() {
                     self.shared.reconstruct(state, position)
                 } else {
                     let source_zero = self.clock.frame_for_signed_reference(
@@ -2782,7 +3144,23 @@ impl MidiTrackRuntime {
                             .min(i128::from(u64::MAX)) as u64,
                     )
                 };
-                for (slot, voice) in self.voices.iter_mut().enumerate() {
+                let reset_start = if carries_clips {
+                    self.clip_release_offset
+                } else {
+                    0
+                };
+                let reset_count = if carries_clips {
+                    self.clip_release_slots
+                } else {
+                    self.voices.len()
+                };
+                for (slot, voice) in self
+                    .voices
+                    .iter_mut()
+                    .skip(reset_start)
+                    .take(reset_count)
+                    .enumerate()
+                {
                     voice.reset();
                     let event = prepared.slot_starts.get(slot).and_then(|starts| {
                         let next = starts.partition_point(|&i| prepared.events[i].frame <= source);
@@ -2792,13 +3170,20 @@ impl MidiTrackRuntime {
                         let (pitch, velocity) = event.on.unwrap();
                         let pitch = clip_pitch(pitch, clip.transpose);
                         let (absolute_start, absolute_end, duration) = occurrence(event);
+                        if !chase_prefix {
+                            if i128::from(frame) >= absolute_end {
+                                continue;
+                            }
+                            self.shared.event(true, Some(duration));
+                        }
                         let elapsed = u64::try_from((i128::from(frame) - absolute_start).max(0))
                             .unwrap_or(u64::MAX);
                         let start = 0;
                         let end = duration;
                         voice.sampler_tempo(self.clock.tempo_at(absolute_start.max(0) as u64));
                         voice.note_on(event.note, pitch, velocity, duration);
-                        voice.pitch_index = Some(event.pitch_index);
+                        voice.clip_gain = clip_gain;
+                        voice.scheduled_pitch = Some(prepared.scheduled_pitch(index, event));
                         voice.advance_envelopes(elapsed.min(end).saturating_sub(start));
                         voice.reconstructed_at = start;
                         if i128::from(frame) >= absolute_end {
@@ -2832,7 +3217,15 @@ impl MidiTrackRuntime {
                     .get(self.next_event)
                     .filter(|e| e.frame <= source)
                 {
-                    let voice = &mut self.voices[event.slot];
+                    let offset = if carries_clips {
+                        self.clip_release_offset
+                    } else {
+                        0
+                    };
+                    let Some(voice) = self.voices.get_mut(offset.saturating_add(event.slot)) else {
+                        self.next_event += 1;
+                        continue;
+                    };
                     if let Some((pitch, velocity)) = event.on {
                         self.beat_stopped = false;
                         self.carried_stop_gain = None;
@@ -2857,20 +3250,13 @@ impl MidiTrackRuntime {
                             velocity,
                             duration,
                         );
-                        voice.pitch_index = Some(event.pitch_index);
+                        voice.clip_gain = clip_gain;
+                        voice.scheduled_pitch = Some(prepared.scheduled_pitch(index, event));
                     } else if voice.current == Some(event.note) {
                         voice.end_note();
                         self.shared.event(false, None);
                     }
                     self.next_event += 1;
-                }
-            }
-            for voice in &mut self.voices {
-                if (voice.current.is_some() || voice.active_last_sample)
-                    && let Some(pitch) = voice.pitch_index.and_then(|i| prepared.pitches.get(i))
-                {
-                    let (pitch, preview) = pitch.input.read(pitch.base);
-                    voice.retune_pitch(clip_pitch(pitch, clip.transpose), preview);
                 }
             }
             self.last_clip = Some(clip.id);
@@ -2912,7 +3298,7 @@ impl MidiTrackRuntime {
             // Retained voices remain continuous at the repeat seam. Voice
             // retriggers have their own transition, and the clip keeps its edge fades.
             let fade = stop_gain
-                * if retain_tails {
+                * if retain_tails || carries_clips {
                     1.0
                 } else {
                     clip.fades.gain(
@@ -2923,7 +3309,10 @@ impl MidiTrackRuntime {
                 };
             self.voice_sample::<false>(frame, loop_region, fade, true)
         } else {
-            if self.last_clip.take().is_some() {
+            if carries_clips {
+                self.clip_fade_in = 0.0;
+            }
+            if self.last_clip.take().is_some() && !carries_clips {
                 if retain_tails {
                     self.end_scheduled_gates();
                 } else {
@@ -2945,11 +3334,21 @@ impl MidiTrackRuntime {
             self.main_remaining -= 1;
         }
         let sample = std::array::from_fn(|ch| {
-            sample[ch] * self.main_gain[ch] * if live_gain > 0.0 { 1.0 } else { clip_gain }
+            sample[ch]
+                * self.main_gain[ch]
+                * if carries_clips || live_gain > 0.0 {
+                    1.0
+                } else {
+                    clip_gain
+                }
         });
-        self.block_output_gain = self
-            .main_gain
-            .map(|v| v * if live_gain > 0.0 { 1.0 } else { clip_gain });
+        self.block_output_gain = self.main_gain.map(|v| {
+            v * if carries_clips || live_gain > 0.0 {
+                1.0
+            } else {
+                clip_gain
+            }
+        });
         // Read-only pre-track monitoring: regular buses include clip gain; Output
         // includes its own gain/pan and clip gain. No monitor changes the audio sum.
         let regular = self.layer_samples.len();
@@ -2957,7 +3356,8 @@ impl MidiTrackRuntime {
             let reading = if index == regular {
                 sample
             } else {
-                bus.meter_sample.map(|v| v * clip_gain)
+                bus.meter_sample
+                    .map(|v| v * if carries_clips { 1.0 } else { clip_gain })
             };
             for (peak, value) in bus.peak.iter_mut().zip(reading) {
                 *peak = peak.max(value.abs());
@@ -3542,6 +3942,7 @@ mod restart_index_tests {
                             velocity,
                             event.duration_frames,
                         );
+                        voice.scheduled_pitch = Some(prepared.scheduled_pitch(0, event));
                     } else if voice.current == Some(event.note) {
                         voice.end_note();
                     }

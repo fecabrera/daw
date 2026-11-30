@@ -685,6 +685,69 @@ mod tests {
         assert_eq!(pump(&mut callback, 500), 0.0);
     }
     #[test]
+    fn note_off_releases_in_each_transport_state_and_panic_fades_early() {
+        for routed in [false, true] {
+            for (playing, paused) in [(false, false), (true, true), (true, false)] {
+                let (mut callback, mut sender, tracks) = fixture();
+                let track = tracks[0];
+                let mut plan = callback.renderer.plan.clone();
+                let instrument = plan.project.instrument_settings_mut(track).unwrap();
+                let layer = &mut instrument.layers[0];
+                let layer_id = layer.id;
+                layer.amplitude.install(true);
+                let contour = layer.amplitude.contour.as_mut().unwrap();
+                contour.release.time_ms = 500.0;
+                contour.release.shape = daw_core::CurveShape::Linear;
+                if routed {
+                    assert!(instrument.split_amplitude_envelope(layer_id));
+                }
+                let meters = tracks
+                    .iter()
+                    .map(|id| (*id, Arc::new(StereoMeter::default())))
+                    .collect();
+                *callback.renderer = crate::PreparedRenderer::new(plan, &meters);
+                if playing {
+                    callback.renderer.play();
+                }
+                if paused {
+                    callback.renderer.pause();
+                }
+                sender
+                    .send(MidiAction::Route {
+                        track,
+                        enabled: true,
+                    })
+                    .unwrap();
+                let token = Id::new_v4();
+                let attack = MidiAction::ChannelAttack {
+                    token,
+                    pitch: 69,
+                    velocity: 127,
+                    channel: 0,
+                };
+                sender.send(attack).unwrap();
+                assert!(pump(&mut callback, 4800) > 0.03);
+                sender.send(MidiAction::Release { token }).unwrap();
+                pump(&mut callback, 4800);
+                assert!(
+                    pump(&mut callback, 480) > 0.03,
+                    "normal off retains the contour"
+                );
+                pump(&mut callback, 26_400);
+                assert_eq!(pump(&mut callback, 480), 0.0);
+                sender.send(attack).unwrap();
+                assert!(pump(&mut callback, 4800) > 0.03);
+                sender.panic();
+                pump(&mut callback, 960);
+                assert_eq!(
+                    pump(&mut callback, 480),
+                    0.0,
+                    "panic releases with a short fade"
+                );
+            }
+        }
+    }
+    #[test]
     fn count_in_holds_the_playhead_and_records_beyond_an_empty_arrangement() {
         let (mut callback, mut sender, tracks) = fixture();
         sender

@@ -64,7 +64,8 @@ Cancel is no longer available once the complete result is being published.
 
 - Bounce includes releases and effect tails, with at most 10 seconds after the
   last requested clip. Sources or effects without a finite tail bound use that
-  ceiling. After rendering, Bounce removes the unused ending and keeps a short
+  ceiling. Instrument envelope releases and effect tails can continue into
+  the tail window. After rendering, Bounce removes the unused ending and keeps a short
   final fade without shortening the requested clips or their internal gaps.
   Late echoes within the window remain included. Routing audio can require a
   longer ending than the visible main waveform. This normal behavior produces

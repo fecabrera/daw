@@ -518,6 +518,15 @@ impl Renderer {
                 )
             })
             .collect();
+        if midi
+            .iter()
+            .flatten()
+            .any(|runtime| runtime.release_capacity_exceeded())
+        {
+            return Err(daw_plugin_host::Error::Invalid(
+                "MIDI clip releases exceed the prepared voice budget".into(),
+            ));
+        }
         // Prepare source identity off the callback. Mixer/source control changes need only
         // parameter ramps; restarting the output transition would modulate a held sample.
         use std::hash::{Hash, Hasher};
@@ -1695,15 +1704,38 @@ impl Renderer {
             .any(|runtime| runtime.audition_active())
     }
 
+    pub fn midi_clip_release_fault(&self) -> bool {
+        self.midi
+            .iter()
+            .flatten()
+            .any(midi::MidiTrackRuntime::clip_release_fault)
+    }
+
     pub fn hosted_fault(&self) -> Option<Id> {
         self.hosted.as_ref().and_then(|g| g.fault())
     }
     /// Conservative tail from measured native metadata and portable units.
     pub fn offline_tail_frames(&self) -> u64 {
+        self.offline_tail_frames_at(self.plan.project.end())
+    }
+
+    pub fn offline_tail_frames_at(&self, end: u64) -> u64 {
+        let midi_tail = self
+            .plan
+            .project
+            .tracks
+            .iter()
+            .zip(&self.midi)
+            .filter(|(_, runtime)| runtime.as_ref().is_some_and(|r| r.carries_clip_releases()))
+            .map(|(track, _)| {
+                bounce::midi_clip_release_bound(track, end, self.plan.project.sample_rate_hz)
+            })
+            .max()
+            .unwrap_or(0);
         self.plan
             .project
             .all_effects()
-            .fold(0u64, |sum, e| {
+            .fold(midi_tail, |sum, e| {
                 sum.saturating_add(e.unit.tail_frames(self.plan.project.sample_rate_hz))
             })
             .saturating_add(
@@ -1821,12 +1853,31 @@ impl Renderer {
             *self = next;
             return Ok(());
         }
+        if frame != 0
+            && self
+                .midi
+                .iter()
+                .flatten()
+                .any(|r| r.carries_clip_releases())
+        {
+            self.prepare_transport(TransportState {
+                frame,
+                ..self.transport_state()
+            });
+            self.transition_from = self.previous;
+            self.transition = (self.plan.project.sample_rate_hz / 200).max(1);
+        } else {
+            self.reset_seek(frame);
+        }
+        Ok(())
+    }
+
+    fn reset_seek(&mut self, frame: u64) {
         self.reset_processing();
         self.playhead = frame;
         self.prime_latency(self.playing || self.paused, true);
         self.transition_from = self.previous;
         self.transition = (self.plan.project.sample_rate_hz / 200).max(1);
-        Ok(())
     }
     /// Control-worker only; memory is included in renderer admission.
     pub fn prepare_live_midi(&mut self) {
@@ -1931,7 +1982,7 @@ impl Renderer {
         self.playing = false;
         self.paused = false;
         if let Some(start) = self.playback_start.take() {
-            self.seek(start);
+            self.reset_seek(start);
         } else if live_was_active {
             self.transition_from = self.previous;
             self.transition = (self.plan.project.sample_rate_hz / 200).max(1);

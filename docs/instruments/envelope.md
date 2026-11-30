@@ -51,8 +51,10 @@ The Envelope lane offers all three modes. Shared track effects cannot use Per no
 Retrigger and Legato start Release after the last held note ends. Release starts
 from the current level, even during Attack or Decay. When a MIDI or beat clip
 repeats, held notes enter Release and existing tails continue into the next pass.
-A new note can replace a tail if it reuses the same voice. The end of the clip
-or sample can still end the sound before Release finishes.
+A new note can replace a tail at an internal repeat seam. At an ordinary
+MIDI clip edge, held notes enter Release and their tails continue. Route the
+Envelope to Amplitude to shape the layer’s volume through note-off. A sample
+can run out before the release finishes.
 
 Turning an Envelope off removes its contribution while retaining its settings. Removing it retains settings and connections for restoration from the catalog. Use the receiving connection's Amount and power controls to adjust or disable its effect on a particular parameter.
 

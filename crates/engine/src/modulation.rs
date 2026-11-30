@@ -199,6 +199,91 @@ pub(crate) struct SharedControls {
     release_frames: u64,
     transport_clock: super::lfo::TransportClock,
 }
+/// A clip can end while its instrument-wide Envelope is in Release. Keep
+/// that state separate from the shared Envelope that receives the next note.
+#[derive(Clone)]
+pub(crate) struct DetachedRelease {
+    controls: Vec<Control>,
+    pub values: Vec<ModulationValue>,
+    pub age: Option<u64>,
+}
+impl DetachedRelease {
+    pub fn new(shared: &SharedControls) -> Self {
+        Self {
+            controls: shared.controls.clone(),
+            values: shared.values.clone(),
+            age: None,
+        }
+    }
+    pub fn heap_bytes(&self) -> u64 {
+        use daw_unit_core::memory::vec_bytes;
+        vec_bytes(&self.values)
+            + vec_bytes(&self.controls)
+            + self
+                .controls
+                .iter()
+                .map(|control| vec_bytes(&control.routes))
+                .sum::<u64>()
+    }
+    pub fn compatible(&self, other: &Self) -> bool {
+        self.values.len() == other.values.len()
+            && self.controls.len() == other.controls.len()
+            && self.controls.iter().zip(&other.controls).all(|(a, b)| {
+                a.source == b.source && a.mode == b.mode && a.routes.len() == b.routes.len()
+            })
+    }
+    pub fn retarget(&mut self, prepared: &mut Self) {
+        for (old, next) in self.controls.iter_mut().zip(&mut prepared.controls) {
+            old.retarget(next);
+        }
+    }
+    pub fn capture(&mut self, shared: &SharedControls) {
+        self.age = None;
+        if shared.held != 0
+            || shared.live_release
+            || shared.controls.iter().all(|c| c.envelope.is_idle())
+        {
+            return;
+        }
+        self.age = Some(shared.release_frames);
+        self.values.copy_from_slice(&shared.values);
+        for (target, source) in self.controls.iter_mut().zip(&shared.controls) {
+            target.envelope = source.envelope.clone();
+            target.output = source.output.clone();
+            target.routes.clone_from_slice(&source.routes);
+        }
+    }
+    pub fn tick(&mut self, shared: &SharedControls, context: ModulationSourceContext) {
+        let Some(age) = &mut self.age else { return };
+        *age = age.saturating_add(1);
+        self.values[self.controls.len()..].copy_from_slice(&shared.values[self.controls.len()..]);
+        for &slot in &shared.order {
+            if let Some(control) = self.controls.get_mut(slot) {
+                let mut value = control.tick(
+                    &[],
+                    &self.values,
+                    daw_unit_core::ModulationContext {
+                        shared_sources: Some(&shared.index),
+                        frame: context.frame,
+                        tempo_bpm: context.tempo_bpm,
+                        musical: context.musical,
+                        ..Default::default()
+                    },
+                );
+                value.release_age = Some(*age);
+                self.values[slot] = value;
+            }
+        }
+        if self
+            .controls
+            .iter()
+            .all(|control| control.envelope.is_idle())
+        {
+            self.age = None;
+        }
+    }
+}
+
 impl SharedControls {
     pub fn heap_bytes(&self) -> u64 {
         use daw_unit_core::memory::vec_bytes;

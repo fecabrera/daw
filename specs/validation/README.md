@@ -2,6 +2,69 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## MIDI envelope releases beyond clip ends, 2026-11-30
+
+The engine regression checked a note-off before, at, and beyond the clip edge
+at all six project rates. Zero, short, and ten-second releases matched the
+offline output within the same range. The dry-only trim fixture retained its
+edge cutoff. Adjacent clip tests retained both already-releasing and held
+Retrigger and Legato cohorts under the next clip's onset and different gain.
+An exact seek into the overlap reproduced the continuously rendered PCM.
+The Float32 export fixture matched arrangement playback sample for sample
+for both an explicit range beyond the clip and Include Tail.
+
+The existing repeat, wrap pitch, publication, isolated audition, and MIDI
+input checks cover their separate paths. Native listening, MIDI hardware,
+and device latency remain untested.
+
+Formatting, strict workspace Clippy, CLI smoke checks, and signature
+verification for the rebuilt macOS debug app passed. The debug and release
+workspace suites each passed 3,907 tests and ignored 25. Both suites excluded
+22 native Audio Unit registration cases. The focused MIDI integration suite
+passed 116 tests, and the engine unit suite passed 65 tests.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Envelope release pitch across transport wraps, 2026-11-30
+
+A two-clip regression failed on the outgoing release before the fix. After the
+fix, changing a later note in the destination clip left the outgoing PCM
+identical through the wrap. The new attack still used the edited pitch. The
+regression covered private and routed contours, a Gate Sampler, an optional
+leading gap, differing clip transpose, and compatible pitch publication. The
+sample and publication checks detected no callback allocation. The MIDI engine
+integration suite passed all 115 tests. It also checked ordinary clip ends for
+zero, short, and ten-second release at all six project rates, and confirmed
+that project validation rejects custom MIDI clip fades.
+
+The output MIDI suite passed 10 tests. Bounded input commands carried both
+contour forms through normal note-off while stopped, paused, and playing.
+Panic faded both forms early. The project audition suite passed 10 tests.
+Both contour forms remained audible late in the one-second piano-roll window
+and finished at zero. Existing audition tests covered quick clicks and held
+notes at all six rates.
+
+Separate renderer probes confirmed that a prepared live-only handoff can lose
+a shared Legato release and that a zero-amplitude live voice can change the
+arranged mix when a non-unity clip gain feeds layer Drive. The Monitor On wet
+tail probe measured the same peak with and without an explicit route in its
+fixture. These probes did not change routing or shared envelope ownership.
+Native listening, MIDI devices, and pointer timing remain untested.
+
+Formatting, strict workspace Clippy, CLI smoke checks and signature
+verification for the rebuilt macOS debug app passed. The workspace debug and
+release runs each passed 3,905 tests, ignored 25 and excluded 22 native Audio
+Unit registration cases. The suites included Bounce, range export, transport
+cache and memory admission, and headless pointer release outside the editor.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Oscillator header menu, 2026-11-30
 
 The headless Instrument test found a divider between Disable and Remove

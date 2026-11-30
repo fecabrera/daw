@@ -78,7 +78,7 @@ During playback, dragging notes up or down retunes their playing voices, includi
 
 The circular **Headphones** button centered in the blank area left of the lower MIDI ruler turns note audition on or off. It starts off. When on, press a piano key to hear it through the selected track’s instrument and effects. With playback stopped, pressing an existing note also auditions it. Drawing a new note starts its preview on press; the note edit still commits on release. While playback is stopped, dragging a note up or down follows its snapped pitch. A changed pitch replaces the previous preview; staying on the same pitch, moving only in time, or resizing an edge does not restart it. Drawing uses the snapped pitch; clip-note previews include clip transpose. Piano keys play their displayed pitch.
 
-Previews use velocity 100 and sustain while the mouse button is held. Releasing sends note-off, even outside the editor. A quick click keeps the previous minimum gate of one beat, capped at half a second. The instrument’s release and effect tails can continue for up to one second. A new preview replaces the previous one. Stop, Escape, turning audition off, leaving Editor, changing tracks, losing window focus, or blocked editing cancels it. Sample-based instruments can need preparation time. Empty instruments remain silent. Mute silences the direct preview path; sends follow the normal [send routing](../editing/track-sends.md), including its mute behavior. Previews retain group, Return and Master processing; unrelated clips do not play. Audition itself does not change the project or move the playhead. The toggle is temporary UI state.
+Previews use velocity 100 and sustain while the mouse button is held. Releasing sends note-off, even outside the editor. A quick click keeps the previous minimum gate of one beat, capped at half a second. The one-second window after note-off includes both the instrument release and effect tails. Longer tails fade out at the end of that window. A new preview replaces the previous one. Stop, Escape, turning audition off, leaving Editor, changing tracks, losing window focus, or blocked editing cancels it. Sample-based instruments can need preparation time. Empty instruments remain silent. Mute silences the direct preview path; sends follow the normal [send routing](../editing/track-sends.md), including its mute behavior. Previews retain group, Return and Master processing; unrelated clips do not play. Audition itself does not change the project or move the playhead. The toggle is temporary UI state.
 
 ## Add sound
 
@@ -92,7 +92,11 @@ See [Oscillator](../instruments/oscillator.md), [Sampler](../instruments/sampler
 
 An [Envelope](../instruments/envelope.md) shapes a parameter across Attack, Decay, Sustain, and Release. Its guide explains Time/Note timing and Per note, Retrigger, and Legato modes. Connect it through the receiving unit's [modulation controls](../modulation/README.md).
 
-## MIDI clip repeats
+## MIDI clip releases and repeats
+
+An ordinary MIDI clip edge releases any held notes. Envelope-shaped releases
+can continue through a gap or beneath the next clip. Each release keeps its
+original clip pitch and gain. The clip keeps its saved length.
 
 During MIDI clip repeats and transport looping, instrument releases and one-shot
 samples continue across the seam. New notes can replace a tail if they reuse

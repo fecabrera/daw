@@ -12,7 +12,9 @@ Use **Shape** or the Attack, Decay, Sustain, and Release controls to edit the
 contour. **Time** sets Attack and Decay in milliseconds. **Note** sets them as
 fractions of the triggering note's duration. Live notes with unknown duration
 use the saved Time values. Release always uses milliseconds and starts from
-the current level at note-off.
+the current level at note-off. In the arrangement, the clip edge releases any note still held. The release
+can continue through a gap, beneath the next clip, or beyond the last clip.
+A sample can run out before the release finishes.
 
 The defaults are a 5 ms attack, 100 ms decay, 80% sustain, and 200 ms release.
 Use the layer Gain to adjust overall loudness. The contour shapes audio

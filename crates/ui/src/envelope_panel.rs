@@ -291,7 +291,10 @@ pub(super) fn body(
                                 icons::COMPACT_BUTTON_SIZE
                             };
                             rows::centered(ui, footer_height, |ui| {
-                                rows::unit_label(ui, name);
+                                let label = rows::unit_label(ui, name);
+                                if name == "Release" {
+                                    label.on_hover_text("Release starts at note-off. Release can continue past a MIDI clip. A sample can end sooner. Piano-roll audition allows up to one second after note-off.");
+                                }
                             });
                         })
                         .inner
