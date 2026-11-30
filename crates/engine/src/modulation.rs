@@ -71,6 +71,18 @@ impl Control {
         self.output.retarget(&next.output);
         daw_unit_core::retarget_modulation_routes(&mut self.routes, &mut next.routes);
     }
+    pub fn matches_contour(&self, other: &Self) -> bool {
+        self.envelope.settings() == other.envelope.settings()
+            && self
+                .routes
+                .iter()
+                .map(|route| route.settings)
+                .eq(other.routes.iter().map(|route| route.settings))
+    }
+    pub fn transfer_contour_to(&mut self, next: &mut Self) {
+        std::mem::swap(&mut self.envelope, &mut next.envelope);
+        std::mem::swap(&mut self.routes, &mut next.routes);
+    }
     pub fn reset(&mut self) {
         self.envelope.reset();
         self.output.reset();

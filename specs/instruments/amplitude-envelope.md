@@ -47,3 +47,23 @@ slot ID and exposes the private contour controls through `unit.parameter`.
 Adding either Amplitude variant replaces the other in place and uses the
 new variant's defaults. The normal instrument edit makes the replacement
 one Undo step and preserves the layer's component order.
+
+## Split into Amplitude and Envelope
+
+The installed Amplitude Envelope header offers **Split into Amplitude and
+Envelope** in its context menu. Commit on menu activation through the
+normal instrument edit as one history entry. Keep the Amplitude slot and
+its power and collapse state. Add a new enabled Per note Envelope to the
+instrument-wide Envelope lane. Preserve the contour settings and every
+incoming route, including identity, source, amount, order, and power.
+Install one enabled +1 route from the new provider to the plain Amplitude
+at Level 0.
+
+The renderer recognizes the equivalent split and its reversal using the
+prepared source identity, envelope settings, and input routes. Preserve
+the per-voice contour and route state, source phase, and bypass ramp.
+Switch the Amplitude Level to the equivalent target at handoff. Transfer
+prepared owners without allocation or retirement on the callback.
+Apply the same handoff to live MIDI carried into prepared transport.
+An ordinary component replacement continues to use the existing
+incompatible-layout path.

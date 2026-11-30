@@ -1747,6 +1747,107 @@ fn amplitude_envelope_matches_a_full_depth_per_note_route_without_allocating() {
 }
 
 #[test]
+fn splitting_and_restoring_amplitude_envelope_preserves_held_and_releasing_notes() {
+    for (live, prepared_transport) in [(false, false), (true, false), (true, true)] {
+        for releasing in [false, true] {
+            let mut original = plan(Waveform::Sine, 48_000);
+            let track = &mut original.project.tracks[0];
+            let track_id = track.id;
+            if live {
+                track.clips.clear();
+            }
+            let instrument = track.instrument.as_mut().unwrap();
+            let source = EnvelopeInstance::default();
+            let mut route = Modulation::new(ModulationParameter::EnvelopeSustain);
+            route.source = Some(ModulationSourceId {
+                layer: instrument.envelope_lane.id,
+                unit: source.id,
+            });
+            route.amount = -0.25;
+            instrument.envelope_lane.envelopes.push(source);
+            let layer = &mut instrument.layers[0];
+            let layer_id = layer.id;
+            layer.amplitude.install(true);
+            layer.amplitude.contour.as_mut().unwrap().release.time_ms = 600.0;
+            layer.amplitude.modulations.push(route);
+
+            let prepare = |plan| {
+                let mut renderer = Renderer::new(plan);
+                if live {
+                    renderer.prepare_live_midi();
+                }
+                renderer
+            };
+            let mut active = prepare(original.clone());
+            let mut reference = prepare(original.clone());
+            let note = Id::new_v4();
+            for renderer in [&mut active, &mut reference] {
+                renderer.play();
+                if live {
+                    renderer.live_midi_route(track_id, true);
+                    assert!(renderer.live_midi_note(note, Some((75, 100))));
+                }
+                let first = if !live && releasing { 49_000 } else { 15_000 };
+                for _ in 0..first {
+                    renderer.next_sample();
+                }
+                if live && releasing {
+                    renderer.live_midi_note(note, None);
+                    for _ in 0..1000 {
+                        renderer.next_sample();
+                    }
+                }
+            }
+            let mut split = original.clone();
+            assert!(
+                split.project.tracks[0]
+                    .instrument
+                    .as_mut()
+                    .unwrap()
+                    .split_amplitude_envelope(layer_id)
+            );
+            split.project.validate().unwrap();
+
+            for (index, plan) in [split, original].into_iter().enumerate() {
+                let mut next = prepare(plan);
+                assert!(next.can_inherit_without_preroll(&active));
+                if prepared_transport {
+                    next.play();
+                    for _ in 0..active.playhead {
+                        next.next_sample();
+                    }
+                }
+                ALLOCATIONS.with(|count| count.set(0));
+                TRACK_ALLOCATIONS.with(|enabled| enabled.set(true));
+                if prepared_transport {
+                    next.inherit_live_midi(&mut active);
+                } else {
+                    next.inherit(&mut active);
+                }
+                let mut audible = false;
+                for _ in 0..1000 {
+                    let sample = next.next_sample();
+                    audible |= sample[0].abs() > 0.001;
+                    assert_eq!(
+                        sample,
+                        reference.next_sample(),
+                        "live={live}, releasing={releasing}, prepared={prepared_transport}"
+                    );
+                }
+                TRACK_ALLOCATIONS.with(|enabled| enabled.set(false));
+                assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+                assert!(audible);
+                if live && !releasing && index == 0 {
+                    next.live_midi_note(note, None);
+                    reference.live_midi_note(note, None);
+                }
+                active = next;
+            }
+        }
+    }
+}
+
+#[test]
 fn modulation_telemetry_tracks_processed_note_values_and_preserves_audio_without_allocations() {
     use daw_engine::ModulationTarget;
     let mut plan = plan(Waveform::Saw, 48_000);

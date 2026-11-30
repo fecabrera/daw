@@ -1,6 +1,10 @@
 use crate::{icons, knobs, modulation_panel, panels, rows};
 use daw_core::AmplitudeSettings;
 use egui::{Ui, Vec2};
+pub(super) struct Unit {
+    pub panel: panels::UnitResponse<Option<crate::envelope_panel::Body>>,
+    pub split: bool,
+}
 pub(super) fn unit(
     ui: &mut Ui,
     settings: &mut AmplitudeSettings,
@@ -8,7 +12,8 @@ pub(super) fn unit(
     height: f32,
     compact: bool,
     live: Option<daw_engine::ModulationSnapshot>,
-) -> Option<panels::UnitResponse<Option<crate::envelope_panel::Body>>> {
+    can_split: bool,
+) -> Option<Unit> {
     if !settings.present {
         return None;
     }
@@ -125,9 +130,20 @@ pub(super) fn unit(
         )
         .inner;
     let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
-    crate::menus::ContextMenu::new(&result.header).show(|ui| {
+    let menu = crate::menus::ContextMenu::new(&result.header).show(|ui| {
         if let Some(menu) = &power_menu {
             menu.show(ui);
+        }
+        if settings.contour.is_some()
+            && ui
+                .add_enabled(
+                    can_split && ui.input(|input| input.focused),
+                    egui::Button::new("Split into Amplitude and Envelope"),
+                )
+                .clicked()
+        {
+            ui.close();
+            return true;
         }
         let remove = if settings.contour.is_some() {
             "Remove amplitude envelope"
@@ -138,13 +154,26 @@ pub(super) fn unit(
             settings.present = false;
             ui.close();
         }
+        false
     });
-    if power_menu
+    let split = menu.is_some_and(|menu| menu.inner);
+    if split {
+        // The combined header and the popup disappear. Clear their focus before
+        // publishing the replacement so accessibility never references a stale ID.
+        ui.memory_mut(|memory| {
+            if let Some(id) = memory.focused() {
+                memory.surrender_focus(id);
+            }
+        });
+    } else if power_menu
         .as_ref()
         .is_some_and(|menu| menu.action().is_some())
     {
         crate::unit_power::schedule_focus(ui, &result.header);
     }
 
-    Some(result)
+    Some(Unit {
+        panel: result,
+        split,
+    })
 }

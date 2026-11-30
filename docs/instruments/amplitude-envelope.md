@@ -27,3 +27,15 @@ until you add it again or install plain Amplitude in the same slot.
 Amplitude Envelope works with built-in sources on regular MIDI instrument
 layers. To match this contour with [Amplitude](amplitude.md), set Level to
 0% and connect a matching Per note Envelope at +100% Amount.
+
+## Split Amplitude and Envelope
+
+Right-click the **Amplitude Envelope** header and choose **Split into
+Amplitude and Envelope**. The new Per note Envelope appears in the
+instrument’s Envelope lane with the same contour and incoming modulation
+connections. The layer’s Amplitude stays in its slot at 0% Level, with a
++100% connection from the new Envelope. The original power setting stays
+on Amplitude.
+
+Held and releasing notes continue through the split. Use Undo once to
+restore the combined unit.

@@ -17205,3 +17205,24 @@ glide estimator. See the [revision-8 specification](../audio/timestretch.md#long
   Level to 100%, and Undo restored 0%. Amount reset from +100% to 0% and
   changed to −1% with the Down arrow. Native drag and device listening,
   and Windows and Linux runs remain unverified.
+
+## Amplitude Envelope split — 2026-11-29
+
+- The context-menu regression verifies that the split copies the contour
+  settings and keeps the incoming route identity, source, and amount. It
+  checks one-step Undo, Redo, and preservation of the Amplitude slot and
+  power. The final UI suite passed all 1,135 enabled tests in both profiles.
+- The engine compared split and Undo against uninterrupted playback at
+  48 kHz. Held and releasing notes matched sample for sample for
+  overlapping scheduled notes, live MIDI, and live MIDI carried into
+  prepared transport. Live note-off after the split reached the same
+  voice. The handoffs and comparison reported zero callback allocations.
+- A native macOS run exposed stale accessibility focus on the replaced
+  header. The split now clears focus before publishing the new layout.
+  The rebuilt signed app completed the split and one-step Undo with no
+  diagnostic error. It showed the separate Per note Envelope and 0% Level
+  before Undo restored the combined unit.
+- Strict workspace Clippy, formatting, and the CLI smoke suite passed on
+  macOS arm64. The debug and release workspace suites passed. The release
+  suite used LTO off and 16 codegen units. Both omit native AUv2 registration.
+  Device listening and Windows and Linux remain unverified.

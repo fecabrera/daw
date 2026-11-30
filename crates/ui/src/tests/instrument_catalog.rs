@@ -935,6 +935,103 @@ fn adding_plain_amplitude_replaces_amplitude_envelope_and_undo_restores_it() {
 }
 
 #[test]
+fn amplitude_envelope_context_menu_split_preserves_routes_in_one_undo_step() {
+    let (mut app, ctx, track, [layer, _]) = fixture(settings::ColorTheme::Dark);
+    let instrument = app.session.project.instrument_settings_mut(track).unwrap();
+    let provider = daw_core::EnvelopeInstance::default();
+    let mut incoming = daw_core::Modulation::new(daw_core::ModulationParameter::EnvelopeRelease);
+    incoming.source = Some(daw_core::ModulationSourceId {
+        layer: instrument.envelope_lane.id,
+        unit: provider.id,
+    });
+    incoming.amount = 0.5;
+    instrument.envelope_lane.envelopes.push(provider);
+    instrument.layers[0].collapsed = false;
+    let amplitude = &mut instrument.layers[0].amplitude;
+    amplitude.install(true);
+    amplitude.enabled = false;
+    amplitude.contour.as_mut().unwrap().release.time_ms = 412.0;
+    amplitude.modulations.push(incoming);
+    let before = instrument.clone();
+    app.history = None;
+    app.set_instrument_subview(crate::instrument_workspace::InstrumentSubview::Layer, &ctx);
+    let size = Vec2::new(1600.0, 800.0);
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("test-frame-size"), size));
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![]);
+    let (_, _, bounds) = app
+        .instrument_ui
+        .component_bounds
+        .iter()
+        .find(|(owner, unit, _)| {
+            *owner == layer && *unit == daw_core::InstrumentComponent::Amplitude
+        })
+        .expect("Amplitude Envelope header");
+    assert!(bounds.is_positive(), "{bounds:?}");
+    let header = bounds.center_bottom() - Vec2::new(0.0, 12.0);
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(header),
+                egui::Event::PointerButton {
+                    pos: header,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let split = super::envelope_units::label(&shapes, "Split into Amplitude and Envelope");
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&before)
+    );
+    click(&mut app, &ctx, split, false);
+    assert!(ctx.memory(|memory| memory.focused().is_none()));
+
+    let after = app
+        .session
+        .project
+        .instrument_settings(track)
+        .unwrap()
+        .clone();
+    let amplitude = &after.layers[0].amplitude;
+    let envelope = after.envelope_lane.envelopes.last().unwrap();
+    assert_eq!(
+        after.envelope_lane.envelopes.len(),
+        before.envelope_lane.envelopes.len() + 1
+    );
+    assert_eq!(
+        envelope.settings,
+        before.layers[0].amplitude.contour.unwrap()
+    );
+    assert_eq!(envelope.modulations, [incoming]);
+    assert_eq!(envelope.mode, daw_core::EnvelopeMode::PerNote);
+    assert!(envelope.enabled && envelope.present);
+    assert!(!amplitude.enabled && amplitude.present && amplitude.contour.is_none());
+    assert_eq!(amplitude.level, 0.0);
+    assert_eq!(amplitude.modulations.len(), 1);
+    assert_eq!(amplitude.modulations[0].amount, 1.0);
+    assert_eq!(amplitude.modulations[0].source.unwrap().unit, envelope.id);
+    assert_eq!(
+        after.layers[0].visible_units(),
+        before.layers[0].visible_units()
+    );
+    app.perform_history_action(crate::history::HistoryAction::Undo, &ctx);
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&before)
+    );
+    assert!(!app.history.as_ref().unwrap().can_undo());
+    app.perform_history_action(crate::history::HistoryAction::Redo, &ctx);
+    assert_eq!(app.session.project.instrument_settings(track), Some(&after));
+}
+
+#[test]
 fn installed_unit_header_press_keeps_catalog_folders_at_normal_opacity() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, track, [layer, _]) = fixture(theme);

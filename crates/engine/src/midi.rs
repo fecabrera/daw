@@ -54,6 +54,7 @@ struct LayerVoice {
     gate: Envelope,
     amplitude: daw_amplitude::Amplitude,
     amplitude_release_retired: bool,
+    split_source: Option<ModulationSourceId>,
     contour: Option<Box<Control>>,
     routes: Vec<Route>,
     gain: [f32; 2],
@@ -100,6 +101,41 @@ struct OscillatorVoice {
     frequency_remaining: u32,
 }
 impl Voice {
+    // Only a newly exposed Per note provider with the same contour and input routes
+    // can inherit a private contour. Ordinary unit replacements use reconstruction.
+    fn accepts_split_from(&self, private: &Self) -> bool {
+        let pairs = self.layers.iter().zip(&private.layers);
+        pairs.clone().enumerate().all(|(index, (layer, previous))| {
+            match (&layer.contour, &previous.contour) {
+                (None, Some(contour)) => layer.split_source.is_some_and(|source| {
+                    !pairs.clone().take(index).any(|(other, old)| {
+                        other.split_source == Some(source) && old.contour.is_some()
+                    }) && !private
+                        .controls
+                        .iter()
+                        .any(|control| control.source == source)
+                        && self.controls.iter().any(|control| {
+                            control.source == source && control.matches_contour(contour)
+                        })
+                }),
+                _ => true,
+            }
+        })
+    }
+
+    fn transfer_combined_contours(&mut self, prepared: &mut Self) {
+        for (layer, next) in self.layers.iter().zip(&mut prepared.layers) {
+            if let (Some(source), Some(contour)) = (layer.split_source, &mut next.contour)
+                && let Some(control) = self.controls.iter_mut().find(|c| c.source == source)
+            {
+                control.transfer_contour_to(contour);
+                if self.current.is_none() && layer.amplitude_release_retired {
+                    contour.reset();
+                }
+            }
+        }
+    }
+
     fn sampler_tempo(&mut self, bpm: f32) {
         for layer in &mut self.layers {
             if let Some(s) = &mut layer.sampler
@@ -520,6 +556,7 @@ impl LayerVoice {
             let gain = self.amplitude.process(1.0, factor, gate);
             if !held && !self.amplitude.shaping_active() && !contour.envelope.is_idle() {
                 contour.reset();
+                self.amplitude_release_retired = true;
             }
             gain
         } else {
@@ -908,7 +945,6 @@ impl MidiTrackRuntime {
         // Stable layer IDs preserve independent controls and identify topology changes.
         for layer in &layers {
             layer.id.hash(&mut hash);
-            layer.amplitude.contour.is_some().hash(&mut hash);
             layer.noise.as_ref().map(|n| n.id).hash(&mut hash);
             if let Some(s) = &layer.sampler {
                 s.id.hash(&mut hash);
@@ -984,6 +1020,29 @@ impl MidiTrackRuntime {
             .collect();
         let local_order = daw_unit_core::modulation_dependency_order(&local_nodes)
             .expect("validated local envelope graph");
+        let split_sources: Vec<_> = layers
+            .iter()
+            .map(|layer| {
+                let amplitude = &layer.amplitude;
+                let [route] = amplitude.modulations.as_slice() else {
+                    return None;
+                };
+                let source = route.source?;
+                (amplitude.present
+                    && amplitude.contour.is_none()
+                    && amplitude.level == 0.0
+                    && route.enabled
+                    && route.amount == 1.0
+                    && source.layer == instrument.envelope_lane.id
+                    && instrument.envelope_lane.envelopes.iter().any(|envelope| {
+                        envelope.id == source.unit
+                            && envelope.present
+                            && envelope.enabled
+                            && envelope.mode == EnvelopeMode::PerNote
+                    }))
+                .then_some(source)
+            })
+            .collect();
         let effect_latency = super::layer_effects::latency(instrument, project.sample_rate_hz);
         let parallel_latency =
             super::layer_effects::parallel_latency(instrument, project.sample_rate_hz);
@@ -1109,7 +1168,8 @@ impl MidiTrackRuntime {
                     layers: layers
                         .iter()
                         .zip(&banks)
-                        .map(|(layer, bank)| LayerVoice {
+                        .zip(&split_sources)
+                        .map(|((layer, bank), &split_source)| LayerVoice {
                             source_output: [0.0; 2],
                             mixed_output: [0.0; 2],
                             mixed_transition_from: [0.0; 2],
@@ -1245,6 +1305,7 @@ impl MidiTrackRuntime {
                                 },
                             ),
                             amplitude_release_retired: true,
+                            split_source,
                             amplitude: daw_amplitude::Amplitude::new(
                                 &layer.amplitude,
                                 ProcessingContext {
@@ -1407,8 +1468,16 @@ impl MidiTrackRuntime {
                         == super::latency::chain_frames(&b.settings, self.sample_rate_hz)
                 })
     }
+    pub(super) fn amplitude_layout_compatible(&self, other: &Self) -> bool {
+        let (first, second) = (&self.voices[0], &other.voices[0]);
+        first.layers.len() == second.layers.len()
+            && first.accepts_split_from(second)
+            && second.accepts_split_from(first)
+    }
+
     fn voice_state_compatible(&self, other: &Self) -> bool {
         self.fingerprint == other.fingerprint
+            && self.amplitude_layout_compatible(other)
             && self.layer_effects.len() == other.layer_effects.len()
             && self.control_modes().all(|a| {
                 other
@@ -1576,18 +1645,43 @@ impl MidiTrackRuntime {
         // Adding the first LFO also installs its prepared note-origin schedule.
         std::mem::swap(&mut self.lfo_notes, &mut prepared.lfo_notes);
         self.live_ready = prepared.live_ready;
-        for (voice, next) in self
-            .voices
-            .iter_mut()
-            .zip(&mut prepared.voices)
-            .chain(self.live_voices.iter_mut().zip(&mut prepared.live_voices))
-        {
+        Self::retarget_voices(
+            self.voices
+                .iter_mut()
+                .zip(&mut prepared.voices)
+                .chain(self.live_voices.iter_mut().zip(&mut prepared.live_voices)),
+            &self.shared.values,
+            fade_frames,
+        );
+    }
+
+    fn retarget_voices<'a>(
+        pairs: impl Iterator<Item = (&'a mut Voice, &'a mut Voice)>,
+        shared_values: &[ModulationValue],
+        fade_frames: u32,
+    ) {
+        for (voice, next) in pairs {
             // New controls can extend a live release; re-evaluate activity once after retarget.
             voice.sleeping = false;
+            voice.transfer_combined_contours(next);
             for n in &mut next.controls {
                 if let Some(e) = voice.controls.iter_mut().find(|e| e.source == n.source) {
                     e.retarget(n);
                     std::mem::swap(e, n);
+                } else if let Some(contour) =
+                    voice
+                        .layers
+                        .iter_mut()
+                        .zip(&next.layers)
+                        .find_map(|(layer, prepared)| {
+                            if prepared.split_source == Some(n.source) {
+                                layer.contour.as_mut()
+                            } else {
+                                None
+                            }
+                        })
+                {
+                    contour.transfer_contour_to(n);
                 } else if voice.held_frames > 0 {
                     n.envelope.note_on_with_duration(voice.note_duration_frames);
                     n.envelope.advance(voice.held_frames);
@@ -1604,9 +1698,8 @@ impl MidiTrackRuntime {
             let idle = voice.transition == 0
                 && voice.layers.iter().all(LayerVoice::is_idle)
                 && voice.controls.iter().all(|e| e.envelope.is_idle())
-                && !self
-                    .shared
-                    .values
+                && next.layers.iter().all(LayerVoice::is_idle)
+                && !shared_values
                     .iter()
                     .any(|v| v.owns_release(voice.shared_release_age()));
             for (layer, next_layer) in voice.layers.iter_mut().zip(&mut next.layers) {
@@ -1631,10 +1724,18 @@ impl MidiTrackRuntime {
                 {
                     noise.retarget(next);
                 }
-                layer.amplitude.retarget(&next_layer.amplitude);
-                if let (Some(current), Some(next)) = (&mut layer.contour, &mut next_layer.contour) {
-                    current.retarget(next);
+                if layer.contour.is_some() != next_layer.contour.is_some() {
+                    layer.amplitude.convert_contour(&next_layer.amplitude);
+                    std::mem::swap(&mut layer.contour, &mut next_layer.contour);
+                } else {
+                    layer.amplitude.retarget(&next_layer.amplitude);
+                    if let (Some(current), Some(next)) =
+                        (&mut layer.contour, &mut next_layer.contour)
+                    {
+                        current.retarget(next);
+                    }
                 }
+                layer.split_source = next_layer.split_source;
                 layer
                     .oscillator_level
                     .retarget(&next_layer.oscillator_level);
@@ -1695,6 +1796,7 @@ impl MidiTrackRuntime {
             }
         }
     }
+
     fn voice_sample(
         &mut self,
         frame: u64,
@@ -2138,11 +2240,26 @@ impl MidiTrackRuntime {
     pub fn inherit_live(&mut self, old: &mut Self) {
         self.live_enabled = old.live_enabled;
         if self.compatible(old) && self.live_voices.len() == old.live_voices.len() {
-            // Newly prepared exact pitches must reach every retained live slot.
-            for (voice, prepared) in old.live_voices.iter_mut().zip(&mut self.live_voices) {
-                for (layer, next) in voice.layers.iter_mut().zip(&mut prepared.layers) {
-                    if let (Some(sampler), Some(bank)) = (&mut layer.sampler, &mut next.sampler) {
-                        sampler.inherit_bank(bank);
+            let split_or_restore = self.voices[0]
+                .layers
+                .iter()
+                .zip(&old.voices[0].layers)
+                .any(|(next, previous)| next.contour.is_some() != previous.contour.is_some());
+            let pairs = old.live_voices.iter_mut().zip(&mut self.live_voices);
+            if split_or_restore {
+                Self::retarget_voices(
+                    pairs,
+                    &old.shared.values,
+                    (self.sample_rate_hz / 200).max(1),
+                );
+            } else {
+                // Newly prepared exact pitches must reach every retained live slot.
+                for (voice, prepared) in pairs {
+                    for (layer, next) in voice.layers.iter_mut().zip(&mut prepared.layers) {
+                        if let (Some(sampler), Some(bank)) = (&mut layer.sampler, &mut next.sampler)
+                        {
+                            sampler.inherit_bank(bank);
+                        }
                     }
                 }
             }

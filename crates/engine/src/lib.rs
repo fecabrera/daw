@@ -988,6 +988,15 @@ impl Renderer {
             effects.set_band_meter(id, &meter);
         }
     }
+    fn source_layout_compatible(&self, old: &Self) -> bool {
+        self.source_fingerprint == old.source_fingerprint
+            && self.midi.iter().zip(&old.midi).all(|(next, previous)| {
+                next.as_ref()
+                    .zip(previous.as_ref())
+                    .is_none_or(|(next, previous)| next.amplitude_layout_compatible(previous))
+            })
+    }
+
     /// The native host checks this before callback inheritance. Incompatible latency
     /// needs worker pre-roll; direct/offline users retain synchronous inheritance.
     pub fn can_inherit_without_preroll(&self, old: &Self) -> bool {
@@ -997,9 +1006,7 @@ impl Renderer {
         // Compare cached worker tags; do not inspect source metadata on the callback.
         self.hosted.as_ref().zip(old.hosted.as_ref()).map_or(
             self.hosted.is_none() && old.hosted.is_none(),
-            |(next, previous)| {
-                next.compatible(previous) && self.source_fingerprint == old.source_fingerprint
-            },
+            |(next, previous)| next.compatible(previous) && self.source_layout_compatible(old),
         ) && self.rendered_fingerprint == old.rendered_fingerprint
             && self.alignment.compatible(&old.alignment)
             && self.sidechains.compatible(&old.sidechains)
@@ -1441,7 +1448,7 @@ impl Renderer {
         if !old.playing
             || old.prime_pending
             || old.latency_fill != 0
-            || self.source_fingerprint != old.source_fingerprint
+            || !self.source_layout_compatible(old)
             || !self.sidechains.compatible(&old.sidechains)
             || ((self.sidechains.active() || !self.alignment.captured_sends.is_empty())
                 && self.alignment.input_frames != old.alignment.input_frames)
@@ -1527,7 +1534,7 @@ impl Renderer {
         self.previous = old.previous;
         self.latent_held_mix = old.latent_held_mix;
         if hosted_insert
-            || (self.source_fingerprint == old.source_fingerprint
+            || (self.source_layout_compatible(old)
                 && self.effect_fingerprint == old.effect_fingerprint)
         {
             self.transition_from = old.transition_from;

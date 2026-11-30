@@ -452,6 +452,7 @@ impl DawUi {
         let count = settings.layers.len();
         let layer_page = subview == InstrumentSubview::Layer;
         let active_layer = self.visible_instrument_layer(&settings);
+        let mut split_amplitude = None;
         let mut reorder_rows = Vec::new();
         let mut lane_rows = Vec::new();
         let scroll = egui::ScrollArea::vertical()
@@ -792,8 +793,13 @@ impl DawUi {
                                                                         daw_engine::ModulationTarget::Amplitude { track: track.id, layer: layer.id }
                                                                     };
                                                                     crate::amplitude_panel::unit(ui, &mut layer.amplitude, &modulation_sources, height, compact,
-                                                                        self.output.as_ref().and_then(|o| o.modulation_snapshot(target)))
-                                                                        .map(|unit| {
+                                                                        self.output.as_ref().and_then(|o| o.modulation_snapshot(target)),
+                                                                        owns_gesture && track.kind == daw_core::TrackKind::Midi && self.effects_editing_enabled(ui) && !self.component_drag_active())
+                                                                        .map(|result| {
+                                                                            let unit = result.panel;
+                                                                            if result.split {
+                                                                                split_amplitude = Some(layer.id);
+                                                                            }
                                                                             self.start_installed_component_drag(ui, &unit.header, &[unit.power.rect], track.id, layer.id, component);
                                                                             if let (Some(before), Some(settings)) = (layer.amplitude.contour, unit.inner.as_ref().and_then(Option::as_ref).and_then(|body| body.preview)) {
                                                                                 self.graph_preview.offer_envelope(ui.ctx().cumulative_frame_nr(), crate::graph_preview::EnvelopePreview {
@@ -1036,6 +1042,9 @@ impl DawUi {
                 reorder_viewport,
                 drag::Axis::Vertical,
             );
+        }
+        if let Some(layer) = split_amplitude {
+            settings.split_amplitude_envelope(layer);
         }
         if let Some(layer) = duplicate_layer {
             self.copy_layer(&mut settings, layer);

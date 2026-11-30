@@ -579,6 +579,36 @@ impl From<OscillatorSettings> for InstrumentSettings {
     }
 }
 impl InstrumentSettings {
+    /// Expose a private contour in the instrument-wide Envelope lane.
+    pub fn split_amplitude_envelope(&mut self, layer_id: uuid::Uuid) -> bool {
+        let Some(layer) = self.layers.iter_mut().find(|layer| layer.id == layer_id) else {
+            return false;
+        };
+        let amplitude = &mut layer.amplitude;
+        if !amplitude.present {
+            return false;
+        }
+        let Some(settings) = amplitude.contour.take() else {
+            return false;
+        };
+        let envelope = EnvelopeInstance {
+            settings,
+            modulations: std::mem::take(&mut amplitude.modulations),
+            modulation_open: amplitude.modulation_open,
+            ..Default::default()
+        };
+        let mut route = Modulation::new(ModulationParameter::Amplitude);
+        route.source = Some(ModulationSourceId {
+            layer: self.envelope_lane.id,
+            unit: envelope.id,
+        });
+        route.amount = 1.0;
+        amplitude.level = 0.0;
+        amplitude.modulations.push(route);
+        self.envelope_lane.envelopes.push(envelope);
+        true
+    }
+
     /// All installed or retained providers, independent of their concrete DSP type.
     pub fn modulation_sources(&self) -> impl Iterator<Item = ModulationSourceInfo<'_>> {
         self.layers

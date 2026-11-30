@@ -39,6 +39,11 @@ impl Amplitude {
         self.level.set(next.level.target(), self.frames);
         self.mix.set(next.mix.target(), self.frames);
     }
+    /// The equivalent gain is now supplied by a different contour path.
+    pub fn convert_contour(&mut self, next: &Self) {
+        self.retarget(next);
+        self.level.reset();
+    }
     pub fn reset(&mut self) {
         self.level.reset();
         self.mix.reset();
