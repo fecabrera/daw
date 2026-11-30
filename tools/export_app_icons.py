@@ -1,7 +1,8 @@
 """Export all platform icons from the shared waveform artwork.
 
-macOS uses Xcode's asset compiler and sips. Windows/Linux use librsvg, plus
-GLib for Linux. Ordinary builds use the committed exports without these tools.
+macOS uses Xcode's asset compiler, Icon Composer and sips. Windows/Linux use
+librsvg, plus GLib for Linux. Ordinary builds use the committed exports without
+these tools.
 """
 import argparse
 import os
@@ -16,12 +17,6 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'crates/ui/assets/app-icon'
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
 WAVEFORM = ASSETS / 'DAW.icon/Assets/Waveform.svg'
-
-
-def resize(source, destination, size):
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    subprocess.run(['sips', '-z', str(size), str(size), str(source),
-                    '--out', str(destination)], check=True, capture_output=True)
 
 
 def xcode_tools():
@@ -41,21 +36,28 @@ def xcode_tools():
 
 
 def export_macos():
-    actool, _ = xcode_tools()
+    actool, ictool = xcode_tools()
+    source = ASSETS / 'DAW.icon'
     with tempfile.TemporaryDirectory(prefix='daw-native-icons-') as temporary:
         output = Path(temporary)
         subprocess.run([
-            str(actool), str(ASSETS / 'DAW.icon'), '--compile', str(output),
+            str(actool), str(source), '--compile', str(output),
             '--platform', 'macosx', '--minimum-deployment-target', '13.0',
             '--app-icon', 'DAW', '--output-partial-info-plist',
             str(output / 'icon-info.plist'), '--output-format', 'human-readable-text',
         ], check=True)
-        # Decode Apple's padded legacy rendition, preserving its optical bounds
-        # for direct Cargo launches. Bundles use the layered catalog instead.
-        fallback = output / 'fallback.png'
-        subprocess.run(['sips', '-s', 'format', 'png', str(output / 'DAW.icns'),
-                        '--out', str(fallback)], check=True, capture_output=True)
-        resize(fallback, output / 'macos.png', 512)
+        # Match the previous Dock tile's 412 px footprint on the 512 px canvas.
+        tile = output / 'macos-tile.png'
+        subprocess.run([
+            str(ictool), str(source), '--export-image',
+            '--output-file', str(tile),
+            '--platform', 'macOS', '--rendition', 'Default',
+            '--width', '412', '--height', '412', '--scale', '1',
+            '--design-generation', '27',
+        ], check=True)
+        subprocess.run([
+            'sips', '-p', '512', '512', str(tile), '--out', str(output / 'macos.png'),
+        ], check=True, capture_output=True)
         for name in ('Assets.car', 'DAW.icns', 'macos.png'):
             shutil.copyfile(output / name, ASSETS / name)
 

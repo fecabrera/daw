@@ -3394,6 +3394,21 @@ Executed on macOS arm64:
 No native Windows/Linux shell checks or application package rebuilds were run.
 Changes remain uncommitted as requested.
 
+## Golden Gate static app icon, 2026-11-30
+
+Icon Composer groups iOS and macOS for this Golden Gate design. Its initial
+512×512 Default export matched the supplied shared export byte for byte and
+made the static icon look larger in the Dock. The generator now asks Icon
+Composer for a 412×412 macOS Default tile using design generation 27, then
+adds 50 transparent pixels on each side. The regenerated 512×512 PNG decoded
+as RGBA with a Display P3 profile. Its half-alpha bounds matched the previous
+static icon exactly at `(50, 50)–(462, 462)`. The native generator ran against
+a temporary copy of the icon document and published the static PNG.
+
+The icon export unit test, `cargo check --locked --offline -p daw-desktop`
+and `git diff --check` passed. The padded image was verified by its pixel bounds.
+A live Dock check is still open.
+
 ## Updated Icon Composer exports — 2026-11-15
 
 Regenerated `Assets.car`, `DAW.icns` and `macos.png` from the user's updated

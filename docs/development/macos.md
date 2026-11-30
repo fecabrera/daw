@@ -39,7 +39,8 @@ committed tracked tree and includes the matching source materials.
 
 The bundle uses a layered Icon Composer icon with an orange split waveform
 and native graphite background. macOS controls its shape, size and appearance.
-Direct Cargo launches use an Apple-rendered static version with native padding.
+Direct Cargo launches use Icon Composer's static Golden Gate Default export
+with transparent margins for the Dock.
 
 ## Package a disk image
 
@@ -68,8 +69,8 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Regenerate the app icon
 
-Install full Xcode with Icon Composer; Command Line Tools alone are insufficient
-for icon regeneration. Run these steps from the repository root:
+Use full Xcode with an Icon Composer version that supports design generation
+27. Run these steps from the repository root.
 
 1. Open `crates/ui/assets/app-icon/DAW.icon` in Icon Composer, edit it, and save.
 2. Regenerate the macOS exports:

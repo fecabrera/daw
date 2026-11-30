@@ -12,7 +12,7 @@ logo or icon pack is used.
 | Platform | Appearance | Integration |
 | --- | --- | --- |
 | macOS bundle | Native graphite background and orange glass waveform | `DAW.icon` compiled to `Assets.car` and `DAW.icns`; plist declares `CFBundleIconName=DAW` and the fallback icon file |
-| Direct macOS Cargo launch | Apple-rendered static version with native padding | Embedded `macos.png` supplied to eframe because no bundle catalog exists |
+| Direct macOS Cargo launch | Icon Composer's static Golden Gate Default rendition | Embedded `macos.png` supplied to eframe because no bundle catalog exists |
 | Windows | Shared orange waveform on rounded graphite tile | Multi-resolution `DAW.ico` embedded with Windows SDK `rc.exe`; `windows.png` supplied to eframe |
 | Linux | Same shared waveform and rounded graphite tile | Scalable SVG and eight PNG sizes embedded in a GTK GResource, plus packaged hicolor icons and matching desktop entry |
 
@@ -35,10 +35,12 @@ Leaving the viewport icon unset would allow eframe's default icon; assigning a
 PNG would replace the layered icon with a static image. Direct Cargo launches
 have no catalog, so they receive the Apple-rendered static fallback instead.
 
-The fallback PNG is decoded from Apple's compiled ICNS before resizing. It
-retains Apple's optical padding; it is not generated from an unpadded Composer
-canvas preview. Keep native rounding and scaling with the renderer rather than
-manually changing the Dock size.
+Icon Composer's `ictool` exports the fallback tile at 412×412 with the macOS
+platform, Default appearance and design generation 27 (Golden Gate). The
+shared iOS and macOS design in `DAW.icon` fills the export canvas in this
+rendition. The script centers the tile on a 512×512 canvas with 50 transparent
+pixels on each side to match the previous Dock footprint. Xcode's `actool`
+compiles the bundle catalog and compatibility ICNS from the same document.
 
 ## Source artwork and exports
 
@@ -59,7 +61,7 @@ python3 tools/export_app_icons.py --platform linux
 
 Omitting `--platform` exports all platforms; `--platform desktop` exports only
 Windows and Linux. macOS export requires full Xcode with Icon
-Composer and uses `actool` plus `sips`. Tool lookup respects `DEVELOPER_DIR`, then
+Composer and uses `actool`, `ictool` and `sips`. Tool lookup respects `DEVELOPER_DIR`, then
 checks the selected developer directory and the standard Xcode installation.
 Windows/Linux raster export requires `rsvg-convert` from librsvg. Linux also
 requires `glib-compile-resources` from GLib for its embedded resource. Ordinary builds
@@ -76,7 +78,7 @@ successfully at startup.
 
 Packaging fixtures check the macOS plist keys and catalog/icon bytes, every
 Linux icon size, the launcher icon name and transactional package publication.
-Inspect native Composer rendering, catalog contents and fallback optical bounds.
+Inspect native Composer rendering, catalog contents and the standalone PNG.
 Check the running bundle after the first frame so a runtime override cannot go
 unnoticed. Finder/Dock, Windows Explorer/taskbar and Linux shell appearance
 checks remain distinct from file, compilation and packaging checks.
