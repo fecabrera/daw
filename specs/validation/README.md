@@ -17487,3 +17487,94 @@ glide estimator. See the [revision-8 specification](../audio/timestretch.md#long
   macOS arm64. The rebuilt macOS debug app passed strict signature verification.
   Native AUv2 registration, device listening, and Windows and Linux runs were
   outside this validation.
+
+## Playback headroom with idle live MIDI slots — 2026-11-30
+
+The renderer now skips unity-gain zero contributions from idle live MIDI
+slots during arrangement playback. A sleeping live slot with no held frames
+also reuses its cleared layer state. The runtime retains all 64 live slots per
+MIDI track, voice ages, shared release eligibility, and active mix order.
+See [the performance specification](../architecture/performance.md#ui-work).
+
+### Native before and after
+
+The optimized probes used the production output path on macOS arm64. They
+opened a private project read-only, with five top-level tracks, three MIDI
+tracks, 200 ms envelope releases, an 8 s source repeat and a 16 s transport
+loop. Each run played through two transport wraps on the same built-in
+speakers at 48 kHz and 32-bit float. The 512-frame budget was 10.67 ms.
+The probes used Rust 1.97 with LTO off and 16 codegen units.
+
+| Build or control | Frames | Callbacks | Over budget | Longest callback | Request to activation |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before, `0aee8643` | 512 | 3,006 | 247 | 11.91 ms | 62.38 ms |
+| Skip silent mixing only | 512 | 3,006 | 53 | 11.52 ms | 63.08 ms |
+| After, both shortcuts | 512 | 3,006 | 2 | 10.96 ms | 62.97 ms |
+| After, Light cache control | 512 | 3,006 | 0 | 10.30 ms | 63.36 ms |
+| Before, larger period control | 1,024 | 1,504 | 130 | 24.53 ms | 83.85 ms |
+
+All five runs reported zero device errors and zero source buffering polls.
+At the standard 512-frame setting, maximum command-processing time was
+0.34 ms before and 0.53 ms after. Maximum wait after a prepared result was
+ready was 8.46 ms before and 8.58 ms after.
+The Light cache run suppressed optional cache warming during playback. It
+was a diagnostic control. The renderer keeps the existing cache policy.
+The counter measures callback compute overruns. Core Audio gave no separate
+underrun count. The runs did not include a loopback recording or a listening
+judgment. The two overruns in the standard after run and the reported audible
+symptom remain open. The activation times apply to this larger project.
+
+### Device-free before and after
+
+The same project played for 1,536,512 frames per pass with both live MIDI
+reserve and streaming preparation. The baseline and final build each ran
+twice. The probe timed engine compute in groups of 512 frames without
+device pacing. Transition spans began within 200 ms after the synchronized
+note changes at two-second intervals, including repeat and wrap events.
+
+| Build | Median | p95 | p99 | Maximum | Transition p95 | Spans over 10.67 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Before | 8.61–8.90 ms | 10.18–10.46 ms | 10.63–10.94 ms | 11.42–11.46 ms | 10.80–11.10 ms | 28–97 |
+| Skip silent mixing only | 8.03 ms | 9.62 ms | 10.23 ms | 20.54 ms | 10.24 ms | 10 |
+| After | 7.30–7.39 ms | 8.92–8.94 ms | 9.41–9.52 ms | 11.01–12.35 ms | 9.57–9.67 ms | 1–2 |
+
+All five playback passes produced the same digest of stereo sample bits,
+the same adjacent-sample changes at the tested transition frames, and the
+same 561-frame graph latency. The timing effect persisted in repeated
+runs. Neither playback version reported a clip release capacity fault or
+a source hold. The native results and lower steady-state engine cost
+support keeping the two local shortcuts and the existing slot traversal.
+
+The mixer regression compares the original and optimized paths sample for
+sample through two wraps and checks source, Amplitude, and layer meter
+inputs. It fills all 64 live slots, releases them across a wrap, and verifies
+that the optimized path retains the same ages and release eligibility.
+
+The saved-project probe also compared two further cases before and after.
+Two loop passes with injected live note-on and note-off events matched
+across 1,536,512 stereo frames. A linear offline render through the release
+tail matched across 780,288 stereo frames. Both checks compared sample-bit
+digests and reported the same graph latency with no release capacity fault.
+
+The synthetic sweep rendered eight Saw voices through EQ and Compressor
+at all six project rates and eight buffer sizes, with the live reserve
+prepared. At the 48 kHz/512-frame reference point, p95 fell from
+0.98–1.00 ms to 0.82–0.84 ms. With 64 additional held live notes, p95
+was 5.11 ms before and 5.10–5.15 ms after. Each build ran twice in
+alternating order. These are engine compute measurements.
+
+### Repository checks
+
+- `cargo fmt --all --check`, `git diff --check`, and strict workspace
+  Clippy with `--all-targets -- -D warnings` passed.
+- `cargo test --offline --locked --workspace --no-fail-fast` passed in the
+  debug test profile. The same command with `--release` passed with LTO off
+  and 16 codegen units. Both runs skipped
+  `native_audio_component_registration_and_host_calls`.
+- The debug CLI build and `python3 tools/check_cli.py` passed. The local
+  release macOS bundle from `sh tools/package_macos.sh release --local`
+  passed strict signature verification.
+- The supplied project manifest retained its original hash. Raw timing
+  and parity logs are in ignored `work/idle-live-mix-validation/`.
+  Native device-rate conversion, Windows and Linux playback, and listening
+  verification of the reported crackle remain open.

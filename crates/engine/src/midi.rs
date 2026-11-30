@@ -388,6 +388,7 @@ impl Voice {
         shared: &[ModulationValue],
         shared_sources: &daw_unit_core::ModulationSourceIndex,
         shared_release: Option<u64>,
+        skip_repeated_idle_clear: bool,
         mark_idle: impl FnOnce(),
     ) -> [f32; 2] {
         if self.current.is_some() {
@@ -403,16 +404,20 @@ impl Voice {
                     && self.layers.iter().all(LayerVoice::is_idle)
                     && self.transition == 0))
         {
+            // A sleeping live slot with no held history has no prior note's taps
+            // to clear. Reset clears them and retargeting marks the slot awake.
+            if !skip_repeated_idle_clear || !self.sleeping || self.held_frames != 0 {
+                for layer in &mut self.layers {
+                    layer.output = [0.0; 2];
+                    layer.source_output = [0.0; 2];
+                    layer.mixed_output = [0.0; 2];
+                    layer.previous = [0.0; 2];
+                    layer.amplitude_release_retired = true;
+                }
+            }
             self.sleeping = true;
             self.active_last_sample = false;
             self.previous = [0.0; 2];
-            for layer in &mut self.layers {
-                layer.output = [0.0; 2];
-                layer.source_output = [0.0; 2];
-                layer.mixed_output = [0.0; 2];
-                layer.previous = [0.0; 2];
-                layer.amplitude_release_retired = true;
-            }
             mark_idle();
             return [0.0; 2];
         }
@@ -1963,7 +1968,7 @@ impl MidiTrackRuntime {
         }
     }
 
-    fn voice_sample<const SKIP_IDLE_MIX: bool>(
+    fn voice_sample<const SKIP_IDLE_SCHEDULED_MIX: bool, const SKIP_IDLE_LIVE_MIX: bool>(
         &mut self,
         frame: u64,
         loop_region: Option<(u64, u64)>,
@@ -2043,13 +2048,23 @@ impl MidiTrackRuntime {
                 (&self.shared.values, shared_release)
             };
             let mut idle = false;
-            let sample = voice.sample(&self.clips, values, &self.shared.index, release, || {
-                idle = SKIP_IDLE_MIX
-            });
-            // The idle branch has already written its state and telemetry.
-            // Each accumulator starts at +0.0 and the unity-gain idle
-            // contribution is +0.0 in the stopped scalar path.
-            if SKIP_IDLE_MIX && idle && gain == 1.0 {
+            let sample = voice.sample(
+                &self.clips,
+                values,
+                &self.shared.index,
+                release,
+                is_live && SKIP_IDLE_LIVE_MIX,
+                || {
+                    idle = if is_live {
+                        SKIP_IDLE_LIVE_MIX
+                    } else {
+                        SKIP_IDLE_SCHEDULED_MIX
+                    };
+                },
+            );
+            // The idle branch has already advanced ages and cleared the voice taps.
+            // At unity these voices would only add +0.0 to the mix and meters.
+            if idle && gain == 1.0 {
                 continue;
             }
             let mut weighted = [0.0; 2];
@@ -2624,7 +2639,8 @@ impl MidiTrackRuntime {
         let mut scheduled = std::mem::take(&mut self.voices);
         std::mem::swap(&mut self.voices, &mut self.live_voices);
         let release_slots = std::mem::take(&mut self.clip_release_slots);
-        let sample = self.voice_sample::<SKIP_IDLE_MIX>(frame, None, 1.0, advance_voices);
+        let sample =
+            self.voice_sample::<SKIP_IDLE_MIX, SKIP_IDLE_MIX>(frame, None, 1.0, advance_voices);
         self.clip_release_slots = release_slots;
         std::mem::swap(&mut self.voices, &mut self.live_voices);
         std::mem::swap(&mut self.voices, &mut scheduled);
@@ -2980,6 +2996,14 @@ impl MidiTrackRuntime {
         self.sample_in_region(frame, None)
     }
     pub fn sample_in_region(&mut self, frame: u64, loop_region: Option<(u64, u64)>) -> [f32; 2] {
+        self.sample_in_region_with_mix::<true>(frame, loop_region)
+    }
+
+    fn sample_in_region_with_mix<const SKIP_IDLE_LIVE_MIX: bool>(
+        &mut self,
+        frame: u64,
+        loop_region: Option<(u64, u64)>,
+    ) -> [f32; 2] {
         if let Some(lead) = &mut self.fast_seek_lead
             && *lead > 0
         {
@@ -3307,7 +3331,7 @@ impl MidiTrackRuntime {
                         self.sample_rate_hz,
                     )
                 };
-            self.voice_sample::<false>(frame, loop_region, fade, true)
+            self.voice_sample::<false, SKIP_IDLE_LIVE_MIX>(frame, loop_region, fade, true)
         } else {
             if carries_clips {
                 self.clip_fade_in = 0.0;
@@ -3324,7 +3348,7 @@ impl MidiTrackRuntime {
                 }
             }
             self.previous_stop_gain = carried_gain;
-            self.voice_sample::<false>(frame, loop_region, carried_gain, true)
+            self.voice_sample::<false, SKIP_IDLE_LIVE_MIX>(frame, loop_region, carried_gain, true)
         };
         if self.main_remaining > 0 {
             for ch in 0..2 {
@@ -3380,6 +3404,137 @@ impl MidiTrackRuntime {
 mod tests {
     use super::*;
     use daw_core::{Edit, MidiNote, MidiPattern};
+
+    #[test]
+    fn playing_idle_live_mix_preserves_loop_releases_and_voice_meters() {
+        let mut project = Project::default();
+        let track = project.add_midi_track().unwrap();
+        let clip = project.add_midi_pattern(track, 0).unwrap();
+        project
+            .edit(Edit::ReplaceMidiPattern {
+                clip_id: clip,
+                pattern: MidiPattern {
+                    length_ticks: 960,
+                    notes: vec![
+                        MidiNote {
+                            id: Id::new_v4(),
+                            start_tick: 0,
+                            length_ticks: 480,
+                            pitch: 55,
+                            velocity: 127,
+                        },
+                        MidiNote {
+                            id: Id::new_v4(),
+                            start_tick: 480,
+                            length_ticks: 480,
+                            pitch: 60,
+                            velocity: 100,
+                        },
+                    ],
+                },
+            })
+            .unwrap();
+        let repeat_length = project.midi_frame(960);
+        let end = 2 * repeat_length;
+        let owner = &mut project.tracks[0];
+        owner.clips[0].length_frames = end;
+        owner.clips[0].repeat = Some(daw_core::ClipLoop {
+            length_frames: repeat_length,
+            phase_frame: 0,
+        });
+        let instrument = owner.instrument.as_mut().unwrap();
+        instrument.layers[0]
+            .effects
+            .push(daw_core::EffectInstance::ambient_reverb());
+        project.transport.r#loop = daw_core::Loop {
+            enabled: true,
+            start_frame: 0,
+            end_frame: end,
+        };
+        let mut baseline = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        baseline.prepare_live();
+        let mut candidate = baseline.clone();
+        let token = Id::new_v4();
+        let dense_notes: [Id; 64] = std::array::from_fn(|_| Id::new_v4());
+        for ordinal in 0..2 * end + 512 {
+            let frame = ordinal % end;
+            for runtime in [&mut baseline, &mut candidate] {
+                if ordinal != 0 && frame == 0 {
+                    runtime.wrap_loop();
+                }
+                match ordinal {
+                    16_000 => {
+                        runtime.live_route(true);
+                        assert!(runtime.live_note(
+                            token,
+                            Some((67, 100)),
+                            daw_core::MidiMonitor::Auto,
+                        ));
+                    }
+                    23_000 => {
+                        assert!(runtime.live_note(token, None, daw_core::MidiMonitor::Auto));
+                    }
+                    31_000 => runtime.live_route(false),
+                    43_000 => {
+                        runtime.live_route(true);
+                        for (&token, pitch) in dense_notes.iter().zip(36..100) {
+                            assert!(runtime.live_note(
+                                token,
+                                Some((pitch, 80)),
+                                daw_core::MidiMonitor::Auto,
+                            ));
+                        }
+                        assert_eq!(
+                            runtime
+                                .live_voices
+                                .iter()
+                                .filter(|v| v.current.is_some())
+                                .count(),
+                            dense_notes.len()
+                        );
+                    }
+                    47_000 => {
+                        for &token in &dense_notes {
+                            assert!(runtime.live_note(token, None, daw_core::MidiMonitor::Auto));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let region = Some((0, end));
+            let expected = baseline.sample_in_region_with_mix::<false>(frame, region);
+            let actual = candidate.sample_in_region(frame, region);
+            assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits));
+            if ordinal == 23_000 || ordinal == end {
+                assert!(candidate.live_active());
+            }
+            assert!(candidate.layer_peaks().eq(baseline.layer_peaks()));
+            for (actual, expected) in candidate.layer_effects.iter().zip(&baseline.layer_effects) {
+                assert_eq!(actual.meter_sample, expected.meter_sample);
+                for (actual, expected) in [
+                    (&actual.source_output, &expected.source_output),
+                    (&actual.amplitude_output, &expected.amplitude_output),
+                ] {
+                    assert_eq!(
+                        actual.as_ref().map(|tap| tap.sample.map(f32::to_bits)),
+                        expected.as_ref().map(|tap| tap.sample.map(f32::to_bits)),
+                    );
+                }
+            }
+        }
+        assert!(!baseline.clip_release_fault() && !candidate.clip_release_fault());
+        assert_eq!(candidate.live_voices.len(), 64);
+        for (actual, expected) in candidate.live_voices.iter().zip(&baseline.live_voices) {
+            assert_eq!(actual.held_frames, expected.held_frames);
+            assert_eq!(actual.release_frames, expected.release_frames);
+            assert_eq!(actual.sleeping, expected.sleeping);
+            assert_eq!(
+                actual.shared_release_eligible,
+                expected.shared_release_eligible
+            );
+        }
+    }
+
     #[test]
     fn stopped_idle_voice_mix_preserves_first_note_release_and_meters() {
         let mut project = Project::default();
