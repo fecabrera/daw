@@ -699,7 +699,7 @@ impl HostedGraph {
                         if advancing {
                             runtime.sample_in_region(source_frame, region);
                         } else {
-                            runtime.sample_live(source_frame, renderer.paused);
+                            runtime.sample_live::<false>(source_frame, renderer.paused);
                         }
                     }
                     block.controls.publish(offset, runtime.modulation_values());

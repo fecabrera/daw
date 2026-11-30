@@ -38,14 +38,18 @@ pub struct Hosting {
     editors: HashMap<Id, Editor>,
     captures: Vec<Capture>,
     bases: HashMap<(Id, u32), u64>,
+    context: egui::Context,
 }
 impl Hosting {
-    pub fn new(ui: &mut DawUi) -> Self {
+    pub fn new(ui: &mut DawUi, context: &egui::Context) -> Self {
         let registry = default_registry_path()
             .and_then(|p| PluginRegistry::load(&p))
             .unwrap_or_default();
         ui.set_plugin_catalog(&registry);
         let (service, client) = HostService::new(registry);
+        let wake = context.clone();
+        let client =
+            Arc::new(client.with_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT)));
         ui.enable_plugin_hosting(Arc::new(client.allow_missing([])));
         let (_, scan) = mpsc::sync_channel(1);
         let mut hosting = Self {
@@ -61,6 +65,7 @@ impl Hosting {
             editors: Default::default(),
             captures: Vec::new(),
             bases: Default::default(),
+            context: context.clone(),
         };
         hosting.start_scan(ui, ScanMode::Changed);
         hosting
@@ -91,13 +96,19 @@ impl Hosting {
         self.scan = receiver;
         self.scan_running = true;
         ui.set_plugin_scan_status(self.default_roots.clone(), true, None);
+        let context = self.context.clone();
         std::thread::spawn(move || {
-            let result = save_plugin_folders(&folders)
-                .and_then(|()| std::env::current_exe().map_err(Error::from))
-                .and_then(|path| {
-                    refresh_registry(&path, &combined, mode, || cancel.load(Ordering::Relaxed))
-                });
+            let result = std::panic::catch_unwind(|| {
+                save_plugin_folders(&folders)
+                    .and_then(|()| std::env::current_exe().map_err(Error::from))
+                    .and_then(|path| {
+                        refresh_registry(&path, &combined, mode, || cancel.load(Ordering::Relaxed))
+                    })
+            })
+            .unwrap_or_else(|_| Err(Error::Invalid("Plugin scan worker stopped".into())));
             let _ = sender.send(result);
+            drop(sender);
+            context.request_repaint_of(egui::ViewportId::ROOT);
         });
     }
     pub fn shutdown(&mut self, ui: &mut DawUi) {
@@ -143,7 +154,13 @@ impl Hosting {
             }
         }
         let mut events = Vec::new();
-        self.service.pump(|unit, event| events.push((unit, event)));
+        if self
+            .service
+            .pump_pending(|unit, event| events.push((unit, event)))
+        {
+            // A coalesced wake may cover more than the two requests admitted per frame.
+            context.request_repaint();
+        }
         for (unit, event) in events {
             if let NativeNotification::Resize(w, h) = event
                 && let Some(editor) = self.editors.get_mut(&unit)
@@ -397,7 +414,12 @@ impl Hosting {
         }
         // Keep plugin timers, state barriers and child-window lifetimes serviced
         // even when transport is stopped and no egui control has changed.
-        context.request_repaint_after(Duration::from_millis(16));
+        if self.service.native.has_instances()
+            || !self.editors.is_empty()
+            || !self.captures.is_empty()
+        {
+            context.request_repaint_after(Duration::from_millis(16));
+        }
     }
     fn open_editor(&mut self, snapshot: &PluginSnapshot, scale: f64) -> Result<()> {
         let unit = snapshot.settings.id;

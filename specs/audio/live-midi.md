@@ -16,7 +16,19 @@ release a newer press. CC120/123 release sounding notes.
 
 ## Event timing and track routing
 
-Attach the input broker only after the current complete project renderer is published. The startup renderer has no tracks; revision equality alone does not establish readiness, and early route commands cannot survive its replacement. Keep the unique MIDI producer available until that publication.
+Attach the input broker only after the current complete project renderer is
+published. The startup renderer has no tracks. Wait for its replacement so
+initial route commands reach the full project. Retain the unique MIDI producer
+and retry if the broker queue is full. Discard a pending producer when its output
+is replaced.
+
+The broker retains its 1 ms poll while a device is connected or a take is
+active. With neither active, commands, emergency requests and writer status
+wake it before the next device enumeration or output health deadline. The
+writer waits between takes when there are no capture receipts or terminal
+requests to process. It retains its capture cadence during a take. Send audio
+actions before notifying the UI. An idle relay wakes the root after MIDI
+results are queued, so GUI locking stays outside the live input broker.
 
 The output sender maps arrival time to the project-rate output clock through a
 bounded atomic snapshot read. Future scheduling is capped at 20 ms. Capture uses

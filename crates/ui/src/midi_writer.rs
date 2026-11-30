@@ -43,6 +43,20 @@ pub(super) enum Status {
     Idle,
     Fault,
 }
+struct StatusSender {
+    updates: mpsc::SyncSender<Status>,
+    broker: Option<std::thread::Thread>,
+}
+impl StatusSender {
+    fn send(&self, status: Status) -> Result<(), mpsc::SendError<Status>> {
+        self.updates.send(status)?;
+        if let Some(broker) = &self.broker {
+            broker.unpark();
+        }
+        Ok(())
+    }
+}
+
 pub(super) struct Writer {
     control: mpsc::SyncSender<Request>,
     events: Producer<MidiReceipt>,
@@ -53,10 +67,14 @@ pub(super) struct Writer {
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Writer {
-    pub fn new(root: PathBuf, messages: Inbox) -> Self {
+    pub fn new(root: PathBuf, messages: Inbox, broker: Option<std::thread::Thread>) -> Self {
         let (control, requests) = mpsc::sync_channel(8);
         let (events, mut receipts) = RingBuffer::<MidiReceipt>::new(32768);
         let (status, updates) = mpsc::sync_channel(8);
+        let status = StatusSender {
+            updates: status,
+            broker,
+        };
         let terminal = Arc::new(AtomicU64::new(u64::MAX));
         let terminal_worker = terminal.clone();
         let preview_frame = Arc::new(AtomicU64::new(0));
@@ -461,7 +479,13 @@ impl Writer {
                     }
                     synced = Instant::now();
                 }
-                std::thread::sleep(Duration::from_millis(1));
+                if take.is_some() || audio_capture.is_some() || audio_end.is_some() {
+                    std::thread::sleep(Duration::from_millis(1));
+                } else if receipts.is_empty() && terminal_worker.load(Ordering::Acquire) == u64::MAX
+                {
+                    // All other producers publish before unparking this worker.
+                    std::thread::park();
+                }
             }
         });
         Self {
@@ -477,7 +501,9 @@ impl Writer {
     pub fn request(&self, request: Request) -> Result<(), String> {
         self.control
             .try_send(request)
-            .map_err(|_| "Recovery worker is busy or unavailable".into())
+            .map_err(|_| "Recovery worker is busy or unavailable".to_owned())?;
+        self.wake();
+        Ok(())
     }
     pub fn packet(&mut self, receipt: MidiReceipt) -> Result<(), String> {
         if self.events.push(receipt).is_err() {
@@ -487,10 +513,17 @@ impl Writer {
             );
         }
         self.last_frame = receipt.frame;
+        self.wake();
         Ok(())
     }
     pub fn interrupt(&self, frame: u64) {
         self.terminal.store(frame, Ordering::Release);
+        self.wake();
+    }
+    fn wake(&self) {
+        if let Some(worker) = &self.worker {
+            worker.thread().unpark();
+        }
     }
     pub fn preview_frame(&self, frame: u64) {
         self.preview_frame.fetch_max(frame, Ordering::Relaxed);
@@ -505,7 +538,7 @@ fn finish(
     revision: u64,
     base: &str,
     messages: &Inbox,
-    status: &mpsc::SyncSender<Status>,
+    status: &StatusSender,
 ) {
     let Some(journal) = take.take() else {
         return;
@@ -529,8 +562,10 @@ fn finish(
 }
 impl Drop for Writer {
     fn drop(&mut self) {
+        self.wake();
         let _ = self.control.send(Request::Shutdown);
         if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
             let _ = worker.join();
         }
     }
@@ -564,7 +599,7 @@ mod tests {
     fn pending_whole_take_survives_autosave_and_retry_keeps_its_identities() {
         let root = std::env::temp_dir().join(format!("daw-writer-pending-{}", Id::new_v4()));
         let inbox = Inbox::default();
-        let mut writer = Writer::new(root.clone(), inbox.clone());
+        let mut writer = Writer::new(root.clone(), inbox.clone(), None);
         wait_status(&writer, |s| matches!(s, Status::StorageReady));
         let mut session = Session::default();
         let a = session.project.add_midi_track().unwrap();
@@ -677,7 +712,7 @@ mod tests {
     #[test]
     fn storage_failure_during_shutdown_does_not_block_exit() {
         let root = std::env::temp_dir().join(format!("daw-writer-exit-{}", Id::new_v4()));
-        let writer = Writer::new(root.clone(), Inbox::default());
+        let writer = Writer::new(root.clone(), Inbox::default(), None);
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
             if matches!(writer.poll(), Some(Status::StorageReady)) {

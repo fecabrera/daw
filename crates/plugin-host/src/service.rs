@@ -44,6 +44,7 @@ pub struct HostClient {
     installs: mpsc::SyncSender<InstallRequest>,
     missing: std::collections::HashSet<PluginIdentity>,
     degraded: bool,
+    wake: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 pub struct InstalledPlugin {
     pub settings: HostedSettings,
@@ -57,6 +58,19 @@ struct InstallRequest {
     response: mpsc::SyncSender<Result<InstalledPlugin>>,
 }
 impl HostClient {
+    /// Notify the main-thread event loop after worker or UI requests are queued.
+    pub fn with_waker(&self, wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let mut client = self.clone();
+        client.wake = Some(Arc::new(wake));
+        client
+    }
+
+    fn wake(&self) {
+        if let Some(wake) = &self.wake {
+            wake();
+        }
+    }
+
     /// Explicit offline policy. This list comes from the scanned registry; a
     /// processing/state failure of an available plugin never enters this path.
     pub fn allow_missing(&self, identities: impl IntoIterator<Item = PluginIdentity>) -> Self {
@@ -88,6 +102,7 @@ impl HostClient {
                 response,
             })
             .map_err(|_| Error::Invalid("Plugin preparation queue is full or stopped".into()))?;
+        self.wake();
         Ok(receiver)
     }
 
@@ -130,7 +145,10 @@ impl HostClient {
                 ));
             }
             match self.requests.try_send(request) {
-                Ok(()) => break,
+                Ok(()) => {
+                    self.wake();
+                    break;
+                }
                 Err(mpsc::TrySendError::Full(pending)) => {
                     request = pending;
                     std::thread::park_timeout(std::time::Duration::from_millis(1));
@@ -187,6 +205,7 @@ impl HostService {
                 main_thread: std::thread::current().id(),
                 missing: Default::default(),
                 degraded: false,
+                wake: None,
             }),
         )
     }
@@ -205,13 +224,17 @@ impl HostService {
     }
     /// Call on the application main thread. The callback receives project unit
     /// identity, rather than a pending renderer's private instance identity.
-    pub fn pump(&mut self, mut notify: impl FnMut(uuid::Uuid, NativeNotification)) {
+    #[must_use = "event loops that can sleep should reschedule while requests are being drained"]
+    pub fn pump_pending(&mut self, mut notify: impl FnMut(uuid::Uuid, NativeNotification)) -> bool {
+        let mut handled_request = false;
         if let Ok(request) = self.installs.try_recv() {
+            handled_request = true;
             let result = self.install(&request);
             let _ = request.response.send(result);
         }
         // Admit at most one renderer initializer per frame; constructors can take time.
         if let Ok(request) = self.requests.try_recv() {
+            handled_request = true;
             let result = self.prepare(&request);
             if let Err(mpsc::SendError(Ok(prepared))) = request.response.send(result) {
                 drop(prepared); // unique lease returned; native storage retires below
@@ -233,7 +256,14 @@ impl HostService {
         });
         self.instances
             .retain(|_, (_, native)| self.native.metadata(*native).is_ok());
+        handled_request
     }
+
+    /// Pump from a loop whose next iteration is already scheduled.
+    pub fn pump(&mut self, notify: impl FnMut(uuid::Uuid, NativeNotification)) {
+        let _ = self.pump_pending(notify);
+    }
+
     fn install(&mut self, request: &InstallRequest) -> Result<InstalledPlugin> {
         let (candidate, descriptor) = self
             .registry
@@ -478,5 +508,30 @@ impl HostService {
 impl Drop for HostService {
     fn drop(&mut self) {
         self.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn idle_host_wakes_and_drains_all_requests_after_one_event_loop_wake() {
+        let (mut host, client) = HostService::new(PluginRegistry::default());
+        assert!(!host.native.has_instances());
+        assert!(!host.pump_pending(|_, _| {}));
+        let (wake, wakes) = mpsc::channel();
+        let client = client.with_waker(move || wake.send(()).unwrap());
+        let identity = PluginIdentity::Clap("missing.test.plugin".into());
+        let first = client.install(identity.clone(), 48_000, 512).unwrap();
+        let second = client.install(identity, 48_000, 512).unwrap();
+        assert_eq!(wakes.try_iter().count(), 2);
+        assert!(host.pump_pending(|_, _| {}));
+        assert!(first.try_recv().unwrap().is_err());
+        assert!(matches!(second.try_recv(), Err(mpsc::TryRecvError::Empty)));
+        assert!(host.pump_pending(|_, _| {}));
+        assert!(second.try_recv().unwrap().is_err());
+        assert!(!host.pump_pending(|_, _| {}));
+        assert!(!host.native.has_instances());
     }
 }

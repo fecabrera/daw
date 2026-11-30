@@ -42,6 +42,11 @@ this request.
   External effects and instruments live in VST3/CLAP folders in their respective
   catalogs. App Settings owns scan folders and management.
   `apps/desktop/hosting` owns native editor parents and services SDK callbacks.
+  Install and prepare requests and scan results wake the root after publication.
+  The host admits bounded work per frame and schedules another frame after
+  handling a request. Native instances retain the 16 ms pump, including closed
+  editors, control instances and retirement. Pending state captures keep the
+  same cadence. An empty host waits for a request or result.
 - `apps/plugin-scan` enumerates descriptors in a disposable process. `apps/cli`
   exposes catalog management and device-free rendering through the shared engine.
 

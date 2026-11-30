@@ -43,7 +43,10 @@ pub(super) struct State {
     pub(super) devices: Vec<crate::MidiDevice>,
     pub(super) connected: bool,
     configured: Option<(Option<String>, Option<u8>, i16)>,
-    output: usize,
+    output: std::sync::Weak<daw_output::Status>,
+    output_attached: bool,
+    pending_output: Option<daw_output::MidiSender>,
+    repoll: bool,
     output_revision: Option<u64>,
     targets: Vec<Id>,
     monitoring: Vec<Id>,
@@ -75,7 +78,10 @@ impl Default for State {
             devices: Vec::new(),
             connected: false,
             configured: None,
-            output: 0,
+            output: std::sync::Weak::new(),
+            output_attached: false,
+            pending_output: None,
+            repoll: false,
             output_revision: None,
             targets: Vec::new(),
             monitoring: Vec::new(),
@@ -92,6 +98,10 @@ impl State {
     pub fn recovery_prompt(&self) -> bool {
         !self.recoveries.is_empty() || self.recovery_running
     }
+    pub fn audio_armed_count(&self) -> usize {
+        self.audio_armed.len()
+    }
+
     pub fn busy(&self) -> bool {
         self.recording || self.finalizing
     }
@@ -162,6 +172,7 @@ impl DawUi {
     pub(super) fn midi_send(&mut self, command: Command) -> bool {
         if let Some(service) = &self.midi.service {
             if let Err(error) = service.send(command) {
+                self.midi.repoll |= matches!(error, super::midi_service::SendError::Full);
                 self.fail(error);
                 return false;
             }
@@ -260,9 +271,11 @@ impl DawUi {
         }
     }
     pub(super) fn poll_midi(&mut self, ctx: &egui::Context) {
-        if self.midi.service.is_none() {
+        let Some(service) = &self.midi.service else {
             return;
-        }
+        };
+        service.rx.register(ctx);
+        self.midi.repoll = false;
         let focused = ctx.input(|i| i.focused);
         if self.midi.focused
             && !focused
@@ -293,7 +306,7 @@ impl DawUi {
             self.midi.targets.clear();
             self.midi.monitoring.clear();
             self.midi.project = Some(project);
-            self.midi.output = 0;
+            self.midi.output_revision = None;
         }
         self.midi.armed.retain(|id| {
             self.session
@@ -475,17 +488,35 @@ impl DawUi {
                 }
             }
         }
-        if let Some(output) = &self.output {
-            if self.media_ready() && output.current_plan_published() {
+        let output_identity = self
+            .output
+            .as_ref()
+            .map(|o| std::sync::Arc::downgrade(&o.status));
+        if output_identity
+            .as_ref()
+            .is_none_or(|id| !id.ptr_eq(&self.midi.output))
+        {
+            self.midi.output = output_identity.unwrap_or_default();
+            self.midi.output_attached = false;
+            self.midi.pending_output = None;
+            self.midi.output_revision = None;
+        }
+        if let Some(output) = &self.output
+            && output.current_plan_published()
+        {
+            if self.media_ready() {
                 self.midi.output_revision = Some(self.change_revision);
             }
-            let identity = std::sync::Arc::as_ptr(&output.status) as usize;
-            if identity != self.midi.output
-                && output.current_plan_published()
-                && let Some(sender) = output.take_midi_sender()
-                && self.midi_send(Command::Output(sender))
+            if !self.midi.output_attached
+                && let Some(service) = &self.midi.service
             {
-                self.midi.output = identity;
+                if self.midi.pending_output.is_none() {
+                    self.midi.pending_output = output.take_midi_sender();
+                }
+                match service.attach_output(&mut self.midi.pending_output) {
+                    Ok(attached) => self.midi.output_attached = attached,
+                    Err(error) => self.fail(error),
+                }
             }
         }
         let configured = (
@@ -494,7 +525,7 @@ impl DawUi {
             self.settings.midi.recording_offset_ms,
         );
         if self.midi.configured.as_ref() != Some(&configured)
-            && (configured.0.is_none() || self.midi.output != 0)
+            && (configured.0.is_none() || self.midi.output_attached)
             && self.midi_send(Command::Connect(
                 configured.0.clone(),
                 configured.1,
@@ -528,6 +559,7 @@ impl DawUi {
         {
             self.midi.targets = targets;
             self.midi.monitoring = monitoring;
+            self.repaint_until = Some(std::time::Instant::now() + Duration::from_millis(250));
         }
         if self.dirty
             && !self.midi.busy()
@@ -543,12 +575,48 @@ impl DawUi {
                     )) {
                         self.midi.snapshot_revision = Some((project, self.change_revision));
                         self.midi.last_snapshot = std::time::Instant::now();
+                    } else if !self.midi.repoll {
+                        self.midi.last_snapshot = std::time::Instant::now();
                     }
                 }
-                Err(error) => self.fail(error),
+                Err(error) => {
+                    self.midi.last_snapshot = std::time::Instant::now();
+                    self.fail(error);
+                }
             }
         }
-        ctx.request_repaint_after(Duration::from_millis(16));
+    }
+
+    pub(super) fn schedule_midi_poll(&self, ctx: &egui::Context) {
+        if self.midi.service.is_none() {
+            return;
+        }
+        // Callback-only publication, capture peaks and live meters need a short
+        // deadline. Worker messages wake the UI independently of this timer.
+        if self.midi.busy()
+            || self.midi.repoll
+            || self.midi.pending_output.is_some()
+            || self.output.as_ref().is_some_and(|output| {
+                output.preparing()
+                    || output.auditioning()
+                    || self.midi.output.as_ptr() != std::sync::Arc::as_ptr(&output.status)
+                    || !self.midi.monitoring.is_empty()
+            })
+        {
+            ctx.request_repaint_after(Duration::from_millis(16));
+        } else if self.output.is_some() {
+            // Fault and retirement receipts can be written solely by the callback.
+            ctx.request_repaint_after(Duration::from_millis(100));
+        }
+        if self.dirty
+            && !self.midi.busy()
+            && self.midi.snapshot_revision
+                != Some((self.session.project.project_id, self.change_revision))
+        {
+            ctx.request_repaint_after(
+                Duration::from_secs(30).saturating_sub(self.midi.last_snapshot.elapsed()),
+            );
+        }
     }
 
     fn audio_fallback(&self) -> Option<Id> {

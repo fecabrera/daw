@@ -161,7 +161,11 @@ These changes reduce full reconstruction cost, including the first uncached seek
 
 Waveform painting returns before peak lookup when the clipped body is empty. Timeline skips offscreen fixed-height track controls with the shared row placeholder, preserving panel/lane bounds for scrolling and drops. Visible rows retain owned editing snapshots; active drags, marquee selection, name editing, and keyboard editing keep normal row construction. This preserves captured interactions instead of virtualizing their controls away.
 
-Idle UI no longer requests unconditional 16 ms frames. Playback, pending output preparation, jobs, and pending file previews keep polling active. A 250 ms grace period covers final transitions. Output worker completion also wakes egui. Input events and existing interaction repaint requests retain their normal behavior.
+Playback, pending output preparation, jobs and pending file previews keep their refresh cadence. A 250 ms grace period covers final transitions. Output worker completion wakes the root UI. Input events and interaction repaint requests retain their normal behavior.
+
+MIDI results, plug-in request enqueue and scan completion wake the root after publication. Actions from native Settings that queue root work wake it explicitly, including scan start and cancellation. With no work and closed output, MIDI and the empty plug-in host have no recurring frame request. Use a 16 ms deadline while live meter producers, capture, output publication, control retries or native plug-in instances need service. An open, settled output without these producers uses a 100 ms deadline for callback-only status and retirement. Schedule dirty recovery snapshots at the existing 30-second deadline. On GTK, a worker signals the main context and the owning thread arms the earliest retained repaint deadline. Apply window and caption updates outside the GL snapshot.
+
+The stopped scalar MIDI mix can omit unity-gain zero contributions from voices that took the existing idle return. The voice still advances its ages and clears its sample and telemetry state. Layer and Output processing, sends, effects and Master continue through the normal graph. Playback and the hosted graph use their existing mix behavior.
 
 Project edits use one staged clone through `Project::edited`. Final validation builds one asset-ID lookup and validates the complete proposed transaction before publication.
 

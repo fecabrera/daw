@@ -207,7 +207,7 @@ fn main() -> eframe::Result {
                 ui.set_settings(&cc.egui_ctx, settings);
             }
             ui.enable_native_windows();
-            let hosting = hosting::Hosting::new(&mut ui);
+            let hosting = hosting::Hosting::new(&mut ui, &cc.egui_ctx);
             let ui = std::rc::Rc::new(std::cell::RefCell::new(ui));
             let settings_host = settings_host::Host::new(&ui);
             Ok(Box::new(App {

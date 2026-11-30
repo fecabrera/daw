@@ -16,8 +16,7 @@ struct Child {
     area: gtk4::GLArea,
     opened: Instant,
     painted: Rc<Cell<bool>>,
-    repaint: Arc<AtomicU64>,
-    repaint_clock: Instant,
+    _repaint: repaint::Repaint,
     root_renderer: u32,
     suspended: bool,
 }
@@ -93,6 +92,11 @@ impl Host {
             }
             if child.suspended && !blocked {
                 child.opened = Instant::now();
+                if !child.painted.get() {
+                    root.borrow()
+                        .ctx
+                        .request_repaint_after(Duration::from_secs(2));
+                }
             }
             if child.area.error().is_some()
                 || (!blocked
@@ -141,11 +145,8 @@ impl Host {
                     child.window.present();
                     child.area.grab_focus();
                 }
-
-                if child.repaint_clock.elapsed().as_millis()
-                    >= u128::from(child.repaint.load(Ordering::Relaxed))
-                {
-                    child.repaint.store(u64::MAX, Ordering::Relaxed);
+                // Root service results can change the controls in this window.
+                if !blocked {
                     child.area.queue_render();
                 }
             }
@@ -220,17 +221,7 @@ impl Child {
         let input = Rc::new(RefCell::new(input::Surface::new(ctx.clone())));
         input::connect_input(&area, &window, &input, |_| false, false);
 
-        let repaint = Arc::new(AtomicU64::new(0));
-        let wake = repaint.clone();
-        let repaint_clock = Instant::now();
-        ctx.set_request_repaint_callback(move |info| {
-            let deadline = repaint_clock
-                .elapsed()
-                .as_millis()
-                .saturating_add(info.delay.as_millis())
-                .min(u128::from(u64::MAX)) as u64;
-            wake.fetch_min(deadline, Ordering::Relaxed);
-        });
+        let repaint = repaint::Repaint::new(&ctx, &area);
         let painted = Rc::new(Cell::new(false));
         let graphics = Rc::new(RefCell::new(None::<Graphics>));
         let render_graphics = graphics.clone();
@@ -328,6 +319,9 @@ impl Child {
         });
         window.present();
         area.grab_focus();
+        root.borrow()
+            .ctx
+            .request_repaint_after(Duration::from_secs(2));
         Self {
             key,
             size,
@@ -335,8 +329,7 @@ impl Child {
             area,
             opened: Instant::now(),
             painted,
-            repaint,
-            repaint_clock,
+            _repaint: repaint,
             root_renderer,
             suspended: false,
         }

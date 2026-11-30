@@ -251,10 +251,11 @@ impl DawUi {
             &mut audio,
         );
         let picker = audio.picker;
+        let scan = audio.plugin_action.take();
         if audio.plugin_cancel_requested {
             self.hosting.requests.push(PluginRequest::CancelScan);
         }
-        if let Some(mode) = audio.plugin_action.take() {
+        if let Some(mode) = scan {
             self.hosting.requests.push(PluginRequest::Scan(mode));
         }
         let midi_panic_requested = audio.midi_panic_requested;
@@ -262,6 +263,17 @@ impl DawUi {
         let selection = audio.selection.take();
         self.settings_window.quality_draft = audio.quality_draft;
         let refresh_requested = audio.refresh_requested;
+        // Native Settings can draw while the root sleeps. These actions queue
+        // work for the root even when the saved settings did not change.
+        if audio.plugin_cancel_requested
+            || scan.is_some()
+            || refresh_requested
+            || selection.is_some()
+            || model_action.is_some()
+            || midi_retry_requested
+        {
+            root.request_repaint_of(egui::ViewportId::ROOT);
+        }
         if let Some(action) = audio.theme_action {
             self.themes.start(root, action);
         }
@@ -381,6 +393,75 @@ mod tests {
             }),
             "the footer divider must span the bottom panel"
         );
+    }
+
+    #[test]
+    fn native_plugin_scan_actions_wake_a_sleeping_root() {
+        let child = egui::Context::default();
+        let root = egui::Context::default();
+        let mut daw = DawUi::default();
+        daw.enable_native_windows();
+        daw.open_settings();
+        daw.hosting.scan.available = true;
+        let draw = |daw: &mut DawUi, events| {
+            let mut output = child.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(720.0, 560.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| daw.show_native_settings(&root, ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let click = |daw: &mut DawUi, label: &str| {
+            let output = draw(daw, Vec::new());
+            let position = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.galley.rect.translate(text.pos.to_vec2()).center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing Settings control {label}"));
+            let button = |pressed| egui::Event::PointerButton {
+                pos: position,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            };
+            draw(daw, vec![egui::Event::PointerMoved(position), button(true)]);
+            draw(daw, vec![button(false)]);
+        };
+        click(&mut daw, "Plugins");
+        for (label, scanning) in [("Scan folders", false), ("Cancel scan", true)] {
+            daw.hosting.scan.scanning = scanning;
+            for _ in 0..3 {
+                root.run_ui(Default::default(), |_| {})
+                    .textures_delta
+                    .clear();
+            }
+            assert!(!root.has_requested_repaint());
+            let settings = daw.settings();
+            click(&mut daw, label);
+            assert_eq!(daw.settings(), settings);
+            assert!(root.has_requested_repaint(), "{label} must wake the root");
+            let requests = daw.take_plugin_requests(&root);
+            if scanning {
+                assert!(matches!(&requests[..], [PluginRequest::CancelScan]));
+            } else {
+                assert!(matches!(
+                    &requests[..],
+                    [PluginRequest::Scan(daw_plugin_host::ScanMode::Changed)]
+                ));
+            }
+        }
     }
 
     #[test]

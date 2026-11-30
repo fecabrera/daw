@@ -10,10 +10,7 @@ use gtk4::{gdk, glib, prelude::*};
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     time::{Duration, Instant},
 };
 
@@ -23,6 +20,8 @@ mod caption;
 mod input;
 #[path = "gtk_host/preferences.rs"]
 mod preferences;
+#[path = "gtk_host/repaint.rs"]
+mod repaint;
 #[path = "gtk_host/settings.rs"]
 mod settings;
 #[path = "gtk_host/textures.rs"]
@@ -46,7 +45,7 @@ struct State {
     smoke: bool,
     smoke_settings_presented: bool,
     smoke_close_settings: bool,
-    saved: String,
+    saved: Option<(AppSettings, preferences::WindowState)>,
     last_saved: Instant,
     window: preferences::WindowState,
 }
@@ -155,7 +154,8 @@ fn build(
         ui.enable_midi(Box::new(crate::midi::NativeMidi::default()), root);
     }
     ui.enable_native_windows();
-    let hosting = crate::hosting::Hosting::new(&mut ui);
+    let repaint = repaint::Repaint::new(&ctx, &area);
+    let hosting = crate::hosting::Hosting::new(&mut ui, &ctx);
     let state = Rc::new(RefCell::new(State {
         hosting,
         ui,
@@ -171,21 +171,11 @@ fn build(
         smoke: smoke.is_some(),
         smoke_settings_presented: false,
         smoke_close_settings: false,
-        saved: String::new(),
+        saved: None,
         last_saved: Instant::now() - Duration::from_secs(1),
         window: loaded.window,
     }));
-    let repaint = Arc::new(AtomicU64::new(0));
-    let wake = repaint.clone();
-    let repaint_clock = Instant::now();
-    ctx.set_request_repaint_callback(move |info| {
-        let deadline = repaint_clock
-            .elapsed()
-            .as_millis()
-            .saturating_add(info.delay.as_millis())
-            .min(u128::from(u64::MAX)) as u64;
-        wake.fetch_min(deadline, Ordering::Relaxed);
-    });
+    let repaint = RefCell::new(Some(repaint));
     let root_input_owner = Rc::downgrade(&state);
     input::connect_input(
         &area,
@@ -204,12 +194,54 @@ fn build(
     let smoke_controls = (left.clone(), right.clone(), titlebar_box.clone());
     let destroyed = Rc::new(Cell::new(false));
     let destroyed_window = destroyed.clone();
-    window.connect_destroy(move |_| destroyed_window.set(true));
+    window.connect_destroy(move |_| {
+        destroyed_window.set(true);
+        repaint.borrow_mut().take();
+    });
     let titlebar_pending = Rc::new(Cell::new(false));
     let weak_window = window.downgrade();
     let render_state = state.clone();
     let render_destroyed = destroyed.clone();
     let render_pending = titlebar_pending.clone();
+    let settings_state = Rc::downgrade(&state);
+    let settings_root = window.downgrade();
+    let settings_area = area.downgrade();
+    let native_windows = Rc::new(RefCell::new((
+        settings::Host::default(),
+        caption::Style::new(&window, &state.borrow().ctx),
+    )));
+    let native_pending = Rc::new(Cell::new(false));
+    let native_destroyed = destroyed.clone();
+    let update_native = move || {
+        if native_pending.replace(true) {
+            return;
+        }
+        let (pending, destroyed, native_windows) = (
+            native_pending.clone(),
+            native_destroyed.clone(),
+            native_windows.clone(),
+        );
+        let (root, area, state) = (
+            settings_root.clone(),
+            settings_area.clone(),
+            settings_state.clone(),
+        );
+        // GTK widget changes must run outside the GLArea snapshot.
+        glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+            pending.set(false);
+            if !destroyed.get()
+                && let (Some(window), Some(area), Some(state)) =
+                    (root.upgrade(), area.upgrade(), state.upgrade())
+                && !state.borrow().close_approved
+            {
+                let (settings, caption) = &mut *native_windows.borrow_mut();
+                settings.update(&window, &area, &state);
+                caption.update(&state.borrow().ctx);
+                save_settings(&mut state.borrow_mut(), false);
+            }
+            glib::ControlFlow::Break
+        });
+    };
     area.connect_render(move |area, _| {
         if render_destroyed.get() {
             return glib::Propagation::Stop;
@@ -383,8 +415,8 @@ fn build(
         }
         area.set_cursor_from_name(Some(cursor_name(output.platform_output.cursor_icon)));
         state.window.capture(&window);
-        save_settings(&mut state, close);
         if close {
+            save_settings(&mut state, true);
             state.close_approved = true;
             let window = weak_window.clone();
             // Closing unrealizes the GLArea. Wait until GTK finishes its snapshot.
@@ -394,6 +426,8 @@ fn build(
                 }
                 glib::ControlFlow::Break
             });
+        } else {
+            update_native();
         }
         glib::Propagation::Stop
     });
@@ -422,29 +456,6 @@ fn build(
             area.queue_render();
         }
         glib::Propagation::Stop
-    });
-    let settings_state = Rc::downgrade(&state);
-    let settings_root = window.downgrade();
-    let mut settings_host = settings::Host::default();
-    let mut caption_style = caption::Style::new(&window, &state.borrow().ctx);
-    let weak_area = area.downgrade();
-    // Apply GTK style changes outside the snapshot. Workers only set the repaint flag.
-    glib::timeout_add_local(Duration::from_millis(16), move || {
-        if destroyed.get() {
-            return glib::ControlFlow::Break;
-        }
-        let Some(area) = weak_area.upgrade() else {
-            return glib::ControlFlow::Break;
-        };
-        if let (Some(window), Some(state)) = (settings_root.upgrade(), settings_state.upgrade()) {
-            settings_host.update(&window, &area, &state);
-            caption_style.update(&state.borrow().ctx);
-        }
-        if repaint_clock.elapsed().as_millis() >= u128::from(repaint.load(Ordering::Relaxed)) {
-            repaint.store(u64::MAX, Ordering::Relaxed);
-            area.queue_render();
-        }
-        glib::ControlFlow::Continue
     });
     let custom = state.borrow().ui.settings().titlebar == TitlebarStyle::Custom;
     if custom {
@@ -609,16 +620,22 @@ fn make_painter() -> Result<(egui_glow::Painter, libloading::Library), String> {
 }
 
 fn save_settings(state: &mut State, force: bool) {
-    if state.smoke || (!force && state.last_saved.elapsed() < Duration::from_secs(1)) {
+    if state.smoke {
+        return;
+    }
+    let current = (state.ui.settings(), state.window);
+    if state.saved.as_ref() == Some(&current) {
+        return;
+    }
+    let delay = Duration::from_secs(1).saturating_sub(state.last_saved.elapsed());
+    if !force && !delay.is_zero() {
+        state.ctx.request_repaint_after(delay);
         return;
     }
     state.last_saved = Instant::now();
-    let json = preferences::encode(state.ui.settings(), state.window);
-    if state.saved == json {
-        return;
-    }
+    let json = preferences::encode(current.0.clone(), current.1);
     match preferences::save(&preferences::path(), &json) {
-        Ok(()) => state.saved = json,
+        Ok(()) => state.saved = Some(current),
         Err(error) => tracing::warn!(%error, "Cannot save application preferences"),
     }
 }

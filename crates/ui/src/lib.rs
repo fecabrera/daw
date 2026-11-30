@@ -1295,6 +1295,7 @@ impl DawUi {
         let models_changed = self.settings.separation_models != settings.separation_models;
         self.themes.apply(ctx, &settings);
         self.settings = settings;
+        ctx.request_repaint();
         if models_changed {
             self.revalidate_separation_models();
         }
@@ -2653,14 +2654,19 @@ impl DawUi {
         let ctx = ui.ctx().clone();
         if let Some(output) = &self.output {
             let wake = ctx.clone();
-            output.set_waker(move || wake.request_repaint());
+            output.set_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT));
         }
         if let Some(worker) = &self.background_media.worker {
             let wake = ctx.clone();
-            worker.set_waker(move || wake.request_repaint());
+            worker.set_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT));
         }
         self.poll();
         self.poll_midi(ui.ctx());
+        let midi_selection = (
+            self.selected_track,
+            self.midi.armed.len(),
+            self.midi.audio_armed_count(),
+        );
         self.poll_bounce_publication();
         self.poll_audio_devices(&ctx);
         // Publish completed jobs before a new pointer gesture starts its own undo step.
@@ -3073,6 +3079,17 @@ impl DawUi {
                 || self.job.is_some()
                 || self.background_media.running,
         );
+        if self.midi.service.is_some()
+            && midi_selection
+                != (
+                    self.selected_track,
+                    self.midi.armed.len(),
+                    self.midi.audio_armed_count(),
+                )
+        {
+            ctx.request_repaint();
+        }
+        self.schedule_midi_poll(&ctx);
         let now = std::time::Instant::now();
         if self.is_playing()
             || self.output.as_ref().is_some_and(|o| o.preparing())

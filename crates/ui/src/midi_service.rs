@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MidiDevice {
     pub id: String,
     pub name: String,
@@ -104,10 +104,28 @@ pub(super) enum Message {
     RecordingPreview(Box<crate::recording_preview::TakePreview>),
 }
 #[derive(Clone, Default)]
-pub(super) struct Inbox(Arc<Mutex<VecDeque<Message>>>);
+pub(super) struct Inbox(Arc<Mutex<InboxState>>);
+
+#[derive(Default)]
+struct InboxState {
+    queue: VecDeque<Message>,
+    context: Option<egui::Context>,
+    notifier: Option<std::thread::Thread>,
+}
 impl Inbox {
+    pub fn register(&self, ctx: &egui::Context) {
+        if let Ok(mut state) = self.0.lock()
+            && state.context.is_none()
+        {
+            state.context = Some(ctx.clone());
+        }
+        // The registering frame immediately drains retained messages.
+    }
+
     pub(super) fn send(&self, message: Message) -> Result<(), ()> {
-        let mut queue = self.0.lock().map_err(|_| ())?;
+        let mut state = self.0.lock().map_err(|_| ())?;
+        let queue = &mut state.queue;
+        let wake = queue.is_empty();
         // Coalesce transient status. Critical whole-take outcomes stay queued until polled.
         queue.retain(|old| {
             !matches!(
@@ -135,12 +153,34 @@ impl Inbox {
             }
         }
         queue.push_back(message);
+        if wake && let Some(notifier) = &state.notifier {
+            notifier.unpark();
+        }
         Ok(())
     }
+    fn notify_ui(&self, stopped: &AtomicBool) {
+        loop {
+            if stopped.load(Ordering::Acquire) {
+                return;
+            }
+            let context = self.0.lock().ok().and_then(|state| {
+                (!state.queue.is_empty())
+                    .then(|| state.context.clone())
+                    .flatten()
+            });
+            if let Some(context) = context {
+                context.request_repaint_of(egui::ViewportId::ROOT);
+            }
+            // No egui lock or platform wake belongs on the live-input broker.
+            std::thread::park();
+        }
+    }
+
     pub fn try_recv(&self) -> Result<Message, mpsc::TryRecvError> {
         self.0
             .lock()
             .map_err(|_| mpsc::TryRecvError::Disconnected)?
+            .queue
             .pop_front()
             .ok_or(mpsc::TryRecvError::Empty)
     }
@@ -162,12 +202,28 @@ impl Work {
         }
     }
 }
+pub(super) enum SendError {
+    Full,
+    Stopped,
+}
+
+impl std::fmt::Display for SendError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Full => "MIDI control queue is full",
+            Self::Stopped => "MIDI control service stopped",
+        })
+    }
+}
+
 pub(super) struct Service {
-    tx: mpsc::SyncSender<Control>,
+    tx: mpsc::SyncSender<Box<Control>>,
     sequence: Arc<AtomicU64>,
     pub rx: Inbox,
     emergency: Arc<AtomicBool>,
     worker: Option<std::thread::JoinHandle<()>>,
+    notifier: Option<std::thread::JoinHandle<()>>,
+    notifier_stopped: Arc<AtomicBool>,
 }
 impl Service {
     pub fn new(mut backend: Box<dyn MidiBackend>, root: PathBuf) -> Self {
@@ -176,6 +232,13 @@ impl Service {
         let input_sequence = sequence.clone();
         let messages = Inbox::default();
         let rx = messages.clone();
+        let notifier_stopped = Arc::new(AtomicBool::new(false));
+        let notifier = {
+            let inbox = messages.clone();
+            let stopped = notifier_stopped.clone();
+            std::thread::spawn(move || inbox.notify_ui(&stopped))
+        };
+        messages.0.lock().unwrap().notifier = Some(notifier.thread().clone());
         let emergency = Arc::new(AtomicBool::new(false));
         let panic = emergency.clone();
         let worker = std::thread::spawn(move || {
@@ -198,19 +261,52 @@ impl Service {
             rx,
             emergency,
             worker: Some(worker),
+            notifier: Some(notifier),
+            notifier_stopped,
         }
     }
-    pub fn send(&self, command: Command) -> Result<(), String> {
-        self.tx
-            .try_send(Control {
-                command,
-                at: Instant::now(),
-                sequence: self.sequence.fetch_add(1, Ordering::AcqRel),
-            })
-            .map_err(|_| "MIDI control queue is full".into())
+    fn enqueue(&self, command: Command) -> Result<(), mpsc::TrySendError<Box<Control>>> {
+        self.tx.try_send(Box::new(Control {
+            command,
+            at: Instant::now(),
+            sequence: self.sequence.fetch_add(1, Ordering::AcqRel),
+        }))?;
+        self.wake();
+        Ok(())
     }
+
+    pub fn send(&self, command: Command) -> Result<(), SendError> {
+        self.enqueue(command).map_err(|error| match error {
+            mpsc::TrySendError::Full(_) => SendError::Full,
+            mpsc::TrySendError::Disconnected(_) => SendError::Stopped,
+        })
+    }
+
+    pub fn attach_output(&self, pending: &mut Option<MidiSender>) -> Result<bool, &'static str> {
+        let Some(sender) = pending.take() else {
+            return Ok(false);
+        };
+        match self.enqueue(Command::Output(sender)) {
+            Ok(()) => Ok(true),
+            Err(mpsc::TrySendError::Full(control)) => {
+                if let Command::Output(sender) = control.command {
+                    *pending = Some(sender);
+                }
+                Ok(false)
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => Err("MIDI control service stopped"),
+        }
+    }
+
+    fn wake(&self) {
+        if let Some(worker) = &self.worker {
+            worker.thread().unpark();
+        }
+    }
+
     pub fn panic(&self) {
         self.emergency.store(true, Ordering::Release);
+        self.wake();
     }
     pub fn focus_lost(&self) {
         let _ = self.send(Command::FocusLost);
@@ -219,25 +315,32 @@ impl Service {
 impl Drop for Service {
     fn drop(&mut self) {
         self.panic();
-        let _ = self.tx.send(Control {
+        let _ = self.tx.send(Box::new(Control {
             command: Command::Shutdown,
             at: Instant::now(),
             sequence: self.sequence.fetch_add(1, Ordering::AcqRel),
-        });
+        }));
         if let Some(worker) = self.worker.take() {
+            worker.thread().unpark();
             let _ = worker.join();
+        }
+        self.notifier_stopped.store(true, Ordering::Release);
+        if let Some(notifier) = self.notifier.take() {
+            notifier.thread().unpark();
+            // A repaint may be waiting for the frame that is currently dropping us.
+            // The notifier owns only its inbox and exits after that wake returns.
         }
     }
 }
 fn run(
     backend: &mut dyn MidiBackend,
     root: PathBuf,
-    commands: mpsc::Receiver<Control>,
+    commands: mpsc::Receiver<Box<Control>>,
     messages: &Inbox,
     panic: Arc<AtomicBool>,
     input_sequence: Arc<AtomicU64>,
 ) -> Result<(), String> {
-    let mut writer = Writer::new(root, messages.clone());
+    let mut writer = Writer::new(root, messages.clone(), Some(std::thread::current()));
     let mut storage_ready = false;
     let mut take_busy = false;
     let mut record_sent = false;
@@ -253,6 +356,7 @@ fn run(
     let mut channel = None;
     let mut recording_offset_ms = 0;
     let mut enumeration_error: Option<String> = None;
+    let mut known_devices = None;
     let mut connection = 0_u64;
     let mut performance = daw_project::midi_input::MidiPerformance::default();
     let mut last_frame = 0;
@@ -322,7 +426,7 @@ fn run(
         }
         for _ in 0..32 {
             match commands.try_recv() {
-                Ok(c) => work.push(Work::Control(Box::new(c))),
+                Ok(c) => work.push(Work::Control(c)),
                 Err(mpsc::TryRecvError::Empty) => break,
                 Err(_) => return Ok(()),
             }
@@ -352,20 +456,20 @@ fn run(
                                     token,
                                     pitch,
                                     velocity,
-                                } => {
-                                    let _ =
-                                        messages.send(Message::Pitch(pitch, monitoring.clone()));
-                                    MidiAction::ChannelAttack {
-                                        token,
-                                        channel: packet.bytes[0] & 15,
-                                        pitch,
-                                        velocity,
-                                    }
-                                }
+                                } => MidiAction::ChannelAttack {
+                                    token,
+                                    channel: packet.bytes[0] & 15,
+                                    pitch,
+                                    velocity,
+                                },
                                 MidiInputEvent::Release { token } => MidiAction::Release { token },
                                 MidiInputEvent::Panic => MidiAction::Panic,
                             };
-                            o.send_at(action, packet.at)
+                            let sent = o.send_at(action, packet.at);
+                            if let MidiAction::ChannelAttack { pitch, .. } = action {
+                                let _ = messages.send(Message::Pitch(pitch, monitoring.clone()));
+                            }
+                            sent
                         });
                         if let Err(error) = result {
                             panic.store(true, Ordering::Release);
@@ -596,7 +700,11 @@ fn run(
                         let _ = messages.send(Message::Connected(false));
                         let _=messages.send(Message::Error("MIDI input disconnected; held notes released and recording interrupted.".into()));
                     }
-                    let _ = messages.send(Message::Devices(devices));
+                    if known_devices.as_ref() != Some(&devices)
+                        && messages.send(Message::Devices(devices.clone())).is_ok()
+                    {
+                        known_devices = Some(devices);
+                    }
                 }
                 Err(error) => {
                     if selected_device.is_some() && enumeration_error.as_ref() != Some(&error) {
@@ -642,6 +750,69 @@ fn run(
                 writer.preview_frame(o.last_frame());
             }
         }
-        std::thread::sleep(Duration::from_millis(1));
+        if selected_device.is_some() || take_busy {
+            // Keep the existing ingress and receipt cadence for live input.
+            std::thread::sleep(Duration::from_millis(1));
+        } else if !panic.load(Ordering::Acquire) {
+            let deadline = Duration::from_millis(500).saturating_sub(enumerated.elapsed());
+            let health = output
+                .as_ref()
+                .map_or(deadline, |_| Duration::from_millis(100));
+            // The token survives commands or writer status arriving before park.
+            std::thread::park_timeout(deadline.min(health));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inbox_retains_early_messages_and_wakes_root_after_each_drain() {
+        let inbox = Inbox::default();
+        inbox.send(Message::StorageReady).unwrap();
+        let context = egui::Context::default();
+        let (wake, wakes) = mpsc::channel();
+        context.set_request_repaint_callback(move |event| {
+            let _ = wake.send(event.viewport_id);
+        });
+        inbox.register(&context);
+        assert!(matches!(inbox.try_recv(), Ok(Message::StorageReady)));
+        let stopped = Arc::new(AtomicBool::new(false));
+        let notifier = {
+            let stopped = stopped.clone();
+            let inbox = inbox.clone();
+            std::thread::spawn(move || inbox.notify_ui(&stopped))
+        };
+        inbox.0.lock().unwrap().notifier = Some(notifier.thread().clone());
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            for connected in [true, false] {
+                // Let egui consume both frames from the preceding immediate request.
+                for _ in 0..3 {
+                    context
+                        .run_ui(Default::default(), |_| {})
+                        .textures_delta
+                        .clear();
+                }
+                while wakes.try_recv().is_ok() {}
+                inbox.send(Message::Connected(connected)).unwrap();
+                assert_eq!(
+                    wakes.recv_timeout(Duration::from_secs(2)),
+                    Ok(egui::ViewportId::ROOT)
+                );
+                assert!(
+                    matches!(inbox.try_recv(), Ok(Message::Connected(value)) if value == connected)
+                );
+                assert!(matches!(inbox.try_recv(), Err(mpsc::TryRecvError::Empty)));
+            }
+        }));
+        stopped.store(true, Ordering::Release);
+        notifier.thread().unpark();
+        notifier.join().unwrap();
+        if let Err(error) = result {
+            std::panic::resume_unwind(error);
+        }
     }
 }

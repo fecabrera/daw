@@ -347,6 +347,7 @@ impl Voice {
         shared: &[ModulationValue],
         shared_sources: &daw_unit_core::ModulationSourceIndex,
         shared_release: Option<u64>,
+        mark_idle: impl FnOnce(),
     ) -> [f32; 2] {
         if self.current.is_some() {
             self.held_frames = self.held_frames.saturating_add(1);
@@ -371,6 +372,7 @@ impl Voice {
                 layer.previous = [0.0; 2];
                 layer.amplitude_release_retired = true;
             }
+            mark_idle();
             return [0.0; 2];
         }
         self.sleeping = false;
@@ -1797,7 +1799,7 @@ impl MidiTrackRuntime {
         }
     }
 
-    fn voice_sample(
+    fn voice_sample<const SKIP_IDLE_MIX: bool>(
         &mut self,
         frame: u64,
         loop_region: Option<(u64, u64)>,
@@ -1844,7 +1846,19 @@ impl MidiTrackRuntime {
             .take(if advance_voices { usize::MAX } else { 0 })
         {
             let gain = if is_live { 1.0 } else { scheduled_gain };
-            let sample = voice.sample(&self.shared.values, &self.shared.index, shared_release);
+            let mut idle = false;
+            let sample = voice.sample(
+                &self.shared.values,
+                &self.shared.index,
+                shared_release,
+                || idle = SKIP_IDLE_MIX,
+            );
+            // The idle branch has already written its state and telemetry.
+            // Each accumulator starts at +0.0 and the unity-gain idle
+            // contribution is +0.0 in the stopped scalar path.
+            if SKIP_IDLE_MIX && idle && gain == 1.0 {
+                continue;
+            }
             for ((sum, bus), layer) in self
                 .layer_samples
                 .iter_mut()
@@ -2344,7 +2358,7 @@ impl MidiTrackRuntime {
     pub fn live_active(&self) -> bool {
         self.live_voices.iter().any(|v| !v.sleeping)
     }
-    pub fn sample_live(&mut self, frame: u64, paused: bool) -> [f32; 2] {
+    pub fn sample_live<const SKIP_IDLE_MIX: bool>(&mut self, frame: u64, paused: bool) -> [f32; 2] {
         // Preserve the paused provider history until this track has live input to process.
         let advance_voices = !paused
             || self.live_active()
@@ -2352,7 +2366,7 @@ impl MidiTrackRuntime {
         // Scheduled notes are frozen while paused/stopped; only the live reserve advances.
         let mut scheduled = std::mem::take(&mut self.voices);
         std::mem::swap(&mut self.voices, &mut self.live_voices);
-        let sample = self.voice_sample(frame, None, 1.0, advance_voices);
+        let sample = self.voice_sample::<SKIP_IDLE_MIX>(frame, None, 1.0, advance_voices);
         std::mem::swap(&mut self.voices, &mut self.live_voices);
         std::mem::swap(&mut self.voices, &mut scheduled);
         if self.main_remaining > 0 {
@@ -2907,7 +2921,7 @@ impl MidiTrackRuntime {
                         self.sample_rate_hz,
                     )
                 };
-            self.voice_sample(frame, loop_region, fade, true)
+            self.voice_sample::<false>(frame, loop_region, fade, true)
         } else {
             if self.last_clip.take().is_some() {
                 if retain_tails {
@@ -2921,7 +2935,7 @@ impl MidiTrackRuntime {
                 }
             }
             self.previous_stop_gain = carried_gain;
-            self.voice_sample(frame, loop_region, carried_gain, true)
+            self.voice_sample::<false>(frame, loop_region, carried_gain, true)
         };
         if self.main_remaining > 0 {
             for ch in 0..2 {
@@ -2966,6 +2980,61 @@ impl MidiTrackRuntime {
 mod tests {
     use super::*;
     use daw_core::{Edit, MidiNote, MidiPattern};
+    #[test]
+    fn stopped_idle_voice_mix_preserves_first_note_release_and_meters() {
+        let mut project = Project::default();
+        project.add_midi_track().unwrap();
+        let mut instrument: daw_core::InstrumentSettings =
+            daw_core::OscillatorSettings::default().into();
+        let mut layer = daw_core::InstrumentLayerSettings::default();
+        layer.oscillators.push(Default::default());
+        layer.install_amplitude_envelope();
+        layer
+            .effects
+            .push(daw_core::EffectInstance::ambient_reverb());
+        instrument.layers.push(layer);
+        project.tracks[0].instrument = Some(instrument);
+        let mut baseline = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        baseline.prepare_live();
+        baseline.live_route(true);
+        let mut candidate = baseline.clone();
+        let token = Id::new_v4();
+        let mut audible = false;
+        for frame in 0..48_000 {
+            match frame {
+                4096 | 24_000 => {
+                    for runtime in [&mut baseline, &mut candidate] {
+                        assert!(runtime.live_note(
+                            token,
+                            Some((60, 100)),
+                            daw_core::MidiMonitor::Auto,
+                        ));
+                    }
+                }
+                8192 | 26_000 => {
+                    for runtime in [&mut baseline, &mut candidate] {
+                        assert!(runtime.live_note(token, None, daw_core::MidiMonitor::Auto));
+                    }
+                }
+                _ => {}
+            }
+            let paused = frame >= 16_000;
+            let expected = baseline.sample_live::<false>(frame, paused);
+            let actual = candidate.sample_live::<true>(frame, paused);
+            assert!(actual.iter().all(|sample| sample.is_finite()));
+            assert_eq!(actual.map(f32::to_bits), expected.map(f32::to_bits));
+            audible |= actual != [0.0; 2];
+            assert!(candidate.layer_peaks().eq(baseline.layer_peaks()));
+        }
+        assert!(audible);
+        for (a, b) in candidate.live_voices.iter().zip(&baseline.live_voices) {
+            assert_eq!(
+                (a.held_frames, a.release_frames),
+                (b.held_frames, b.release_frames)
+            );
+        }
+    }
+
     #[test]
     fn tempo_boundary_maps_note_on_off_duration_and_seek_without_retrigger() {
         let mut project = Project::default();

@@ -841,6 +841,10 @@ impl NativeHost {
         Ok(())
     }
     /// Call each main-thread tick. Notification delivery never executes on audio.
+    pub fn has_instances(&self) -> bool {
+        !self.instances.is_empty()
+    }
+
     pub fn pump(&mut self, mut notify: impl FnMut(uuid::Uuid, NativeNotification)) {
         if self.check_thread().is_err() {
             return;

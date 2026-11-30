@@ -28,7 +28,7 @@ impl TrackProcessor<'_> {
                     runtime.sample_in_region(frame, region)
                 } else {
                     if self.monitor_only {
-                        runtime.sample_live(frame, self.paused)
+                        runtime.sample_live::<true>(frame, self.paused)
                     } else {
                         runtime.held_sample()
                     }

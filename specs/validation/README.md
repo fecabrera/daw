@@ -2,6 +2,39 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Idle desktop processing, 2026-11-30
+
+Headless checks cover MIDI results queued before the root registers, later wakes
+after the inbox is drained, two pending plug-in installs across frames, and scan
+and cancel from a separate Settings context. A GTK harness on macOS checked that
+a worker wakes the GLib main context and replaces a later deadline. The MIDI,
+plug-in queue and GTK wake checks each passed 12 repeat runs. The scalar engine
+check matched finite audio sample bits, layer peaks and voice ages through idle,
+the first note, release and pause on a layered instrument with reverb.
+
+An optimized arm64 macOS renderer probe alternated eight measured runs per
+version. A stopped four-layer MIDI instrument with 64 idle voices took a
+median 165.48 ms with the original fold and 70.70 ms with the zero-contribution
+shortcut over 96,000 silent samples. The shortcut was faster in all eight
+pairs. This measures the track renderer in isolation. See the [desktop scheduling contract](../architecture/performance.md#ui-work)
+and [live MIDI timing](../audio/live-midi.md#event-timing-and-track-routing).
+
+Formatting, strict workspace Clippy and the CLI smoke workflow passed.
+The debug and release workspace suites each passed 3,898 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration cases. The final
+Settings wake fix also passed the targeted debug and release Settings tests.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+The signed local macOS debug package built with the cached ONNX Runtime.
+Its native settings smoke stopped during AppKit application registration,
+before the DAW initialized. The Linux desktop cross-check needs a Linux
+GTK development sysroot. Desktop process CPU, native window behavior,
+and physical MIDI and audio-device timing remain unverified.
+
 ## Beat subtrack meter continuity, 2026-11-30
 
 An output regression checked cold and prewarmed playback with a Beat
