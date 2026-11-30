@@ -61,7 +61,7 @@ Use Up/Down to move through visible folders and components. On a folder, Enter h
 
 With an audio track, group, Master, or no track selected, the instrument workspace shows **Select an instrument track**. Select a MIDI track or beat subtrack to show its layer tabs. Select a MIDI track or beat subtrack to edit its instrument layers.
 
-A new MIDI track starts with a sine-wave Oscillator in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
+A new MIDI track starts with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
 
 The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add Macros in **All**, sources and processors on a numbered tab, and LFOs or envelopes on their matching tabs.
 

@@ -1603,13 +1603,14 @@ fn instrument_rows_stay_blank_until_components_are_added_from_the_catalog() {
             ..Default::default()
         };
         let track = app.session.project.add_midi_track().unwrap();
-        app.session
+        let layer = &mut app
+            .session
             .project
             .instrument_settings_mut(track)
             .unwrap()
-            .layers[0]
-            .oscillators
-            .clear();
+            .layers[0];
+        layer.oscillators.clear();
+        layer.amplitude = Default::default();
         app.selected_track = Some(track);
         let ctx = context();
         app.set_settings(

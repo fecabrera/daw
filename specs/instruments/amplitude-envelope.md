@@ -5,6 +5,7 @@ See the [user guide](../../docs/instruments/amplitude-envelope.md).
 ## Model and processing
 
 Amplitude Envelope uses the existing Amplitude slot on a regular MIDI layer.
+Install it with default settings on Layer 1 of every new MIDI track.
 Its optional private `EnvelopeSettings` payload selects the variant. The
 payload reuses the existing five-stage lifecycle from Idle through Release
 and the current `Envelope` DSP. The level in the shared Amplitude stage is
@@ -13,9 +14,11 @@ accepts additive Level modulation. This variant accepts the nine existing typed
 Envelope inputs and has no public modulation source address.
 
 Save all instruments at revision 7, including retained contours. Revision 6
-introduced the private contour. Preserve existing constructors and convert
+introduced the private contour. Preserve saved instrument settings and convert
 older routed patches through the [instrument reader](midi-patterns.md#envelope-components). Reject an active private contour with
-a hosted source, and reject private contours on beat subtracks. Keep routing,
+a hosted source. Installing a hosted instrument removes the private contour
+from the layer and retains its settings for reinstallation. Reject private
+contours on beat subtracks. Keep routing,
 source checks, component order, transfers, copy identities, Undo, and
 retained removal on the existing layer transaction.
 

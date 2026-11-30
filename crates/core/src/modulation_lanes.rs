@@ -58,6 +58,7 @@ mod tests {
         p.add_midi_track().unwrap();
         let i = p.tracks[0].instrument.as_mut().unwrap();
         i.layers[0].id = Id::from_u128(10);
+        i.layers[0].amplitude = Default::default();
         let mut second = InstrumentLayerSettings {
             id: Id::from_u128(20),
             ..Default::default()
@@ -265,6 +266,7 @@ mod tests {
         p.add_midi_track().unwrap();
         p.add_midi_track().unwrap();
         let mut legacy = p.tracks[0].instrument.clone().unwrap();
+        legacy.layers[0].amplitude = Default::default();
         legacy.layers[0].envelopes[0].present = true;
         legacy.layers[0].envelopes[0].mode = EnvelopeMode::Legato;
         for track in &mut p.tracks {

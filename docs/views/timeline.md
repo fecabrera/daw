@@ -297,7 +297,7 @@ Split the selected clips at the playhead with Clip > Split at playhead, or with 
 
 MIDI notes that cross the playhead follow Settings > MIDI > Split MIDI notes. Split into two is the default: the note becomes two notes. Preserve first keeps the part before the playhead on the original clip and does not continue it. The choice is saved on this computer, not in the project. Undo restores both pieces in one step. If a looping MIDI clip needs note rewriting, one split operation can unfold up to 4,096 note occurrences across the selection. A larger operation reports an error and leaves the project unchanged. Shorten the looping clips before retrying. Splitting between notes does not have this limit.
 
-Duplicating into new track space creates fresh track defaults. Group paste also creates fresh tracks when needed and preserves gaps between tracks. A new MIDI track starts with a sine-wave Oscillator in Layer 1. Existing destination tracks keep their settings. Moving MIDI clips to new track space retains their instrument.
+Duplicating into new track space creates fresh track defaults. Group paste also creates fresh tracks when needed and preserves gaps between tracks. A new MIDI track starts with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Existing destination tracks keep their settings. Moving MIDI clips to new track space retains their instrument.
 
 Right-click a disabled clip and choose **Enable clip** to restore it. **Disable clip** silences only that clip. Its header and content become neutral grey, and its translucent body lets the grid show through in Timeline and its editor pane. These actions support Undo and Redo.
 

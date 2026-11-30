@@ -80,6 +80,7 @@ fn fixture(theme: settings::ColorTheme) -> (DawUi, egui::Context, Id, [Id; 2]) {
     let track = app.session.project.add_midi_track().unwrap();
     let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
     instrument.layers[0].oscillators.clear();
+    instrument.layers[0].amplitude = Default::default();
     instrument.layers[0].collapsed = true;
     instrument.layers.push(daw_core::InstrumentLayerSettings {
         collapsed: true,
@@ -189,7 +190,7 @@ fn both_catalogs_start_collapsed_and_retain_independent_expansion_choices() {
             let entries = app.instrument_catalog_bounds.entries;
             assert!(entries.iter().all(Rect::is_positive));
             for (subview, enabled) in [
-                (InstrumentSubview::Layer, &[0, 3, 5, 6, 7, 8][..]),
+                (InstrumentSubview::Layer, &[0, 3, 5, 6, 7][..]),
                 (InstrumentSubview::Lfos, &[2][..]),
                 (InstrumentSubview::Envelopes, &[1][..]),
                 (InstrumentSubview::All, &[4][..]),

@@ -233,6 +233,15 @@ impl InstrumentLayerSettings {
         self.hosted = None;
         self.prune_component_order();
     }
+
+    /// Hosted instruments shape their own notes. Retain the private contour for reinstallation.
+    pub fn replace_with_hosted_source(&mut self, hosted: crate::HostedSource) {
+        self.clear_sources();
+        if self.amplitude.contour.is_some() {
+            self.amplitude.present = false;
+        }
+        self.hosted = Some(hosted);
+    }
     /// Remove installed units together. Retained providers/stages keep their IDs and settings.
     /// Oscillator removal follows source-strip removal: discard sources and their pitch routes.
     pub fn remove_components(&mut self, units: &[InstrumentComponent]) -> Option<bool> {
@@ -413,6 +422,26 @@ impl InstrumentBusSettings {
 mod tests {
     use super::*;
     use crate::*;
+    #[test]
+    fn hosted_source_replacement_retains_the_private_contour_for_reinstallation() {
+        let mut layer = InstrumentLayerSettings::default();
+        layer.oscillators.push(Default::default());
+        layer.amplitude.install(true);
+        let contour = layer.amplitude.contour;
+        let source = crate::HostedSource::Missing(serde_json::json!({ "version": 65535 }));
+
+        layer.replace_with_hosted_source(source);
+        assert!(layer.valid());
+        assert_eq!(layer.visible_units(), [InstrumentComponent::Hosted]);
+        assert_eq!(layer.amplitude.contour, contour);
+
+        layer.clear_sources();
+        layer.amplitude.install(true);
+        assert!(layer.valid());
+        assert_eq!(layer.visible_units(), [InstrumentComponent::Amplitude]);
+        assert_eq!(layer.amplitude.contour, contour);
+    }
+
     #[test]
     fn removal_keeps_retained_settings_and_layout_and_rejects_invalid_groups_atomically() {
         use InstrumentComponent::*;

@@ -43,7 +43,7 @@ fn envelope_plot_previews_sound_and_knobs_then_commits_once_or_restores() {
         instrument.envelope_lane.envelopes.push(envelope);
         let layer = &mut instrument.layers[0];
         layer.oscillators.push(Default::default());
-        layer.amplitude.present = true;
+        layer.amplitude.install(false);
         layer.amplitude.level = 0.0;
         layer.amplitude.modulations.push(daw_core::Modulation {
             source: Some(source),

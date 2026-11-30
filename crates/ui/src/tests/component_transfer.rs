@@ -870,6 +870,7 @@ fn shared_modulation_strips_reorder_on_amplitude_filter_drive_and_oscillator() {
             match kind {
                 0 => {
                     l.oscillators.clear();
+                    l.amplitude.install(false);
                     l.amplitude.modulation_open = true;
                     l.amplitude.modulations = routes.clone();
                 }
@@ -1281,8 +1282,11 @@ fn component_delete_removes_the_selected_group_retains_settings_and_protects_cli
                             } else {
                                 i.layers[0].macro_module.add();
                                 i.layers[0].macro_module.collapsed = collapsed;
-                                i.layers[0].amplitude.present = true;
                             }
+                            i.layers[0].amplitude = daw_core::AmplitudeSettings {
+                                present: !main,
+                                ..Default::default()
+                            };
                             let envelope = if main {
                                 i.main.envelopes[0].id
                             } else {

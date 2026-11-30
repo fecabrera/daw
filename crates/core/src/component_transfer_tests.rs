@@ -136,7 +136,7 @@ fn fixture() -> (Project, Id, Id, Id) {
         layer: i.layers[0].id,
         unit: i.layers[0].envelopes[0].id,
     };
-    i.layers[0].amplitude.present = true;
+    i.layers[0].amplitude.install(false);
     i.layers[0].amplitude.modulations.push(Modulation {
         source: Some(source),
         amount: 1.0,

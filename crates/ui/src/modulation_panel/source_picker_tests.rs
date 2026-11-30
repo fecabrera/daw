@@ -309,7 +309,7 @@ fn moving_an_assigned_source_updates_its_submenu_and_selected_owner() {
         unit: instrument.layers[0].envelopes[0].id,
     });
     route.amount = 0.75;
-    instrument.layers[0].amplitude.present = true;
+    instrument.layers[0].amplitude.install(false);
     instrument.layers[0].amplitude.modulations = vec![route];
     project.validate().unwrap();
     let ctx = egui::Context::default();

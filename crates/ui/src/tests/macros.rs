@@ -426,6 +426,7 @@ fn macro_names_commit_on_enter_and_cancel_without_changing_routes_or_power() {
                     layer: owner,
                     unit: module.controls[1].id,
                 };
+                instrument.layers[0].amplitude = Default::default();
                 instrument.layers[0].amplitude.modulations.push(Modulation {
                     source: Some(source),
                     ..Modulation::new(P::Amplitude)

@@ -470,9 +470,9 @@ impl DawUi {
                                 {
                                     self.set_plugin_metadata(ctx, settings.id, installed.metadata);
                                     self.session.plugin_states.merge(&installed.states);
-                                    destination.clear_sources();
-                                    destination.hosted =
-                                        Some(daw_core::HostedSource::Known(settings));
+                                    destination.replace_with_hosted_source(
+                                        daw_core::HostedSource::Known(settings),
+                                    );
                                     self.edit(Edit::SetInstrument {
                                         track_id: track,
                                         instrument: Some(instrument),

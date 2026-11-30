@@ -50,9 +50,15 @@ fn add_tracks_persists_each_type_and_invalid_arguments_leave_project_unchanged()
         if expected == TrackKind::Midi {
             let instrument = added.instrument.as_ref().unwrap();
             assert_eq!(instrument.layers.len(), 1);
-            let oscillators = &instrument.layers[0].oscillators;
+            let layer = &instrument.layers[0];
+            let oscillators = &layer.oscillators;
             assert_eq!(oscillators.len(), 1);
             assert_eq!(oscillators[0].waveform, daw_core::Waveform::Sine);
+            assert!(layer.amplitude.present && layer.amplitude.enabled);
+            assert_eq!(
+                layer.amplitude.contour,
+                Some(daw_core::EnvelopeSettings::default())
+            );
         }
         assert!(added.clips.is_empty());
         assert!(added.group_id.is_none());

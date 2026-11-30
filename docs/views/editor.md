@@ -84,7 +84,7 @@ Previews use velocity 100 and sustain while the mouse button is held. Releasing 
 
 1. Open Instrument and select the MIDI track and a layer.
 2. Add Oscillator or [Sampler](../instruments/sampler.md) from the component catalog.
-3. Play the pattern. Add Amplitude and an Envelope if you want level shaping.
+3. Play the pattern. Use the Amplitude Envelope in Layer 1 to shape each note.
 
 See [Oscillator](../instruments/oscillator.md), [Sampler](../instruments/sampler.md), and [Amplitude](../instruments/amplitude.md) for sound controls.
 
@@ -173,7 +173,7 @@ with **Merge**, using the same menus and shortcut.
 
 ## Copy clips to new tracks
 
-Duplicating a clip into empty Timeline track space creates a fresh audio or MIDI track. Group paste also creates fresh tracks when needed. New MIDI tracks start with a sine-wave Oscillator in Layer 1. Existing destination tracks keep their instruments.
+Duplicating a clip into empty Timeline track space creates a fresh audio or MIDI track. Group paste also creates fresh tracks when needed. New MIDI tracks start with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Existing destination tracks keep their instruments.
 
 Copies retain the clip's audio or pattern, name, trim, loop, stretch, and color override. Group timing and track gaps stay intact. Release completes a drag; Escape or focus loss cancels it. Moving MIDI clips to new track space retains their instrument. The separate Duplicate track action copies track settings into an empty track.
 

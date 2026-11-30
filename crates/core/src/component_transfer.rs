@@ -112,7 +112,7 @@ fn transfer(
                 .iter_mut()
                 .find(|l| l.id == destination)
                 .unwrap()
-                .hosted = Some(hosted);
+                .replace_with_hosted_source(hosted);
         }
         InstrumentComponent::Effect(_) => {
             return Err(Error("Effects use the effect-chain transfer API".into()));

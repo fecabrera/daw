@@ -3651,7 +3651,7 @@ fn lfo_instances_connections_and_presentation_survive_save_as_duplication_and_ra
         unit: lfo.id,
     };
     layer.lfos.push(lfo);
-    layer.amplitude.present = true;
+    layer.amplitude.install(false);
     let mut route = Modulation::new(ModulationParameter::Amplitude);
     route.source = Some(source);
     route.amount = 0.7;
@@ -3719,7 +3719,7 @@ fn instrument_main_bus_and_shared_source_connections_survive_save_as_and_duplica
         unit: instrument.main.envelopes[0].id,
     });
     route.amount = 0.5;
-    instrument.layers[0].amplitude.present = true;
+    instrument.layers[0].amplitude.install(false);
     instrument.layers[0].amplitude.modulations.push(route);
     session.save(&fixture.0.join("main")).unwrap();
     let mut opened = Session::open(&fixture.0.join("main")).unwrap();
@@ -3831,6 +3831,7 @@ fn transferred_components_keep_connections_and_audio_through_save_as_and_reopen(
     session.project.tracks[0].clips[0].length_frames = 24_000;
     let i = session.project.tracks[0].instrument.as_mut().unwrap();
     i.layers.push(InstrumentLayerSettings::default());
+    i.layers[0].amplitude = Default::default();
     i.layers[0].lfos.push(LfoInstance::default());
     let owners = [i.layers[0].id, i.layers[1].id, i.main.id];
     let lfo = i.layers[0].lfos[0].id;
@@ -3961,12 +3962,12 @@ fn macro_strips_routing_and_presentation_survive_save_as_duplication_and_rate_ch
         ..Modulation::new(ModulationParameter::MacroValue)
     });
     i.layers[0].lfos.push(lfo);
+    i.layers[0].amplitude.install(false);
     i.layers[0].amplitude.modulations.push(Modulation {
         source: Some(source),
         amount: 1.0,
         ..Modulation::new(ModulationParameter::Amplitude)
     });
-    i.layers[0].amplitude.present = true;
     assert_eq!(
         i.layers[0].move_component(InstrumentComponent::Amplitude, 0),
         Some(true)
@@ -4318,6 +4319,7 @@ fn duplicated_layers_preserve_modulated_audio_samples_and_saved_routes() {
             .unwrap();
         let mut instrument = session.project.tracks[0].instrument.clone().unwrap();
         let layer = &mut instrument.layers[0];
+        layer.amplitude = Default::default();
         layer.install_amplitude_envelope();
         layer.macro_module.add();
         layer.macro_module.controls[0].settings.value = 0.4;
@@ -4631,7 +4633,7 @@ fn envelope_input_routes_and_audio_survive_save_as_and_reopen() {
         unit: e.id,
     });
     output.amount = 1.0;
-    i.layers[0].amplitude.present = true;
+    i.layers[0].amplitude.install(false);
     i.layers[0].amplitude.modulations.push(output);
     i.layers[0].envelopes.push(e);
     session.project.validate().unwrap();

@@ -3399,7 +3399,7 @@ mod modulation_meter_tests {
         plan.project.tracks[0].effects.push(limiter);
         let track = plan.project.add_midi_track().unwrap();
         let layer = &mut plan.project.tracks[1].instrument.as_mut().unwrap().layers[0];
-        layer.amplitude.present = true;
+        layer.amplitude.install(false);
         let amplitude = ModulationTarget::Amplitude {
             track,
             layer: layer.id,

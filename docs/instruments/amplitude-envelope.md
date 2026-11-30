@@ -1,12 +1,15 @@
 # Amplitude Envelope
 
 Amplitude Envelope shapes the level of each note on a MIDI instrument layer.
-In the numbered layer tab, open **Instrument components → Processors** and add
+New MIDI tracks include an enabled Amplitude Envelope in Layer 1. To add
+it to another layer, select its numbered tab and open **Instrument components → Processors** and add
 **Amplitude Envelope**. It starts shaping notes as soon as you add it. Each
 layer has one Amplitude slot. Add **Amplitude Envelope** to replace plain
 Amplitude, or add **Amplitude** to switch back. The replacement starts
 with its default settings. Use Undo to restore the previous processor and
-its connections. Standalone Envelopes stay in the instrument.
+its connections. Standalone Envelopes stay in the instrument. Installing a
+hosted instrument removes the Amplitude Envelope card and keeps its settings
+for reinstallation after you remove the hosted instrument.
 
 Use **Shape** or the Attack, Decay, Sustain, and Release controls to edit the
 contour. **Time** sets Attack and Decay in milliseconds. **Note** sets them as

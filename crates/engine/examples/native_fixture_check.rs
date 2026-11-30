@@ -91,8 +91,7 @@ fn check_delayed_live_insert(
     let instrument_settings = plan.project.tracks[0].instrument.as_mut().unwrap();
     let already_hosted = instrument.is_some();
     if let Some(source) = instrument {
-        instrument_settings.layers[0].clear_sources();
-        instrument_settings.layers[0].hosted = Some(HostedSource::Known(source));
+        instrument_settings.layers[0].replace_with_hosted_source(HostedSource::Known(source));
     }
     instrument_settings
         .main
@@ -543,8 +542,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
             let track = plan.project.add_midi_track()?;
             let clip = plan.project.add_midi_pattern(track, 0)?;
             let layer = &mut plan.project.tracks[0].instrument.as_mut().unwrap().layers[0];
-            layer.clear_sources();
-            layer.hosted = Some(HostedSource::Known(settings));
+            layer.replace_with_hosted_source(HostedSource::Known(settings));
             plan.project.edit(Edit::ReplaceMidiPattern {
                 clip_id: clip,
                 pattern: MidiPattern {
@@ -816,8 +814,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .as_mut()
         .unwrap()
         .layers[0];
-    layer.clear_sources();
-    layer.hosted = Some(HostedSource::Known(settings));
+    layer.replace_with_hosted_source(HostedSource::Known(settings));
     let clip = repeated.project.add_midi_pattern(track, 0)?;
     repeated.project.edit(Edit::ReplaceMidiPattern {
         clip_id: clip,
@@ -859,8 +856,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .as_mut()
         .unwrap()
         .layers[0];
-    layer.clear_sources();
-    layer.hosted = Some(HostedSource::Known(settings));
+    layer.replace_with_hosted_source(HostedSource::Known(settings));
     let clip_id = preview.project.add_midi_pattern(track, 0)?;
     preview.project.edit(Edit::ReplaceMidiPattern {
         clip_id,
@@ -906,8 +902,7 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     };
     settings.modulations.push(route);
     let layer = &mut instrument_settings.layers[0];
-    layer.clear_sources();
-    layer.hosted = Some(HostedSource::Known(settings));
+    layer.replace_with_hosted_source(HostedSource::Known(settings));
     let clip = plan.project.add_midi_pattern(track, 0)?;
     plan.project.edit(Edit::ReplaceMidiPattern {
         clip_id: clip,

@@ -140,7 +140,7 @@ fn envelope_settings_round_trip_and_missing_envelopes_preserve_legacy_sound() {
 }
 
 #[test]
-fn new_midi_tracks_start_with_one_oscillator_and_layer_edits_validate_atomically() {
+fn new_midi_tracks_start_with_oscillator_and_amplitude_envelope_and_allow_layer_edits() {
     let mut project = Project::default();
     let track = project.add_midi_track().unwrap();
     let mut instrument = project.tracks[0].instrument.clone().unwrap();
@@ -151,6 +151,16 @@ fn new_midi_tracks_start_with_one_oscillator_and_layer_edits_validate_atomically
     };
     assert_eq!(oscillator.waveform, Waveform::Sine);
     assert!(!oscillator.muted);
+    let layer = &instrument.layers[0];
+    assert!(layer.amplitude.present && layer.amplitude.enabled);
+    assert_eq!(layer.amplitude.contour, Some(EnvelopeSettings::default()));
+    assert_eq!(
+        layer.visible_units(),
+        [
+            InstrumentComponent::Oscillators,
+            InstrumentComponent::Amplitude
+        ]
+    );
     assert!(!instrument.layers[0].envelopes[0].present);
     assert!(!instrument.layers[0].collapsed);
     assert!(instrument.layers[0].oscillator_enabled && instrument.layers[0].envelopes[0].enabled);

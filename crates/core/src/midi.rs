@@ -352,7 +352,9 @@ impl Project {
         let track = next.tracks.last_mut().unwrap();
         track.kind = TrackKind::Midi;
         let mut instrument = InstrumentSettings::default();
-        instrument.layers[0].oscillators.push(Default::default());
+        let layer = &mut instrument.layers[0];
+        layer.oscillators.push(Default::default());
+        layer.amplitude.install(true);
         track.instrument = Some(instrument);
         track.name = format!("MIDI {index}");
         next.validate()?;

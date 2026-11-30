@@ -444,8 +444,10 @@ fn loop_split_retains_gain_pitch_live_export_and_saved_state() {
         for clip in &session.project.tracks[0].clips {
             assert_eq!((clip.gain_db, clip.transpose), (-6.0, 12));
         }
-        let mut rendered = vec![[0.0; 2]; (3 * beat) as usize];
-        Renderer::new(session.plan()).render_offline(&mut rendered);
+        let mut renderer = Renderer::new(session.plan());
+        let frames = session.project.end() + renderer.offline_tail_frames();
+        let mut rendered = vec![[0.0; 2]; frames as usize];
+        renderer.render_offline(&mut rendered);
         assert_pitch(&rendered[..4800], 48000, 12);
         assert_pitch(
             &rendered[(2 * beat) as usize..(2 * beat) as usize + 4800],

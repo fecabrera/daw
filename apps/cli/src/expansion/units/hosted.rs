@@ -275,7 +275,7 @@ fn install(session: &mut Session, owner: &str, key: &str) -> Result<Value> {
             .iter_mut()
             .find(|entry| entry.id == layer)
             .expect("resolved layer")
-            .hosted = Some(HostedSource::Known(installed.settings));
+            .replace_with_hosted_source(HostedSource::Known(installed.settings));
         Edit::SetInstrument {
             track_id: id,
             instrument: Some(settings),

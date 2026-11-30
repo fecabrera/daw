@@ -17466,3 +17466,24 @@ glide estimator. See the [revision-8 specification](../audio/timestretch.md#long
   macOS arm64. The debug and release workspace suites passed. The release
   suite used LTO off and 16 codegen units. Both omit native AUv2 registration.
   Device listening and Windows and Linux remain unverified.
+
+## Default Amplitude Envelope on new MIDI tracks — 2026-11-30
+
+- New track tests verify one sine Oscillator and an enabled Amplitude Envelope
+  with default settings on Layer 1. The CLI test verifies the saved settings.
+  The hosted-source test verifies that replacing the oscillator removes the
+  private contour from the layer and retains its settings for reinstallation.
+- The sampler loop-split test compares live playback, offline rendering,
+  save and reopen, and Float32 WAV export over the arrangement and its release
+  tail. It passed in debug and release.
+- The debug workspace run used `cargo test --offline --locked --workspace
+  --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+  It passed across the workspace run and focused reruns after fixture updates.
+- The release workspace run used `cargo test --offline --locked --workspace
+  --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`
+  with LTO off and 16 codegen units. It passed across the workspace run and
+  focused reruns of the output, project, and UI packages after fixture updates.
+- Formatting, strict workspace Clippy, and the CLI smoke suite passed on
+  macOS arm64. The rebuilt macOS debug app passed strict signature verification.
+  Native AUv2 registration, device listening, and Windows and Linux runs were
+  outside this validation.
