@@ -2,6 +2,49 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Continuous Limiter True Peak gain, 2026-11-30
+
+The old guard muted a 32-frame block under fixed controls. The new guard
+checks the reconstructed wet output before committing a linked gain
+envelope. Automated checks cover all 32 offsets of the old block, the
+600 Hz tone with transients, and Mode and power fades and reversals.
+A scalar reconstruction check covers the new guard's output and gain
+slope. The portable tests check fixed impulse latency and exact delayed
+bypass at all six project rates. See the [Limiter specification](../effects/limiter.md#processing).
+
+In a temporary CLI project, the float32 export retained exactly 1,024
+stereo frames. The carrier held at least 0.6078 of its Peak-mode gain
+during the measured window. Its largest gain step was 0.02730.
+The existing near-Nyquist M/S stress signal measured +0.1453 dB relative
+to the ceiling, compared with +0.2101 dB on the prior kernel. A
+72,000-frame comparison across all project rates matched the previous
+Peak-mode audio bit for bit with changing controls and a reset.
+
+On four sustained tones at 48 kHz, the largest adjacent gain step
+fell from 0.98029 to 0.000021 or less. The gain component at the new
+eight-frame scheduling rate was at least 91 dB below the steady gain.
+An optimized arm64 macOS kernel probe for one dense True Peak instance
+at 192 kHz and 32 frames measured 42.8 µs at p95, down from 64.9 µs,
+with zero buffer-interval misses in 2,200 samples. Four instances improved
+from 203.5 to 112.5 µs at p95 and still had two misses. Eight exceeded
+the 166.7 µs interval. A second probe improved p95 in all 48 combinations
+of 48 and 192 kHz, 32 to 512 frames, one to eight instances, and serial
+or parallel signal paths. Its misses occurred with eight instances at
+192 kHz. These timings exclude the native host, device, and rest of the
+render graph. Native listening and device checks remain open.
+
+Formatting, strict workspace Clippy, and the CLI smoke suite passed.
+The debug and release workspace suites each passed 3,892 tests and
+ignored 25. Both runs excluded 22 native Audio Unit registration cases
+after the unfiltered debug run failed to find an Audio Component.
+The macOS debug executable built. The distribution package requires
+a committed source revision.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Replace Amplitude Envelope when adding Amplitude, 2026-11-29
 
 The catalog test verified that plain Amplitude replaces Amplitude Envelope

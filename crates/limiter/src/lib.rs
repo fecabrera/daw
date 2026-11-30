@@ -23,7 +23,7 @@ pub struct Limiter {
     meter: UnitMeter<PeakMeter>,
 }
 impl Limiter {
-    /// Fixed maximum lookahead plus the reconstruction guard block, even when bypassed.
+    /// Fixed maximum lookahead plus the reconstruction guard delay, even when bypassed.
     pub fn latency_for_rate(rate: u32) -> u32 {
         rate.div_ceil(100) + GUARD_FRAMES
     }

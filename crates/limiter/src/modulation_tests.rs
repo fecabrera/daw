@@ -168,12 +168,17 @@ fn modulated_ceiling_retains_peak_guard_and_fixed_setting_reconstruction_behavio
             if mode == LimiterMode::TruePeak {
                 let reconstructed = crate::tests::reconstructed_peak(&output);
                 let fixed_peak = crate::tests::reconstructed_peak(&fixed_output);
-                // This near-Nyquist M/S burst exceeds the guard's estimate with fixed settings too.
-                // Preserve its existing reconstruction behavior; do not assert an exact analog bound.
                 assert!(
                     (reconstructed - fixed_peak).abs() < 1e-6,
                     "{routing:?}: {reconstructed} vs {fixed_peak}"
                 );
+                if rate == 48_000 && routing == LimiterRouting::MidSide {
+                    assert!(
+                        reconstructed <= ceiling * 10_f64.powf(0.21 / 20.0),
+                        "stress burst: {:+.3} dB",
+                        20.0 * (reconstructed / ceiling).log10()
+                    );
+                }
             }
             if routing == LimiterRouting::LeftRight {
                 assert!(output.iter().all(|s| (s[0] + s[1] * 4.0).abs() < 1e-6));

@@ -20,6 +20,140 @@ fn render(rate: u32, settings: &LimiterSettings, input: &[[f32; 2]]) -> Vec<[f32
         .skip(delay)
         .collect()
 }
+
+#[test]
+fn true_peak_keeps_a_stereo_carrier_continuous_across_every_old_block_phase() {
+    let peak = LimiterSettings {
+        ceiling_db: 20.0 * 0.8_f32.log10(),
+        lookahead_ms: 0.0,
+        ..Default::default()
+    };
+    let true_peak = LimiterSettings {
+        mode: LimiterMode::TruePeak,
+        ..peak.clone()
+    };
+    for offset in 0..32 {
+        for frequency in [0.25, 0.43] {
+            let input: Vec<_> = (0..1024)
+                .map(|frame| {
+                    let left = if (64 + offset..96 + offset).contains(&frame) {
+                        if frequency == 0.25 {
+                            [0.8, 0.8, -0.8, -0.8][(frame - offset) % 4]
+                        } else {
+                            (frame as f32 * frequency * std::f32::consts::TAU).sin() * 1.6
+                        }
+                    } else {
+                        0.1
+                    };
+                    [left, 0.2]
+                })
+                .collect();
+            let before = render(48_000, &peak, &input);
+            let after = render(48_000, &true_peak, &input);
+            let mut previous: Option<f32> = None;
+            for (peak, protected) in before.iter().zip(&after) {
+                let gain = protected[1] / peak[1];
+                assert!(gain > 0.30 && gain <= 1.0);
+                if let Some(last) = previous {
+                    assert!(
+                        (gain - last).abs() < 0.028,
+                        "offset={offset}, frequency={frequency}: {last} -> {gain}"
+                    );
+                }
+                previous = Some(gain);
+            }
+        }
+    }
+}
+
+#[test]
+fn true_peak_keeps_the_600_hz_reproducer_continuous_and_recovers() {
+    let peak = LimiterSettings {
+        ceiling_db: -6.0,
+        ..Default::default()
+    };
+    let true_peak = LimiterSettings {
+        mode: LimiterMode::TruePeak,
+        ..peak.clone()
+    };
+    let input: Vec<_> = (0..4096)
+        .map(|frame| {
+            let x = if [530, 743, 1102, 1435, 1800, 2600].contains(&frame) {
+                3.0
+            } else {
+                (0.72 * (std::f64::consts::TAU * 0.0125 * f64::from(frame) + 0.67).sin() + 0.04)
+                    as f32
+            };
+            [x, x * 0.25]
+        })
+        .collect();
+    let before = render(48_000, &peak, &input);
+    let after = render(48_000, &true_peak, &input);
+    for (peak, protected) in before.iter().zip(&after) {
+        if peak[0].abs() > 1e-6 {
+            assert!(protected[0] / peak[0] > 0.30);
+        }
+    }
+
+    let mut limiter = unit(48_000, &true_peak);
+    for sample in input {
+        limiter.process_sample(sample);
+    }
+    for _ in 0..250_000 {
+        limiter.process_sample([0.1; 2]);
+    }
+    assert_eq!(limiter.process_sample([0.1; 2]), [0.1; 2]);
+    assert!(limiter.gain_reduction_db() < 1e-5);
+}
+
+#[test]
+fn true_peak_mode_and_power_fade_aligned_audio_without_dropouts() {
+    for offset in 0..32 {
+        let mut settings = LimiterSettings {
+            ceiling_db: 20.0 * 0.5_f32.log10(),
+            lookahead_ms: 0.0,
+            release_ms: 1.0,
+            ..Default::default()
+        };
+        let mut limiter = unit(48_000, &settings);
+        let input = [0.8; 2];
+        let mut previous = 0.0;
+        for _ in 0..1024 + offset {
+            previous = limiter.process_sample(input)[0];
+        }
+        for (mode, enabled, duration) in [
+            (LimiterMode::TruePeak, true, 83),
+            (LimiterMode::Peak, true, 65),
+            (LimiterMode::TruePeak, true, 1024),
+            (LimiterMode::TruePeak, false, 1024),
+            (LimiterMode::TruePeak, true, 88),
+            (LimiterMode::TruePeak, false, 71),
+            (LimiterMode::TruePeak, true, 1024),
+        ] {
+            settings.mode = mode;
+            settings.enabled = enabled;
+            limiter.retarget(&settings);
+            for frame in 0..duration {
+                let output = limiter.process_sample(input)[0];
+                if frame < 32 {
+                    assert!(output > 0.30, "a delayed frame was muted");
+                }
+                assert!(
+                    (output - previous).abs() < input[0] * 0.01,
+                    "offset={offset}, mode={mode:?}, enabled={enabled}: {previous} -> {output}"
+                );
+                previous = output;
+            }
+            if duration == 1024 {
+                if enabled {
+                    assert!(previous <= 0.49 && previous > 0.48);
+                } else {
+                    assert_eq!(previous, input[0]);
+                }
+            }
+        }
+    }
+}
 #[test]
 fn held_reduction_captures_sample_peaks_without_changing_audio_or_latency() {
     for rate in RATES {
@@ -84,25 +218,38 @@ fn held_reduction_captures_sample_peaks_without_changing_audio_or_latency() {
 #[test]
 fn bypass_retains_exact_audio_and_fixed_latency_and_reset_at_all_rates() {
     for rate in RATES {
-        let s = LimiterSettings {
-            enabled: false,
-            input_db: 24.0,
-            ..Default::default()
-        };
-        let input: Vec<_> = (0..1000)
-            .map(|i| [(i as f32).sin() * 2.0, (i as f32).cos()])
-            .collect();
-        assert_eq!(render(rate, &s, &input), input);
-        let mut limiter = unit(rate, &s);
-        let latency = limiter.latency_frames();
-        for _ in 0..300 {
-            limiter.process_sample([3.0, -2.0]);
+        for mode in [LimiterMode::Peak, LimiterMode::TruePeak] {
+            let mut settings = LimiterSettings {
+                mode,
+                enabled: false,
+                input_db: 24.0,
+                ..Default::default()
+            };
+            let input: Vec<_> = (0..1000)
+                .map(|i| [(i as f32).sin() * 2.0, (i as f32).cos()])
+                .collect();
+            assert_eq!(render(rate, &settings, &input), input);
+            let mut limiter = unit(rate, &settings);
+            let latency = rate.div_ceil(100) + 32;
+            assert_eq!(limiter.latency_frames(), latency);
+            for _ in 0..300 {
+                limiter.process_sample([3.0, -2.0]);
+            }
+            limiter.reset();
+            for _ in 0..latency {
+                assert_eq!(limiter.process_sample([0.0; 2]), [0.0; 2]);
+            }
+            assert_eq!(limiter.gain_reduction_db(), 0.0);
+
+            settings.enabled = true;
+            settings.input_db = 0.0;
+            let mut limiter = unit(rate, &settings);
+            assert_eq!(limiter.process_sample([0.01; 2]), [0.0; 2]);
+            for _ in 1..latency {
+                assert_eq!(limiter.process_sample([0.0; 2]), [0.0; 2]);
+            }
+            assert_eq!(limiter.process_sample([0.0; 2]), [0.01; 2]);
         }
-        limiter.reset();
-        for _ in 0..latency {
-            assert_eq!(limiter.process_sample([0.0; 2]), [0.0; 2]);
-        }
-        assert_eq!(limiter.gain_reduction_db(), 0.0);
     }
 }
 #[test]

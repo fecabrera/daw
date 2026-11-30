@@ -19,7 +19,7 @@ Input raises or lowers the signal before limiting. Release sets recovery time. L
 
 Peak works on sample peaks. True Peak also estimates peaks between samples. L/R uses linked stereo reduction. M/S treats the center and side content separately, then applies final stereo peak protection.
 
-Header power bypasses limiting while retaining the unit's delay and settings.
+Mode changes fade between Peak and True Peak over 5 ms. Header power fades to dry audio while retaining the unit's delay and settings.
 
 ## Gain-reduction meter
 
@@ -37,7 +37,7 @@ Input, Release, Lookahead, and Ceiling accept shared Envelope, LFO, and Macro so
 
 The ceiling applies at this unit's output after controls settle. Later effects, track gain/pan, or Master gain can raise the level again. Leave the control transition time to settle when judging a changed ceiling, including modulation.
 
-True Peak is an estimate, not a guaranteed bound for every reconstructed waveform or a certification claim. A demanding near-Nyquist stereo burst exceeded the selected ceiling by about 0.21 dB in an independent reconstruction check. Leave additional headroom where the delivery target requires it.
+True Peak estimates peaks between samples. A demanding near-Nyquist stereo burst exceeded the selected ceiling by about 0.15 dB in an independent reconstruction check. Leave additional headroom where the delivery target requires it.
 
 Each instance adds a fixed delay of approximately 10 ms plus 32 samples, including Peak mode and bypass. Playback and export compensate for effect alignment. Lookahead changes do not move clips on the timeline.
 

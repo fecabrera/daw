@@ -1,11 +1,20 @@
 //! Fixed-latency stereo limiting and peak range search.
 use crate::limiter_guard as true_peak;
-pub const GUARD_FRAMES: u32 = true_peak::BLOCK as u32;
+use crate::ramps::LinearRamp64;
+pub const GUARD_FRAMES: u32 = true_peak::DELAY as u32;
 
 #[derive(Clone, Copy, Default)]
 struct Frame {
     dry: [f64; 2],
     wet: [f64; 2],
+}
+#[derive(Clone, Copy, Default)]
+struct OutputFrame {
+    dry: [f64; 2],
+    wet: [f64; 2],
+    mode: f64,
+    power: f64,
+    reduction_db: f32,
 }
 fn peak(input: [f64; 2]) -> f64 {
     input[0].abs().max(input[1].abs())
@@ -27,8 +36,10 @@ pub struct LimiterKernel {
     gains: [f64; 3],
     timing: (usize, f64),
     coefficients: [f64; 2],
-    true_peak: bool,
+    mode: LinearRamp64,
     guard: true_peak::Guard,
+    output: [OutputFrame; true_peak::DELAY],
+    output_index: usize,
     reduction_db: f32,
 }
 
@@ -45,14 +56,17 @@ impl LimiterKernel {
             gains: [1.0; 3],
             timing: (usize::MAX, f64::NAN),
             coefficients: [0.0; 2],
-            true_peak,
+            mode: LinearRamp64::new(f64::from(true_peak)),
             guard: true_peak::Guard::new(),
+            output: [OutputFrame::default(); true_peak::DELAY],
+            output_index: 0,
             reduction_db: 0.0,
         }
     }
 
     pub fn set_true_peak(&mut self, enabled: bool) {
-        self.true_peak = enabled;
+        self.mode
+            .retarget(f64::from(enabled), (self.rate / 200).max(1));
     }
 
     pub fn reduction_db(&self) -> f32 {
@@ -60,7 +74,9 @@ impl LimiterKernel {
     }
 
     pub fn heap_bytes(&self) -> u64 {
-        crate::memory::vec_bytes(&self.frames) + crate::memory::vec_bytes(&self.peaks)
+        crate::memory::vec_bytes(&self.frames)
+            + crate::memory::vec_bytes(&self.peaks)
+            + self.guard.heap_bytes()
     }
 
     pub fn reset(&mut self) {
@@ -68,7 +84,10 @@ impl LimiterKernel {
         self.peaks.fill([0.0; 3]);
         self.index = 0;
         self.gains = [1.0; 3];
+        self.mode.reset();
         self.guard.reset();
+        self.output.fill(OutputFrame::default());
+        self.output_index = 0;
         self.reduction_db = 0.0;
     }
 
@@ -146,14 +165,34 @@ impl LimiterKernel {
         for value in &mut limited {
             *value *= safety;
         }
-        let output = std::array::from_fn(|ch| frame.dry[ch] * (1.0 - p[5]) + limited[ch] * p[5]);
-        let output = self
-            .guard
-            .tick(output, ceiling, self.true_peak && p[5] >= 1.0 - 1e-9);
         let reduction =
             (self.gains[0] * (1.0 - p[4]) + self.gains[1].min(self.gains[2]) * p[4]) * safety;
-        self.reduction_db =
-            ((-20.0 * reduction.max(1e-30).log10()) as f32 + self.guard.reduction_db) * p[5] as f32;
+        let mode = self.mode.next_value();
+        let gain = self.guard.tick(
+            limited.map(|v| (v / ceiling).clamp(-1.0, 1.0)),
+            release,
+            mode > 0.0,
+        );
+        let ready = self.output[self.output_index];
+        self.output[self.output_index] = OutputFrame {
+            dry: frame.dry,
+            wet: limited,
+            mode,
+            power: p[5],
+            reduction_db: (-20.0 * reduction.max(1e-30).log10()) as f32,
+        };
+        self.output_index = (self.output_index + 1) % true_peak::DELAY;
+
+        let gain = 1.0 + ready.mode * (gain - 1.0);
+        let guard_reduction = if gain < 1.0 {
+            (-20.0 * gain.log10()) as f32
+        } else {
+            0.0
+        };
+        self.reduction_db = (ready.reduction_db + guard_reduction) * ready.power as f32;
+        let output: [f64; 2] = std::array::from_fn(|ch| {
+            ready.dry[ch] * (1.0 - ready.power) + ready.wet[ch] * gain * ready.power
+        });
         output.map(|v| v.clamp(-f64::from(f32::MAX), f64::from(f32::MAX)) as f32)
     }
 }
