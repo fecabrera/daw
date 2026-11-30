@@ -153,6 +153,77 @@ fn component_power_menu_changes_selected_group_and_undoes_together() {
 }
 
 #[test]
+fn oscillator_header_menu_separates_power_and_removes_the_whole_unit() {
+    let mut app = DawUi::default();
+    let track = app.session.project.add_midi_track().unwrap();
+    let settings = app.session.project.instrument_settings_mut(track).unwrap();
+    let layer = &mut settings.layers[0];
+    layer.oscillators.push(Default::default());
+    let mut route = daw_core::Modulation::new(daw_core::ModulationParameter::Pitch);
+    route.target = Some(layer.oscillators[0].id);
+    layer.oscillator_modulations.push(route);
+    layer.amplitude.present = true;
+    let layer_id = layer.id;
+    let before = settings.clone();
+    app.select_track(track, false);
+    let ctx = context();
+    let size = Vec2::new(1280.0, 1100.0);
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new("test-frame-size"), size));
+    app.set_view_mode(ViewMode::Instrument, &ctx);
+    app.set_instrument_subview(
+        crate::instrument_workspace::InstrumentSubview::Sources,
+        &ctx,
+    );
+    for _ in 0..3 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    let header = unit_title_point(app.midi_editor.layer_bounds[&layer_id].oscillator_header);
+    open_menu(&mut app, &ctx, header, "Disable");
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let row = |label| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing menu action {label}"))
+    };
+    let remove = row("Remove oscillator");
+    assert!(remove.bottom() < row("Replace source with Granulizer").top());
+    let disable = row("Disable");
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::LineSegment { points: [a, b], .. }
+            if a.y == b.y && a.y > disable.bottom() && a.y < remove.top()
+                && a.x <= remove.left() && b.x >= remove.right())));
+
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&before)
+    );
+    click_at(&mut app, &ctx, remove.center());
+    let mut expected = before.clone();
+    expected.layers[0].oscillators.clear();
+    expected.layers[0].oscillator_modulations.clear();
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&expected)
+    );
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&before)
+    );
+    app.perform_history_action(HistoryAction::Redo, &ctx);
+    assert_eq!(
+        app.session.project.instrument_settings(track),
+        Some(&expected)
+    );
+}
+
+#[test]
 fn effect_power_menu_changes_group_or_unselected_target() {
     for target in ["track", "master", "layer"] {
         for selected in [false, true] {

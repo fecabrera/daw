@@ -2,6 +2,63 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Oscillator header menu, 2026-11-30
+
+The headless Instrument test found a divider between Disable and Remove
+oscillator and checked that removal precedes source replacement. Clicking
+Remove oscillator deleted both source strips and their modulation route,
+retained Amplitude, and supported Undo and Redo. The signed macOS debug bundle
+was rebuilt and verified. Native pointer behavior remains untested.
+
+Formatting and strict workspace Clippy passed. Debug and release workspace
+runs each passed 3,901 tests, ignored 25 and excluded 22 native Audio Unit
+registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Oscillator unison drag preview, 2026-11-30
+
+An egui test dragged Unison from 1 to 3 voices and Detune from 10 to 11 cents.
+Both drafts changed the rendered audio while the project stayed clean. Release
+saved each change in one Undo step. The test also verified Redo and audio
+restoration on Escape. Native pointer and audio-device behavior remain untested.
+
+Formatting, strict workspace Clippy and signature verification for the rebuilt
+macOS debug app passed. Debug and release workspace runs each passed 3,900
+tests, ignored 25 and excluded 22 native Audio Unit registration cases.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Oscillator unison voice counts, 2026-11-30
+
+A headless Instrument test dragged Unison from 1 to 3. The project kept one
+voice during the drag and published three on release. One Undo restored one
+voice and Redo restored three. The layout test checked the joined Unison and
+Detune fields at every supported count.
+
+Compared float32 WAV exports from the previous and current CLI for projects
+saved with Off, 2, 4, 8 or no Unison field. The 120 comparisons matched byte for
+byte across Sine, Saw, Square and Triangle at all six project sample rates.
+The fixture used overlapping notes, nonzero Cents and Detune, and partial Width.
+At 48 kHz, each waveform produced distinct audio for all eight voice counts.
+See the [unison contract](../instruments/midi-patterns.md#oscillator-fine-tuning-and-unison).
+
+Formatting, strict workspace Clippy, the CLI smoke workflow and the signed local
+macOS debug build passed. The workspace debug and release suites each passed
+3,900 tests and ignored 25. Both runs excluded 22 native Audio Unit registration
+cases. Native pointer and audio-device behavior was not tested.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
 ## Idle desktop processing, 2026-11-30
 
 Headless checks cover MIDI results queued before the root registers, later wakes

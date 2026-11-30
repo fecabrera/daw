@@ -8038,6 +8038,100 @@ fn oscillator_fine_tuning_and_joined_unison_fit_shared_columns() {
 }
 
 #[test]
+fn oscillator_unison_and_detune_preview_audio_and_commit_once() {
+    use daw_core::OscillatorUnison::{Off, Three};
+
+    for (label, before, after) in [
+        ("1", (Off, 10.0), (Three, 10.0)),
+        ("10.0", (Three, 10.0), (Three, 11.0)),
+    ] {
+        for cancel in [false, true] {
+            let (mut app, track, _, _) = fixture();
+            app.session
+                .project
+                .instrument_settings_mut(track)
+                .unwrap()
+                .layers[0]
+                .oscillators[0]
+                .unison = before.0;
+            let original = app.session.project.clone();
+            let ctx = context();
+            app.set_view_mode(ViewMode::Instrument, &ctx);
+            frame(&mut app, &ctx, vec![]);
+            let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+            let bounds = app.midi_editor.oscillator_controls[0][3];
+            let start = shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        let center = text.galley.rect.translate(text.pos.to_vec2()).center();
+                        bounds.contains(center).then_some(center)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing Unison/Detune value {label}"));
+            let end = start + Vec2::new(10.0, 0.0);
+            let settings = |project: &daw_core::Project| {
+                let source = &project.instrument_settings(track).unwrap().layers[0].oscillators[0];
+                (source.unison, source.detune_cents)
+            };
+            let render = |plan| {
+                let mut renderer = daw_engine::Renderer::new(plan);
+                let mut samples = vec![[0.0; 2]; 30_000];
+                renderer.render_offline(&mut samples);
+                samples
+            };
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(start), button(start, true)],
+            );
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+            frame(&mut app, &ctx, vec![]);
+            assert_eq!(app.session.project, original);
+            assert!(!app.dirty);
+            let preview = app.graph_preview.published_plan(&app.session);
+            assert_eq!(settings(&preview.project), after);
+            assert_ne!(render(preview), render(app.session.plan()));
+
+            if cancel {
+                frame(
+                    &mut app,
+                    &ctx,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+                assert_eq!(
+                    app.graph_preview.published_plan(&app.session).project,
+                    original
+                );
+            }
+            frame(&mut app, &ctx, vec![button(end, false)]);
+            assert_eq!(
+                app.graph_preview.published_plan(&app.session).project,
+                app.session.project
+            );
+            if cancel {
+                assert_eq!(app.session.project, original);
+                assert!(!app.dirty);
+            } else {
+                assert_eq!(settings(&app.session.project), after);
+                assert!(app.dirty);
+                app.perform_history_action(HistoryAction::Undo, &ctx);
+                assert_eq!(app.session.project, original);
+                app.perform_history_action(HistoryAction::Redo, &ctx);
+                assert_eq!(settings(&app.session.project), after);
+            }
+        }
+    }
+}
+
+#[test]
 fn midi_velocity_slider_updates_selected_patterns_and_undoes_one_drag() {
     let (mut app, track, clip, note) = fixture();
     let source = app.session.project.tracks[0].clips[0].clone();

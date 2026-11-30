@@ -5890,7 +5890,7 @@ fn oscillator_unison_preserves_stereo_export_seek_and_allocation_free_tuning_upd
         TRACK_ALLOCATIONS.with(|v| v.set(false));
         assert_eq!(ALLOCATIONS.with(Cell::get), 0);
         p.project.tracks[0].instrument.as_mut().unwrap().layers[0].oscillators[0].unison =
-            OscillatorUnison::Two;
+            OscillatorUnison::Three;
         // A topology change publishes the prepared voice bank rather than retargeting it.
         let mut changed = Renderer::new(p);
         changed.inherit(&mut next);

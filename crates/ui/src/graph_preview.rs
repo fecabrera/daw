@@ -1,7 +1,7 @@
 //! Transient graph plans reuse the coalesced worker, never project/history state.
 use daw_core::{
     Edit, EffectChainTarget, EffectSettings, EnvelopeSettings, Id, ModulationSourceId,
-    MultibandCompressorBand, MultibandEqBand, Project,
+    MultibandCompressorBand, MultibandEqBand, OscillatorUnison, Project,
 };
 #[derive(Clone, PartialEq)]
 enum Band {
@@ -32,9 +32,19 @@ pub(super) struct EnvelopePreview {
     pub settings: EnvelopeSettings,
 }
 #[derive(Clone, PartialEq)]
+pub(super) struct UnisonPreview {
+    pub project: Id,
+    pub track: Id,
+    pub layer: Id,
+    pub oscillator: Id,
+    pub before: (OscillatorUnison, f32),
+    pub settings: (OscillatorUnison, f32),
+}
+#[derive(Clone, PartialEq)]
 pub(super) enum Preview {
     Effect(EffectPreview),
     Envelope(EnvelopePreview),
+    Unison(UnisonPreview),
 }
 #[derive(Default)]
 pub(super) struct State {
@@ -188,6 +198,11 @@ impl State {
             self.offered = Some((frame, Preview::Envelope(preview)));
         }
     }
+    pub fn offer_unison(&mut self, frame: u64, preview: UnisonPreview) {
+        if preview.before != preview.settings {
+            self.offered = Some((frame, Preview::Unison(preview)));
+        }
+    }
     pub fn desired(&self, project: &Project, frame: u64) -> Option<Preview> {
         let (seen, preview) = self.offered.as_ref()?;
         if *seen != frame {
@@ -211,6 +226,19 @@ impl State {
                     }
                 }?;
                 return (settings == p.before).then(|| preview.clone());
+            }
+            Preview::Unison(p) if p.project == project.project_id => {
+                let layer = project
+                    .instrument_settings(p.track)?
+                    .layers
+                    .iter()
+                    .find(|layer| layer.id == p.layer && layer.oscillator_enabled)?;
+                let source = layer.oscillators.iter().find(|source| {
+                    source.id == p.oscillator
+                        && !source.muted
+                        && source.waveform.noise_type().is_none()
+                })?;
+                return ((source.unison, source.detune_cents) == p.before).then(|| preview.clone());
             }
             _ => return None,
         };
@@ -312,6 +340,25 @@ impl State {
                     .and_then(|layer| layer.amplitude.contour.as_mut()),
             };
             *settings.ok_or("Envelope preview unit is unavailable")? = p.settings;
+            plan.project
+                .edit(Edit::SetInstrument {
+                    track_id: p.track,
+                    instrument: Some(instrument),
+                })
+                .map_err(|error| error.to_string())?;
+        }
+        if let Some(Preview::Unison(p)) = preview {
+            let mut instrument = plan
+                .project
+                .instrument_snapshot(p.track)
+                .ok_or("Unison preview instrument is unavailable")?;
+            let source = instrument
+                .layers
+                .iter_mut()
+                .find(|layer| layer.id == p.layer)
+                .and_then(|layer| layer.oscillators.iter_mut().find(|s| s.id == p.oscillator))
+                .ok_or("Unison preview oscillator is unavailable")?;
+            (source.unison, source.detune_cents) = p.settings;
             plan.project
                 .edit(Edit::SetInstrument {
                     track_id: p.track,

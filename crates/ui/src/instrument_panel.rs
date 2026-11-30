@@ -1800,7 +1800,23 @@ impl DawUi {
                                                                         if r.changed() { oscillator.transpose = scalar as i8; } r
                                                                     }
                                                                     (0, 2) => ui.add(knobs::Knob::new(&mut oscillator.gain_db, knobs::marked_gain_spec()).modulated(gain_marker.as_ref(), modulation_open)),
-                                                                    (1, 0) => ui.add_enabled_ui(tonal, |ui| crate::oscillator_controls::unison(ui, oscillator)).inner,
+                                                                    (1, 0) => {
+                                                                        let editable = tonal && self.edit_environment_available();
+                                                                        let (response, settings) = ui.add_enabled_ui(editable, |ui| {
+                                                                            crate::oscillator_controls::unison(ui, oscillator)
+                                                                        }).inner;
+                                                                        if editable && unit_enabled && !oscillator.muted {
+                                                                            self.graph_preview.offer_unison(ui.ctx().cumulative_frame_nr(), crate::graph_preview::UnisonPreview {
+                                                                                project: self.session.project.project_id,
+                                                                                track,
+                                                                                layer: layer_id,
+                                                                                oscillator: oscillator.id,
+                                                                                before: (oscillator.unison, oscillator.detune_cents),
+                                                                                settings,
+                                                                            });
+                                                                        }
+                                                                        response
+                                                                    },
                                                                     (1, 1) => ui.add_enabled(tonal, knobs::Knob::new(&mut oscillator.cents, crate::parameter_knobs::destination(daw_core::ModulationParameter::OscillatorCents)).modulated(cents_marker.as_ref(), modulation_open)),
                                                                     _ => ui.add_enabled(!tonal || oscillator.unison != daw_core::OscillatorUnison::Off,
                                                                         knobs::Knob::new(&mut oscillator.width, crate::parameter_knobs::destination(daw_core::ModulationParameter::OscillatorWidth)).modulated(width_marker.as_ref(), modulation_open)),
@@ -1949,12 +1965,24 @@ impl DawUi {
             daw_core::InstrumentComponent::Oscillators,
         );
 
+        let mut remove_unit = false;
         let mut replace_source = false;
         let mut replace_granular = false;
         let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
         crate::menus::ContextMenu::new(&result.header).show(|ui| {
             if let Some(menu) = &power_menu {
                 menu.show(ui);
+                crate::menus::separator(ui);
+            }
+            if ui
+                .add_enabled(
+                    result.header.enabled() && self.edit_environment_available(),
+                    egui::Button::new("Remove oscillator"),
+                )
+                .clicked()
+            {
+                remove_unit = true;
+                ui.close();
             }
             if ui.button("Replace source with Granulizer").clicked() {
                 replace_source = true;
@@ -1978,6 +2006,9 @@ impl DawUi {
         }
         if let Some(id) = remove_id {
             layer.remove_oscillator(id);
+        }
+        if remove_unit {
+            layer.remove_components(&[daw_core::InstrumentComponent::Oscillators]);
         }
         if replace_source {
             layer.clear_sources();

@@ -1,5 +1,6 @@
 //! Compact joined Unison/Detune input; host settings/history own publication.
 use super::*;
+use daw_core::OscillatorUnison;
 
 /// Single-strip input footprint, centered over a standard knob column.
 pub(super) fn input_bounds(rect: Rect) -> Rect {
@@ -11,7 +12,7 @@ pub(super) fn input_bounds(rect: Rect) -> Rect {
 pub(super) fn unison(
     ui: &mut egui::Ui,
     settings: &mut daw_core::OscillatorSettings,
-) -> egui::Response {
+) -> (egui::Response, (OscillatorUnison, f32)) {
     let (rect, row_response) =
         ui.allocate_exact_size(Vec2::splat(knobs::CHOICE_SIZE), egui::Sense::hover());
     let mut child = ui.new_child(
@@ -21,6 +22,7 @@ pub(super) fn unison(
     );
     let ui = &mut child;
     let before = (settings.unison, settings.detune_cents);
+    let mut preview = before;
     let input = daw_unit_ui::rows::selector_row(ui, "Unison", |ui| {
         let group = rows::input_group(ui, |ui| {
             rows::input_group_edge(ui, false);
@@ -28,30 +30,25 @@ pub(super) fn unison(
             ui.spacing_mut().button_padding.x = 2.0;
             ui.spacing_mut().interact_size.x = 30.0;
             ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
-            let text = match settings.unison {
-                daw_core::OscillatorUnison::Off => "Off".into(),
-                mode => mode.voices().to_string(),
-            };
-            let mode = menus::Dropdown::from_id_salt("unison")
-                .width(40.0)
-                .truncate()
-                .small_items()
-                .selected_text(
-                    egui::RichText::new(text).size(daw_unit_ui::layout::HEADER_FONT_SIZE),
-                )
-                .show_ui(ui, |ui| {
-                    for mode in daw_core::OscillatorUnison::ALL {
-                        ui.selectable_value(&mut settings.unison, mode, mode.name());
-                    }
-                })
-                .response;
+            let font = fonts::numeric(egui::TextStyle::Small.resolve(ui.style()).size);
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Small, font);
+            let mut voices = settings.unison.voices();
+            let (count, voices_preview) =
+                rows::staged_input(ui, "unison-voices", &mut voices, |ui, value| {
+                    ui.add_sized(
+                        [40.0, ui.spacing().interact_size.y],
+                        egui::DragValue::new(value)
+                            .range(1..=OscillatorUnison::ALL.len())
+                            .speed(0.2)
+                            .update_while_editing(false),
+                    )
+                });
+            settings.unison = OscillatorUnison::ALL[voices - 1];
             rows::input_group_edge(ui, true);
-            let detune = ui
-                .add_enabled_ui(settings.unison != daw_core::OscillatorUnison::Off, |ui| {
-                    let font = fonts::numeric(egui::TextStyle::Small.resolve(ui.style()).size);
-                    ui.style_mut()
-                        .text_styles
-                        .insert(egui::TextStyle::Small, font);
+            let (detune, detune_preview) = ui
+                .add_enabled_ui(voices > 1, |ui| {
                     rows::staged_input(ui, "detune", &mut settings.detune_cents, |ui, value| {
                         ui.add_sized(
                             [30.0, ui.spacing().interact_size.y],
@@ -62,21 +59,21 @@ pub(super) fn unison(
                                 .update_while_editing(false),
                         )
                     })
-                    .0
                 })
                 .inner;
-            mode.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, mode.enabled(), "Unison mode")
+            preview = (OscillatorUnison::ALL[voices_preview - 1], detune_preview);
+            count.widget_info(|| {
+                let mut info = egui::WidgetInfo::drag_value(count.enabled(), voices_preview as f64);
+                info.label = Some("Unison voices".into());
+                info
             });
             detune.widget_info(|| {
-                let mut info = egui::WidgetInfo::drag_value(
-                    detune.enabled(),
-                    f64::from(settings.detune_cents),
-                );
+                let mut info =
+                    egui::WidgetInfo::drag_value(detune.enabled(), f64::from(detune_preview));
                 info.label = Some("Unison detune".into());
                 info
             });
-            (mode, detune)
+            (count, detune)
         });
         rows::group_separator(ui, group.response.rect, group.inner.1.rect.left());
         group.response | group.inner.0 | group.inner.1
@@ -85,5 +82,5 @@ pub(super) fn unison(
     if before != (settings.unison, settings.detune_cents) {
         response.mark_changed();
     }
-    response
+    (response, preview)
 }

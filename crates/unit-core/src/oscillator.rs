@@ -9,14 +9,31 @@ pub enum OscillatorUnison {
     Two,
     Four,
     Eight,
+    Three,
+    Five,
+    Six,
+    Seven,
 }
 impl OscillatorUnison {
-    pub const ALL: [Self; 4] = [Self::Off, Self::Two, Self::Four, Self::Eight];
+    pub const ALL: [Self; 8] = [
+        Self::Off,
+        Self::Two,
+        Self::Three,
+        Self::Four,
+        Self::Five,
+        Self::Six,
+        Self::Seven,
+        Self::Eight,
+    ];
     pub const fn voices(self) -> usize {
         match self {
             Self::Off => 1,
             Self::Two => 2,
+            Self::Three => 3,
             Self::Four => 4,
+            Self::Five => 5,
+            Self::Six => 6,
+            Self::Seven => 7,
             Self::Eight => 8,
         }
     }
@@ -24,7 +41,11 @@ impl OscillatorUnison {
         match self {
             Self::Off => "Off",
             Self::Two => "2 voices",
+            Self::Three => "3 voices",
             Self::Four => "4 voices",
+            Self::Five => "5 voices",
+            Self::Six => "6 voices",
+            Self::Seven => "7 voices",
             Self::Eight => "8 voices",
         }
     }
@@ -244,7 +265,10 @@ mod tests {
         );
         let mut instrument = InstrumentSettings::default();
         instrument.layers[0].oscillator_cents = -37.5;
-        for mode in OscillatorUnison::ALL {
+        for (mode, (voices, saved_name)) in OscillatorUnison::ALL.into_iter().zip((1..=8).zip([
+            "off", "two", "three", "four", "five", "six", "seven", "eight",
+        ])) {
+            assert_eq!(mode.voices(), voices);
             instrument.layers[0].oscillators = vec![OscillatorSettings {
                 cents: 72.5,
                 unison: mode,
@@ -260,11 +284,13 @@ mod tests {
             copied_source.id = instrument.layers[0].oscillators[0].id;
             assert_eq!(copied_source, instrument.layers[0].oscillators[0]);
             let saved = serde_json::to_value(&instrument).unwrap();
+            assert_eq!(saved["layers"][0]["oscillators"][0]["unison"], saved_name);
             assert_eq!(
                 serde_json::from_value::<InstrumentSettings>(saved).unwrap(),
                 instrument
             );
         }
+        assert!(serde_json::from_value::<OscillatorUnison>(json!("nine")).is_err());
         let mut saved = serde_json::to_value(&instrument).unwrap();
         saved["layers"][0]
             .as_object_mut()
