@@ -8,7 +8,7 @@ Use beat tracks to build rhythms from independently configured instruments. Mixe
 2. Double-click empty space on that track to create a pattern. Double-click the clip to open the Timeline editor and fit its full source pattern.
 3. Click the **Plus** button in the Timeline editor’s **Beat subtracks** header, or choose **Add subtrack** from the Track menu with a beat selected. You can also right-click the beat parent and choose **Add subtrack**. New subtracks start with an empty source layer.
 4. Switch to Instrument, open **Tracks**, and select the subtrack. Add Oscillator, Sampler or Granulizer to its layer through the shared component catalog. Each subtrack is an instrument; there is no audio/MIDI type choice.
-5. Return to the beat editor pane in Timeline and click steps to enable or disable them. Turn on the headphones button above the step rows to hear each step you enable. Press Play to hear the pattern.
+5. Return to the beat editor pane in Timeline. Click a step to toggle it, or drag across several steps to edit them together. Press Play to hear the pattern.
 
 While the pane is open, select a beat clip in the arrangement. The grid shows that complete pattern once, including steps outside the clip’s trimmed
 range. Other clips, loop repetitions and empty cells beyond the source are not
@@ -42,7 +42,9 @@ until included in playback. A shorter source length or coarser subdivision keeps
 hidden steps stored; expanding the source or restoring the finer subdivision
 reveals their original positions and velocities.
 
-An enabled step starts at velocity 100. Right-click it to change velocity from 1 to 127. Drag the value, or click it, type a number and press Enter. The menu stays open while you edit. Right-click a subtrack header to set **Trigger pitch**. Its right-aligned value shows a note such as C4 or D3#. Drag to change it in semitones, or click and type a note; D#3 is also accepted. The range is C-1 to G9 (MIDI 0–127), and the default is C4 (60). Enter accepts a typed note; Escape cancels it. Invalid notes retain the current pitch. Every hit on that subtrack uses this pitch, plus any clip transpose.
+Press a step to preview its toggle immediately, then drag across the grid to toggle other steps, including steps on other subtracks. Each step changes once per drag, even if you cross it again. New hits start at velocity 100. Release to apply the stroke as one undoable edit, or press Escape to cancel. With the headphones button on, the editor previews an added hit when you release.
+
+Right-click an enabled step to change velocity from 1 to 127. Drag the value, or click it, type a number and press Enter. The menu stays open while you edit. Right-click a subtrack header to set **Trigger pitch**. Its right-aligned value shows a note such as C4 or D3#. Drag to change it in semitones, or click and type a note; D#3 is also accepted. The range is C-1 to G9 (MIDI 0–127), and the default is C4 (60). Enter accepts a typed note; Escape cancels it. Invalid notes retain the current pitch. Every hit on that subtrack uses this pitch, plus any clip transpose.
 
 Each subtrack has one active voice. A new hit replaces its previous voice. Note-off follows one step later; source trigger mode, Envelope and Amplitude settings determine audible duration. A Sampler in One-shot mode can continue after note-off.
 

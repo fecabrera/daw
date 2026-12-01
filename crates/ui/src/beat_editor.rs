@@ -1,6 +1,6 @@
 //! Shared beat subtrack selection, headers and release-only ordering for both views.
 use super::*;
-use daw_core::{BeatEdit, BeatResolution, BeatSubtrack};
+use daw_core::{BeatEdit, BeatResolution, BeatSubtrack, TrackKind};
 
 mod timeline;
 pub(super) use timeline::TimelineState;
@@ -97,6 +97,7 @@ pub(super) struct BeatUi {
     pub thumbnails: std::cell::RefCell<crate::beat_thumbnail::Cache>,
     rename: Option<(Id, String, bool)>,
     drag: Option<BeatDrag>,
+    step_stroke: Option<crate::beat_grid::StepStroke>,
     length_drag: Option<MonitorDrag>,
     length_preview: Option<(Id, u64, u64)>,
     length_cancelled: bool,
@@ -196,7 +197,31 @@ impl DawUi {
             .is_some_and(|state| state.selected_layers.contains(&layer))
     }
     pub(super) fn beat_dragging(&self) -> bool {
-        self.beat_ui.drag.is_some() || self.beat_ui.length_drag.is_some()
+        self.beat_ui.drag.is_some()
+            || self.beat_ui.length_drag.is_some()
+            || self.beat_ui.step_stroke.is_some()
+    }
+
+    pub(super) fn beat_step_stroke_active(&self) -> bool {
+        self.beat_ui.step_stroke.is_some()
+    }
+
+    pub(super) fn cancel_unavailable_beat_step_stroke(&mut self, ui: &egui::Ui) {
+        if self.beat_ui.step_stroke.as_ref().is_some_and(|stroke| {
+            crate::drag::cancelled(ui)
+                || !self.edit_environment_available()
+                || !self.lower_editor_visible()
+                || stroke.view != self.view_mode
+                || stroke.revision != self.change_revision
+                || Some(stroke.clip) != self.beat_editor_clip_id()
+                || !ui.input(|i| i.pointer.primary_down() || i.pointer.primary_released())
+                || self.editor_track().is_none_or(|track| {
+                    track.kind != TrackKind::Beat
+                        || !track.clips.iter().any(|clip| clip.id == stroke.clip)
+                })
+        }) {
+            self.beat_ui.step_stroke = None;
+        }
     }
     pub(super) fn beat_sampler_target(&self, pointer: Pos2) -> Option<(Id, Id)> {
         if !self
@@ -920,6 +945,7 @@ impl DawUi {
         }
     }
     pub(super) fn beat_grid(&mut self, ui: &mut egui::Ui, track: &daw_core::Track) {
+        self.cancel_unavailable_beat_step_stroke(ui);
         self.reconcile_beat(track.id);
         let Some(rows) = self
             .session
@@ -945,6 +971,28 @@ impl DawUi {
         let mut changed_pattern = None;
         let mut audition = None;
         let mut direct_audition = None;
+        let can_edit = self.editing_enabled() && !crate::drag::cancelled(ui);
+        // Use the press position even when egui receives subsequent motion or
+        // release in the same frame and hit-tests at a different position.
+        let stroke_press = (can_edit && !egui::Popup::is_any_open(ui.ctx()))
+            .then(|| {
+                ui.input(|i| {
+                    i.events.iter().find_map(|event| match event {
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            ..
+                        } => Some(*pos),
+                        _ => None,
+                    })
+                })
+            })
+            .flatten()
+            .filter(|&pos| ui.ctx().layer_id_at(pos) == Some(ui.layer_id()));
+        let collect_tiles = self.beat_step_stroke_active() || stroke_press.is_some();
+        let mut stroke_tiles = Vec::new();
+        let mut stroke_started = false;
         self.beat_ui
             .step_index
             .retain(track.clips.iter().map(|c| c.asset_id));
@@ -1153,7 +1201,12 @@ impl DawUi {
                         );
                         let preview = ui
                             .add_enabled_ui(self.editing_enabled(), |ui| {
-                                beat_step_button(ui, preview_cell, false)
+                                beat_step_button(
+                                    ui,
+                                    beat_step_button_rect(preview_cell),
+                                    false,
+                                    Sense::click(),
+                                )
                             })
                             .inner
                             .on_hover_text(format!("Audition {}", row.name));
@@ -1180,6 +1233,10 @@ impl DawUi {
                             // Empty tiles need no text padding. The standard button
                             // margin would make dense, fitted sources overlap.
                             ui.spacing_mut().button_padding = Vec2::ZERO;
+                            // The generic pressed fill matches the selected fill.
+                            // An off step must stay visibly off while held.
+                            let widgets = &mut ui.visuals_mut().widgets;
+                            widgets.active.weak_bg_fill = widgets.hovered.weak_bg_fill;
                             for cell_data in &cells {
                                 let crate::beat_grid::Cell {
                                     tick,
@@ -1225,7 +1282,51 @@ impl DawUi {
                                     {
                                         tile.max.x -= extra;
                                     }
-                                    let response = beat_step_button(ui, tile, step.is_some());
+                                    let button_rect = beat_step_button_rect(tile);
+                                    let mut focus_step = false;
+                                    if collect_tiles {
+                                        let tile = crate::beat_grid::StrokeTile {
+                                            row: row.id,
+                                            tick,
+                                            bounds: button_rect.intersect(ui.clip_rect()),
+                                            on: step.is_some(),
+                                        };
+                                        if tile.bounds.is_positive() {
+                                            if !stroke_started
+                                                && let Some(clip) = cell_clip
+                                                && let Some(origin) = stroke_press
+                                                && tile.bounds.contains(origin)
+                                                && origin.x < tile.bounds.right()
+                                            {
+                                                self.beat_ui.step_stroke =
+                                                    Some(crate::beat_grid::StepStroke::new(
+                                                        clip.id,
+                                                        self.change_revision,
+                                                        self.view_mode,
+                                                        &tile,
+                                                        origin,
+                                                    ));
+                                                stroke_started = true;
+                                                focus_step = true;
+                                            }
+                                            stroke_tiles.push(tile);
+                                        }
+                                    }
+                                    let crossed = self
+                                        .beat_ui
+                                        .step_stroke
+                                        .as_ref()
+                                        .is_some_and(|stroke| stroke.contains(row.id, tick));
+                                    let on = step.is_some() ^ crossed;
+                                    let response = beat_step_button(
+                                        ui,
+                                        button_rect,
+                                        on,
+                                        Sense::click_and_drag(),
+                                    );
+                                    if focus_step {
+                                        response.request_focus();
+                                    }
                                     if let Some(clip) = cell_clip {
                                         let frame = self.session.project.transport.playhead_frame;
                                         if frame >= clip.start_frame && frame < clip.end() {
@@ -1260,7 +1361,7 @@ impl DawUi {
                                         egui::WidgetInfo::selected(
                                             egui::WidgetType::Button,
                                             ui.is_enabled(),
-                                            step.is_some(),
+                                            on,
                                             format!("{} step {}", row.name, tick / step_ticks + 1),
                                         )
                                     });
@@ -1273,19 +1374,15 @@ impl DawUi {
                                         }
                                         self.beat_ui.steps.insert((row.id, tick), response.rect);
                                     }
-                                    // Beat gutters are empty space, even inside egui's
-                                    // extended hit radius. Keyboard activation stays available.
-                                    let pointer_inside = ui.input(|i| {
+                                    // Pointer clicks are owned by the stroke. Keep keyboard
+                                    // and accessibility activation on the button itself.
+                                    let keyboard_click = ui.input(|i| {
                                         !i.pointer.button_clicked(egui::PointerButton::Primary)
-                                            || i.pointer.interact_pos().is_some_and(|p| {
-                                                cell.contains(p)
-                                                    && response.rect.contains(p)
-                                                    && p.x < cell.right()
-                                                    && p.x < response.rect.right()
-                                            })
                                     });
                                     if response.clicked()
-                                        && pointer_inside
+                                        && can_edit
+                                        && !stroke_started
+                                        && keyboard_click
                                         && let Some(clip) = cell_clip
                                         && let Some(pattern) = self
                                             .session
@@ -1305,7 +1402,10 @@ impl DawUi {
                                             audition = Some(row.id);
                                         }
                                     }
-                                    if let (Some(step), Some(clip)) = (step, cell_clip) {
+                                    if can_edit
+                                        && !stroke_started
+                                        && let (Some(step), Some(clip)) = (step, cell_clip)
+                                    {
                                         menus::ContextMenu::new(&response)
                                             .close_behavior(
                                                 egui::PopupCloseBehavior::CloseOnClickOutside,
@@ -1362,6 +1462,16 @@ impl DawUi {
                     BeatDragPane::Editor,
                 );
             });
+        self.cancel_unavailable_beat_step_stroke(ui);
+        if let Some(stroke) = &mut self.beat_ui.step_stroke
+            && stroke.trace(ui, &stroke_tiles, stroke_started)
+        {
+            let stroke = self.beat_ui.step_stroke.take().unwrap();
+            if let Some(pattern) = pattern.as_ref() {
+                audition = stroke.audition_row;
+                changed_pattern = Some((stroke.clip, stroke.apply(pattern.clone())));
+            }
+        }
         let grid = Rect::from_min_max(
             viewport.min + Vec2::new(TRACK_WIDTH + track_overview::LABEL_WIDTH, 0.0),
             viewport.max,
@@ -1445,13 +1555,20 @@ fn resolution_name_in_meter(
         .to_owned()
 }
 
-/// Share cell appearance and outer insets between pattern steps and row audition.
-fn beat_step_button(ui: &mut egui::Ui, cell: Rect, selected: bool) -> egui::Response {
+/// Use the same inset rectangle for hit testing and painting.
+fn beat_step_button_rect(cell: Rect) -> Rect {
+    cell.shrink2(Vec2::new(
+        STEP_INSETS.x.min(cell.width().max(0.0) * 0.25),
+        STEP_INSETS.y,
+    ))
+}
+
+fn beat_step_button(ui: &mut egui::Ui, rect: Rect, selected: bool, sense: Sense) -> egui::Response {
     ui.put(
-        cell.shrink2(Vec2::new(
-            STEP_INSETS.x.min(cell.width().max(0.0) * 0.25),
-            STEP_INSETS.y,
-        )),
-        egui::Button::new("").selected(selected).corner_radius(2),
+        rect,
+        egui::Button::new("")
+            .selected(selected)
+            .corner_radius(2)
+            .sense(sense),
     )
 }

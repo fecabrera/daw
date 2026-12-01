@@ -1,6 +1,7 @@
 //! Presentation lookup for immutable beat sources; hidden hits remain indexed.
 use daw_core::{BeatPattern, BeatStep, Id};
-use std::collections::HashMap;
+use egui::{Event, PointerButton, Pos2, Rect};
+use std::collections::{HashMap, HashSet};
 
 /// Find intersecting cells from monotonic project-frame boundaries, including partial cells.
 pub(super) fn visible_slots(
@@ -31,6 +32,121 @@ pub(super) struct Cell {
     pub start_frame: u64,
     pub end_frame: u64,
     pub step_ticks: u32,
+}
+
+pub(super) struct StrokeTile {
+    pub row: Id,
+    pub tick: u32,
+    pub bounds: Rect,
+    pub on: bool,
+}
+
+/// A gesture holds only changed cells until it can replace the source in one edit.
+pub(super) struct StepStroke {
+    pub clip: Id,
+    pub revision: u64,
+    pub view: super::ViewMode,
+    pub audition_row: Option<Id>,
+    changed: HashSet<(Id, u32)>,
+    previous: Option<Pos2>,
+}
+
+impl StepStroke {
+    pub fn new(
+        clip: Id,
+        revision: u64,
+        view: super::ViewMode,
+        tile: &StrokeTile,
+        origin: Pos2,
+    ) -> Self {
+        Self {
+            clip,
+            revision,
+            view,
+            audition_row: (!tile.on).then_some(tile.row),
+            changed: HashSet::from([(tile.row, tile.tick)]),
+            previous: Some(origin),
+        }
+    }
+
+    pub fn contains(&self, row: Id, tick: u32) -> bool {
+        self.changed.contains(&(row, tick))
+    }
+
+    /// Consume pointer samples in order, including the position of the release.
+    pub fn trace(&mut self, ui: &egui::Ui, tiles: &[StrokeTile], started: bool) -> bool {
+        let count = self.changed.len();
+        let released = ui.input(|input| {
+            let mut ready = !started;
+            for event in &input.events {
+                let (point, released) = match event {
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        ..
+                    } => {
+                        ready = true;
+                        (*pos, !pressed)
+                    }
+                    Event::PointerMoved(point) if ready => (*point, false),
+                    Event::PointerGone if ready => {
+                        self.previous = None;
+                        continue;
+                    }
+                    _ => continue,
+                };
+                let previous = self.previous.replace(point).unwrap_or(point);
+                for tile in tiles {
+                    if crosses_tile(previous, point, tile.bounds)
+                        && self.changed.insert((tile.row, tile.tick))
+                        && !tile.on
+                    {
+                        self.audition_row.get_or_insert(tile.row);
+                    }
+                }
+                if released {
+                    return true;
+                }
+            }
+            false
+        });
+        if started || self.changed.len() != count {
+            ui.ctx().request_repaint();
+        }
+        released
+    }
+
+    pub fn apply(self, mut pattern: BeatPattern) -> BeatPattern {
+        let mut changed = self.changed;
+        // Remove existing hits at crossed positions. The remaining positions were empty.
+        pattern
+            .steps
+            .retain(|step| !changed.remove(&(step.subtrack_id, step.start_tick)));
+        pattern
+            .steps
+            .extend(changed.into_iter().map(|(row, tick)| BeatStep {
+                id: Id::new_v4(),
+                subtrack_id: row,
+                start_tick: tick,
+                velocity: 100,
+            }));
+        pattern
+            .steps
+            .sort_unstable_by_key(|step| (step.start_tick, step.subtrack_id, step.id));
+        pattern
+    }
+}
+
+fn crosses_tile(start: Pos2, end: Pos2, bounds: Rect) -> bool {
+    if !bounds.intersects(Rect::from_two_pos(start, end)) {
+        return false;
+    }
+    if bounds.contains(start) || bounds.contains(end) {
+        return true;
+    }
+    let direction = (end - start).normalized();
+    bounds.intersects_ray(start, direction) && bounds.intersects_ray(end, -direction)
 }
 
 #[derive(Default)]

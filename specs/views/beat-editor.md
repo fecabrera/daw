@@ -91,6 +91,22 @@ Preserve the source rules in B10–B11 throughout. Editing the pattern or its gr
 
 A lane is one row of step toggles. A step is a time slot that the user can enable or disable. The editor will show one row per lane, with toggles across the row. The user chooses one pattern length and step resolution shared by all lanes.
 
+A primary press inside a visible step starts a stroke on the selected clip and
+previews the starting step's toggle in the press frame.
+Use the normal hover fill for a held step that has toggled off. Reserve the
+selected fill for enabled steps.
+Trace the pointer between samples across visible tile interiors, including tiles
+on other subtracks. Toggle each crossed tile once per stroke. Grid gaps, the
+ruler and the audition gutter do not start strokes. Enabled tiles become empty.
+Empty tiles gain a hit at velocity 100. Hidden hits remain stored.
+
+Preview changes in the lower grid during the stroke. On primary release,
+replace the active clip's pattern once through the existing immutable source
+edit and undo history. The clip can share its previous source with other clips.
+Escape, focus loss, a changed editing context or an intervening project edit
+cancels the stroke. Retain keyboard toggles and the velocity context menu.
+Automatic audition previews one added hit on release if the stroke enables any steps.
+
 The provided reference shows the lane-and-step interaction. Its exact colors, controls, spacing, and highlighted areas are not requirements.
 
 ![User-provided reference showing beat lanes and step toggles](../assets/beat-editor-reference.png)

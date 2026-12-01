@@ -34,6 +34,253 @@ fn click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
 }
 
 #[test]
+fn beat_step_stroke_toggles_steps_across_rows_in_single_undo_steps() {
+    let (mut app, ctx, track, row, clip) = setup();
+    let second = BeatSubtrack::new("Snare".into());
+    let snare = second.id;
+    app.session
+        .project
+        .edit(Edit::Beat {
+            track_id: track,
+            edit: BeatEdit::Add {
+                subtrack: Box::new(second),
+                index: 1,
+            },
+        })
+        .unwrap();
+    let step = daw_core::BeatResolution::Sixteenth.step_ticks();
+    let initial = BeatPattern::default()
+        .with_step(row, step, Some(63))
+        .unwrap();
+    app.session
+        .project
+        .edit(Edit::ReplaceBeatPattern {
+            clip_id: clip,
+            pattern: initial.clone(),
+        })
+        .unwrap();
+    let mut copy = app.session.project.tracks[0].clips[0].clone();
+    copy.id = Id::new_v4();
+    copy.start_frame += copy.length_frames;
+    app.session.project.tracks[0].clips.push(copy.clone());
+    app.session.project.validate().unwrap();
+    app.history = None;
+    frame(&mut app, &ctx, vec![]);
+    let before = app.session.project.clone();
+    let head = app.beat_ui.steps[&(row, 0)].center();
+    let tail = app.beat_ui.steps[&(row, 3 * step)].center();
+    let below = app.beat_ui.steps[&(snare, 3 * step)].center();
+
+    let selected_fill = ctx.global_style().visuals.selection.bg_fill;
+    let press_preview = frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(head), button(head, true)],
+        Vec2::new(1280.0, 800.0),
+    );
+    let starting_step = app.beat_ui.steps[&(row, 0)];
+    assert!(press_preview.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == starting_step && rect.fill == selected_fill
+    )));
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(tail)]);
+    assert!(app.beat_step_stroke_active());
+    assert_eq!(app.session.project, before);
+    let preview = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let intermediate = app.beat_ui.steps[&(row, 2 * step)];
+    assert!(preview.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == intermediate && rect.fill == ctx.global_style().visuals.selection.bg_fill
+    )));
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(head),
+            egui::Event::PointerMoved(tail),
+            button(below, false),
+        ],
+    );
+    assert!(!app.beat_step_stroke_active());
+    let painted = app.session.project.clone();
+    assert_eq!(painted.tracks[0].clips[1], copy);
+    let asset = painted.tracks[0].clips[0].asset_id;
+    let steps = &painted
+        .assets
+        .iter()
+        .find(|a| a.id == asset)
+        .unwrap()
+        .beat_pattern
+        .as_ref()
+        .unwrap()
+        .pattern
+        .steps;
+    assert_eq!(steps.len(), 4);
+    assert!(
+        !steps
+            .iter()
+            .any(|hit| hit.subtrack_id == row && hit.start_tick == step)
+    );
+    for tick in [0, 2 * step, 3 * step] {
+        assert!(
+            steps
+                .iter()
+                .any(|hit| hit.subtrack_id == row && hit.start_tick == tick && hit.velocity == 100)
+        );
+    }
+    assert!(
+        steps
+            .iter()
+            .any(|hit| hit.subtrack_id == snare && hit.start_tick == 3 * step)
+    );
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project.tracks[0].clips, before.tracks[0].clips);
+    app.perform_history_action(HistoryAction::Redo, &ctx);
+    assert_eq!(app.session.project.tracks[0].clips, painted.tracks[0].clips);
+
+    frame(&mut app, &ctx, vec![]);
+    let head = app.beat_ui.steps[&(row, 0)].center();
+    let tail = app.beat_ui.steps[&(row, 3 * step)].center();
+    let release_preview = frame_shapes(
+        &mut app,
+        &ctx,
+        vec![
+            button(tail, true),
+            egui::Event::PointerMoved(head),
+            button(head, false),
+        ],
+        Vec2::new(1280.0, 800.0),
+    );
+    let starting_step = app.beat_ui.steps[&(row, 3 * step)];
+    assert!(!release_preview.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect == starting_step && rect.fill == selected_fill
+    )));
+    let project = &app.session.project;
+    let asset = project.tracks[0].clips[0].asset_id;
+    let steps = &project
+        .assets
+        .iter()
+        .find(|a| a.id == asset)
+        .unwrap()
+        .beat_pattern
+        .as_ref()
+        .unwrap()
+        .pattern
+        .steps;
+    assert_eq!(steps.len(), 2);
+    assert!(
+        steps
+            .iter()
+            .any(|hit| hit.subtrack_id == row && hit.start_tick == step && hit.velocity == 100)
+    );
+    assert!(
+        steps
+            .iter()
+            .any(|hit| hit.subtrack_id == snare && hit.start_tick == 3 * step)
+    );
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project.tracks[0].clips, painted.tracks[0].clips);
+}
+
+#[test]
+fn pressing_a_filled_first_beat_step_previews_it_off_while_held() {
+    let (mut app, ctx, _, row, _) = setup();
+    let first = app.beat_ui.steps[&(row, 0)];
+    click(&mut app, &ctx, first.center());
+    let before = app.session.project.clone();
+    let first = app.beat_ui.steps[&(row, 0)];
+    let shapes = frame_shapes(
+        &mut app,
+        &ctx,
+        vec![button(first.center(), true)],
+        Vec2::new(1280.0, 800.0),
+    );
+    let selection = ctx.global_style().visuals.selection.bg_fill;
+    assert!(
+        shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Rect(tile) if tile.rect == first && tile.fill != selection
+                && tile.fill != egui::Color32::TRANSPARENT
+        )),
+        "the held step must show its off color"
+    );
+    assert_eq!(app.session.project, before);
+    frame(&mut app, &ctx, vec![button(first.center(), false)]);
+    let project = &app.session.project;
+    let asset = project.tracks[0].clips[0].asset_id;
+    let pattern = project
+        .assets
+        .iter()
+        .find(|a| a.id == asset)
+        .unwrap()
+        .beat_pattern
+        .as_ref()
+        .unwrap();
+    assert!(pattern.pattern.steps.is_empty());
+}
+
+#[test]
+fn beat_step_stroke_cancels_on_escape_and_does_not_start_in_a_gap() {
+    let (mut app, ctx, _, row, _) = setup();
+    let first = app.beat_ui.steps[&(row, 0)];
+    let head = first.center();
+    let tail = app.beat_ui.steps[&(row, 720)].center();
+    let before = app.session.project.clone();
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(head), button(head, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(tail),
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    frame(&mut app, &ctx, vec![button(tail, false)]);
+    assert!(!app.beat_step_stroke_active());
+    assert_eq!(app.session.project, before);
+
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(head), button(head, true)],
+    );
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+            events: vec![egui::Event::WindowFocused(false)],
+            focused: false,
+            ..Default::default()
+        },
+        |ui| app.show(ui),
+    );
+    output.textures_delta.clear();
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::WindowFocused(true), button(head, false)],
+    );
+    assert!(!app.beat_step_stroke_active());
+    assert_eq!(app.session.project, before);
+
+    let gap = Pos2::new(first.right() + 0.5, head.y);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(gap), button(gap, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(tail)]);
+    frame(&mut app, &ctx, vec![button(tail, false)]);
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
 fn velocity_popup_accepts_typed_values_and_preserves_other_clip_content() {
     let (mut app, ctx, parent, row, clip) = setup();
     let point = app.beat_ui.steps[&(row, 0)].center();

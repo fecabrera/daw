@@ -2627,7 +2627,9 @@ impl DawUi {
             self.collection_focus = ui.ctx().memory(|m| m.focused());
         }
         // Cancellation below can retire a gesture before Escape reaches selection.
-        let selection_escape_available = self.selection_escape_available(ui.ctx());
+        let selection_escape_available =
+            self.selection_escape_available(ui.ctx()) && !self.beat_step_stroke_active();
+        self.cancel_unavailable_beat_step_stroke(ui);
         self.ensure_history();
         strip_reorder::begin_frame(
             ui,

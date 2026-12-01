@@ -17720,3 +17720,48 @@ alternating order. These are engine compute measurements.
   used LTO off and 16 codegen units.
 - Formatting and strict workspace Clippy passed. The rebuilt local macOS
   bundle passed strict signature verification.
+
+## Beat step strokes
+
+- Beat editor input tests verified drawing across skipped samples and rows,
+  revisiting cells, preserving an existing hit's identity and velocity,
+  and keeping a shared source unchanged for the other clip. They also
+  verified the preview, one-step Undo and Redo, single-frame erasing,
+  cancellation on Escape and focus loss, and presses in grid gaps.
+- Formatting and strict workspace Clippy passed. Debug and release
+  workspace tests passed with native Audio Unit registration skipped.
+  Release used LTO off and 16 codegen units.
+- The rebuilt local macOS bundle passed strict signature verification.
+  Native pointer interaction was not tested separately.
+
+## Toggle crossed beat steps
+
+- Beat editor input tests verified that one stroke toggles a mix of enabled
+  and empty steps across subtracks. Revisiting a step during the stroke has
+  no additional effect. The tests covered a stroke starting on an enabled
+  step, Undo, Redo, and cancellation.
+- Formatting, strict workspace Clippy, and debug and release workspace tests
+  passed. The test runs skipped native Audio Unit registration. Release used
+  LTO off and 16 codegen units. The rebuilt local macOS bundle passed strict
+  signature verification.
+
+## Starting step preview
+
+- The beat editor input test verified that an empty or filled starting step
+  previews its toggle in the press frame. Preview uses the same inset tile
+  as hit testing. The stroke still commits on release as one undoable edit.
+- Formatting, strict workspace Clippy, and debug and release workspace tests
+  passed. The workspace runs skipped native Audio Unit registration.
+  Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
+  passed strict signature verification.
+
+## Held first step off appearance
+
+- The regression test reproduced the selected fill on an already enabled
+  first step after pressing it to turn it off. It now verifies the off
+  fill while held, unchanged pattern data during the preview, and removal
+  of the hit on release.
+- Formatting, strict workspace Clippy, and debug and release workspace tests
+  passed. The workspace runs skipped native Audio Unit registration.
+  Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
+  passed strict signature verification.
