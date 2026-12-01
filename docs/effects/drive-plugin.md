@@ -1,6 +1,6 @@
 # Drive plugin development builds
 
-Drive has independent CLAP, VST3 and macOS AUv2 development plugins. They use the original built-in Drive sound and the same two-strip editor as built-in Drive. External DAW and Windows/Linux acceptance checks are not complete, and this is not a release package.
+Drive has independent CLAP, VST3 and macOS AUv2 development plugins. They use the original built-in Drive sound and the same two-strip editor as built-in Drive. External host and Windows/Linux acceptance checks are not complete, and this is not a release package.
 
 See [build and packaging instructions](../development/plugins.md) to create the development artifacts. Packaging does not install them into a plugin folder.
 
@@ -20,7 +20,7 @@ The host can automate all seven parameters. Color Off retains Strength and Frequ
 
 Host Bypass passes dry audio with the existing smooth transition. If the host continues calling Drive, its filter histories keep running. A host that suspends the plugin controls when processing stops.
 
-Saved host state retains the seven base parameters. It does not include DAW Envelope/LFO/Macro connections or exact filter histories. The host manages automation and Undo. Plugin reset clears filter histories while keeping parameter values.
+Saved host state retains the seven base parameters. It does not include SoundDesk Envelope/LFO/Macro connections or exact filter histories. The host manages automation and Undo. Plugin reset clears filter histories while keeping parameter values.
 
 Drive adds no processing delay. It reports a one-second residual tail to the host. Strong high-frequency drive can alias, as in the built-in effect. Offline and realtime processing use the same sound.
 

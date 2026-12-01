@@ -44,7 +44,7 @@ Clock starts a new measurement.
 With **Transport**, Pause retains the current readings. Stop retains the summary;
 the next Play starts a new measurement. A seek or loop wrap also starts a new
 measurement. **Continuous** retains the measurement across transport changes until
-Reset. The DAW measures processed audio only; it does not add time while playback
+Reset. SoundDesk measures processed audio only; it does not add time while playback
 is idle. In a plugin, Continuous also measures audio blocks while the host is
 stopped. A host that supplies no transport information is measured continuously.
 

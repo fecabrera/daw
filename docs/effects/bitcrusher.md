@@ -38,6 +38,6 @@ Contributions add to the base settings and stay within their bounds. Modulated R
 
 Base pointers and readouts retain the saved values. Range arcs and moving dots show modulation; the processed Resolution and Downsampling readings remain whole numbers.
 
-The DAW uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
+SoundDesk uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
 
 Separate [standalone plugin previews](distortion-plugins.md) provide these controls in an external host.

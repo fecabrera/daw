@@ -1,6 +1,6 @@
 # Features and roadmap
 
-DAW provides audio, MIDI and beat arrangement, layered instruments, effects, mixing, and stereo or mono export. The project format is experimental. See the [user guide](README.md) for instructions and the main [README](../README.md) for platform setup.
+SoundDesk provides audio, MIDI and beat arrangement, layered instruments, effects, mixing, and stereo or mono export. The project format is experimental. See the [user guide](README.md) for instructions and the main [README](../README.md) for platform setup.
 
 ## Available features
 
@@ -76,7 +76,7 @@ listed explicitly so completed Bounce work is not counted as pending.
 | 8 | MIDI performance tools | Quantize, swing, humanization and controller/sustain editing. |
 | 9 | Bounce, freeze and stem export | Clip and complete-track Bounce are implemented. Explicit time-range Bounce, reversible instrument freeze and batch stem export remain pending. |
 | 10 | Tempo and time-signature maps | Step maps and Timeline lanes are implemented. Tempo ramps remain pending. |
-| 11 | Third-party plugin hosting | External instruments/effects, saved plugin state and automation. Existing standalone DAW effect plugins do not provide hosting. |
+| 11 | Third-party plugin hosting | External instruments/effects, saved plugin state and automation. Existing standalone SoundDesk effect plugins do not provide hosting. |
 
 Deliver markers before section editing, note timing tools before controller
 lanes, and one hosted plugin format before expanding format support. Retain

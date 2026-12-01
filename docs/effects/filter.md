@@ -40,6 +40,6 @@ Filtering adds no processing latency. Ringing stays within the arranged export
 range; export does not append an extra tail. Power, controls, connections and
 collapse state are saved with the project. Undo and Redo apply to changes.
 
-The DAW uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
+SoundDesk uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
 
 This effect also has a [standalone plugin](plugins.md).

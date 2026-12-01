@@ -88,7 +88,7 @@ Dry/Wet or Out Level as needed. Makeup gain does not impose an output ceiling.
 All knobs accept shared modulation through the standard connection strips.
 Discrete selectors are not modulation destinations. A compatible edit preserves
 the tail. Pause and looping retain history; seeking prepares history before
-playback. DAW Stop clears it.
+playback. SoundDesk Stop clears it.
 
 ## Playback and export
 

@@ -17593,3 +17593,35 @@ alternating order. These are engine compute measurements.
   Both suites skipped native Audio Unit registration.
 - The local release macOS app passed strict signature verification. Physical
   device changes and cross-platform hardware behavior remain unverified.
+
+## SoundDesk product naming
+
+- Updated native and custom window titles, macOS app and About naming, the
+  Linux launcher, Windows file properties, CLI help, and plugin host labels.
+  Kept platform identifiers and preference paths stable for existing installs.
+- Verified the SoundDesk rendition in the compiled macOS asset catalog and
+  compiled the Windows version resource with LLVM's resource compiler.
+  Checked local links in the changed Markdown files.
+- The local release `SoundDesk.app` passed strict signature verification,
+  bundle metadata inspection, and its packaged `--font-license` command.
+  The CLI smoke test passed and help names SoundDesk.
+- Formatting, strict workspace Clippy, and the debug workspace suite passed.
+  The release workspace suite passed with LTO off and 16 codegen units.
+  Both suites skipped native Audio Unit registration. The focused clipboard
+  and titlebar tests also passed after the clipboard branding change.
+- The packaging suite's native disk-image test passed when rerun outside the
+  sandbox. The Windows packaging test requires PowerShell and was skipped.
+- Desktop control was unavailable for a manual About panel check and for
+  recapturing the README screenshots.
+
+## macOS About licensing
+
+- The macOS test checks the native About options for SoundDesk's copyright,
+  GPL-3.0-or-later license, version, icon, and third-party notice reference.
+  It passed in both build profiles.
+- Formatting, strict workspace Clippy, and the debug workspace suite passed.
+  The release workspace suite passed with LTO off and 16 codegen units.
+  Both suites skipped native Audio Unit registration.
+- The release app bundle passed strict signature verification. Its bundled
+  license matches the project license. Desktop control was unavailable for a
+  visual inspection of the panel.

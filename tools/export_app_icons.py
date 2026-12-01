@@ -16,7 +16,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'crates/ui/assets/app-icon'
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
-WAVEFORM = ASSETS / 'DAW.icon/Assets/Waveform.svg'
+WAVEFORM = ASSETS / 'SoundDesk.icon/Assets/Waveform.svg'
 
 
 def xcode_tools():
@@ -37,13 +37,13 @@ def xcode_tools():
 
 def export_macos():
     actool, ictool = xcode_tools()
-    source = ASSETS / 'DAW.icon'
+    source = ASSETS / 'SoundDesk.icon'
     with tempfile.TemporaryDirectory(prefix='daw-native-icons-') as temporary:
         output = Path(temporary)
         subprocess.run([
             str(actool), str(source), '--compile', str(output),
             '--platform', 'macosx', '--minimum-deployment-target', '13.0',
-            '--app-icon', 'DAW', '--output-partial-info-plist',
+            '--app-icon', 'SoundDesk', '--output-partial-info-plist',
             str(output / 'icon-info.plist'), '--output-format', 'human-readable-text',
         ], check=True)
         # Match the previous Dock tile's 412 px footprint on the 512 px canvas.
@@ -58,7 +58,7 @@ def export_macos():
         subprocess.run([
             'sips', '-p', '512', '512', str(tile), '--out', str(output / 'macos.png'),
         ], check=True, capture_output=True)
-        for name in ('Assets.car', 'DAW.icns', 'macos.png'):
+        for name in ('Assets.car', 'SoundDesk.icns', 'macos.png'):
             shutil.copyfile(output / name, ASSETS / name)
 
 
@@ -93,7 +93,7 @@ def export_windows():
         entries.append(struct.pack('<BBBBHHII', size % 256, size % 256,
                                    0, 0, 1, 32, len(data), offset))
         offset += len(data)
-    (ASSETS / 'DAW.ico').write_bytes(
+    (ASSETS / 'SoundDesk.ico').write_bytes(
         struct.pack('<HHH', 0, 1, len(frames)) + b''.join(entries)
         + b''.join(data for _, data in frames))
 

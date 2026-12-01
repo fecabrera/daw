@@ -149,7 +149,12 @@ fn main() -> eframe::Result {
     #[cfg(not(all(target_os = "macos", debug_assertions)))]
     let testing = false;
     let project = project.filter(|_| !testing);
+    #[cfg(target_os = "macos")]
+    objc2_foundation::NSProcessInfo::processInfo()
+        .setProcessName(&objc2_foundation::NSString::from_str(daw_ui::APP_NAME));
     let viewport = egui::ViewportBuilder::default()
+        // Keep the persistence namespace used by earlier versions.
+        .with_app_id("DAW")
         .with_inner_size([1280.0, 800.0])
         .with_min_inner_size([900.0, 600.0])
         .with_icon(app_icon::window_icon());
@@ -176,7 +181,7 @@ fn main() -> eframe::Result {
         ..options
     };
     eframe::run_native(
-        "DAW",
+        daw_ui::APP_NAME,
         options,
         Box::new(move |cc| {
             crate::ui_startup::configure_context(&cc.egui_ctx);

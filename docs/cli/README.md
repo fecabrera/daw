@@ -34,7 +34,7 @@ The [complete command catalog](catalog.md) covers every dotted command.
 | [`plugin.catalog.list`](plugins.md) | Read the saved machine-local plugin catalog. |
 | [`plugin.catalog.scan`](plugins.md) | Refresh the catalog with isolated VST3 and CLAP scans. |
 
-The separate [time-stretch and pitch tool](timestretch.md) processes WAV files without a DAW project.
+The separate [time-stretch and pitch tool](timestretch.md) processes WAV files without a SoundDesk project.
 
 ## Results and failures
 

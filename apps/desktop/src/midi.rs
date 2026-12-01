@@ -7,7 +7,7 @@ pub struct NativeMidi {
 }
 impl MidiBackend for NativeMidi {
     fn devices(&mut self) -> Result<Vec<MidiDevice>, String> {
-        let input = MidiInput::new("DAW device list").map_err(|e| e.to_string())?;
+        let input = MidiInput::new("SoundDesk device list").map_err(|e| e.to_string())?;
         input
             .ports()
             .iter()
@@ -21,7 +21,7 @@ impl MidiBackend for NativeMidi {
     }
     fn connect(&mut self, device: &str, mut ingress: MidiIngress) -> Result<(), MidiConnectError> {
         self.disconnect();
-        let input = MidiInput::new("DAW MIDI input")
+        let input = MidiInput::new("SoundDesk MIDI input")
             .map_err(|error| MidiConnectError::Other(error.to_string()))?;
         let matching: Vec<_> = input
             .ports()
@@ -39,7 +39,7 @@ impl MidiBackend for NativeMidi {
             input
                 .connect(
                     port,
-                    "DAW live input",
+                    "SoundDesk live input",
                     move |_, bytes, _| ingress.receive(bytes),
                     (),
                 )

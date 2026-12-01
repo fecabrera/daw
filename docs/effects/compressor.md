@@ -44,7 +44,7 @@ stays empty on the left. The curve, axes and round handle stay above the history
 and work as before.
 
 The history follows processed audio, including while the graph is hidden. Pause
-holds it. A processor reset clears it; the DAW resets it on seek or Stop. Turning
+holds it. A processor reset clears it; SoundDesk resets it on seek or Stop. Turning
 the unit off clears and hides the history. It is temporary and is not saved.
 
 The round handle sits at the knee midpoint. With a hard knee it sits at the
@@ -55,7 +55,7 @@ Ratio; Option-drag (Alt-drag) changes only Threshold. Switch these modifiers
 without releasing the mouse. Holding both keeps both values fixed. Hold Shift
 for fine adjustment. The matching knobs follow
 the preview. Release applies both values together; Escape or loss of focus cancels.
-In the DAW, one Undo restores both. Audio previews use background preparation and
+In SoundDesk, one Undo restores both. Audio previews use background preparation and
 can follow with a delay in large projects. Standalone plugins use host gestures
 for both parameters; the host controls its undo grouping.
 
@@ -82,6 +82,6 @@ Lookahead, automatic makeup gain, external sidechain routing, and detector high-
 
 ## Output level meter
 
-The DAW shows the [stereo output meter](output-meter.md) in the gap after the unit. Standalone editors keep the horizontal meter in **Out**. Click a meter to reset its held peaks. It measures the final stereo output. Its peak reset is independent of the gain-reduction meter.
+SoundDesk shows the [stereo output meter](output-meter.md) in the gap after the unit. Standalone editors keep the horizontal meter in **Out**. Click a meter to reset its held peaks. It measures the final stereo output. Its peak reset is independent of the gain-reduction meter.
 
 This effect also has a [standalone plugin](plugins.md).

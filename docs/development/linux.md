@@ -31,14 +31,14 @@ sh tools/package_linux.sh release --local
 
 Omitting the profile selects `debug`; `--local` may appear before or after the
 profile. Local archives include icons, runtime requirements and license notices,
-plus `DAW/LOCAL-BUILD.txt`. They omit the corresponding-source archive, access
+plus `SoundDesk/LOCAL-BUILD.txt`. They omit the corresponding-source archive, access
 notice and manifest and are for local development. For distribution, omit
 `--local`: `sh tools/package_linux.sh release`.
 
-The archive is `target/<profile>/DAW-linux-x64.zip` on x64 or
-`DAW-linux-arm64.zip` on ARM64. Both modes use the same output path and replace
-it only after packaging succeeds. Extract it and run `DAW/daw-desktop`. Keep
-`DAW/LICENSE.txt` and `DAW/licenses` with the executable. The archive preserves
+The archive is `target/<profile>/SoundDesk-linux-x64.zip` on x64 or
+`SoundDesk-linux-arm64.zip` on ARM64. Both modes use the same output path and replace
+it only after packaging succeeds. Extract it and run `SoundDesk/sounddesk`. Keep
+`SoundDesk/LICENSE.txt` and `SoundDesk/licenses` with the executable. The archive preserves
 executable permissions and includes the same dependency notices as the other
 packages. It does not bundle system libraries: the destination needs compatible
 C/C++ runtime, GTK 4.8 or newer, OpenGL 3.3, ALSA, and the D-Bus client library
@@ -49,7 +49,7 @@ and XDG Desktop Portal for file dialogs.
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Distribution packaging requires
 a clean committed tracked tree. Keep `SOURCE-ACCESS.txt`, `source-manifest.json`
-and `DAW-source.zip` with the binary and licenses. See the linked source guide
+and `SoundDesk-source.zip` with the binary and licenses. See the linked source guide
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.
 
@@ -57,11 +57,11 @@ fixtures, but excludes untracked user data and build caches.
 
 The app uses the shared orange waveform on a rounded graphite background. The ZIP also
 includes a desktop entry and icons for a desktop launcher. After extracting it,
-run these commands from the extracted `DAW` directory to install for your user:
+run these commands from the extracted `SoundDesk` directory to install for your user:
 
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
-cp daw-desktop "$HOME/.local/bin/"
+cp sounddesk "$HOME/.local/bin/"
 cp share/applications/org.daw.DAW.desktop "$HOME/.local/share/applications/"
 cp -R share/icons/hicolor "$HOME/.local/share/icons/"
 ```
@@ -73,7 +73,7 @@ and icons. Some desktops refresh their launcher cache only after signing in agai
 
 ## Regenerate the app icon
 
-Edit and save `crates/ui/assets/app-icon/DAW.icon/Assets/Waveform.svg`, which is
+Edit and save `crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`, which is
 also used by macOS and Windows. Install `rsvg-convert` from librsvg and
 `glib-compile-resources` from GLib, then run from the repository root:
 

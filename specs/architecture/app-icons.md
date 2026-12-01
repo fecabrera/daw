@@ -11,9 +11,9 @@ logo or icon pack is used.
 
 | Platform | Appearance | Integration |
 | --- | --- | --- |
-| macOS bundle | Native graphite background and orange glass waveform | `DAW.icon` compiled to `Assets.car` and `DAW.icns`; plist declares `CFBundleIconName=DAW` and the fallback icon file |
+| macOS bundle | Native graphite background and orange glass waveform | `SoundDesk.icon` compiled to `Assets.car` and `SoundDesk.icns`; plist declares `CFBundleIconName=SoundDesk` and the fallback icon file |
 | Direct macOS Cargo launch | Icon Composer's static Golden Gate Default rendition | Embedded `macos.png` supplied to eframe because no bundle catalog exists |
-| Windows | Shared orange waveform on rounded graphite tile | Multi-resolution `DAW.ico` embedded with Windows SDK `rc.exe`; `windows.png` supplied to eframe |
+| Windows | Shared orange waveform on rounded graphite tile | Multi-resolution `SoundDesk.ico` embedded with Windows SDK `rc.exe`; `windows.png` supplied to eframe |
 | Linux | Same shared waveform and rounded graphite tile | Scalable SVG and eight PNG sizes embedded in a GTK GResource, plus packaged hicolor icons and matching desktop entry |
 
 The CLI and effect plugins do not use the application icon. Icon lookup and
@@ -21,8 +21,8 @@ image decoding run during startup, outside audio processing.
 
 ## Native macOS ownership and size
 
-`DAW.icon/icon.json` defines the graphite fill, waveform group, native shadow and
-translucency. `DAW.icon/Assets/Waveform.svg` defines the eight capsule shapes.
+`SoundDesk.icon/icon.json` defines the graphite fill, waveform group, native shadow and
+translucency. `SoundDesk.icon/Assets/Waveform.svg` defines the eight capsule shapes.
 The layers contain no baked corner mask, outer padding, rim or glass lighting.
 Apple's compiler and renderer supply those effects and the platform geometry.
 This follows [Apple's Icon Composer workflow](https://developer.apple.com/documentation/xcode/creating-your-app-icon-using-icon-composer)
@@ -37,16 +37,16 @@ have no catalog, so they receive the Apple-rendered static fallback instead.
 
 Icon Composer's `ictool` exports the fallback tile at 412×412 with the macOS
 platform, Default appearance and design generation 27 (Golden Gate). The
-shared iOS and macOS design in `DAW.icon` fills the export canvas in this
+shared iOS and macOS design in `SoundDesk.icon` fills the export canvas in this
 rendition. The script centers the tile on a 512×512 canvas with 50 transparent
 pixels on each side to match the previous Dock footprint. Xcode's `actool`
 compiles the bundle catalog and compatibility ICNS from the same document.
 
 ## Source artwork and exports
 
-All platforms share `DAW.icon/Assets/Waveform.svg` as their waveform source.
+All platforms share `SoundDesk.icon/Assets/Waveform.svg` as their waveform source.
 macOS additionally uses the gradient, glass properties and layer transforms in
-`DAW.icon/icon.json`. Windows/Linux compose the unmodified waveform SVG over
+`SoundDesk.icon/icon.json`. Windows/Linux compose the unmodified waveform SVG over
 `desktop-background.svg`, which preserves their rounded graphite tile. The
 outer margins remain transparent. Linux installs this self-contained composite
 as its scalable icon; PNG fallbacks and the Windows ICO use the same composition.
@@ -68,7 +68,7 @@ requires `glib-compile-resources` from GLib for its embedded resource. Ordinary 
 use committed exports and need no Composer, graphics session or image service.
 Regenerate macOS assets on a native machine with graphics-service access.
 
-The macOS packager copies `Assets.car` and `DAW.icns` into Resources. The Linux
+The macOS packager copies `Assets.car` and `SoundDesk.icns` into Resources. The Linux
 ZIP includes its desktop entry and hicolor files under `share`. Windows resource
 compilation failure stops the build; Linux resource-registration failure logs a
 warning and retains the platform fallback. Embedded viewport PNGs must decode

@@ -82,34 +82,34 @@ switch ($env:DAW_TEST_SCENARIO) {
                     result = run(scenario)
                     self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     profile = 'debug' if scenario == 'default' else 'release'
-                    archive_path = root / f'outputs/{profile}/DAW.zip'
+                    archive_path = root / f'outputs/{profile}/SoundDesk.zip'
                     with zipfile.ZipFile(archive_path) as archive:
                         names = archive.namelist()
-                        self.assertIn('DAW/daw-desktop.exe', names)
+                        self.assertIn('SoundDesk/SoundDesk.exe', names)
                         for name in names:
-                            self.assertTrue(name.startswith('DAW/'), name)
+                            self.assertTrue(name.startswith('SoundDesk/'), name)
                             self.assertNotIn('\\', name)
                             self.assertFalse(any(part in ('', '.', '..') for part in name.split('/')), name)
-                        self.assertEqual(archive.read('DAW/licenses/' + extra_notice), b'exact fixture notice')
-                        self.assertEqual(archive.read('DAW/daw-desktop.exe'), f'current-{profile}-{scenario}'.encode())
-                        self.assertIn(b'Local development build', archive.read('DAW/LOCAL-BUILD.txt'))
-                        self.assertEqual(archive.read('DAW/LICENSE.txt'), (root / 'LICENSE').read_bytes())
-                        self.assertEqual(archive.read('DAW/licenses/DAW-NOTICE.txt'), (root / 'NOTICE').read_bytes())
-                        self.assertEqual(archive.read('DAW/licenses/DAW-BSD-2-Clause.txt'),
+                        self.assertEqual(archive.read('SoundDesk/licenses/' + extra_notice), b'exact fixture notice')
+                        self.assertEqual(archive.read('SoundDesk/SoundDesk.exe'), f'current-{profile}-{scenario}'.encode())
+                        self.assertIn(b'Local development build', archive.read('SoundDesk/LOCAL-BUILD.txt'))
+                        self.assertEqual(archive.read('SoundDesk/LICENSE.txt'), (root / 'LICENSE').read_bytes())
+                        self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-NOTICE.txt'), (root / 'NOTICE').read_bytes())
+                        self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-BSD-2-Clause.txt'),
                                          (root / 'crates/audio-analysis/LICENSE').read_bytes())
-                        for name in ('DAW-source.zip', 'source-manifest.json', 'SOURCE-ACCESS.txt'):
-                            self.assertNotIn('DAW/' + name, archive.namelist())
+                        for name in ('SoundDesk-source.zip', 'source-manifest.json', 'SOURCE-ACCESS.txt'):
+                            self.assertNotIn('SoundDesk/' + name, archive.namelist())
                         for entry in notices:
                             if 'desktop' in entry['deliverables']:
-                                payload = archive.read('DAW/licenses/' + Path(entry['notice']).name)
+                                payload = archive.read('SoundDesk/licenses/' + Path(entry['notice']).name)
                                 self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
-            previous = (root / 'outputs/release/DAW.zip').read_bytes()
+            previous = (root / 'outputs/release/SoundDesk.zip').read_bytes()
             for failure in ('build', 'artifact', 'assembly'):
                 if failure == 'assembly':
                     (root / 'LICENSE').unlink()
                 result = run('after', failure)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertEqual((root / 'outputs/release/DAW.zip').read_bytes(), previous)
+                self.assertEqual((root / 'outputs/release/SoundDesk.zip').read_bytes(), previous)
                 self.assertFalse(list((root / 'outputs/release').glob('.daw-package-*')))
 
 

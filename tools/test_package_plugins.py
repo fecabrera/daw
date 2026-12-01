@@ -70,9 +70,9 @@ class PackagingTests(unittest.TestCase):
                                  {"revision": commit, "url": url, "sha256": sha256})
                 for field in (url, commit, sha256):
                     self.assertIn(field.encode(), archive.read("SOURCE-ACCESS.txt"))
-                for name, notice in (("LICENSE", "DAW-LICENSE.txt"),
-                                     ("NOTICE", "DAW-NOTICE.txt"),
-                                     ("crates/audio-analysis/LICENSE", "DAW-BSD-2-Clause.txt")):
+                for name, notice in (("LICENSE", "SoundDesk-LICENSE.txt"),
+                                     ("NOTICE", "SoundDesk-NOTICE.txt"),
+                                     ("crates/audio-analysis/LICENSE", "SoundDesk-BSD-2-Clause.txt")):
                     self.assertEqual(archive.read(f"licenses/{notice}"), (ROOT / name).read_bytes())
 
     def test_checker_imports_do_not_require_python311_tomllib(self):
@@ -120,7 +120,7 @@ class PackagingTests(unittest.TestCase):
                     (release / pattern.format(f"daw_drive_{format_name}")).write_bytes(format_name.encode())
                 output = base / "artifacts"
                 def sign_fixture(bundle, binary):
-                    self.assertTrue((bundle / "Contents/Resources/licenses/DAW-LICENSE.txt").is_file())
+                    self.assertTrue((bundle / "Contents/Resources/licenses/SoundDesk-LICENSE.txt").is_file())
                     binary.write_bytes(binary.read_bytes() + b"_signed")
                     seal = bundle / "Contents/_CodeSignature/CodeResources"
                     seal.parent.mkdir()
@@ -155,7 +155,7 @@ class PackagingTests(unittest.TestCase):
                         self.assertTrue(metadata["development_preview"])
                         license_prefix = (f"Drive.{format_name}/Contents/Resources/licenses/"
                                           if "/" in binary else "licenses/")
-                        self.assertEqual(zipped.read(license_prefix + "DAW-LICENSE.txt"), (ROOT / "LICENSE").read_bytes())
+                        self.assertEqual(zipped.read(license_prefix + "SoundDesk-LICENSE.txt"), (ROOT / "LICENSE").read_bytes())
                         for notice in ("Outfit-OFL.txt", "Hack-LICENSE.txt", "window/baseview-LICENSE-MIT.txt",
                                        "fallback-fonts/egui-fonts-Hack-Regular.txt"):
                             self.assertIn(license_prefix + notice, zipped.namelist())
@@ -192,7 +192,7 @@ class PackagingTests(unittest.TestCase):
                     (release / pattern.format(f"daw_drive_v2_{format_name}")).write_bytes(format_name.encode())
                 output = base / "artifacts"
                 def sign_fixture(bundle, binary):
-                    self.assertTrue((bundle / "Contents/Resources/licenses/DAW-LICENSE.txt").is_file())
+                    self.assertTrue((bundle / "Contents/Resources/licenses/SoundDesk-LICENSE.txt").is_file())
                     binary.write_bytes(binary.read_bytes() + b"_signed")
                     seal = bundle / "Contents/_CodeSignature/CodeResources"
                     seal.parent.mkdir()
@@ -227,7 +227,7 @@ class PackagingTests(unittest.TestCase):
                         self.assertTrue(metadata["development_preview"])
                         license_prefix = (f"Drive v2.{format_name}/Contents/Resources/licenses/"
                                           if "/" in binary else "licenses/")
-                        self.assertEqual(zipped.read(license_prefix + "DAW-LICENSE.txt"), (ROOT / "LICENSE").read_bytes())
+                        self.assertEqual(zipped.read(license_prefix + "SoundDesk-LICENSE.txt"), (ROOT / "LICENSE").read_bytes())
                         for notice in ("Outfit-OFL.txt", "Hack-LICENSE.txt", "window/baseview-LICENSE-MIT.txt",
                                        "fallback-fonts/egui-fonts-Hack-Regular.txt"):
                             self.assertIn(license_prefix + notice, zipped.namelist())
@@ -430,7 +430,7 @@ class PackagingTests(unittest.TestCase):
                 subprocess.run(["codesign", "--verify", "--strict", str(bundle)], check=True)
                 identifier = subprocess.check_output(["otool", "-D", str(binary)], text=True)
                 self.assertIn(f"@rpath/{bundle.name}/Contents/MacOS/Drive", identifier)
-                (bundle / "Contents/Resources/licenses/DAW-LICENSE.txt").write_text("tampered")
+                (bundle / "Contents/Resources/licenses/SoundDesk-LICENSE.txt").write_text("tampered")
                 result = subprocess.run(["codesign", "--verify", "--strict", str(bundle)], capture_output=True)
                 self.assertNotEqual(result.returncode, 0)
 

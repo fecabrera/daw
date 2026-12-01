@@ -7,8 +7,8 @@ package_arguments package_macos.sh "$@"
 package_source_revision
 executable="$(python3 tools/build_desktop.py "$profile" macos)"
 mkdir -p "$PWD/target/$profile"
-artifact="target/$profile/DAW.app"
-metadata_artifact="target/$profile/DAW-source-metadata"
+artifact="target/$profile/SoundDesk.app"
+metadata_artifact="target/$profile/SoundDesk-source-metadata"
 staging_directory="$(mktemp -d "$PWD/target/$profile/.daw-app.XXXXXX")"
 app_published=0
 metadata_published=0
@@ -38,17 +38,17 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
-bundle="$staging_directory/DAW.app"
-receipts="$staging_directory/DAW-source-metadata"
+bundle="$staging_directory/SoundDesk.app"
+receipts="$staging_directory/SoundDesk-source-metadata"
 mkdir -p "$bundle/Contents/MacOS"
 mkdir -p "$bundle/Contents/Resources/licenses"
-cp crates/ui/assets/app-icon/DAW.icns "$bundle/Contents/Resources/DAW.icns"
+cp crates/ui/assets/app-icon/SoundDesk.icns "$bundle/Contents/Resources/SoundDesk.icns"
 cp crates/ui/assets/app-icon/Assets.car "$bundle/Contents/Resources/Assets.car"
-# Publish a fresh inode so a running DAW instance can keep its mapped executable.
+# Publish a fresh inode so a running SoundDesk instance can keep its mapped executable.
 temporary_executable="$(mktemp "$bundle/Contents/MacOS/.daw-desktop.XXXXXX")"
 cp "$executable" "$temporary_executable"
 chmod 755 "$temporary_executable"
-mv -f "$temporary_executable" "$bundle/Contents/MacOS/daw-desktop"
+mv -f "$temporary_executable" "$bundle/Contents/MacOS/SoundDesk"
 # Remove the obsolete helper when rebuilding an existing local bundle.
 rm -f "$bundle/Contents/MacOS/daw-plugin-scan"
 cp LICENSE "$bundle/Contents/Resources/LICENSE.txt"
@@ -58,22 +58,23 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleExecutable</key><string>daw-desktop</string>
+<key>CFBundleExecutable</key><string>SoundDesk</string>
 <key>CFBundleIdentifier</key><string>dev.daw.prototype</string>
-<key>CFBundleName</key><string>DAW</string>
-<key>CFBundleIconFile</key><string>DAW.icns</string>
-<key>CFBundleIconName</key><string>DAW</string>
+<key>CFBundleName</key><string>SoundDesk</string>
+<key>CFBundleDisplayName</key><string>SoundDesk</string>
+<key>CFBundleIconFile</key><string>SoundDesk.icns</string>
+<key>CFBundleIconName</key><string>SoundDesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>0.1.0</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>DAW uses the selected audio input when recording armed audio tracks.</string>
+<key>NSMicrophoneUsageDescription</key><string>SoundDesk uses the selected audio input when recording armed audio tracks.</string>
 </dict></plist>
 PLIST
 if [ "$local_build" = 1 ]; then
   package_local_marker "$bundle/Contents/Resources/LOCAL-BUILD.txt"
 else
   python3 tools/package_sources.py --revision "$source_revision" --profile "$profile" \
-    --destination "$bundle/Contents/Resources" --binary "$bundle/Contents/MacOS/daw-desktop" \
+    --destination "$bundle/Contents/Resources" --binary "$bundle/Contents/MacOS/SoundDesk" \
     --receipt-destination "$receipts"
 fi
 # Sign the complete bundle, including icons and source materials. The linker's
@@ -83,7 +84,7 @@ codesign --verify --deep --strict --verbose=2 "$bundle"
 if [ "$local_build" = 0 ]; then
   # Signing changes the executable. Keep its final checksum outside the seal.
   python3 tools/package_sources.py --revision "$source_revision" --profile "$profile" \
-    --destination "$bundle/Contents/Resources" --binary "$bundle/Contents/MacOS/daw-desktop" \
+    --destination "$bundle/Contents/Resources" --binary "$bundle/Contents/MacOS/SoundDesk" \
     --receipt-destination "$receipts" --refresh-receipt
 fi
 # Publish the signed app and its matching receipt as one rollback transaction.

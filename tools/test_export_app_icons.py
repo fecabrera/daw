@@ -18,7 +18,7 @@ class SharedWaveformTests(unittest.TestCase):
     def test_source_edits_reach_windows_and_linux_without_a_raster_master(self):
         with tempfile.TemporaryDirectory(prefix='shared-waveform-') as temporary:
             assets = Path(temporary)
-            source = assets / 'DAW.icon/Assets/Waveform.svg'
+            source = assets / 'SoundDesk.icon/Assets/Waveform.svg'
             source.parent.mkdir(parents=True)
             catalog = assets / 'Assets.car'
             catalog.write_bytes(b'macOS catalog must remain unchanged')
@@ -41,7 +41,7 @@ class SharedWaveformTests(unittest.TestCase):
                     'gresource', 'extract', str(assets / 'icons.gresource'),
                     '/org/daw/DAW/icons/hicolor/scalable/apps/org.daw.DAW.svg'])
                 self.assertEqual(embedded, svg.read_bytes())
-                ico = (assets / 'DAW.ico').read_bytes()
+                ico = (assets / 'SoundDesk.ico').read_bytes()
                 reserved, kind, count = struct.unpack_from('<HHH', ico)
                 self.assertEqual((reserved, kind, count), (0, 1, 7))
                 for index, size in enumerate(exporter.SIZES[:-1]):

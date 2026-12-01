@@ -69,14 +69,14 @@ makeup gain does not impose an output ceiling.
 
 ## Modulation
 
-Continuous controls support the DAW's [shared modulation](../modulation/README.md).
+Continuous controls support SoundDesk's [shared modulation](../modulation/README.md).
 Pre-delay modulation applies in Time mode. Pitch choices, Sync, note division and
-Warm remain discrete. Standalone plugins expose host automation without DAW
+Warm remain discrete. Standalone plugins expose host automation without SoundDesk
 modulation connections. Settings are saved with the project or plugin preset.
 
 ## Playback and export
 
-The unit has no dry-path alignment latency. DAW exports retain the existing
+The unit has no dry-path alignment latency. SoundDesk exports retain the existing
 ten-second tail limit and warn when a longer tail budget is truncated. External
 plugin host and listening acceptance remain open. This is an original effect;
 it does not claim exact Solaris sound or preset compatibility.

@@ -50,7 +50,7 @@ def main():
         url = steps.get(step, {}).get('outputs', {}).get('artifact-url')
         if url:
             lines.extend(['', f'[Download desktop binary and corresponding source]({url})',
-                          'The package includes SOURCE-ACCESS.txt and DAW-source.zip; macOS keeps them in DAW.app/Contents/Resources.'])
+                          'The package includes SOURCE-ACCESS.txt and SoundDesk-source.zip; macOS keeps them in SoundDesk.app/Contents/Resources.'])
     lines.extend(["", f"Raw runner logs: `gh run view {os.environ.get('GITHUB_RUN_ID', 'RUN_ID')} --log`."])
 
     if any(step.get("outcome") == "failure" for step in steps.values()):

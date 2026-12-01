@@ -1,4 +1,4 @@
-# Desktop DAW
+# SoundDesk
 
 A desktop digital audio workstation for macOS, Windows and Linux, written in Rust. It imports external WAV, MP3, AAC, and Opus sources, and shares its rendering engine with a headless command-line interface.
 
@@ -104,7 +104,7 @@ Development of this project has been assisted by AI. While most of the code has 
 
 ## Licenses
 
-DAW, its headless CLI and its plugin products use the GNU General Public
+SoundDesk, its headless CLI and its plugin products use the GNU General Public
 License, version 3 or later. [License text](LICENSE) · [Copyright and scope](NOTICE)
 
 The standalone [audio-analysis](crates/audio-analysis/LICENSE),

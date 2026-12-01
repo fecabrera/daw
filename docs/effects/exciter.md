@@ -33,7 +33,7 @@ A band's range selects the audio feeding its saturation. New harmonics can exten
 
 ## Output and use
 
-The **Out** strip has **Level** and **Dry/Wet** knobs. The [output meter](output-meter.md) sits in the gap after the DAW unit; standalone editors retain their horizontal Out rail. Level adjusts the complete output, including at 0% Dry/Wet. Click the meter rail to reset its held peak.
+The **Out** strip has **Level** and **Dry/Wet** knobs. The [output meter](output-meter.md) sits in the gap after the SoundDesk unit; standalone editors retain their horizontal Out rail. Level adjusts the complete output, including at 0% Dry/Wet. Click the meter rail to reset its held peak.
 
 1. Solo a band and adjust its range.
 2. Choose Mode and raise Drive.
@@ -53,4 +53,4 @@ This release provides the built-in effect. Separate plugin products are not incl
 
 ## Reorder bands
 
-In the DAW, drag a band label or unused strip space to move its processing controls to another frequency range. The Ranges boundaries stay fixed. The band identity, settings, modulation connections and Solo selection move together. Release inside the band bank to commit; Escape or an outside drop cancels. The project saves the order, and Undo/Redo restores it.
+In SoundDesk, drag a band label or unused strip space to move its processing controls to another frequency range. The Ranges boundaries stay fixed. The band identity, settings, modulation connections and Solo selection move together. Release inside the band bank to commit; Escape or an outside drop cancels. The project saves the order, and Undo/Redo restores it.

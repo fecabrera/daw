@@ -92,37 +92,37 @@ class SourcePackages(unittest.TestCase):
                     return f'[source.crates-io]\nreplace-with = "vendored-sources"\n[source.vendored-sources]\ndirectory = "{vendor}"\n'.encode()
                 return check_output(args, **kwargs)
             destination = root/'package'
-            receipts = root/'DAW-source-metadata' if external_receipt else destination
+            receipts = root/'SoundDesk-source-metadata' if external_receipt else destination
             with patch.object(sources.subprocess, 'check_output', side_effect=command):
                 if archive_only:
                     self.assertEqual(sources.source_archive(destination, revision, 'release'),
-                                     destination/'DAW-source.zip')
+                                     destination/'SoundDesk-source.zip')
                 else:
                     sources.bundle(destination, binary, revision, 'release',
                                    receipt_destination=receipts if external_receipt else None)
-            with zipfile.ZipFile(destination/'DAW-source.zip') as archive:
+            with zipfile.ZipFile(destination/'SoundDesk-source.zip') as archive:
                 for name in LICENSE_PATHS:
-                    self.assertEqual(archive.read('DAW/'+name), (root/name).read_bytes())
+                    self.assertEqual(archive.read('SoundDesk/'+name), (root/name).read_bytes())
                 self.assertIn(b'cargo build --locked --lib --target <target> -p <package>',
-                              archive.read('DAW/SOURCE-BUILD.txt'))
-                self.assertEqual(archive.read('DAW/Cargo.lock'), b'exact locked sources' + line_ending)
-                self.assertEqual(archive.read('DAW/vendor/charon-audio/DAW-PATCH.md'), b'local patch' + line_ending)
-                self.assertEqual(archive.read('DAW/cargo-vendor/dependency-1.0/LICENSE'), b'upstream grant')
-                self.assertEqual(archive.getinfo('DAW/cargo-vendor/dependency-1.0/LICENSE').date_time[0],1980)
-                config = archive.read('DAW/.cargo/config.toml').decode()
+                              archive.read('SoundDesk/SOURCE-BUILD.txt'))
+                self.assertEqual(archive.read('SoundDesk/Cargo.lock'), b'exact locked sources' + line_ending)
+                self.assertEqual(archive.read('SoundDesk/vendor/charon-audio/DAW-PATCH.md'), b'local patch' + line_ending)
+                self.assertEqual(archive.read('SoundDesk/cargo-vendor/dependency-1.0/LICENSE'), b'upstream grant')
+                self.assertEqual(archive.getinfo('SoundDesk/cargo-vendor/dependency-1.0/LICENSE').date_time[0],1980)
+                config = archive.read('SoundDesk/.cargo/config.toml').decode()
                 self.assertIn('jobs = 2', config)
                 self.assertIn('directory = "cargo-vendor"', config)
                 self.assertNotIn(str(root), config)
                 self.assertFalse(any('private-recording' in name or '.git/' in name for name in archive.namelist()))
                 self.assertEqual(len(archive.namelist()),len(set(archive.namelist())))
-                notices=json.loads(archive.read('DAW/SOURCE-LICENSES/index.json'))
+                notices=json.loads(archive.read('SoundDesk/SOURCE-LICENSES/index.json'))
                 self.assertEqual(len(notices),6)
-                notice=archive.read('DAW/SOURCE-LICENSES/'+notices[0]['notice'])
+                notice=archive.read('SoundDesk/SOURCE-LICENSES/'+notices[0]['notice'])
                 self.assertIn(b'Copyright (c) 2021 Valuable Contributors',notice)
                 self.assertEqual(hashlib.sha256(notice).hexdigest(),notices[0]['sha256'])
                 self.assertEqual(notices[0]['git_revision'],'9efc29b6e58cef28f6566a47aa7e142a55fead77')
                 realfft=next(entry for entry in notices if entry['name']=='realfft')
-                grant=archive.read('DAW/SOURCE-LICENSES/'+realfft['notice'])
+                grant=archive.read('SoundDesk/SOURCE-LICENSES/'+realfft['notice'])
                 self.assertIn(b'Copyright (c) 2020 Henrik Enquist and RealFFT contributors',grant)
                 self.assertIn(b'Permission is hereby granted',grant)
                 self.assertEqual(hashlib.sha256(grant).hexdigest(),realfft['sha256'])
@@ -130,7 +130,7 @@ class SourcePackages(unittest.TestCase):
                 self.assertEqual(realfft['git_revision'],'d0d4eee0525fd27c96c8a046d6d107acd5ed84a6')
                 self.assertIn('9fdcf59c60c7ecacbf75774d378a068811a2e6ea',realfft['license_url'])
                 accesskit=next(entry for entry in notices if entry['name']=='accesskit')
-                grant=archive.read('DAW/SOURCE-LICENSES/'+accesskit['notice'])
+                grant=archive.read('SoundDesk/SOURCE-LICENSES/'+accesskit['notice'])
                 self.assertIn(b'Copyright 2015 The Chromium Authors',grant)
                 self.assertIn(b'Redistributions in binary form must reproduce',grant)
                 self.assertIn(b'THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS',grant)
@@ -140,9 +140,9 @@ class SourcePackages(unittest.TestCase):
                 self.assertEqual(accesskit['git_revision'],'a55d3e1a18bb9ef0e4bccc9083fb13c3e0ad8969')
                 paper = next(entry for entry in notices if entry['name'] == 'zlib-rs')
                 self.assertEqual(paper['license_expression'], 'CC-BY-4.0')
-                self.assertEqual(archive.read('DAW/cargo-vendor/zlib-rs-0.6.8/'+paper['file']), PAPER_FIXTURE)
+                self.assertEqual(archive.read('SoundDesk/cargo-vendor/zlib-rs-0.6.8/'+paper['file']), PAPER_FIXTURE)
                 self.assertEqual(paper['file_sha256'], hashlib.sha256(PAPER_FIXTURE).hexdigest())
-                attribution = archive.read('DAW/SOURCE-LICENSES/'+paper['notice'])
+                attribution = archive.read('SoundDesk/SOURCE-LICENSES/'+paper['notice'])
                 self.assertIn(b'Federico Comoglio and Renato Paro', attribution)
                 self.assertIn(b'https://doi.org/10.1371/journal.pcbi.1003419', attribution)
                 self.assertIn(b'https://creativecommons.org/licenses/by/4.0/', attribution)
@@ -154,37 +154,37 @@ class SourcePackages(unittest.TestCase):
                     entry = next(item for item in notices if item['name'] == name)
                     self.assertEqual(entry['license_expression'], 'MIT')
                     self.assertEqual(entry['upstream_ref'], upstream_ref)
-                    notice = archive.read('DAW/SOURCE-LICENSES/'+entry['notice'])
+                    notice = archive.read('SoundDesk/SOURCE-LICENSES/'+entry['notice'])
                     self.assertIn(copyright_holder, notice)
                     self.assertEqual(hashlib.sha256(notice).hexdigest(), entry['sha256'])
 
             if archive_only:
-                self.assertEqual({entry.name for entry in destination.iterdir()}, {'DAW-source.zip'})
+                self.assertEqual({entry.name for entry in destination.iterdir()}, {'SoundDesk-source.zip'})
                 return
             manifest=json.loads((receipts/'source-manifest.json').read_text())
             self.assertEqual(manifest['revision'],revision)
             self.assertEqual(manifest['binary_sha256'],hashlib.sha256(binary.read_bytes()).hexdigest())
-            self.assertEqual(manifest['source_sha256'],hashlib.sha256((destination/'DAW-source.zip').read_bytes()).hexdigest())
+            self.assertEqual(manifest['source_sha256'],hashlib.sha256((destination/'SoundDesk-source.zip').read_bytes()).hexdigest())
             self.assertIn(revision,(destination/'SOURCE-ACCESS.txt').read_text())
             if external_receipt:
                 self.assertFalse((destination/'source-manifest.json').exists())
                 self.assertEqual(manifest['binary_path'], '../daw-desktop')
-                self.assertEqual(manifest['source_archive'], '../package/DAW-source.zip')
+                self.assertEqual(manifest['source_archive'], '../package/SoundDesk-source.zip')
                 sealed = {p.name:p.read_bytes() for p in destination.iterdir()}
                 binary.write_bytes(b'executable after final bundle signing')
-                sources.refresh_receipt(receipts, binary, destination/'DAW-source.zip', revision, 'release')
+                sources.refresh_receipt(receipts, binary, destination/'SoundDesk-source.zip', revision, 'release')
                 refreshed = json.loads((receipts/'source-manifest.json').read_text())
                 self.assertEqual(refreshed['binary_sha256'], hashlib.sha256(binary.read_bytes()).hexdigest())
                 self.assertEqual({p.name:p.read_bytes() for p in destination.iterdir()}, sealed)
                 before = (receipts/'source-manifest.json').read_bytes()
-                (destination/'DAW-source.zip').write_bytes(b'changed source archive')
+                (destination/'SoundDesk-source.zip').write_bytes(b'changed source archive')
                 with self.assertRaisesRegex(RuntimeError, 'source archive changed'):
-                    sources.refresh_receipt(receipts, binary, destination/'DAW-source.zip', revision, 'release')
+                    sources.refresh_receipt(receipts, binary, destination/'SoundDesk-source.zip', revision, 'release')
                 self.assertEqual((receipts/'source-manifest.json').read_bytes(), before)
-                (destination/'DAW-source.zip').write_bytes(sealed['DAW-source.zip'])
+                (destination/'SoundDesk-source.zip').write_bytes(sealed['SoundDesk-source.zip'])
                 (root/'Cargo.lock').write_bytes(b'changed tracked source')
                 with self.assertRaisesRegex(RuntimeError, 'Commit tracked changes'):
-                    sources.refresh_receipt(receipts, binary, destination/'DAW-source.zip', revision, 'release')
+                    sources.refresh_receipt(receipts, binary, destination/'SoundDesk-source.zip', revision, 'release')
                 self.assertEqual((receipts/'source-manifest.json').read_bytes(), before)
             else:
                 self.assertNotIn('binary_path', manifest)

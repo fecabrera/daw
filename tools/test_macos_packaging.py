@@ -53,8 +53,8 @@ else:
 import os, pathlib, sys
 args=sys.argv[1:]
 if (os.environ.get('FAIL_METADATA_PUBLISH') and len(args)==2
-    and pathlib.Path(args[0]).name=='DAW-source-metadata'
-    and pathlib.Path(args[1]).name=='DAW-source-metadata'):
+    and pathlib.Path(args[0]).name=='SoundDesk-source-metadata'
+    and pathlib.Path(args[1]).name=='SoundDesk-source-metadata'):
     sys.exit(9)
 os.execv('/bin/mv',['mv',*args])
 ''')
@@ -82,11 +82,11 @@ class DiskImageRetries(unittest.TestCase):
             shutil.copy(ROOT / 'tools/package_macos_dmg.sh', root / 'tools')
             (root / 'tools/package_macos.sh').write_text('''#!/bin/sh
 set -eu
-mkdir -p target/debug/DAW.app target/debug/DAW-source-metadata
+mkdir -p target/debug/SoundDesk.app target/debug/SoundDesk-source-metadata
 ''')
             output = root / 'target/debug'
             output.mkdir(parents=True)
-            artifact = output / 'DAW-macos-arm64.dmg'
+            artifact = output / 'SoundDesk-macos-arm64.dmg'
             artifact.write_bytes(b'previous verified image')
             shim = root / 'bin'
             shim.mkdir()
@@ -180,13 +180,13 @@ class MacosSigning(unittest.TestCase):
                                       capture_output=True, text=True)
             result=package()
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)
-            app=root/'target/debug/DAW.app'
-            receipts=root/'target/debug/DAW-source-metadata'
+            app=root/'target/debug/SoundDesk.app'
+            receipts=root/'target/debug/SoundDesk-source-metadata'
             subprocess.run(['codesign','--verify','--deep','--strict',str(app)], check=True, capture_output=True)
             resources = app/'Contents/Resources'
             self.assertEqual((resources/'LICENSE.txt').read_bytes(), (root/'LICENSE').read_bytes())
-            self.assertEqual((resources/'licenses/DAW-NOTICE.txt').read_bytes(), (root/'NOTICE').read_bytes())
-            self.assertEqual((resources/'licenses/DAW-BSD-2-Clause.txt').read_bytes(),
+            self.assertEqual((resources/'licenses/SoundDesk-NOTICE.txt').read_bytes(), (root/'NOTICE').read_bytes())
+            self.assertEqual((resources/'licenses/SoundDesk-BSD-2-Clause.txt').read_bytes(),
                              (root/'crates/audio-analysis/LICENSE').read_bytes())
             manifest=json.loads((receipts/'source-manifest.json').read_text())
             self.assertEqual(hashlib.sha256((receipts/manifest['binary_path']).read_bytes()).hexdigest(), manifest['binary_sha256'])
@@ -205,7 +205,7 @@ class MacosSigning(unittest.TestCase):
             self.assertFalse(receipts.exists())
             self.assertTrue((app/'Contents/Resources/LOCAL-BUILD.txt').is_file())
             subprocess.run(['codesign','--verify','--deep','--strict',str(app)], check=True, capture_output=True)
-            copied=base/'copied DAW.app'
+            copied=base/'copied SoundDesk.app'
             subprocess.run(['cp','-R',str(app),str(copied)], check=True)
             subprocess.run(['codesign','--verify','--deep','--strict',str(copied)], check=True, capture_output=True)
             (copied/'Contents/Resources/LICENSE.txt').write_text('changed after signing')
@@ -225,7 +225,7 @@ os.execv('/usr/bin/hdiutil', ['hdiutil', *sys.argv[1:]])
             command = ['sh', str(root / 'tools/package_macos_dmg.sh'), 'debug']
             result = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            artifact = next((root / 'target/debug').glob('DAW-macos-*.dmg'))
+            artifact = next((root / 'target/debug').glob('SoundDesk-macos-*.dmg'))
             previous = artifact.read_bytes()
             subprocess.run(['/usr/bin/hdiutil', 'verify', str(artifact)],
                            check=True, capture_output=True)

@@ -1,6 +1,6 @@
 # Saturator and Bitcrusher plugins
 
-Saturator and Bitcrusher are available as separate CLAP, VST3 and macOS AUv2 development previews. Each uses the same processor and controls as its built-in DAW effect. They have separate plugin identities and presets.
+Saturator and Bitcrusher are available as separate CLAP, VST3 and macOS AUv2 development previews. Each uses the same processor and controls as its built-in SoundDesk effect. They have separate plugin identities and presets.
 
 ## Products and controls
 
@@ -15,7 +15,7 @@ Download the product and platform artifact from the [plugin build workflow](../.
 
 ## Use the editor and meters
 
-The host provides bypass. The editor omits the DAW header and modulation connections. Knob drag, fine adjustment, keyboard changes, and reset use the same controls as the built-in effect. Saturator retains its Shape and Clip Mode lists. Bitcrusher retains whole-bit Resolution and whole-ratio Downsampling.
+The host provides bypass. The editor omits the SoundDesk header and modulation connections. Knob drag, fine adjustment, keyboard changes, and reset use the same controls as the built-in effect. Saturator retains its Shape and Clip Mode lists. Bitcrusher retains whole-bit Resolution and whole-ratio Downsampling.
 
 Both Output strips include the [shared level meter and held sample peak](output-meter.md). Click the rail to reset its peak without changing parameters. Right-click the editor background to select Dark, Light, or Mist. Deep Orange is the default accent. Appearance is local to the editor instance and is not saved in a preset.
 
@@ -25,6 +25,6 @@ Saturator reports its 32-frame processing delay to the host, including bypass. B
 
 ## Supported hosts and formats
 
-The previews accept stereo 32-bit floating-point audio at 44.1, 48, 88.2, 96, 176.4, and 192 kHz. Other rates, mono buses, 64-bit processing, MIDI input, and DAW modulation routes are not supported. Use the AUv2 export in Logic Pro; see the [shared installation instructions](plugins.md).
+The previews accept stereo 32-bit floating-point audio at 44.1, 48, 88.2, 96, 176.4, and 192 kHz. Other rates, mono buses, 64-bit processing, MIDI input, and SoundDesk modulation routes are not supported. Use the AUv2 export in Logic Pro; see the [shared installation instructions](plugins.md).
 
 macOS bundles are ad-hoc signed, without notarization. Windows/Linux previews have no distribution signature. Native editor attachment, external host compatibility, accessibility, and clean-machine behavior still require platform checks. VST3 meter delivery requires the host to connect the processor and controller. These previews are not a release acceptance claim.

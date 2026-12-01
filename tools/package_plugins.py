@@ -25,9 +25,9 @@ TARGETS = {
 
 def copy_preview_notices(root, notices, format_name, *, merge=False):
     notices.mkdir(parents=True, exist_ok=merge)
-    shutil.copy2(root / "LICENSE", notices / "DAW-LICENSE.txt")
-    shutil.copy2(root / "NOTICE", notices / "DAW-NOTICE.txt")
-    shutil.copy2(root / "crates/audio-analysis/LICENSE", notices / "DAW-BSD-2-Clause.txt")
+    shutil.copy2(root / "LICENSE", notices / "SoundDesk-LICENSE.txt")
+    shutil.copy2(root / "NOTICE", notices / "SoundDesk-NOTICE.txt")
+    shutil.copy2(root / "crates/audio-analysis/LICENSE", notices / "SoundDesk-BSD-2-Clause.txt")
     for crate, name in ((f"plugin-{format_name}", format_name), ("equalizer", "dsp"),
                         ("oscillator", "oscillator-dsp"), ("plugin-window", "window"),
                         ("unit-ui", "fallback-fonts"), ("ui", "ui")):
@@ -168,8 +168,8 @@ def stage_unit(target, target_dir, staging, unit, root, *, profile, apis, corres
                 f"Corresponding source for {product}\n"
                 f"Build commit: {corresponding_source['revision']}\n"
                 f"Source download: {corresponding_source['url']}\n"
-                f"DAW-source.zip SHA-256: {corresponding_source['sha256']}\n\n"
-                "Read DAW/SOURCE-BUILD.txt in the source archive. Keep the source\n"
+                f"SoundDesk-source.zip SHA-256: {corresponding_source['sha256']}\n\n"
+                "Read SoundDesk/SOURCE-BUILD.txt in the source archive. Keep the source\n"
                 "available with the binary when redistributing this package.\n", encoding="utf-8")
         if format_name == "auv2":
             approved = json.loads((root / "crates/plugin-auv2/approved.json").read_text())
@@ -276,7 +276,7 @@ def main():
     parser.add_argument("--target-dir", type=Path, default=ROOT / "target")
     parser.add_argument("--output-dir", type=Path, default=ROOT / "target/plugin-artifacts")
     parser.add_argument("--source-url", help="HTTPS download URL for the matching corresponding source")
-    parser.add_argument("--source-sha256", help="SHA-256 of the matching DAW-source.zip")
+    parser.add_argument("--source-sha256", help="SHA-256 of the matching SoundDesk-source.zip")
     args = parser.parse_args()
     try:
         package(args.target, args.target_dir, args.output_dir, units=args.units, release=args.release,

@@ -1,4 +1,4 @@
-# User guide
+# SoundDesk user guide
 
 Use these guides to arrange audio, build MIDI instruments, and export a mix. For builds, packaging, and platform setup, see the [development guides](development/README.md).
 
@@ -6,6 +6,10 @@ Use these guides to arrange audio, build MIDI instruments, and export a mix. For
 
 See the [keyboard shortcut reference](editing/keyboard-shortcuts.md) for
 macOS, Windows, and Linux commands and modifier gestures.
+
+On macOS, choose **SoundDesk > About SoundDesk** to see the app version,
+copyright, and license. The app bundle includes the full license and
+third-party notices.
 
 Dropdown and context menus use padded rows and the same corner rounding as standard controls. Unit selectors, including modulation sources, layer submenus and destinations, use smaller text. Their hover background matches unselected view buttons. Selected view and toolbar buttons keep their active background when hovered or pressed. Open a layer submenu to choose its modulation sources. Effects, Components and Chords catalogs and the Instrument Tracks panel use the same corner rounding, row spacing and inset selection highlights.
 
@@ -17,7 +21,7 @@ Right-click an item to open its available actions. Context menus for clips, trac
 
 ## Control appearance
 
-Standard buttons, joined button groups and dropdowns use filled, rounded surfaces without outlines. Hover highlights the control; active choices retain their active color. Text inputs also have rounded corners without an outline, while the caret and text-selection highlight remain visible. Dividers occupy space between joined buttons and input fields without covering the controls. Frameless toolbar toggles use matching rounded backgrounds when hovered or active. The DAW and independent plugin editors share the standard control appearance.
+Standard buttons, joined button groups and dropdowns use filled, rounded surfaces without outlines. Hover highlights the control; active choices retain their active color. Text inputs also have rounded corners without an outline, while the caret and text-selection highlight remain visible. Dividers occupy space between joined buttons and input fields without covering the controls. Frameless toolbar toggles use matching rounded backgrounds when hovered or active. SoundDesk and independent plugin editors share the standard control appearance.
 
 See [Tooltips and Details](views/tooltips.md) for hover values, actions and diagnostic reports.
 

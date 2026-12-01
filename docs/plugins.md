@@ -4,7 +4,7 @@
 
 The desktop searches standard user and system plugin folders at startup. CLAP_PATH
 adds CLAP search folders. Install plugins for the same processor architecture as
-the DAW. See [Compatibility and limits](#compatibility-and-limits) for supported setups.
+SoundDesk. See [Compatibility and limits](#compatibility-and-limits) for supported setups.
 
 Open **App Settings > Plugins** to inspect default folders, add or remove extra
 VST3/CLAP folders, scan, rescan, retry failures or cancel a scan. Folder choices
@@ -78,7 +78,7 @@ tracks, groups, sends, and sidechains aligned during playback and export. PDC
 works automatically. Bypassing a plugin keeps its delay in the signal path so
 the timing stays aligned.
 
-If a plugin reports a latency change during playback, the DAW suspends the
+If a plugin reports a latency change during playback, SoundDesk suspends the
 plugin and prepares it again. The new compensation takes effect when the
 updated audio mix takes over. You can leave playback running. You may briefly
 hear the signal without the effect, or the plugin instrument may go silent
@@ -106,6 +106,6 @@ they accept mono/stereo. Layouts that remain unsupported report an error. Linux 
 X11 or XWayland support. AU hosting and cross-architecture bridging are outside
 this feature.
 
-Active plugins run inside the DAW process and can crash or hang the app.
+Active plugins run inside the SoundDesk process and can crash or hang the app.
 Native device, listening and Windows/Linux editor acceptance are tracked in the
 [validation record](../specs/validation/external-plugin-hosting-integration-2026-11-17.md).

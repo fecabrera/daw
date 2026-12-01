@@ -70,12 +70,12 @@ try {
     }
     $executable = (Resolve-Path -LiteralPath $executable).ProviderPath
     $artifactDirectory = Split-Path -Parent $executable
-    $archivePath = Join-Path $artifactDirectory 'DAW.zip'
+    $archivePath = Join-Path $artifactDirectory 'SoundDesk.zip'
     $stagingDirectory = Join-Path $artifactDirectory ('.daw-package-' + [guid]::NewGuid().ToString('N'))
-    $packageDirectory = Join-Path $stagingDirectory 'DAW'
+    $packageDirectory = Join-Path $stagingDirectory 'SoundDesk'
     $licenseDirectory = Join-Path $packageDirectory 'licenses'
     New-Item -ItemType Directory -Path $licenseDirectory | Out-Null
-    Copy-Item -LiteralPath $executable -Destination (Join-Path $packageDirectory 'daw-desktop.exe')
+    Copy-Item -LiteralPath $executable -Destination (Join-Path $packageDirectory 'SoundDesk.exe')
     Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $packageDirectory 'LICENSE.txt')
 
     foreach ($entry in Get-Content -LiteralPath 'tools/desktop_notices.txt') {
@@ -101,12 +101,12 @@ Keep LICENSE.txt and the licenses directory with this app.
 '@ | Set-Content -LiteralPath (Join-Path $packageDirectory 'LOCAL-BUILD.txt') -Encoding UTF8
     } else {
         & python tools/package_sources.py --revision $sourceRevision --profile $Profile `
-            --destination $packageDirectory --binary (Join-Path $packageDirectory 'daw-desktop.exe')
+            --destination $packageDirectory --binary (Join-Path $packageDirectory 'SoundDesk.exe')
         if ($LASTEXITCODE -ne 0) { throw 'Corresponding-source packaging failed. The existing ZIP was not changed.' }
     }
 
     Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
-    $temporaryArchive = Join-Path $stagingDirectory 'DAW.zip'
+    $temporaryArchive = Join-Path $stagingDirectory 'SoundDesk.zip'
     $archive = [System.IO.Compression.ZipFile]::Open(
         $temporaryArchive, [System.IO.Compression.ZipArchiveMode]::Create
     )
@@ -130,7 +130,7 @@ Keep LICENSE.txt and the licenses directory with this app.
                 }
             }
         }
-        Add-PackageDirectory -Archive $archive -Directory $packageDirectory -Prefix 'DAW/'
+        Add-PackageDirectory -Archive $archive -Directory $packageDirectory -Prefix 'SoundDesk/'
 
     } finally {
         $archive.Dispose()

@@ -67,7 +67,7 @@ fn draft_name_is_selected_and_applies_only_on_enter_or_apply() {
         assert_eq!(app.selected_track, Some(track));
         assert!(!app.sync_needed);
         frame(&mut app, &ctx, vec![]);
-        assert_eq!(app.window_title, "Música: Mix / 2 * - DAW");
+        assert_eq!(app.window_title, "Música: Mix / 2 * - SoundDesk");
     }
 }
 

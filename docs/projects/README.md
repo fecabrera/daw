@@ -76,7 +76,7 @@ Open Settings from the app-name menu on macOS or File on Windows/Linux. Use Comm
 
 Settings opens in a separate window with the system titlebar. Use the titlebar
 close button or **Close** in the footer. Press Escape to close a dropdown first.
-The **Titlebar** preference controls the main DAW window. Main-window editing
+The **Titlebar** preference controls the main SoundDesk window. Main-window editing
 stays blocked while Settings is open. If the system window cannot open, Settings
 opens inside the main window.
 
@@ -119,7 +119,7 @@ To add a theme, save a copy with its own name and an ID such as `user.blue-room`
 
 On Windows, **Appearance > Titlebar > Custom** combines the menu, project title, and view buttons in the titlebar. A continuous divider separates this row from playback controls in restored and maximized windows. **Native** is the default titlebar style.
 
-On Linux, **Appearance > Titlebar > Custom** combines the menu, project title, and view controls with GTK window buttons. The window buttons match the DAW theme and follow your desktop's button order. **Native** uses the regular titlebar above the app toolbar. New preferences select Custom. The app keeps saved choices. Both modes work with the standard launcher. See [Linux setup](../development/linux.md) for prerequisites and remaining platform limits.
+On Linux, **Appearance > Titlebar > Custom** combines the menu, project title, and view controls with GTK window buttons. The window buttons match the SoundDesk theme and follow your desktop's button order. **Native** uses the regular titlebar above the app toolbar. New preferences select Custom. The app keeps saved choices. Both modes work with the standard launcher. See [Linux setup](../development/linux.md) for prerequisites and remaining platform limits.
 
 ## Audio devices
 

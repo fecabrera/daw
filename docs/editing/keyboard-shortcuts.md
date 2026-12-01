@@ -45,7 +45,7 @@ On macOS, the app menu also provides **Cmd+H** to hide the app,
 | Decrease interface zoom | Cmd+Minus | Ctrl+Minus |
 | Reset interface zoom | Cmd+0 | Ctrl+0 |
 
-Space works from any DAW view when playback controls are available. Use
+Space works from any SoundDesk view when playback controls are available. Use
 **Transport** for Stop, Record, Metronome, Count-in, and Panic. See
 [Timeline transport and seeking](../views/timeline.md#transport-and-seeking).
 

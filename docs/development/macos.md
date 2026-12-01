@@ -25,7 +25,7 @@ sh tools/package_macos.sh debug --local
 sh tools/package_macos.sh release --local
 ```
 
-Open `target/debug/DAW.app` or `target/release/DAW.app`, then select a project
+Open `target/debug/SoundDesk.app` or `target/release/SoundDesk.app`, then select a project
 folder with File > Open. Omitting the profile selects `debug`; `--local` may
 appear before or after the profile. Both bundles are ad-hoc signed after assembly.
 A failed build, signing step or bundle assembly leaves the previous app and
@@ -45,8 +45,8 @@ with transparent margins for the Dock.
 ## Package a disk image
 
 Create a disk image with `sh tools/package_macos_dmg.sh release`. Use `debug` for
-a debug build. The image is `target/<profile>/DAW-macos-arm64.dmg` on Apple Silicon
-or `DAW-macos-x64.dmg` on Intel. Open the image and drag DAW to Applications. The
+a debug build. The image is `target/<profile>/SoundDesk-macos-arm64.dmg` on Apple Silicon
+or `SoundDesk-macos-x64.dmg` on Intel. Open the image and drag SoundDesk to Applications. The
 app includes the project license and dependency notices in `Contents/Resources`.
 
 The image is unsigned. The app has an ad-hoc signature, but no Developer ID
@@ -63,7 +63,7 @@ Stem separation requires Apple Silicon on macOS. Intel builds omit that backend 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Distribution packaging requires
 a clean committed tracked tree. Keep `SOURCE-ACCESS.txt`, `source-manifest.json`
-and `DAW-source.zip` with the binary and licenses. See the linked source guide
+and `SoundDesk-source.zip` with the binary and licenses. See the linked source guide
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.
 
@@ -72,14 +72,14 @@ fixtures, but excludes untracked user data and build caches.
 Use full Xcode with an Icon Composer version that supports design generation
 27. Run these steps from the repository root.
 
-1. Open `crates/ui/assets/app-icon/DAW.icon` in Icon Composer, edit it, and save.
+1. Open `crates/ui/assets/app-icon/SoundDesk.icon` in Icon Composer, edit it, and save.
 2. Regenerate the macOS exports:
 
    ```sh
    python3 tools/export_app_icons.py --platform macos
    ```
 
-   This updates `Assets.car`, `DAW.icns`, and `macos.png` in
+   This updates `Assets.car`, `SoundDesk.icns`, and `macos.png` in
    `crates/ui/assets/app-icon`. Windows/Linux icons are unchanged.
 3. Review the source and generated assets. Local builds can use uncommitted
    changes. Distribution packages require a clean committed tracked tree.
@@ -90,8 +90,8 @@ Use full Xcode with an Icon Composer version that supports design generation
    ```
 
    Use `release` for an optimized build.
-5. Quit the running app and reopen `target/debug/DAW.app`, or
-   `target/release/DAW.app` for a release build, to load the updated icon.
+5. Quit the running app and reopen `target/debug/SoundDesk.app`, or
+   `target/release/SoundDesk.app` for a release build, to load the updated icon.
 
 To check the static Cargo-launch icon without creating a bundle, run
 `cargo run -p daw-desktop` after regeneration. The layered icon requires the

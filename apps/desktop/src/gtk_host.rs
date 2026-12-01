@@ -74,6 +74,7 @@ pub fn run() -> glib::ExitCode {
     let project = (!smoke)
         .then(|| std::env::args_os().nth(1).map(std::path::PathBuf::from))
         .flatten();
+    glib::set_application_name(daw_ui::APP_NAME);
     let app = gtk4::Application::builder()
         .application_id("org.daw.DAW")
         .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
@@ -98,7 +99,7 @@ fn build(
 ) {
     let window = gtk4::ApplicationWindow::builder()
         .application(application)
-        .title("DAW")
+        .title(daw_ui::APP_NAME)
         .default_width(1280)
         .default_height(800)
         .build();
@@ -559,7 +560,7 @@ fn build(
             window.connect_close_request(move |_| {
                 close_passed.set(true);
                 eprintln!(
-                    "GTK smoke test passed: switched Custom → Native → Custom, matched Dark and Light captions, and closed Settings and the DAW."
+                    "GTK smoke test passed: switched Custom → Native → Custom, matched Dark and Light captions, and closed Settings and SoundDesk."
                 );
                 glib::Propagation::Proceed
             });

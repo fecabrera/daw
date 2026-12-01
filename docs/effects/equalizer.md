@@ -22,7 +22,7 @@ The expanded unit shows the combined response, each band's response and a live o
 
 Drag Low or High left or right to change Frequency, or up or down to change Gain. The first drag direction selects the control. Move at least 12 points across the other axis to switch. Hold Command on macOS or Ctrl on Windows/Linux to adjust Q. You can switch modes without releasing the mouse. Mid moves vertically to change Gain. Its frequency follows the outer bands. Hold Shift for fine adjustment.
 
-The knobs and sound follow the drag. Release to apply one Undo step in the DAW. Escape or focus loss restores the previous values. The DAW prepares audio previews in the background. Standalone plugins send host parameter gestures. Click away from the points to deselect the band.
+The knobs and sound follow the drag. Release to apply one Undo step in SoundDesk. Escape or focus loss restores the previous values. SoundDesk prepares audio previews in the background. Standalone plugins send host parameter gestures. Click away from the points to deselect the band.
 
 ## Output monitors
 

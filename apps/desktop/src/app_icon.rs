@@ -1,5 +1,8 @@
 //! Platform application identity; called only during main-thread startup.
 
+#[cfg(target_os = "macos")]
+pub const MACOS_PNG: &[u8] = include_bytes!("../../../crates/ui/assets/app-icon/macos.png");
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn window_icon() -> egui::IconData {
     #[cfg(target_os = "macos")]
@@ -15,7 +18,7 @@ pub fn window_icon() -> egui::IconData {
         }
     }
     #[cfg(target_os = "macos")]
-    let bytes = include_bytes!("../../../crates/ui/assets/app-icon/macos.png").as_slice();
+    let bytes = MACOS_PNG;
     #[cfg(target_os = "windows")]
     let bytes = include_bytes!("../../../crates/ui/assets/app-icon/windows.png").as_slice();
     // Direct Cargo launches have no icon catalog; provide the Apple-rendered

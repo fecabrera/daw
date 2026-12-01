@@ -1,4 +1,4 @@
-"""Package the exact DAW source and its locked dependencies."""
+"""Package the exact SoundDesk source and its locked dependencies."""
 import argparse
 import hashlib
 import io
@@ -72,13 +72,13 @@ def write_receipt(destination, binary, archive, expected_revision, profile):
     if destination.resolve() != archive.parent.resolve():
         manifest['binary_path'] = Path(os.path.relpath(binary, destination)).as_posix()
     (destination / 'source-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
-    (destination / 'SOURCE-ACCESS.txt').write_text(f'''DAW corresponding source and relinking materials
+    (destination / 'SOURCE-ACCESS.txt').write_text(f'''SoundDesk corresponding source and relinking materials
 Build commit: {expected_revision}
 Binary SHA-256: {manifest['binary_sha256']}
 
 The exact application source and locked Rust/native media dependency sources are
 provided in {archive_name} (SHA-256 {manifest['source_sha256']}).
-Unzip it and read DAW/SOURCE-BUILD.txt for build/relink steps and the immutable
+Unzip it and read SoundDesk/SOURCE-BUILD.txt for build/relink steps and the immutable
 source routes for the unchanged ONNX Runtime native components. Local patches,
 locked Cargo inputs and native source/notice inventories are included.
 Keep these source materials with the binary when redistributing this package.
@@ -102,7 +102,7 @@ def source_archive(destination, expected_revision, profile):
     if revision() != expected_revision:
         raise RuntimeError('Source revision changed before creating the source archive.')
     destination.mkdir(parents=True, exist_ok=True)
-    archive = destination / 'DAW-source.zip'
+    archive = destination / 'SoundDesk-source.zip'
     with tempfile.TemporaryDirectory(prefix='daw-source-') as temporary:
         vendor = Path(temporary) / 'vendor'
         config = subprocess.check_output(
@@ -123,7 +123,7 @@ def source_archive(destination, expected_revision, profile):
                         if entry.name == '.cargo/config.toml':
                             original_config = data.decode()
                             continue
-                        info = zipfile.ZipInfo('DAW/' + entry.name)
+                        info = zipfile.ZipInfo('SoundDesk/' + entry.name)
                         info.external_attr = (entry.mode | 0o100000) << 16
                         info.compress_type = zipfile.ZIP_DEFLATED
                         output.writestr(info, data)
@@ -131,13 +131,13 @@ def source_archive(destination, expected_revision, profile):
                 if path.is_symlink():
                     raise RuntimeError('Vendored source contains a symlink.')
                 if path.is_file():
-                    output.write(path, 'DAW/cargo-vendor/' + path.relative_to(vendor).as_posix())
+                    output.write(path, 'SoundDesk/cargo-vendor/' + path.relative_to(vendor).as_posix())
             for entry, data in notices:
-                output.writestr('DAW/SOURCE-LICENSES/'+entry['notice'], data)
-            output.writestr('DAW/SOURCE-LICENSES/index.json', json.dumps([e for e, _ in notices], indent=2)+'\n')
+                output.writestr('SoundDesk/SOURCE-LICENSES/'+entry['notice'], data)
+            output.writestr('SoundDesk/SOURCE-LICENSES/index.json', json.dumps([e for e, _ in notices], indent=2)+'\n')
             # Retain the local Charon patch already present in the committed vendor tree.
-            output.writestr('DAW/.cargo/config.toml', original_config + '\n' + config)
-            output.writestr('DAW/SOURCE-BUILD.txt', f'''Corresponding application source for DAW commit {expected_revision}.
+            output.writestr('SoundDesk/.cargo/config.toml', original_config + '\n' + config)
+            output.writestr('SoundDesk/SOURCE-BUILD.txt', f'''Corresponding application source for SoundDesk commit {expected_revision}.
 Build profile: {profile}. See docs/development for native platform prerequisites.
 This archive contains the committed application, local vendor patches, Cargo.lock,
 and the exact registry/Git Rust dependency sources, including bundled LAME and
@@ -157,7 +157,7 @@ and operating-system libraries are not included. No model is needed to build.
 Supplemental upstream grants and attributions are in SOURCE-LICENSES.
 Use index.json to find the corresponding package or file. Retain these
 notices with the vendored sources.
-See NOTICE and LICENSE for the DAW's GPL-3.0-or-later grant and the standalone
+See NOTICE and LICENSE for SoundDesk's GPL-3.0-or-later grant and the standalone
 BSD-2-Clause packages. See crates/media/assets/licenses for the separate
 GPL/LGPL dependency grants and notices.
 ''')
@@ -173,13 +173,13 @@ def bundle(destination, binary, expected_revision, profile, *, receipt_destinati
     if receipts.resolve() != destination.resolve():
         # A binary hash inside its own signed bundle creates a circular seal.
         # This stable note travels with the app; the final binary receipt stays outside.
-        (destination / 'SOURCE-ACCESS.txt').write_text(f'''DAW corresponding source and relinking materials
+        (destination / 'SOURCE-ACCESS.txt').write_text(f'''SoundDesk corresponding source and relinking materials
 Build commit: {expected_revision}
-Corresponding source: DAW-source.zip (SHA-256 {digest(archive)})
+Corresponding source: SoundDesk-source.zip (SHA-256 {digest(archive)})
 
-Read DAW/SOURCE-BUILD.txt inside the archive for build and relinking instructions.
-The final signed executable checksum is in DAW-source-metadata/source-manifest.json
-beside DAW.app in the distribution package. Keep the source archive and notices
+Read SoundDesk/SOURCE-BUILD.txt inside the archive for build and relinking instructions.
+The final signed executable checksum is in SoundDesk-source-metadata/source-manifest.json
+beside SoundDesk.app in the distribution package. Keep the source archive and notices
 with the app; keep the companion receipts when redistributing the disk image.
 ''')
 
@@ -206,7 +206,7 @@ def main():
             if args.receipt_destination is None:
                 parser.error('--refresh-receipt requires --receipt-destination')
             refresh_receipt(args.receipt_destination, args.binary,
-                            args.destination / 'DAW-source.zip', args.revision, args.profile)
+                            args.destination / 'SoundDesk-source.zip', args.revision, args.profile)
         else:
             bundle(args.destination, args.binary, args.revision, args.profile,
                    receipt_destination=args.receipt_destination)

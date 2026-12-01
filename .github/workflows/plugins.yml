@@ -30,13 +30,13 @@ jobs:
         id: archive
         run: |
           python3 tools/package_sources.py --archive-only --profile release --revision "$GITHUB_SHA" --destination work/plugin-source
-          sha256sum work/plugin-source/DAW-source.zip | awk '{print "sha256=" $1}' >> "$GITHUB_OUTPUT"
+          sha256sum work/plugin-source/SoundDesk-source.zip | awk '{print "sha256=" $1}' >> "$GITHUB_OUTPUT"
       - name: Upload corresponding source
         id: upload
         uses: actions/upload-artifact@v7
         with:
-          name: DAW-corresponding-source-${{ github.run_attempt }}
-          path: work/plugin-source/DAW-source.zip
+          name: SoundDesk-corresponding-source-${{ github.run_attempt }}
+          path: work/plugin-source/SoundDesk-source.zip
           if-no-files-found: error
           retention-days: 15
           compression-level: 0

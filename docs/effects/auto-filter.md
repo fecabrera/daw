@@ -40,6 +40,6 @@ External Frequency modulation combines with the internal sweep. The range arc sh
 
 Filter ringing is included within the arranged export range; export does not append an extra tail.
 
-The DAW uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
+SoundDesk uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
 
 This effect also has a [standalone plugin](plugins.md).

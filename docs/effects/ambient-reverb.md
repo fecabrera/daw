@@ -73,7 +73,7 @@ The Out rail measures final sample peaks. Click it to reset the held peak.
 ## Playback and export
 
 Compatible edits, Pause, and looping retain the tail. Seeking prepares history;
-DAW Stop clears it. Export appends a tail up to ten seconds and warns when the
+SoundDesk Stop clears it. Export appends a tail up to ten seconds and warns when the
 reported tail budget exceeds that cap. For longer fades, extend the arrangement
 with silence. Reverbs that are bypassed add no tail budget.
 

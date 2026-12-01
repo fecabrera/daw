@@ -39,8 +39,8 @@ stereo output meter keep their separate readings.
 - **Level** adjusts the final mixed output, from silence to +12 dB.
 - **Dry/Wet** blends the original and processed signals.
 
-The Maximizer rail shows gain reduction. The [output meter](output-meter.md) sits in the gap after the DAW unit. Standalone editors retain the horizontal Out rail. Click a held reading to reset it. Final Level, dry mixing and HQ filtering can produce peaks above Limit Level. Use a final Limiter when you need a controlled output ceiling.
+The Maximizer rail shows gain reduction. The [output meter](output-meter.md) sits in the gap after the SoundDesk unit. Standalone editors retain the horizontal Out rail. Click a held reading to reset it. Final Level, dry mixing and HQ filtering can produce peaks above Limit Level. Use a final Limiter when you need a controlled output ceiling.
 
 With all branches off, Normal quality, and the remaining controls at their defaults, the signal is unchanged apart from processing delay. Power, parameter and quality edits use short transitions. Bypass keeps delay compensation active and clears the meters.
 
-In the DAW, the continuous controls accept shared modulation. Frequency and Gain routes belong to a specific branch. Quality and branch Power are not modulation destinations. Standalone plugins expose all controls to host automation, but do not carry DAW modulation routes.
+In SoundDesk, the continuous controls accept shared modulation. Frequency and Gain routes belong to a specific branch. Quality and branch Power are not modulation destinations. Standalone plugins expose all controls to host automation, but do not carry SoundDesk modulation routes.

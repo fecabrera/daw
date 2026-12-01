@@ -2,7 +2,7 @@ Stem-separation dependency source notice
 
 Charon source: https://github.com/Valkyra-Labs/charon-audio
 Pinned commit: bc045cd80f009ea863772c5afef15928101df66f
-Local compatibility patch: vendor/charon-audio/DAW-PATCH.md in the DAW source.
+Local compatibility patch: vendor/charon-audio/DAW-PATCH.md in the SoundDesk source archive.
 The patch resets automatic device selection before explicit providers and updates the progress-bar dependency. Inference and DSP are unchanged.
 
 ort-sys source patch: https://github.com/pykeio/ort/tree/f2a5f73c9dd9ff3682303481cc792bf4669e3e94

@@ -15,13 +15,13 @@ The spectrum uses the same resolution across the full frequency range. It appear
 after about 0.1 seconds of processed audio and updates about every 22 ms. At a
 48 kHz project rate, analysis bins are about 11.72 Hz apart. Closely spaced bass
 tones can appear as one broad peak. Resolution stays constant during playback;
-there is no later bass-detail transition. In the DAW, the spectrum clears while
+there is no later bass-detail transition. In SoundDesk, the spectrum clears while
 playback is stopped or paused. A narrow graph can combine details that fall within
 one screen pixel. Monitoring does not change the sound or add playback latency.
 
 Drag a numbered band point left or right to change Frequency. For Bell and shelf bands, drag up or down to change Gain. On these bands, the first drag direction selects the control. Move at least 12 points across the other axis to switch. Hold Command on macOS or Ctrl on Windows/Linux during the drag to adjust Q. Up or right increases Q. Down or left decreases it. Press or release the modifier without releasing the mouse to switch modes. Each switch retains the current Frequency, Gain, and Q. Hold Shift for fine adjustment. The selected point shows Frequency, Gain where available, and Q. Click away from the points to deselect the band.
 
-Dragging previews the curve, knobs, and sound. Release to apply the values. Escape or loss of focus restores the original values. In the DAW, release creates one Undo step for all Frequency, Gain, and Q changes made during that drag, including mode switches. Audible previews use the audio preparation worker and can follow the pointer with a delay in large projects. Standalone plugins send normal host parameter gestures during the preview. Modulation indicators retain the saved base values while the curves follow effective values.
+Dragging previews the curve, knobs, and sound. Release to apply the values. Escape or loss of focus restores the original values. In SoundDesk, release creates one Undo step for all Frequency, Gain, and Q changes made during that drag, including mode switches. Audible previews use the audio preparation worker and can follow the pointer with a delay in large projects. Standalone plugins send normal host parameter gestures during the preview. Modulation indicators retain the saved base values while the curves follow effective values.
 
 ## Band controls
 
@@ -55,7 +55,7 @@ without that filter's EQ processing. Out gain remains active.
 Multiple S buttons combine their regions through complementary rejection filters;
 overlapping regions are not added as duplicate audio. The transition is smoothed.
 Normal EQ histories keep running on a separate path. Solo does not change saved
-settings, modulation routes or undo history. Unit power off clears it. DAW export
+settings, modulation routes or undo history. Unit power off clears it. SoundDesk export
 ignores Solo; standalone offline behavior follows the [plugin guide](plugins.md).
 
 ## Output and monitoring
@@ -68,7 +68,7 @@ through pause, stop and band reordering. Turning the unit off clears them. Meter
 resets do not change settings, Solo, undo history or the Out peak. Disabled band
 rails retain the shared secondary-grey color.
 
-The DAW uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
+SoundDesk uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.
 
 ## Modulation
 

@@ -1,6 +1,6 @@
 # Development guides
 
-Build, run, and package the desktop app, CLI, and effect plugins. Choose your platform first.
+Build, run, and package SoundDesk, its CLI, and its effect plugins. Choose your platform first.
 
 Run commands from the repository root with the toolchain pinned in [rust-toolchain.toml](../../rust-toolchain.toml). Dependency and minimum Rust versions are defined in [Cargo.toml](../../Cargo.toml) and [Cargo.lock](../../Cargo.lock). The bundled Opus decoder requires CMake and a C compiler. Rubber Band is built from bundled source and requires a C++ compiler and Clang/libclang for its Rust bindings. The packaged app needs no separate Rubber Band, LAME, Opus, or ONNX Runtime installation. The first build downloads the pinned ONNX Runtime binaries; it does not download model weights.
 
@@ -118,10 +118,10 @@ packager. Local mode includes icons and license notices but omits the
 corresponding-source materials described below. See the [macOS](macos.md),
 [Windows](windows.md#package-a-zip), and [Linux](linux.md) guides for commands.
 Untracked files, recordings, build outputs and caches are excluded. The packager
-builds that revision and includes `DAW-source.zip`, `SOURCE-ACCESS.txt` and
+builds that revision and includes `SoundDesk-source.zip`, `SOURCE-ACCESS.txt` and
 `source-manifest.json` beside the executable on Windows and Linux. On macOS,
-`DAW-source.zip` and a source-access note stay inside `DAW.app/Contents/Resources`;
-the DMG also contains `DAW-source-metadata` beside the app, with the manifest and
+`SoundDesk-source.zip` and a source-access note stay inside `SoundDesk.app/Contents/Resources`;
+the DMG also contains `SoundDesk-source-metadata` beside the app, with the manifest and
 full receipt for the final signed executable. Keep that companion directory when
 redistributing the package. The manifest records the exact commit, profile and
 source/binary hashes.
@@ -129,7 +129,7 @@ CI uploads these materials within the same desktop download.
 
 The source archive contains the committed application, local vendor patches,
 Cargo.lock and versioned registry/Git dependencies from `cargo vendor --locked`.
-Extract it and read `DAW/SOURCE-BUILD.txt`. Follow the platform prerequisites, then
+Extract it and read `SoundDesk/SOURCE-BUILD.txt`. Follow the platform prerequisites, then
 run `cargo build --locked -p daw-desktop --release` for a release build, or omit
 `--release` for debug. Rebuild with modified LGPL components to relink. Native ONNX
 inputs still use the pinned download adapter; the included native source inventory
@@ -141,7 +141,7 @@ different compilers or operating systems. Native packaging and clean-machine che
 remain separate from source-archive fixture tests.
 
 Supplemental upstream notices and file attributions omitted from published
-dependency archives are included in `DAW/SOURCE-LICENSES`. The index identifies
+dependency archives are included in `SoundDesk/SOURCE-LICENSES`. The index identifies
 their exact packages and any covered files. Keep that directory with the
 sources when redistributing them. The packager checks the source revision
 and checksums before including a notice.

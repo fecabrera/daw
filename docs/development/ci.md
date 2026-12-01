@@ -23,16 +23,16 @@ and build directory sizes at several stages of the job.
 
 | Platform | Runner | Download |
 | --- | --- | --- |
-| Windows x64 | `windows-2025` | `DAW-windows-x64`: portable `daw-desktop.exe`, project license, and dependency notices |
-| macOS Apple Silicon | `xcode-27` | `DAW-macos-arm64.dmg` |
-| Linux x64 | `ubuntu-24.04` | `DAW-linux-x64.zip` |
+| Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
+| macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
+| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.zip` |
 
 Download artifacts from the workflow run's summary. Windows downloads as a ZIP containing the executable and licenses; it is not an installer. The disk image and Linux ZIP upload directly as files. The macOS app is ad-hoc signed. These builds have no trusted publisher signature or macOS notarization and do not publish a GitHub release. The Linux package targets Ubuntu 24.04 and compatible systems; it is not a static binary for every distribution. Linux CI also runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires
 a clean committed tracked tree. Keep `SOURCE-ACCESS.txt`, `source-manifest.json`
-and `DAW-source.zip` with the binary and licenses. See the linked source guide
+and `SoundDesk-source.zip` with the binary and licenses. See the linked source guide
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.
 

@@ -279,9 +279,9 @@ impl Writer {
                                 let document = Session::open_document(&entry.generation)
                                     .map_err(|e| e.to_string())?
                                     .into_editor_session();
-                                let original = retry_base
-                                    .as_ref()
-                                    .ok_or("Reopen the retained recovery after restarting DAW")?;
+                                let original = retry_base.as_ref().ok_or(
+                                    "Reopen the retained recovery after restarting SoundDesk",
+                                )?;
                                 let mut candidate = original.clone();
                                 candidate.project = document.project.clone();
                                 for asset in &mut candidate.project.assets {

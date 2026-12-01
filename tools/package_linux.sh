@@ -22,10 +22,10 @@ esac
 staging_directory="$(mktemp -d "$PWD/target/$profile/.daw-linux.XXXXXX")"
 trap 'rm -rf "$staging_directory"' EXIT
 trap 'exit 1' HUP INT TERM
-package="$staging_directory/DAW"
+package="$staging_directory/SoundDesk"
 mkdir -p "$package/licenses"
-cp "$executable" "$package/daw-desktop"
-chmod 755 "$package/daw-desktop"
+cp "$executable" "$package/sounddesk"
+chmod 755 "$package/sounddesk"
 cp LICENSE "$package/LICENSE.txt"
 cp docs/development/linux-runtime.txt "$package/LINUX-REQUIREMENTS.txt"
 mkdir -p "$package/share/applications" "$package/share/icons"
@@ -36,10 +36,10 @@ if [ "$local_build" = 1 ]; then
   package_local_marker "$package/LOCAL-BUILD.txt"
 else
   python3 tools/package_sources.py --revision "$source_revision" --profile "$profile" \
-    --destination "$package" --binary "$package/daw-desktop"
+    --destination "$package" --binary "$package/sounddesk"
 fi
-(cd "$staging_directory" && zip -qr "$staging_directory/DAW.zip" DAW)
+(cd "$staging_directory" && zip -qr "$staging_directory/SoundDesk.zip" SoundDesk)
 # Publish only a complete archive; failures retain the previous artifact.
-artifact="target/$profile/DAW-linux-$architecture.zip"
-mv -f "$staging_directory/DAW.zip" "$artifact"
+artifact="target/$profile/SoundDesk-linux-$architecture.zip"
+mv -f "$staging_directory/SoundDesk.zip" "$artifact"
 printf '%s\n' "$artifact"

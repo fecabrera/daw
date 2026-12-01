@@ -42,10 +42,10 @@ graphite background for Explorer, shortcuts and the app window. Icon embedding u
 keep the Visual Studio developer command prompt active when building.
 
 To regenerate the icon, edit
-`crates/ui/assets/app-icon/DAW.icon/Assets/Waveform.svg`, install `rsvg-convert`
+`crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`, install `rsvg-convert`
 from librsvg on your export machine, then run
 `python tools/export_app_icons.py --platform windows` from the repository root.
-This updates `DAW.ico` and `windows.png`. Rebuild the executable and ZIP to use
+This updates `SoundDesk.ico` and `windows.png`. Rebuild the executable and ZIP to use
 the new icon. Use `--platform desktop` to regenerate Linux too; that option also
 requires `glib-compile-resources` from GLib.
 
@@ -64,11 +64,11 @@ If you prefer to set libclang only for the current shell, use `set "LIBCLANG_PAT
    `--local` switch may appear before or after the profile; PowerShell's
    `-Local` spelling is also supported. `RemoteSigned` applies only to this
    PowerShell process; it does not change the saved execution policy.
-3. Take `target\release\DAW.zip` or `target\debug\DAW.zip`. If Cargo uses a different target directory or build target, the ZIP is placed beside the built executable. The script prints its full path.
-4. Extract the ZIP and run `DAW\daw-desktop.exe`. Both profiles launch as Windows GUI applications without opening a terminal. Keep `DAW\LICENSE.txt` and the `DAW\licenses` folder with the executable.
+3. Take `target\release\SoundDesk.zip` or `target\debug\SoundDesk.zip`. If Cargo uses a different target directory or build target, the ZIP is placed beside the built executable. The script prints its full path.
+4. Extract the ZIP and run `SoundDesk\SoundDesk.exe`. Both profiles launch as Windows GUI applications without opening a terminal. Keep `SoundDesk\LICENSE.txt` and the `SoundDesk\licenses` folder with the executable.
 
 Local mode builds current files without committing. The ZIP includes the usual
-license notices and `DAW/LOCAL-BUILD.txt`, but omits the corresponding-source
+license notices and `SoundDesk/LOCAL-BUILD.txt`, but omits the corresponding-source
 archive, access notice and manifest. It is for local development. For a
 distribution ZIP, omit `--local`; that mode requires a clean committed tracked
 tree and includes matching source materials. Both modes use the same output
@@ -88,6 +88,6 @@ The `CARGO_PROFILE_DEV_BUILD_OVERRIDE_DEBUG` suggestion adds backtrace detail; i
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Distribution packaging requires
 a clean committed tracked tree. Keep `SOURCE-ACCESS.txt`, `source-manifest.json`
-and `DAW-source.zip` with the binary and licenses. See the linked source guide
+and `SoundDesk-source.zip` with the binary and licenses. See the linked source guide
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.

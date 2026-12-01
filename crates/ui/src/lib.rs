@@ -7,6 +7,7 @@ mod midi;
 mod midi_service;
 mod midi_writer;
 pub use midi::Preferences as MidiPreferences;
+pub const APP_NAME: &str = "SoundDesk";
 pub use midi_service::{MidiBackend, MidiConnectError, MidiDevice, MidiIngress};
 pub use transport_controls::TransportAction;
 mod bounce;
@@ -2250,7 +2251,7 @@ impl DawUi {
         if clips.is_empty() {
             return;
         }
-        let token = format!("DAW clips {}", Id::new_v4());
+        let token = format!("{APP_NAME} clips {}", Id::new_v4());
         // Native paste events require a text token; decoded audio stays shared internally.
         ctx.copy_text(token.clone());
         self.clip_clipboard = Some(ClipClipboard {
@@ -3639,7 +3640,7 @@ impl DawUi {
     }
     fn update_window_title(&mut self, ctx: &egui::Context) {
         let window_title = format!(
-            "{}{} - DAW",
+            "{}{} - {APP_NAME}",
             self.session.project.name,
             if self.dirty { " *" } else { "" }
         );
@@ -8372,12 +8373,12 @@ mod tests {
                 egui::Shape::Text(text) if text.galley.text() == title)
             })
         };
-        assert!(has_title(&custom_shapes, "Titlebar project - DAW"));
+        assert!(has_title(&custom_shapes, "Titlebar project - SoundDesk"));
         let project_before = format!("{:?}", app.session.project);
         app.settings.titlebar = settings::TitlebarStyle::Native;
         frame(&mut app, &ctx, vec![]);
         let native_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        assert!(!has_title(&native_shapes, "Titlebar project - DAW"));
+        assert!(!has_title(&native_shapes, "Titlebar project - SoundDesk"));
         // Native mode replaces the custom header with the view toolbar.
         assert_eq!(app.time_bounds[0].top(), custom_time_top);
         assert!(!app.dirty);
@@ -8389,12 +8390,14 @@ mod tests {
         assert!(
             output.viewport_output[&egui::ViewportId::ROOT]
                 .commands
-                .contains(&egui::ViewportCommand::Title("Renamed * - DAW".into()))
+                .contains(&egui::ViewportCommand::Title(
+                    "Renamed * - SoundDesk".into()
+                ))
         );
         app.settings.titlebar = settings::TitlebarStyle::Custom;
         frame(&mut app, &ctx, vec![]);
         let restored = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        assert!(has_title(&restored, "Renamed * - DAW"));
+        assert!(has_title(&restored, "Renamed * - SoundDesk"));
         assert_eq!(app.time_bounds[0].top(), custom_time_top);
     }
 
@@ -8425,7 +8428,7 @@ mod tests {
         let mixer = text_rect("Mixer");
         assert!((timeline.center().y - mixer.center().y).abs() < 0.1);
         assert!(timeline.bottom() < app.time_bounds[0].top());
-        assert_eq!(app.window_title, "Windows project * - DAW");
+        assert_eq!(app.window_title, "Windows project * - SoundDesk");
         app.dirty = false;
         app.session.project.name = "Renamed".into();
         let mut output = ctx.run_ui(
@@ -8439,9 +8442,9 @@ mod tests {
         assert!(
             output.viewport_output[&egui::ViewportId::ROOT]
                 .commands
-                .contains(&egui::ViewportCommand::Title("Renamed - DAW".into()))
+                .contains(&egui::ViewportCommand::Title("Renamed - SoundDesk".into()))
         );
-        assert_eq!(app.window_title, "Renamed - DAW");
+        assert_eq!(app.window_title, "Renamed - SoundDesk");
     }
 
     #[cfg(target_os = "windows")]

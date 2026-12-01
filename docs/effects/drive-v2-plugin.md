@@ -16,7 +16,7 @@ The editor has a fixed size. Drive contains the Soft/Hard/Tube dropdown, Gain an
 
 The host exposes all ten controls plus whole-unit Bypass. Input Gain and Output Level support exact silence through +12 dB. Audio is stereo 32-bit at 44.1/48/88.2/96/176.4/192 kHz. Latency is zero, with a one-second residual tail declaration. Unsupported rates and formats are rejected. Processing, smoothing, and bypass match built-in Drive v2.
 
-Host state saves the 11 base parameters. DAW modulation routes, project identities, paths, and exact DSP histories are excluded. The default plugin accent is Deep Orange. Dark/Light/Mist appearance survives editor reopen for an instance but is not serialized. Host automation and Undo remain host-owned.
+Host state saves the 11 base parameters. SoundDesk modulation routes, project identities, paths, and exact DSP histories are excluded. The default plugin accent is Deep Orange. Dark/Light/Mist appearance survives editor reopen for an instance but is not serialized. Host automation and Undo remain host-owned.
 
 The editor includes the [standard output rail and held-peak indicator](output-meter.md). Clicking the rail resets monitoring without a host automation gesture. VST3 meter delivery uses the host's processor/controller connection; CLAP and AUv2 read the instance's prepared atomic meter.
 

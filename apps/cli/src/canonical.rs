@@ -14,7 +14,7 @@ use std::{
 #[command(
     name = "daw-cli",
     version,
-    about = "Work with saved DAW projects and local plugin catalogs"
+    about = "Work with saved SoundDesk projects and local plugin catalogs"
 )]
 struct Args {
     /// Saved project folder. Required before a project command.
@@ -171,7 +171,7 @@ fn discovery(registry: &clap::Command, prefix: &str) -> Result<()> {
     let tree = children(paths(registry), prefix);
     let mut stdout = io::stdout().lock();
     let written = if prefix.is_empty() {
-        writeln!(stdout, "Work with saved DAW projects and local plugin catalogs.\n\nUsage: daw-cli [--project FOLDER] [--json] COMMAND [OPTIONS]\n\nNamespaces:")
+        writeln!(stdout, "Work with saved SoundDesk projects and local plugin catalogs.\n\nUsage: daw-cli [--project FOLDER] [--json] COMMAND [OPTIONS]\n\nNamespaces:")
     } else {
         writeln!(stdout, "Commands under {prefix}:")
     }.and_then(|()| {

@@ -107,69 +107,77 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
 
                         package(profile)
                         if platform == 'macos':
-                            data = (default / 'DAW.app/Contents/MacOS/daw-desktop').read_bytes()
-                            source = default / 'DAW.app/Contents/Resources'
-                            self.assertEqual((source / 'DAW.icns').read_bytes(),
-                                             (ROOT / 'crates/ui/assets/app-icon/DAW.icns').read_bytes())
-                            metadata = plistlib.loads((default / 'DAW.app/Contents/Info.plist').read_bytes())
-                            self.assertEqual(metadata['CFBundleIconFile'], 'DAW.icns')
-                            self.assertEqual(metadata['CFBundleIconName'], 'DAW')
+                            data = (default / 'SoundDesk.app/Contents/MacOS/SoundDesk').read_bytes()
+                            source = default / 'SoundDesk.app/Contents/Resources'
+                            self.assertEqual((source / 'SoundDesk.icns').read_bytes(),
+                                             (ROOT / 'crates/ui/assets/app-icon/SoundDesk.icns').read_bytes())
+                            metadata = plistlib.loads((default / 'SoundDesk.app/Contents/Info.plist').read_bytes())
+                            self.assertEqual(metadata['CFBundleName'], 'SoundDesk')
+                            self.assertEqual(metadata['CFBundleDisplayName'], 'SoundDesk')
+                            self.assertEqual(metadata['CFBundleExecutable'], 'SoundDesk')
+                            self.assertEqual(metadata['CFBundleIdentifier'], 'dev.daw.prototype')
+                            self.assertIn('SoundDesk', metadata['NSMicrophoneUsageDescription'])
+                            self.assertEqual(metadata['CFBundleIconFile'], 'SoundDesk.icns')
+                            self.assertEqual(metadata['CFBundleIconName'], 'SoundDesk')
                             self.assertEqual((source / 'Assets.car').read_bytes(),
                                              (ROOT / 'crates/ui/assets/app-icon/Assets.car').read_bytes())
-                            self.assertTrue((source/'DAW-source.zip').is_file())
+                            self.assertTrue((source/'SoundDesk-source.zip').is_file())
                             self.assertFalse((source / 'LOCAL-BUILD.txt').exists())
-                            receipts = default/'DAW-source-metadata'
+                            receipts = default/'SoundDesk-source-metadata'
                             self.assertFalse((source/'source-manifest.json').exists())
                             manifest=json.loads((receipts/'source-manifest.json').read_text())
                             self.assertEqual(manifest['binary_sha256'],hashlib.sha256(data).hexdigest())
-                            self.assertEqual(manifest['binary_path'], '../DAW.app/Contents/MacOS/daw-desktop')
-                            self.assertEqual(manifest['source_sha256'],hashlib.sha256((source/'DAW-source.zip').read_bytes()).hexdigest())
-                            notices = default / 'DAW.app/Contents/Resources/licenses'
+                            self.assertEqual(manifest['binary_path'], '../SoundDesk.app/Contents/MacOS/SoundDesk')
+                            self.assertEqual(manifest['source_sha256'],hashlib.sha256((source/'SoundDesk-source.zip').read_bytes()).hexdigest())
+                            notices = default / 'SoundDesk.app/Contents/Resources/licenses'
                             for entry in json.loads((ROOT / 'tools/runtime_notices.json').read_text())['notices']:
                                 if 'desktop' in entry['deliverables']:
                                     payload = (notices / Path(entry['notice']).name).read_bytes()
                                     self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
                         else:
-                            with zipfile.ZipFile(default / 'DAW-linux-x64.zip') as archive:
-                                self.assertEqual(archive.read('DAW/LICENSE.txt'), (root/'LICENSE').read_bytes())
-                                self.assertEqual(archive.read('DAW/licenses/DAW-NOTICE.txt'), (root/'NOTICE').read_bytes())
-                                self.assertEqual(archive.read('DAW/licenses/DAW-BSD-2-Clause.txt'),
+                            with zipfile.ZipFile(default / 'SoundDesk-linux-x64.zip') as archive:
+                                self.assertEqual(archive.read('SoundDesk/LICENSE.txt'), (root/'LICENSE').read_bytes())
+                                self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-NOTICE.txt'), (root/'NOTICE').read_bytes())
+                                self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-BSD-2-Clause.txt'),
                                                  (root/'crates/audio-analysis/LICENSE').read_bytes())
-                                self.assertIn('Icon=org.daw.DAW', archive.read('DAW/share/applications/org.daw.DAW.desktop').decode())
+                                launcher = archive.read('SoundDesk/share/applications/org.daw.DAW.desktop').decode()
+                                self.assertIn('Name=SoundDesk\n', launcher)
+                                self.assertIn('Exec=sounddesk\n', launcher)
+                                self.assertIn('Icon=org.daw.DAW\n', launcher)
                                 self.assertEqual(
-                                    archive.read('DAW/share/icons/hicolor/scalable/apps/org.daw.DAW.svg'),
+                                    archive.read('SoundDesk/share/icons/hicolor/scalable/apps/org.daw.DAW.svg'),
                                     (ROOT / 'crates/ui/assets/app-icon/hicolor/scalable/apps/org.daw.DAW.svg').read_bytes())
                                 for size in (16, 24, 32, 48, 64, 128, 256, 512):
                                     icon_path = f'hicolor/{size}x{size}/apps/org.daw.DAW.png'
-                                    self.assertEqual(archive.read('DAW/share/icons/' + icon_path),
+                                    self.assertEqual(archive.read('SoundDesk/share/icons/' + icon_path),
                                                      (ROOT / 'crates/ui/assets/app-icon' / icon_path).read_bytes())
-                                self.assertIn(b'GTK 4.8', archive.read('DAW/LINUX-REQUIREMENTS.txt'))
-                                data = archive.read('DAW/daw-desktop')
-                                manifest=json.loads(archive.read('DAW/source-manifest.json'))
+                                self.assertIn(b'GTK 4.8', archive.read('SoundDesk/LINUX-REQUIREMENTS.txt'))
+                                data = archive.read('SoundDesk/sounddesk')
+                                manifest=json.loads(archive.read('SoundDesk/source-manifest.json'))
                                 self.assertEqual(manifest['binary_sha256'],hashlib.sha256(data).hexdigest())
-                                source=archive.read('DAW/DAW-source.zip')
+                                source=archive.read('SoundDesk/SoundDesk-source.zip')
                                 self.assertEqual(manifest['source_sha256'],hashlib.sha256(source).hexdigest())
-                                self.assertIn(manifest['revision'],archive.read('DAW/SOURCE-ACCESS.txt').decode())
+                                self.assertIn(manifest['revision'],archive.read('SoundDesk/SOURCE-ACCESS.txt').decode())
                                 for entry in json.loads((ROOT / 'tools/runtime_notices.json').read_text())['notices']:
                                     if 'desktop' in entry['deliverables']:
-                                        payload = archive.read('DAW/licenses/' + Path(entry['notice']).name)
+                                        payload = archive.read('SoundDesk/licenses/' + Path(entry['notice']).name)
                                         self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
                         self.assertEqual(data, b'current')
-                        old_archive=(default/'DAW-linux-x64.zip').read_bytes() if platform=='linux' else None
+                        old_archive=(default/'SoundDesk-linux-x64.zip').read_bytes() if platform=='linux' else None
                         failures = ['FAIL_SOURCE_VENDOR', 'FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT']
                         if platform == 'macos':
                             failures += ['FAIL_APP_SIGN', 'FAIL_APP_VERIFY']
-                            previous_receipt = (default/'DAW-source-metadata/source-manifest.json').read_bytes()
+                            previous_receipt = (default/'SoundDesk-source-metadata/source-manifest.json').read_bytes()
                         for failure in failures:
                             env[failure] = '1'
                             failed=subprocess.run(['sh', str(root/'tools'/script.name),profile],cwd=root,env=env,capture_output=True)
                             self.assertNotEqual(failed.returncode,0, failed.stdout.decode())
                             if platform=='macos':
-                                self.assertEqual((default/'DAW.app/Contents/MacOS/daw-desktop').read_bytes(),data)
-                                self.assertTrue((default/'DAW.app/Contents/Resources/DAW-source.zip').is_file())
-                                self.assertEqual((default/'DAW-source-metadata/source-manifest.json').read_bytes(),previous_receipt)
+                                self.assertEqual((default/'SoundDesk.app/Contents/MacOS/SoundDesk').read_bytes(),data)
+                                self.assertTrue((default/'SoundDesk.app/Contents/Resources/SoundDesk-source.zip').is_file())
+                                self.assertEqual((default/'SoundDesk-source-metadata/source-manifest.json').read_bytes(),previous_receipt)
                             else:
-                                self.assertEqual((default/'DAW-linux-x64.zip').read_bytes(),old_archive)
+                                self.assertEqual((default/'SoundDesk-linux-x64.zip').read_bytes(),old_archive)
                             del env[failure]
                         # Local mode bypasses Git state and source vendoring.
                         (root / 'LICENSE').write_text('local uncommitted license fixture')
@@ -184,23 +192,23 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
 
                         def local_contents():
                             if platform == 'macos':
-                                resources = default / 'DAW.app/Contents/Resources'
+                                resources = default / 'SoundDesk.app/Contents/Resources'
                                 contents = {p.relative_to(resources).as_posix(): p.read_bytes()
                                             for p in resources.rglob('*') if p.is_file()}
-                                binary = (default / 'DAW.app/Contents/MacOS/daw-desktop').read_bytes()
+                                binary = (default / 'SoundDesk.app/Contents/MacOS/SoundDesk').read_bytes()
                                 return binary, contents
-                            with zipfile.ZipFile(default / 'DAW-linux-x64.zip') as archive:
-                                contents = {n.removeprefix('DAW/'): archive.read(n)
+                            with zipfile.ZipFile(default / 'SoundDesk-linux-x64.zip') as archive:
+                                contents = {n.removeprefix('SoundDesk/'): archive.read(n)
                                             for n in archive.namelist() if not n.endswith('/')}
-                            return contents['daw-desktop'], contents
+                            return contents['sounddesk'], contents
 
                         binary, contents = local_contents()
                         self.assertEqual(binary, b'unpublished')
                         if platform == 'macos':
-                            self.assertFalse((default/'DAW-source-metadata').exists())
+                            self.assertFalse((default/'SoundDesk-source-metadata').exists())
                         self.assertIn(b'Local development build', contents['LOCAL-BUILD.txt'])
                         self.assertEqual(contents['LICENSE.txt'], b'local uncommitted license fixture')
-                        for name in ('DAW-source.zip', 'source-manifest.json', 'SOURCE-ACCESS.txt'):
+                        for name in ('SoundDesk-source.zip', 'source-manifest.json', 'SOURCE-ACCESS.txt'):
                             self.assertNotIn(name, contents)
                         for entry in json.loads((ROOT / 'tools/runtime_notices.json').read_text())['notices']:
                             if 'desktop' in entry['deliverables']:
@@ -211,10 +219,10 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             self.assertIn('LINUX-REQUIREMENTS.txt', contents)
                         package('--local', profile)
                         previous = local_contents()
-                        previous_zip = (default / 'DAW-linux-x64.zip').read_bytes() if platform == 'linux' else None
+                        previous_zip = (default / 'SoundDesk-linux-x64.zip').read_bytes() if platform == 'linux' else None
                         for failure in ('FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT', 'FAIL_ICON_COPY'):
                             if failure == 'FAIL_ICON_COPY':
-                                missing = 'DAW.icns' if platform == 'macos' else 'org.daw.DAW.desktop'
+                                missing = 'SoundDesk.icns' if platform == 'macos' else 'org.daw.DAW.desktop'
                                 (root / 'crates/ui/assets/app-icon' / missing).unlink()
                             else:
                                 env[failure] = '1'
@@ -223,7 +231,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             self.assertNotEqual(failed.returncode, 0)
                             self.assertEqual(local_contents(), previous)
                             if platform == 'linux':
-                                self.assertEqual((default / 'DAW-linux-x64.zip').read_bytes(), previous_zip)
+                                self.assertEqual((default / 'SoundDesk-linux-x64.zip').read_bytes(), previous_zip)
                             env.pop(failure, None)
 
 

@@ -47,7 +47,7 @@ impl IHostApplicationTrait for Bridge {
         if name.is_null() {
             return kInvalidArgument;
         }
-        write_utf16("DAW", unsafe { &mut *name });
+        write_utf16("SoundDesk", unsafe { &mut *name });
         kResultOk
     }
     unsafe fn createInstance(

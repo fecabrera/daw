@@ -4,7 +4,7 @@
 
 Run commands from the repository root.
 
-The registered effect products have separate CLAP/VST3 and macOS AUv2 development builds. Multiband Exciter is built-in only; `--units all` packages every available plugin product. They reuse the portable DAW processors, shared controls, and meters. See the [plugin list and controls](../../docs/effects/plugins.md).
+The registered effect products have separate CLAP/VST3 and macOS AUv2 development builds. Multiband Exciter is built-in only; `--units all` packages every available plugin product. They reuse the portable SoundDesk processors, shared controls, and meters. See the [plugin list and controls](../../docs/effects/plugins.md).
 
 ## Build and package locally
 
@@ -51,7 +51,7 @@ files for the other API or both APIs.
 The [plugin CI workflow](../../.github/workflows/plugins.yml) builds and tests each product on all three platforms. Download `<product>-CLAP-<target>`, `<product>-VST3-<target>`, `<product>-AUv2-<target>` on macOS, and `<product>-checksums-<target>` artifacts. Extract the inner ZIP before installation. Binary artifacts and logs are retained for 14 days.
 
 Plugin previews use GPL-3.0-or-later. The workflow publishes one
-`DAW-corresponding-source-<attempt>` artifact with its committed source
+`SoundDesk-corresponding-source-<attempt>` artifact with its committed source
 and locked dependencies. The source artifact is retained for 15 days.
 Each binary ZIP includes `SOURCE-ACCESS.txt`
 with the exact download URL and checksum. Download that source before

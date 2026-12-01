@@ -245,7 +245,7 @@ impl DawUi {
         if clips.is_empty() {
             return true;
         }
-        let token = format!("DAW clips {}", Id::new_v4());
+        let token = format!("{} clips {}", crate::APP_NAME, Id::new_v4());
         ctx.copy_text(token.clone());
         self.clip_clipboard = Some(ClipClipboard {
             project: self.session.project.project_id,

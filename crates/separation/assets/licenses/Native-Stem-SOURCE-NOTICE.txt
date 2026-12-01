@@ -37,16 +37,16 @@ macOS arm64 links the Apple Clang compiler runtime selected by xcrun. Retain App
 LLVM-CompilerRT-LICENSE.txt and LLVM-CompilerRT-Legacy-LICENSE.txt. Do not redistribute Apple SDKs/frameworks.
 The current upstream compiler-rt has LLVM runtime exceptions; legacy LLVM/MIT terms are included conservatively.
 
-Windows native archives contain Microsoft.AI.DirectML 1.15.4. DirectML.dll is not distributed in DAW ZIPs.
+Windows native archives contain Microsoft.AI.DirectML 1.15.4. DirectML.dll is not distributed in SoundDesk ZIPs.
 The app imports the OS DirectML.dll (DMLCreateDevice1), Direct3D 12 and the separately installed Visual C++ v14 runtime.
 DirectML runtime DLL redistribution is governed by the Microsoft license in that exact NuGet package, not its MIT source-code license.
 Do not copy the DLL or treat it as MIT-licensed without checking those runtime distribution terms.
 
-DAW's original application code and combined executables use GPL-3.0-or-later.
+SoundDesk's original application code and combined executables use GPL-3.0-or-later.
 The executables statically link GPL-2.0-or-later Rubber Band. Original code in
 the standalone audio-analysis, timestretch and timestretch-cli packages uses
-BSD-2-Clause. For license scope, see DAW-NOTICE.txt in the desktop package's
-licenses directory or DAW/NOTICE in DAW-source.zip.
+BSD-2-Clause. For license scope, see SoundDesk-NOTICE.txt in the desktop package's
+licenses directory or SoundDesk/NOTICE in SoundDesk-source.zip.
 Provide matching corresponding source, including build scripts, dependency
 source, patches and license materials, for the exact distributed binaries.
 Retain all existing media, UI, font, icon, oscillator, equalizer and timestretch notices. This notice does not replace them.
@@ -54,11 +54,11 @@ Retain all existing media, UI, font, icon, oscillator, equalizer and timestretch
 No model weights are bundled or licensed by these notices.
 
 Desktop package source access:
-On Windows and Linux, the standard desktop packages include DAW-source.zip,
+On Windows and Linux, the standard desktop packages include SoundDesk-source.zip,
 SOURCE-ACCESS.txt and source-manifest.json beside the executable. On macOS,
-DAW-source.zip and SOURCE-ACCESS.txt are in DAW.app/Contents/Resources. The final
-signed executable's receipt is in DAW-source-metadata/source-manifest.json
-beside DAW.app in the DMG. The manifest records the exact application commit
+SoundDesk-source.zip and SOURCE-ACCESS.txt are in SoundDesk.app/Contents/Resources. The final
+signed executable's receipt is in SoundDesk-source-metadata/source-manifest.json
+beside SoundDesk.app in the DMG. The manifest records the exact application commit
 and the binary and source hashes.
 The archive includes application source, local patches, locked Cargo
 sources, build/relink directions and this immutable native source inventory.

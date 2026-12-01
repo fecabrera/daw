@@ -4,7 +4,7 @@ Record from the selected audio input onto one or more Audio tracks. Each
 recorded route becomes a normal, editable audio clip. The take stores the dry
 input. You hear the arrangement, count-in, metronome when enabled, and live
 MIDI during recording. Use your audio interface's direct monitor if you want
-to hear your input. DAW software input monitoring is off.
+to hear your input. SoundDesk software input monitoring is off.
 
 ## Choose input and arm tracks
 

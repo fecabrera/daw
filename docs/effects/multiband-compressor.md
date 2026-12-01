@@ -9,7 +9,7 @@ Use **Multiband Compressor** to control dynamics in separate frequency ranges, w
 ## Response graph and crossovers
 
 **Split** sets the boundaries between ranges. The lowest range extends to DC;
-the highest extends to Nyquist. Boundaries cannot cross in the DAW. Scroll the
+the highest extends to Nyquist. Boundaries cannot cross in SoundDesk. Scroll the
 Split strip vertically when it contains more controls than fit.
 
 The **Response** graph shows the live stereo output spectrum after Level and
@@ -19,7 +19,7 @@ color. Selecting a threshold line or handle clears the crossover highlight, and
 selecting a crossover clears the threshold highlight. Drag a line left or right to change its crossover frequency; the
 matching **Split** value follows the line. Boundaries retain at least a 1 Hz gap.
 Hold Shift for fine adjustment. Release to apply the change; Escape or loss of
-focus cancels it. In the DAW, one Undo restores the drag. The sound previews while
+focus cancels it. In SoundDesk, one Undo restores the drag. The sound previews while
 dragging through background audio preparation and can follow with a delay in
 large projects. Standalone plugins use normal host parameter gestures. You can
 also change the boundaries with **Split**.
@@ -49,7 +49,7 @@ The band curve works like the regular [Compressor](compressor.md): drag its roun
 handle left or right for Threshold and up or down for Ratio. Command/Ctrl locks
 the drag to Ratio; Option/Alt locks it to Threshold. Shift makes fine adjustments.
 Release to apply both values together; Escape or loss of focus cancels the drag.
-The DAW previews changes through background preparation and records one Undo for
+SoundDesk previews changes through background preparation and records one Undo for
 the drag. Plugins send the selected band's normal host parameter gestures.
 
 The background shows four seconds of that band's input level and gain reduction,
@@ -86,7 +86,7 @@ range audible.
 Click **S** to hear only that band's processed range. Multiple S buttons combine
 their ranges. S also works when band power is off. Solo excludes the full-range
 dry signal, including at 0% Dry/Wet. Solo is temporary: it does not change the
-project, presets or undo history. Unit power off clears Solo. DAW export ignores
+project, presets or undo history. Unit power off clears Solo. SoundDesk export ignores
 it. Standalone hosts must declare offline rendering for export to ignore Solo;
 real-time recording captures what you hear.
 
@@ -94,7 +94,7 @@ real-time recording captures what you hear.
 
 Plus splits the widest range. Right-click anywhere in a band for **Enable band**
 or **Disable band**, checked **Solo**, and **Remove band**. Removal merges its
-range with a neighbor. At least one band remains in the DAW.
+range with a neighbor. At least one band remains in SoundDesk.
 Drag a footer or unused band space to change its visual position. Its frequency
 range, settings and connections stay with it. Escape cancels a drag.
 

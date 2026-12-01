@@ -270,8 +270,8 @@ impl ClapInstance {
         let host = Box::new(clap_host {
             clap_version: CLAP_VERSION,
             host_data: (&mut *data as *mut HostData).cast(),
-            name: c"DAW".as_ptr(),
-            vendor: c"DAW".as_ptr(),
+            name: c"SoundDesk".as_ptr(),
+            vendor: c"SoundDesk".as_ptr(),
             url: c"https://github.com/fecabrera/daw".as_ptr(),
             version: c"0.1.0".as_ptr(),
             get_extension: Some(extension),

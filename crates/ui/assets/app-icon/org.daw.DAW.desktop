@@ -1,8 +1,8 @@
 [Desktop Entry]
 Type=Application
-Name=DAW
+Name=SoundDesk
 Comment=Digital audio workstation
-Exec=daw-desktop
+Exec=sounddesk
 Icon=org.daw.DAW
 Terminal=false
 Categories=AudioVideo;Audio;AudioVideoEditing;

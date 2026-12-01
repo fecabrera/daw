@@ -1,17 +1,25 @@
 # macOS application packaging
 
 `tools/package_macos.sh [debug|release] [--local]` builds the native desktop
-executable with `tools/build_desktop.py` and assembles `target/<profile>/DAW.app`.
+executable with `tools/build_desktop.py` and assembles `target/<profile>/SoundDesk.app`.
 The default profile is debug. Accept `--local` before or after the profile;
 reject unknown arguments and multiple profiles with exit code 2 before building.
+The executable inside the bundle is `Contents/MacOS/SoundDesk`. The plist
+declares SoundDesk as the bundle and display name. Keep the existing bundle
+identifier and desktop preference namespace for upgrades.
+
+**About SoundDesk** uses the standard AppKit panel for both bundled and direct
+launches. Use Cargo for the app version and license identifier, the project
+notice for copyright, and the embedded macOS icon for the panel. The text
+points to the full license and third-party notices in the bundle.
 
 ## Distribution and local modes
 
 Distribution mode is the default. It checks the clean committed tracked tree
 before compilation and includes the corresponding-source archive, manifest and
-access notice through `tools/package_sources.py`. Keep `DAW-source.zip` and a
+access notice through `tools/package_sources.py`. Keep `SoundDesk-source.zip` and a
 stable source-access note in Resources. Store the exact signed-executable receipt
-and manifest in sibling `DAW-source-metadata`, with paths relative to that directory.
+and manifest in sibling `SoundDesk-source-metadata`, with paths relative to that directory.
 The internal note records the source revision and archive checksum. The external
 manifest also records the final executable checksum; putting that checksum inside
 the signed bundle would create a circular resource seal. The DMG packager uses
@@ -20,7 +28,7 @@ this distribution mode. There is no local DMG option.
 Local mode builds the current working tree without checking Git state or vendoring sources.
 It includes the same executable, native icon catalog, ICNS fallback, plist,
 project license and dependency notices. It adds `LOCAL-BUILD.txt` in Resources
-and omits `DAW-source.zip`, `source-manifest.json` and `SOURCE-ACCESS.txt`.
+and omits `SoundDesk-source.zip`, `source-manifest.json` and `SOURCE-ACCESS.txt`.
 No commit, checkout, index change or user-data collection is performed.
 
 ## Bundle staging and signing

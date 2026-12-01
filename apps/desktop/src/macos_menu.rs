@@ -2,12 +2,20 @@ use daw_ui::{
     ClipAction, ClipMenuAction, DawUi, FileAction, HistoryAction, TrackAction, TransportAction,
     ViewMode, ViewPanel,
 };
-use objc2::{DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained, sel};
-use objc2_app_kit::{
-    NSApplication, NSControlStateValueOff, NSControlStateValueOn, NSEventModifierFlags,
-    NSEventType, NSMenu, NSMenuItem,
+use objc2::{
+    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained,
+    runtime::AnyObject, sel,
 };
-use objc2_foundation::{MainThreadMarker, NSObject, NSObjectProtocol, NSString, ns_string};
+use objc2_app_kit::{
+    NSAboutPanelOptionApplicationIcon, NSAboutPanelOptionApplicationName,
+    NSAboutPanelOptionApplicationVersion, NSAboutPanelOptionCredits, NSApplication,
+    NSControlStateValueOff, NSControlStateValueOn, NSEventModifierFlags, NSEventType, NSImage,
+    NSMenu, NSMenuItem,
+};
+use objc2_foundation::{
+    MainThreadMarker, NSAttributedString, NSData, NSDictionary, NSObject, NSObjectProtocol,
+    NSString, ns_string,
+};
 use std::sync::mpsc;
 
 struct MenuTargetIvars {
@@ -17,6 +25,7 @@ struct MenuTargetIvars {
 
 #[derive(Clone, Copy)]
 enum MenuAction {
+    About,
     Settings,
     Quit,
     Transport(TransportAction, bool),
@@ -28,6 +37,38 @@ enum MenuAction {
     Track(TrackAction),
     View(ViewMode),
     Panel(ViewPanel),
+}
+
+fn about_options() -> Retained<NSDictionary<NSString, AnyObject>> {
+    let copyright = include_str!("../../../NOTICE")
+        .lines()
+        .find(|line| line.starts_with("Copyright "))
+        .expect("the project notice includes a copyright line");
+    let credits = NSString::from_str(&format!(
+        "{copyright}\n\nSoundDesk’s application code is licensed under the GNU General Public License, version 3 or later ({}).\n\nSee the bundled license and third-party notices for details.",
+        env!("CARGO_PKG_LICENSE")
+    ));
+    let credits = NSAttributedString::initWithString(NSAttributedString::alloc(), &credits);
+    let name = NSString::from_str(daw_ui::APP_NAME);
+    let version = NSString::from_str(env!("CARGO_PKG_VERSION"));
+    let icon = NSImage::initWithData(
+        NSImage::alloc(),
+        &NSData::with_bytes(crate::app_icon::MACOS_PNG),
+    )
+    .expect("valid embedded application icon");
+    // SAFETY: AppKit declares these keys for NSString, NSImage and
+    // NSAttributedString values respectively.
+    unsafe {
+        NSDictionary::from_slices(
+            &[
+                NSAboutPanelOptionApplicationName,
+                NSAboutPanelOptionApplicationVersion,
+                NSAboutPanelOptionApplicationIcon,
+                NSAboutPanelOptionCredits,
+            ],
+            &[&name, &version, &icon, &credits],
+        )
+    }
 }
 
 define_class!(
@@ -42,6 +83,13 @@ define_class!(
     unsafe impl NSObjectProtocol for DawMenuTarget {}
 
     impl DawMenuTarget {
+        // SAFETY: AppKit passes the native About menu item to this selector.
+        #[unsafe(method(performAboutAction:))]
+        fn perform_about_action(&self, _item: &NSMenuItem) {
+            let _ = self.ivars().sender.send(MenuAction::About);
+            self.ivars().context.request_repaint();
+        }
+
         // SAFETY: The selector takes an NSMenuItem sender and returns void.
         #[unsafe(method(performTransportAction:))]
         fn perform_transport_action(&self, item: &NSMenuItem) {
@@ -218,18 +266,22 @@ impl NativeMenu {
             unsafe { item.setTarget(Some(&target)) };
             app_menu.insertItem_atIndex(&item, 2);
             app_menu.insertItem_atIndex(&NSMenuItem::separatorItem(mtm), 3);
-            for index in 0..app_menu.numberOfItems() {
-                if let Some(item) = app_menu.itemAtIndex(index)
-                    && item.action() == Some(sel!(terminate:))
-                {
-                    // SAFETY: the retained target defines this action with the native sender ABI.
-                    unsafe {
-                        item.setAction(Some(sel!(performQuitAction:)));
-                        item.setTarget(Some(&target));
+            for item in app_menu.itemArray().iter() {
+                let (action, selector) = match item.action() {
+                    Some(selector) if selector == sel!(orderFrontStandardAboutPanel:) => {
+                        (MenuAction::About, sel!(performAboutAction:))
                     }
-                    items.push((MenuAction::Quit, item));
-                    break;
+                    Some(selector) if selector == sel!(terminate:) => {
+                        (MenuAction::Quit, sel!(performQuitAction:))
+                    }
+                    _ => continue,
+                };
+                // SAFETY: The retained target defines both actions with the native sender ABI.
+                unsafe {
+                    item.setAction(Some(selector));
+                    item.setTarget(Some(&target));
                 }
+                items.push((action, item));
             }
             items.push((MenuAction::Settings, item));
         }
@@ -515,6 +567,12 @@ impl NativeMenu {
     pub fn dispatch(&self, ui: &mut DawUi, ctx: &egui::Context) {
         for action in self.receiver.try_iter() {
             match action {
+                MenuAction::About => {
+                    let mtm = MainThreadMarker::new().expect("About requires the main thread");
+                    let app = NSApplication::sharedApplication(mtm);
+                    // SAFETY: about_options supplies the types required by the AppKit keys.
+                    unsafe { app.orderFrontStandardAboutPanelWithOptions(&about_options()) };
+                }
                 MenuAction::Settings => ui.open_settings(),
                 MenuAction::Quit => ui.request_desktop_close(),
                 MenuAction::Transport(action, from_shortcut) => {
@@ -615,7 +673,7 @@ impl NativeMenu {
             }
             item.setEnabled(match action {
                 MenuAction::Settings => ui.settings_enabled() || ui.native_settings_visible(),
-                MenuAction::Quit => true,
+                MenuAction::About | MenuAction::Quit => true,
                 MenuAction::Transport(action, _) => ui.transport_action_enabled(*action),
                 MenuAction::ProjectSettings => ui.project_settings_enabled(),
                 MenuAction::File(action) => ui.file_action_enabled(*action),
@@ -636,5 +694,39 @@ impl Drop for NativeMenu {
             // SAFETY: Removing the target prevents callbacks after it is released.
             unsafe { item.setTarget(None) };
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_options_include_sounddesk_license_version_and_icon() {
+        let options = about_options();
+        // SAFETY: AppKit exports these fixed keys for the lifetime of the process.
+        let (credits, name, version, icon) = unsafe {
+            (
+                options.objectForKey(NSAboutPanelOptionCredits),
+                options.objectForKey(NSAboutPanelOptionApplicationName),
+                options.objectForKey(NSAboutPanelOptionApplicationVersion),
+                options.objectForKey(NSAboutPanelOptionApplicationIcon),
+            )
+        };
+        let credits = credits.unwrap().downcast::<NSAttributedString>().unwrap();
+        let credits = credits.string().to_string();
+        assert!(credits.contains("Copyright (c) 2026, Sie"));
+        assert!(credits.contains("GNU General Public License, version 3 or later"));
+        assert!(credits.contains(env!("CARGO_PKG_LICENSE")));
+        assert!(credits.contains("third-party notices"));
+        assert_eq!(
+            name.unwrap().downcast::<NSString>().unwrap().to_string(),
+            "SoundDesk"
+        );
+        assert_eq!(
+            version.unwrap().downcast::<NSString>().unwrap().to_string(),
+            env!("CARGO_PKG_VERSION")
+        );
+        assert!(icon.unwrap().downcast::<NSImage>().unwrap().isValid());
     }
 }
