@@ -21,10 +21,24 @@ pub struct MidiDevice {
     pub id: String,
     pub name: String,
 }
+pub enum MidiConnectError {
+    Missing(String),
+    Other(String),
+}
+
+impl MidiConnectError {
+    fn message(self, device: String) -> Message {
+        match self {
+            Self::Missing(error) => Message::MissingDevice { device, error },
+            Self::Other(error) => Message::Error(error),
+        }
+    }
+}
+
 /// Native implementations live in desktop. Backend calls run only on the broker.
 pub trait MidiBackend: Send {
     fn devices(&mut self) -> Result<Vec<MidiDevice>, String>;
-    fn connect(&mut self, device: &str, ingress: MidiIngress) -> Result<(), String>;
+    fn connect(&mut self, device: &str, ingress: MidiIngress) -> Result<(), MidiConnectError>;
     fn disconnect(&mut self);
 }
 #[derive(Clone, Copy)]
@@ -70,6 +84,7 @@ impl MidiIngress {
 }
 pub(super) enum Command {
     Connect(Option<String>, Option<u8>, i16),
+    RefreshDevices,
     Output(MidiSender),
     Routes(Vec<Id>, Vec<Id>),
     Record(Session, u64, u64, Option<AudioTake>),
@@ -94,6 +109,7 @@ pub(super) enum Message {
     TakeRetained(bool),
     Devices(Vec<MidiDevice>),
     Connected(bool),
+    MissingDevice { device: String, error: String },
     Error(String),
     Recording(bool),
     Take { base: String, session: Session },
@@ -362,6 +378,7 @@ fn run(
     let mut last_frame = 0;
     let mut fault_handled = false;
     let mut enumerated = Instant::now() - Duration::from_secs(1);
+    let mut refresh_devices = false;
     let mut work = Vec::with_capacity(8224);
     loop {
         while let Some(status) = writer.poll() {
@@ -483,6 +500,7 @@ fn run(
                 match command {
                     Command::LeaveProject(id) => writer.request(WriteRequest::LeaveProject(id))?,
                     Command::Shutdown => return Err("__shutdown__".into()),
+                    Command::RefreshDevices => refresh_devices = true,
                     Command::Connect(device, filter, offset) => {
                         if take_busy {
                             return Err("Finish the MIDI take before changing the input".into());
@@ -511,8 +529,8 @@ fn run(
                         if let Some(sender) = &mut output {
                             sender.set_recording_offset_ms(offset);
                         }
-                        if let Some(id) = &device {
-                            backend.connect(
+                        if let Some(id) = &device
+                            && let Err(error) = backend.connect(
                                 id,
                                 MidiIngress {
                                     tx: std::mem::replace(&mut ingress, RingBuffer::new(1).0),
@@ -521,7 +539,15 @@ fn run(
                                     overflow: overflow.clone(),
                                     emergency: output.as_ref().map(MidiSender::emergency_handle),
                                 },
-                            )?;
+                            )
+                        {
+                            match error {
+                                MidiConnectError::Other(error) => return Err(error),
+                                missing => {
+                                    let _ = messages.send(missing.message(id.clone()));
+                                    return Ok(());
+                                }
+                            }
                         }
                         selected_device = device;
                         if let Some(o) = &mut output {
@@ -556,9 +582,10 @@ fn run(
                                 },
                             );
                             if let Err(error) = connected {
+                                let message = error.message(device.clone());
                                 selected_device = None;
                                 let _ = messages.send(Message::Connected(false));
-                                let _ = messages.send(Message::Error(error));
+                                let _ = messages.send(message);
                             }
                         }
                         for track in &routes {
@@ -677,7 +704,8 @@ fn run(
                 }
             }
         }
-        if enumerated.elapsed() >= Duration::from_millis(500) {
+        let refresh_requested = std::mem::take(&mut refresh_devices);
+        if refresh_requested || enumerated.elapsed() >= Duration::from_millis(500) {
             match backend.devices() {
                 Ok(devices) => {
                     enumeration_error = None;
@@ -700,7 +728,7 @@ fn run(
                         let _ = messages.send(Message::Connected(false));
                         let _=messages.send(Message::Error("MIDI input disconnected; held notes released and recording interrupted.".into()));
                     }
-                    if known_devices.as_ref() != Some(&devices)
+                    if (refresh_requested || known_devices.as_ref() != Some(&devices))
                         && messages.send(Message::Devices(devices.clone())).is_ok()
                     {
                         known_devices = Some(devices);

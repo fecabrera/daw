@@ -19,6 +19,7 @@ pub(super) struct SettingsWindow {
     generation: u64,
     pub focus_requested: bool,
     navigation: settings::Navigation,
+    shown_group: Option<settings::Group>,
     folder_draft: crate::plugin_settings::FolderDraft,
     quality_draft: Option<daw_core::AudioQuality>,
     picker: Option<SettingsPicker>,
@@ -34,6 +35,7 @@ impl SettingsWindow {
         self.generation = self.generation.wrapping_add(1);
         self.fallback = false;
         self.focus_requested = true;
+        self.shown_group = None;
         self.message = None;
     }
 
@@ -262,12 +264,19 @@ impl DawUi {
         let midi_retry_requested = audio.midi_retry_requested;
         let selection = audio.selection.take();
         self.settings_window.quality_draft = audio.quality_draft;
-        let refresh_requested = audio.refresh_requested;
+        let group = audio.navigation.as_ref().map(|navigation| navigation.group);
+        let opening_group = self.settings_window.shown_group != group;
+        self.settings_window.shown_group = group;
+        let refresh_requested =
+            audio.refresh_requested || opening_group && group == Some(settings::Group::Playback);
+        let midi_refresh_requested =
+            audio.midi_refresh_requested || opening_group && group == Some(settings::Group::Midi);
         // Native Settings can draw while the root sleeps. These actions queue
         // work for the root even when the saved settings did not change.
         if audio.plugin_cancel_requested
             || scan.is_some()
             || refresh_requested
+            || midi_refresh_requested
             || selection.is_some()
             || model_action.is_some()
             || midi_retry_requested
@@ -289,6 +298,9 @@ impl DawUi {
         }
         if refresh_requested {
             self.refresh_audio_devices();
+        }
+        if midi_refresh_requested {
+            self.midi_send(midi_service::Command::RefreshDevices);
         }
         if let Some(action) = model_action {
             self.change_separation_model(action);
@@ -318,6 +330,123 @@ impl DawUi {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn playback_settings_refresh_devices_on_entry_and_reopen() {
+        let child = egui::Context::default();
+        let root = egui::Context::default();
+        let mut daw = DawUi::default();
+        daw.enable_native_windows();
+        daw.open_settings();
+        let draw = |daw: &mut DawUi| {
+            child
+                .run_ui(Default::default(), |ui| daw.show_native_settings(&root, ui))
+                .textures_delta
+                .clear();
+        };
+        draw(&mut daw);
+        assert!(!daw.audio_devices.busy());
+
+        daw.settings_window.navigation.group = settings::Group::Playback;
+        draw(&mut daw);
+        assert!(daw.audio_devices.busy());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while daw.audio_devices.busy() {
+            daw.poll_audio_devices(&root);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        draw(&mut daw);
+        assert!(!daw.audio_devices.busy());
+
+        daw.close_application_settings();
+        daw.finish_settings_retirement();
+        daw.open_settings();
+        draw(&mut daw);
+        assert!(daw.audio_devices.busy());
+    }
+
+    #[test]
+    fn midi_settings_refresh_devices_on_entry_and_on_button_click() {
+        struct EmptyMidi;
+
+        impl crate::MidiBackend for EmptyMidi {
+            fn devices(&mut self) -> Result<Vec<crate::MidiDevice>, String> {
+                Ok(Vec::new())
+            }
+
+            fn connect(
+                &mut self,
+                _device: &str,
+                _ingress: crate::MidiIngress,
+            ) -> Result<(), crate::MidiConnectError> {
+                panic!("Refreshing devices must not open a MIDI input");
+            }
+
+            fn disconnect(&mut self) {}
+        }
+
+        let child = egui::Context::default();
+        let root = egui::Context::default();
+        let mut daw = DawUi::default();
+        let recovery =
+            std::env::temp_dir().join(format!("daw-midi-refresh-{}", daw_core::Id::new_v4()));
+        daw.enable_midi(Box::new(EmptyMidi), recovery.clone());
+        daw.enable_native_windows();
+        daw.open_settings();
+        let wait_for_catalog = |daw: &DawUi| {
+            let inbox = &daw.midi.service.as_ref().unwrap().rx;
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            loop {
+                if matches!(inbox.try_recv(), Ok(midi_service::Message::Devices(_))) {
+                    break;
+                }
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        // Once the initial catalog is published, periodic scans of this
+        // unchanged catalog do not send another result.
+        wait_for_catalog(&daw);
+        daw.settings_window.navigation.group = settings::Group::Midi;
+        let draw = |daw: &mut DawUi, events| {
+            let mut output = child.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| daw.show_native_settings(&root, ui),
+            );
+            output.textures_delta.clear();
+            output
+        };
+        let frame = draw(&mut daw, Vec::new());
+        wait_for_catalog(&daw);
+        let position = frame
+            .shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Refresh devices" => {
+                    Some(text.galley.rect.translate(text.pos.to_vec2()).center())
+                }
+                _ => None,
+            })
+            .expect("Missing MIDI refresh button");
+        let button = |pressed| egui::Event::PointerButton {
+            pos: position,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        draw(
+            &mut daw,
+            vec![egui::Event::PointerMoved(position), button(true)],
+        );
+        draw(&mut daw, vec![button(false)]);
+        wait_for_catalog(&daw);
+        drop(daw);
+        let _ = std::fs::remove_dir_all(recovery);
+    }
 
     #[test]
     fn native_client_keeps_sidebar_and_close_inside_the_minimum_size() {

@@ -420,7 +420,7 @@ pub enum PickerKind {
 
 #[derive(Default)]
 pub(super) struct Navigation {
-    group: Group,
+    pub(super) group: Group,
     scroll: [f32; Group::ALL.len()],
 }
 
@@ -446,12 +446,13 @@ pub struct AudioControls<'a> {
     pub selection: Option<daw_output::AudioSettings>,
     pub quality_draft: Option<daw_core::AudioQuality>,
     pub refresh_requested: bool,
+    pub(super) midi_refresh_requested: bool,
     pub(super) themes: Option<&'a crate::theme_files::Runtime>,
     pub(super) theme_action: Option<crate::theme_files::Action>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-enum Group {
+pub(super) enum Group {
     #[default]
     Appearance,
     Playback,
@@ -928,11 +929,12 @@ fn midi(
                     });
             },
         );
+        crate::rows::wrapped(ui, crate::toolbars::CONTROL_HEIGHT, |ui| {
+            if ui.button("Refresh devices").clicked() {
+                audio.midi_refresh_requested = true;
+            }
+        });
     });
-    crate::rows::advice(
-        ui,
-        "Enable R after M/S to receive MIDI on several tracks. With no R enabled, the selected MIDI track receives input. Its R text shows the active color.",
-    );
     if settings.midi.device.is_some() && !audio.midi_connected {
         ui.label("MIDI input is disconnected.");
     }

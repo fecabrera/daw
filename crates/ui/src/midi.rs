@@ -338,6 +338,12 @@ impl DawUi {
                 Message::TakeRetained(value) => self.midi.take_retained = value,
                 Message::Devices(devices) => self.midi.devices = devices,
                 Message::Connected(value) => self.midi.connected = value,
+                Message::MissingDevice { device, error } => {
+                    if self.settings.midi.device.as_ref() == Some(&device) {
+                        self.settings.midi.device = None;
+                        self.fail(error);
+                    }
+                }
                 Message::AudioPeak(value) => self.midi.audio_peaks = value.into_iter().collect(),
                 Message::RecordingPreview(preview)
                     if self.midi.busy() && preview.project == project =>
@@ -777,6 +783,63 @@ impl DawUi {
 #[cfg(test)]
 mod recording_tests {
     use super::*;
+
+    #[test]
+    fn missing_midi_input_clears_only_the_matching_saved_selection() {
+        struct UnavailableMidi;
+
+        impl crate::MidiBackend for UnavailableMidi {
+            fn devices(&mut self) -> Result<Vec<crate::MidiDevice>, String> {
+                Ok(Vec::new())
+            }
+
+            fn connect(
+                &mut self,
+                device: &str,
+                _ingress: crate::MidiIngress,
+            ) -> Result<(), crate::MidiConnectError> {
+                if device == "ambiguous" {
+                    Err(crate::MidiConnectError::Other(device.into()))
+                } else {
+                    Err(crate::MidiConnectError::Missing(device.into()))
+                }
+            }
+
+            fn disconnect(&mut self) {}
+        }
+
+        let mut app = DawUi::default();
+        let root = std::env::temp_dir().join(format!("daw-midi-settings-{}", Id::new_v4()));
+        app.enable_midi(Box::new(UnavailableMidi), root.clone());
+        let ctx = egui::Context::default();
+        app.settings.midi.channel = Some(4);
+        app.settings.midi.device = Some("ambiguous".into());
+        assert!(app.midi_send(Command::Connect(Some("stale".into()), Some(4), 0)));
+        assert!(app.midi_send(Command::Connect(Some("ambiguous".into()), Some(4), 0)));
+        // Keep real audio output closed while the test drives the broker.
+        app.error = Some("waiting for MIDI error".into());
+        let poll_until_error = |app: &mut DawUi, expected: &str| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            while app.error.as_deref() != Some(expected) {
+                ctx.run_ui(Default::default(), |_| app.poll_midi(&ctx))
+                    .textures_delta
+                    .clear();
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        poll_until_error(&mut app, "ambiguous");
+        assert_eq!(app.settings.midi.device.as_deref(), Some("ambiguous"));
+
+        app.settings.midi.device = Some("missing".into());
+        assert!(app.midi_send(Command::Connect(Some("missing".into()), Some(4), 0)));
+        poll_until_error(&mut app, "missing");
+        let restored = crate::settings::AppSettings::from_json(Some(&app.settings.to_json()));
+        assert_eq!(restored.midi.device, None);
+        assert_eq!(restored.midi.channel, Some(4));
+        drop(app);
+        let _ = std::fs::remove_dir_all(root);
+    }
 
     #[test]
     fn selected_audio_follows_selection_until_a_track_is_explicitly_armed() {

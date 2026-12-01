@@ -1,5 +1,5 @@
 //! MIDI device ownership stays outside portable project/rendering crates.
-use daw_ui::{MidiBackend, MidiDevice, MidiIngress};
+use daw_ui::{MidiBackend, MidiConnectError, MidiDevice, MidiIngress};
 use midir::{MidiInput, MidiInputConnection};
 #[derive(Default)]
 pub struct NativeMidi {
@@ -19,18 +19,22 @@ impl MidiBackend for NativeMidi {
             })
             .collect()
     }
-    fn connect(&mut self, device: &str, mut ingress: MidiIngress) -> Result<(), String> {
+    fn connect(&mut self, device: &str, mut ingress: MidiIngress) -> Result<(), MidiConnectError> {
         self.disconnect();
-        let input = MidiInput::new("DAW MIDI input").map_err(|e| e.to_string())?;
+        let input = MidiInput::new("DAW MIDI input")
+            .map_err(|error| MidiConnectError::Other(error.to_string()))?;
         let matching: Vec<_> = input
             .ports()
             .into_iter()
             .filter(|port| port.id() == device)
             .collect();
-        if matching.len() != 1 {
-            return Err("Selected MIDI input is unavailable or its identity is ambiguous".into());
-        }
-        let port = &matching[0];
+        let unavailable =
+            || "Selected MIDI input is unavailable or its identity is ambiguous".into();
+        let port = match matching.as_slice() {
+            [port] => port,
+            [] => return Err(MidiConnectError::Missing(unavailable())),
+            _ => return Err(MidiConnectError::Other(unavailable())),
+        };
         self.connection = Some(
             input
                 .connect(
@@ -39,7 +43,7 @@ impl MidiBackend for NativeMidi {
                     move |_, bytes, _| ingress.receive(bytes),
                     (),
                 )
-                .map_err(|e| e.to_string())?,
+                .map_err(|error| MidiConnectError::Other(error.to_string()))?,
         );
         Ok(())
     }

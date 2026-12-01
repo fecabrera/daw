@@ -17578,3 +17578,18 @@ alternating order. These are engine compute measurements.
   and parity logs are in ignored `work/idle-live-mix-validation/`.
   Native device-rate conversion, Windows and Linux playback, and listening
   verification of the reported crackle remain open.
+
+## Settings device refresh and missing MIDI input
+
+- Simulated MIDI connection failures verified that a confirmed missing input
+  clears the saved device and preserves the channel after a preferences round
+  trip. An ambiguous identity retained its selection, and a stale absence
+  report did not clear the current selection.
+- Settings UI tests verified audio device discovery on entering Playback and
+  reopening Settings there, and MIDI discovery on entering MIDI and clicking
+  **Refresh devices**. The tests used simulated device backends.
+- Formatting, strict workspace Clippy and the debug workspace suite passed.
+  The release workspace suite passed with LTO off and 16 codegen units.
+  Both suites skipped native Audio Unit registration.
+- The local release macOS app passed strict signature verification. Physical
+  device changes and cross-platform hardware behavior remain unverified.

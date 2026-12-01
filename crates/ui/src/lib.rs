@@ -7,7 +7,7 @@ mod midi;
 mod midi_service;
 mod midi_writer;
 pub use midi::Preferences as MidiPreferences;
-pub use midi_service::{MidiBackend, MidiDevice, MidiIngress};
+pub use midi_service::{MidiBackend, MidiConnectError, MidiDevice, MidiIngress};
 pub use transport_controls::TransportAction;
 mod bounce;
 mod graph_preview;
@@ -1329,7 +1329,6 @@ impl DawUi {
         } else if self.settings_enabled() {
             self.settings_window.begin();
             self.settings_open = true;
-            self.refresh_audio_devices();
         }
     }
     pub fn project_settings_enabled(&self) -> bool {

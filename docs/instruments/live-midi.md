@@ -5,6 +5,9 @@
 Open Application Settings and choose a MIDI input and channel in the MIDI section.
 Choose All channels to accept all 16 MIDI channels. Off disconnects the input.
 The device selection belongs to the app, not the project.
+The MIDI page refreshes the input list when you open it. Use **Refresh devices**
+to scan again. If the saved input is missing at startup, the app shows an error
+and saves the input as **Off**.
 
 ## Choose tracks and play
 

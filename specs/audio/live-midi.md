@@ -5,7 +5,15 @@
 The desktop adapter owns `midir` device discovery and connections. Engine,
 project and CLI remain independent of MIDI devices. Preferences store one device
 identity, an optional channel filter and a recording offset bounded to ±200 ms.
-Ambiguous identities are rejected. Reconnection requires an explicit selection.
+Ambiguous identities are rejected. If a connection attempt confirms that the
+currently selected identity is absent, show the existing error dialog and
+persist the MIDI input as Off. Ambiguous identities and other backend errors
+retain the selection. Ignore absence reports for a superseded selection.
+Reconnection requires an explicit selection.
+
+Entering the MIDI settings page, including reopening Settings on that page,
+requests enumeration on the broker. **Refresh devices** requests the same scan.
+The broker continues periodic discovery and handles disconnections as usual.
 
 The native callback validates supported three-byte channel messages and pushes
 fixed packets into an 8192-entry ring. It performs no allocation, file I/O or
