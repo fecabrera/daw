@@ -1,7 +1,8 @@
 # Desktop application icons
 
-The app uses the approved V4 split waveform: eight orange capsule bars with
-offset left and right halves. Assets belong to `crates/ui/assets/app-icon`.
+The app uses the approved V4 split waveform with eight capsule bars and
+offset left and right halves. The default palette pairs a lime (`#DCFA72`)
+tile with a graphite waveform. Assets belong to `crates/ui/assets/app-icon`.
 The original raster concepts were generated with the built-in image tool.
 The macOS product now uses an editable native Icon Composer document with a
 vector waveform and a native graphite background, as requested. No third-party
@@ -11,10 +12,10 @@ logo or icon pack is used.
 
 | Platform | Appearance | Integration |
 | --- | --- | --- |
-| macOS bundle | Native graphite background and orange glass waveform | `SoundDesk.icon` compiled to `Assets.car` and `SoundDesk.icns`; plist declares `CFBundleIconName=SoundDesk` and the fallback icon file |
+| macOS bundle | Native lime background and graphite glass waveform in Default appearance | `SoundDesk.icon` compiled to `Assets.car` and `SoundDesk.icns`; plist declares `CFBundleIconName=SoundDesk` and the fallback icon file |
 | Direct macOS Cargo launch | Icon Composer's static Golden Gate Default rendition | Embedded `macos.png` supplied to eframe because no bundle catalog exists |
-| Windows | Shared orange waveform on rounded graphite tile | Multi-resolution `SoundDesk.ico` embedded with Windows SDK `rc.exe`; `windows.png` supplied to eframe |
-| Linux | Same shared waveform and rounded graphite tile | Scalable SVG and eight PNG sizes embedded in a GTK GResource, plus packaged hicolor icons and matching desktop entry |
+| Windows | Flat graphite waveform on rounded lime tile | Multi-resolution `SoundDesk.ico` embedded with Windows SDK `rc.exe`; `windows.png` supplied to eframe |
+| Linux | Same flat graphite waveform and rounded lime tile | Scalable SVG and eight PNG sizes embedded in a GTK GResource, plus packaged hicolor icons and matching desktop entry |
 
 The CLI and effect plugins do not use the application icon. Icon lookup and
 image decoding run during startup, outside audio processing.
@@ -46,9 +47,11 @@ compiles the bundle catalog and compatibility ICNS from the same document.
 
 All platforms share `SoundDesk.icon/Assets/Waveform.svg` as their waveform source.
 macOS additionally uses the gradient, glass properties and layer transforms in
-`SoundDesk.icon/icon.json`. Windows/Linux compose the unmodified waveform SVG over
-`desktop-background.svg`, which preserves their rounded graphite tile. The
-outer margins remain transparent. Linux installs this self-contained composite
+`SoundDesk.icon/icon.json`. Windows and Linux compose the shared waveform over
+`desktop-background.svg`, which supplies the portable tile geometry. The
+exporter reads the Default tile and waveform colors from `icon.json` and
+renders them as flat fills. If the waveform has no Default fill specialization,
+the exporter uses its SVG fill. Linux installs this self-contained composite
 as its scalable icon; PNG fallbacks and the Windows ICO use the same composition.
 Keep source documents and exports in version control; remove obsolete raster
 masters and duplicate exports.

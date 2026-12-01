@@ -5,6 +5,7 @@ librsvg, plus GLib for Linux. Ordinary builds use the committed exports without
 these tools.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import shutil
@@ -17,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ASSETS = ROOT / 'crates/ui/assets/app-icon'
 SIZES = (16, 24, 32, 48, 64, 128, 256, 512)
 WAVEFORM = ASSETS / 'SoundDesk.icon/Assets/Waveform.svg'
+SVG_NS = 'http://www.w3.org/2000/svg'
 
 
 def xcode_tools():
@@ -62,10 +64,39 @@ def export_macos():
             shutil.copyfile(output / name, ASSETS / name)
 
 
+def flat_color(fill):
+    color = fill.get('solid') or fill['automatic-gradient']
+    space, channels = color.split(':', 1)
+    if space != 'srgb':
+        raise ValueError(f'Expected an sRGB icon fill, got {space}')
+    red, green, blue, alpha = map(float, channels.split(','))
+    rgb = tuple(round(channel * 255) for channel in (red, green, blue))
+    if alpha == 1:
+        return '#%02x%02x%02x' % rgb
+    return f'rgba({rgb[0]},{rgb[1]},{rgb[2]},{alpha})'
+
+
 def compose_desktop():
+    icon = json.loads((WAVEFORM.parent.parent / 'icon.json').read_text())
+    waveform_layer = next(
+        layer for group in icon['groups'] for layer in group['layers']
+        if layer['image-name'] == WAVEFORM.name
+    )
+    waveform_fill = next((
+        fill['value'] for fill in waveform_layer.get('fill-specializations', ())
+        if fill.get('appearance', 'default') == 'default'
+    ), None)
+
     background = ET.parse(ASSETS / 'desktop-background.svg').getroot()
-    background.append(ET.parse(WAVEFORM).getroot())
-    ET.register_namespace('', 'http://www.w3.org/2000/svg')
+    background.find(f'{{{SVG_NS}}}rect').set('fill', flat_color(icon['fill']))
+    waveform = ET.parse(WAVEFORM).getroot()
+    if waveform_fill is not None:
+        color = flat_color(waveform_fill)
+        for element in (waveform, *waveform):
+            if element.get('fill') not in (None, 'none'):
+                element.set('fill', color)
+    background.append(waveform)
+    ET.register_namespace('', SVG_NS)
     return ET.tostring(background, encoding='utf-8', xml_declaration=True)
 
 
@@ -99,8 +130,7 @@ def export_windows():
 
 
 def export_linux():
-    # Both the installed scalable icon and all raster fallbacks come from the
-    # same SVG imported by Icon Composer, over the portable graphite background.
+    # The installed scalable icon and raster fallbacks use the same composition.
     scalable = ASSETS / 'hicolor/scalable/apps/org.daw.DAW.svg'
     scalable.parent.mkdir(parents=True, exist_ok=True)
     scalable.write_bytes(compose_desktop())

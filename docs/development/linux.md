@@ -55,7 +55,7 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Application launcher
 
-The app uses the shared orange waveform on a rounded graphite background. The ZIP also
+The app uses a graphite waveform on a rounded lime background. The ZIP also
 includes a desktop entry and icons for a desktop launcher. After extracting it,
 run these commands from the extracted `SoundDesk` directory to install for your user:
 
@@ -73,8 +73,10 @@ and icons. Some desktops refresh their launcher cache only after signing in agai
 
 ## Regenerate the app icon
 
-Edit and save `crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`, which is
-also used by macOS and Windows. Install `rsvg-convert` from librsvg and
+The waveform shape comes from `crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`.
+Linux and Windows use the default colors from
+`crates/ui/assets/app-icon/SoundDesk.icon/icon.json`.
+Install `rsvg-convert` from librsvg and
 `glib-compile-resources` from GLib, then run from the repository root:
 
 ```sh

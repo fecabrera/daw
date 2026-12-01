@@ -37,13 +37,14 @@ See the [bindgen requirements](https://rust-lang.github.io/rust-bindgen/requirem
 
 The debug executable is `target\debug\daw-desktop.exe`. For an optimized build, run `cargo build --release -p daw-desktop`; the executable is `target\release\daw-desktop.exe`. Build the CLI with `cargo build -p daw-cli`.
 
-The desktop executable includes the shared orange waveform on a rounded
-graphite background for Explorer, shortcuts and the app window. Icon embedding uses `rc.exe` from the Windows SDK;
+The desktop executable includes a graphite waveform on a rounded lime
+background for Explorer, shortcuts and the app window. Icon embedding uses `rc.exe` from the Windows SDK;
 keep the Visual Studio developer command prompt active when building.
 
-To regenerate the icon, edit
-`crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`, install `rsvg-convert`
-from librsvg on your export machine, then run
+The waveform shape comes from
+`crates/ui/assets/app-icon/SoundDesk.icon/Assets/Waveform.svg`. Windows and Linux
+use the default colors from `crates/ui/assets/app-icon/SoundDesk.icon/icon.json`.
+To regenerate the icon, install `rsvg-convert` from librsvg, then run
 `python tools/export_app_icons.py --platform windows` from the repository root.
 This updates `SoundDesk.ico` and `windows.png`. Rebuild the executable and ZIP to use
 the new icon. Use `--platform desktop` to regenerate Linux too; that option also

@@ -37,8 +37,9 @@ and are for local development. To create a distribution bundle, omit `--local`:
 `sh tools/package_macos.sh release`. Distribution packaging requires a clean
 committed tracked tree and includes the matching source materials.
 
-The bundle uses a layered Icon Composer icon with an orange split waveform
-and native graphite background. macOS controls its shape, size and appearance.
+The bundle uses a layered Icon Composer icon. Its Default appearance has a
+graphite split waveform on a lime background. macOS controls its shape, size
+and appearance.
 Direct Cargo launches use Icon Composer's static Golden Gate Default export
 with transparent margins for the Dock.
 

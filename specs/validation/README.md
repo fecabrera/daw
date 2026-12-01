@@ -17625,3 +17625,32 @@ alternating order. These are engine compute measurements.
 - The release app bundle passed strict signature verification. Its bundled
   license matches the project license. Desktop control was unavailable for a
   visual inspection of the panel.
+
+## Lime application icon
+
+- Exported the approved `#DCFA72` waveform on macOS, Windows, and Linux.
+  The macOS PNG matched the approved preview byte for byte. The Windows ICO
+  frames and the Linux GTK resources matched their generated PNG and SVG files.
+- The icon exporter and desktop packaging tests passed. The rebuilt release
+  `SoundDesk.app` passed strict signature verification and contains the new
+  catalog and ICNS. Native shell appearance was not checked.
+
+## Windows and Linux icon palette
+
+- Matched the portable icon's flat lime fill and graphite colors to samples
+  from the rendered macOS icon. Regenerated the Windows ICO and PNG and the
+  Linux SVG, PNG sizes, and GTK resources.
+- The exporter and desktop packaging tests passed. Verified the portable
+  lime pixels and embedded resources and compared hashes of the macOS exports.
+  Native Windows and Linux shell appearance was not checked.
+
+## Default Icon Composer palette on every platform
+
+- The portable exporter takes its palette from the Icon Composer source.
+  Its fixture checks the default waveform fill, the fallback SVG fill,
+  appearance selection, and shared geometry.
+- Regenerated all three platform icon sets. Verified the lime background and
+  graphite waveform in the macOS render and Windows and Linux PNGs, and
+  checked the ICO frames and embedded GTK resources. Exporter and packaging
+  tests passed. The rebuilt release macOS bundle passed strict signature
+  verification and contains the regenerated catalog and ICNS.

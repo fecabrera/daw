@@ -1,4 +1,5 @@
-"""Check that both portable icon sets follow edits to the shared SVG."""
+"""Check that both portable icon sets follow Icon Composer's default palette."""
+import json
 from pathlib import Path
 import shutil
 import struct
@@ -15,7 +16,7 @@ import export_app_icons as exporter
                      shutil.which('glib-compile-resources') and shutil.which('gresource'),
                      'librsvg and GLib tools required')
 class SharedWaveformTests(unittest.TestCase):
-    def test_source_edits_reach_windows_and_linux_without_a_raster_master(self):
+    def test_default_palette_and_source_geometry_reach_windows_and_linux(self):
         with tempfile.TemporaryDirectory(prefix='shared-waveform-') as temporary:
             assets = Path(temporary)
             source = assets / 'SoundDesk.icon/Assets/Waveform.svg'
@@ -24,19 +25,33 @@ class SharedWaveformTests(unittest.TestCase):
             catalog.write_bytes(b'macOS catalog must remain unchanged')
             shutil.copyfile(exporter.ASSETS / 'desktop-background.svg', assets / 'desktop-background.svg')
             previous = None
-            for color in ('#ff9500', '#0088ff'):
+            for width, graphite_waveform in ((624, False), (624, True), (424, True)):
                 source.write_text(
                     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">'
-                    f'<rect x="200" y="200" width="624" height="624" fill="{color}"/>'
+                    f'<rect x="200" y="200" width="{width}" height="624" fill="#dcfa72"/>'
                     '</svg>')
+                layer = {'image-name': source.name}
+                if graphite_waveform:
+                    layer['fill-specializations'] = [
+                        {'appearance': 'dark', 'value': {'solid': 'srgb:1,0,0,1'}},
+                        {'value': {'automatic-gradient': 'srgb:0.12157,0.12549,0.14118,1'}},
+                    ]
+                (source.parent.parent / 'icon.json').write_text(json.dumps({
+                    'fill': {'solid': 'srgb:0.86275,0.98039,0.44706,1'},
+                    'groups': [{'layers': [layer]}],
+                }))
                 with patch.object(exporter, 'ASSETS', assets), patch.object(exporter, 'WAVEFORM', source):
                     exporter.export_windows()
                     exporter.export_linux()
                 svg = assets / 'hicolor/scalable/apps/org.daw.DAW.svg'
                 composite = ET.parse(svg).getroot()
-                nested = composite.find('{http://www.w3.org/2000/svg}svg')
-                self.assertEqual(ET.tostring(nested), ET.tostring(ET.parse(source).getroot()))
-                self.assertIsNotNone(composite.find('{http://www.w3.org/2000/svg}rect'))
+                ns = f'{{{exporter.SVG_NS}}}'
+                expected_waveform = ET.parse(source).getroot()
+                if graphite_waveform:
+                    expected_waveform.find(f'{ns}rect').set('fill', '#1f2024')
+                self.assertEqual(ET.tostring(composite.find(f'{ns}svg')),
+                                 ET.tostring(expected_waveform))
+                self.assertEqual(composite.find(f'{ns}rect').get('fill'), '#dcfa72')
                 embedded = subprocess.check_output([
                     'gresource', 'extract', str(assets / 'icons.gresource'),
                     '/org/daw/DAW/icons/hicolor/scalable/apps/org.daw.DAW.svg'])
