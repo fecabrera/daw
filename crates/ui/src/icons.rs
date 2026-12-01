@@ -485,7 +485,7 @@ fn toggle_painted_with_surface_tooltip(
         .on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// Shared circular control with accent fill when on and matching icon/border colors when off.
+/// Shared circular control with matching icon and border colors.
 pub fn circular_button(
     ui: &mut Ui,
     icon: Lucide,
@@ -557,20 +557,23 @@ fn draw_circular_button(
     rect: egui::Rect,
     response: Response,
 ) -> Response {
-    let palette = crate::theme::palette(ui.ctx());
-    let (mut fill, _) =
-        crate::theme::toggle_colors(ui.ctx(), selected == Some(true) && ui.is_enabled());
+    let on = selected == Some(true) && ui.is_enabled();
+    let (mut fill, color) = if matches!(icon, Lucide::Power) {
+        crate::theme::unit_power_colors(ui.ctx(), on)
+    } else if on {
+        (
+            crate::theme::toggle_colors(ui.ctx(), true).0,
+            crate::theme::accent(ui.ctx()),
+        )
+    } else {
+        crate::theme::toggle_colors(ui.ctx(), false)
+    };
     if selected != Some(true)
         && ui.is_enabled()
         && (response.hovered() || response.is_pointer_button_down_on() || response.has_focus())
     {
         fill = crate::theme::borderless_control_fill(ui.ctx());
     }
-    let color = if ui.is_enabled() && selected == Some(true) {
-        crate::theme::accent(ui.ctx())
-    } else {
-        palette.secondary
-    };
     ui.painter().circle(
         rect.center(),
         // Keep the painted outer diameter equal to the allocated control size.

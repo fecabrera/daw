@@ -187,7 +187,8 @@ impl DawUi {
 }
 
 pub(super) const PLAY_FILL: egui::Color32 = egui::Color32::from_rgb(51, 133, 85);
-pub(super) const STOP_FILL: egui::Color32 = egui::Color32::from_rgb(197, 78, 88);
+pub(super) const STOP_FILL: egui::Color32 = RECORD_FILL;
+pub(super) const RECORD_FILL: egui::Color32 = theme::RECORD_COLOR;
 
 pub(super) fn readout_group(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
     egui::Frame::new()
@@ -380,7 +381,7 @@ pub(super) fn record(ui: &mut Ui, selected: bool, enabled: bool) -> Response {
             "Record MIDI",
             selected,
             Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE),
-            (STOP_FILL, egui::Color32::WHITE),
+            (RECORD_FILL, egui::Color32::WHITE),
             surface,
         )
     })

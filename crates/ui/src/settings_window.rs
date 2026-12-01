@@ -473,7 +473,7 @@ mod tests {
             (circle.fill != egui::Color32::TRANSPARENT).then_some((clipped.clip_rect, circle))
         });
         let swatches: Vec<_> = swatches.collect();
-        assert_eq!(swatches.len(), 8);
+        assert_eq!(swatches.len(), settings::AccentColor::CHOICES.len());
         for (clip, swatch) in &swatches {
             assert!(
                 clip.intersect(bounds)

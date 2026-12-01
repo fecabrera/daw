@@ -1,5 +1,5 @@
 //! Shared track/layer mixing controls.
-use crate::{knobs, rows, toolbars};
+use crate::{knobs, rows, toolbars, transport_controls};
 use egui::{Rect, Response, Ui};
 
 pub(super) const GROUP_GAP: f32 = 6.0;
@@ -54,8 +54,9 @@ fn mute_solo_arm_with_size(
                         };
                         let mut text =
                             egui::RichText::new("R").font(crate::fonts::semibold(font_size));
-                        if arm.fallback && !arm.armed {
-                            text = text.color(ui.visuals().selection.stroke.color);
+                        let record_red = transport_controls::RECORD_FILL;
+                        if arm.armed || arm.fallback {
+                            text = text.color(record_red);
                         }
                         let label = if arm.audio {
                             if arm.armed {
@@ -79,14 +80,16 @@ fn mute_solo_arm_with_size(
                             Some(_) => format!("{label}\nInput peak −∞ dBFS"),
                             None => label.into(),
                         };
+                        let mut button = egui::Button::new(text)
+                            .selected(arm.armed)
+                            .stroke(egui::Stroke::NONE)
+                            .corner_radius(5);
+                        if arm.armed {
+                            let panel = crate::theme::palette(ui.ctx()).panel;
+                            button = button.fill(crate::theme::toggle_fill(panel, record_red));
+                        }
                         let response = ui
-                            .add_sized(
-                                egui::Vec2::splat(size),
-                                egui::Button::new(text)
-                                    .selected(arm.armed)
-                                    .stroke(egui::Stroke::NONE)
-                                    .corner_radius(5),
-                            )
+                            .add_sized(egui::Vec2::splat(size), button)
                             .on_hover_text(tooltip);
                         response.widget_info(|| {
                             egui::WidgetInfo::selected(
@@ -136,10 +139,16 @@ fn mute_solo_arm_with_size(
                             };
                             let text =
                                 egui::RichText::new(label).font(crate::fonts::semibold(font_size));
+                            let button = if *selected {
+                                egui::Button::new(text.color(crate::theme::accent(ui.ctx())))
+                                    .fill(crate::theme::unit_header_fill(ui.ctx(), true))
+                            } else {
+                                egui::Button::new(text)
+                            };
                             let response = ui
                                 .add_sized(
                                     egui::Vec2::splat(size),
-                                    egui::Button::new(text)
+                                    button
                                         .selected(*selected)
                                         .stroke(egui::Stroke::NONE)
                                         .corner_radius(if index == 0 {
@@ -322,17 +331,19 @@ mod tests {
 
     #[test]
     fn midi_arm_uses_a_separate_group_on_the_mute_solo_row() {
-        for (size, fallback) in [
-            (toolbars::CONTROL_HEIGHT, false),
-            (toolbars::CONTROL_HEIGHT, true),
-            (BROWSER_BUTTON_SIZE, false),
-            (BROWSER_BUTTON_SIZE, true),
+        for (size, armed, fallback) in [
+            (toolbars::CONTROL_HEIGHT, false, false),
+            (toolbars::CONTROL_HEIGHT, false, true),
+            (toolbars::CONTROL_HEIGHT, true, false),
+            (BROWSER_BUTTON_SIZE, false, false),
+            (BROWSER_BUTTON_SIZE, false, true),
+            (BROWSER_BUTTON_SIZE, true, false),
         ] {
             let ctx = egui::Context::default();
             crate::fonts::configure(&ctx);
             crate::theme::configure(&ctx);
             let mut arm = crate::midi::Arm {
-                armed: false,
+                armed,
                 fallback,
                 editable: true,
                 input_peak: None,
@@ -363,10 +374,10 @@ mod tests {
                 .collect();
             assert_eq!(labels.len(), 3);
             assert!((labels[1].pos.y - labels[2].pos.y).abs() < 0.1);
-            if fallback {
+            if armed || fallback {
                 assert_eq!(
                     labels[2].galley.job.sections[0].format.color,
-                    ctx.global_style().visuals.selection.stroke.color
+                    transport_controls::RECORD_FILL
                 );
             }
             let r = labels[2].pos + labels[2].galley.rect.center().to_vec2();
@@ -389,7 +400,17 @@ mod tests {
                 "R group gap: {}",
                 surface.rect.left() - buttons[1].right()
             );
-            assert_ne!(surface.fill, ctx.global_style().visuals.selection.bg_fill);
+            if armed {
+                assert_eq!(
+                    surface.fill,
+                    crate::theme::toggle_fill(
+                        crate::theme::palette(&ctx).panel,
+                        transport_controls::RECORD_FILL
+                    )
+                );
+            } else {
+                assert_ne!(surface.fill, ctx.global_style().visuals.selection.bg_fill);
+            }
             assert_eq!(surface.corner_radius, egui::CornerRadius::same(5));
             output.textures_delta.clear();
         }
@@ -406,16 +427,23 @@ mod tests {
                 let ctx = egui::Context::default();
                 crate::fonts::configure(&ctx);
                 crate::theme::configure(&ctx);
+                let accent = if theme == crate::settings::ColorTheme::Light {
+                    crate::settings::AccentColor::Indigo
+                } else {
+                    crate::settings::AccentColor::default()
+                };
                 crate::theme::apply(
                     &ctx,
                     crate::settings::AppSettings {
                         theme,
+                        accent,
                         ..Default::default()
                     },
                 );
                 let (mut muted, mut soloed) = (false, false);
                 let mut bounds = [Rect::NOTHING; 2];
                 let mut run = |events, enabled| {
+                    let selected = [muted, soloed];
                     let mut output = ctx.run_ui(
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(
@@ -460,6 +488,31 @@ mod tests {
                         "M/S controls have no outer, hover or active outline"
                     );
                     if enabled {
+                        for (index, label) in ["M", "S"].into_iter().enumerate() {
+                            if selected[index] {
+                                let fill = crate::theme::unit_header_fill(&ctx, true);
+                                assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+                                    egui::Shape::Rect(rect) if rect.rect == bounds[index] && rect.fill == fill
+                                )), "selected {label} uses the unit-header fill");
+                                let text_color = accent.color();
+                                let label = output
+                                    .shapes
+                                    .iter()
+                                    .find_map(|shape| match &shape.shape {
+                                        egui::Shape::Text(text) if text.galley.text() == label => {
+                                            Some(text)
+                                        }
+                                        _ => None,
+                                    })
+                                    .unwrap();
+                                let glyphs = &label.galley.rows[0].row.visuals;
+                                assert!(
+                                    glyphs.mesh.vertices[glyphs.glyph_vertex_range.clone()]
+                                        .iter()
+                                        .all(|vertex| vertex.color == text_color)
+                                );
+                            }
+                        }
                         assert!(
                             output.shapes.iter().any(|shape| matches!(&shape.shape,
                                 egui::Shape::Rect(rect) if rect.rect.contains_rect(pair)

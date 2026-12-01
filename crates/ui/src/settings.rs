@@ -5,11 +5,12 @@ use serde::{Deserialize, Serialize};
 
 pub const STORAGE_KEY: &str = "daw.settings";
 
-/// Material Design color families, in palette order.
+/// SoundDesk's accent and the saved Material Design color families.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccentColor {
     #[default]
+    SoundDeskLime,
     Red,
     Pink,
     Purple,
@@ -32,7 +33,8 @@ pub enum AccentColor {
 }
 
 impl AccentColor {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
+        Self::SoundDeskLime,
         Self::Red,
         Self::Pink,
         Self::Purple,
@@ -54,7 +56,8 @@ impl AccentColor {
         Self::BlueGrey,
     ];
 
-    const CHOICES: [Self; 8] = [
+    pub(super) const CHOICES: [Self; 9] = [
+        Self::SoundDeskLime,
         Self::Red,
         Self::DeepOrange,
         Self::Amber,
@@ -67,6 +70,7 @@ impl AccentColor {
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::SoundDeskLime => "Lime",
             Self::Red => "Red",
             Self::Pink => "Pink",
             Self::Purple => "Purple",
@@ -78,7 +82,7 @@ impl AccentColor {
             Self::Teal => "Teal",
             Self::Green => "Green",
             Self::LightGreen => "Light Green",
-            Self::Lime => "Lime",
+            Self::Lime => "Material Lime",
             Self::Yellow => "Yellow",
             Self::Amber => "Amber",
             Self::Orange => "Orange",
@@ -89,9 +93,10 @@ impl AccentColor {
         }
     }
 
-    /// The application's main accent and Settings swatch use Material 400.
+    /// Use the same color for the application accent and its Settings swatch.
     pub const fn color(self) -> Color32 {
         let hex = match self {
+            Self::SoundDeskLime => 0xdcfa72,
             Self::Red => 0xef5350,
             Self::Pink => 0xec407a,
             Self::Purple => 0xab47bc,
@@ -1536,7 +1541,16 @@ mod tests {
 
     #[test]
     fn preferences_round_trip_all_colors_and_recover_from_missing_or_invalid_data() {
-        assert_eq!(AppSettings::from_json(None).accent, AccentColor::Red);
+        assert_eq!(
+            AppSettings::from_json(None).accent,
+            AccentColor::SoundDeskLime
+        );
+        let legacy_lime = AppSettings::from_json(Some(r#"{"accent":"lime"}"#));
+        assert_eq!(legacy_lime.accent, AccentColor::Lime);
+        assert_eq!(
+            legacy_lime.accent.color(),
+            Color32::from_rgb(0xd4, 0xe1, 0x57)
+        );
         for accent in AccentColor::ALL {
             for theme in ColorTheme::ALL {
                 for titlebar in [TitlebarStyle::Custom, TitlebarStyle::Native] {
@@ -1821,20 +1835,26 @@ mod tests {
             }
         }
         assert!(shapes.iter().any(|s| has_panel(&s.shape)));
-        let red = accent_centers(&frame(&ctx, &mut settings, vec![]).1)[0];
-        click_at(&ctx, &mut settings, red);
-        assert_eq!(settings.accent, AccentColor::Red);
-        assert_eq!(crate::theme::accent(&ctx), AccentColor::Red.color());
+        let lime = accent_centers(&frame(&ctx, &mut settings, vec![]).1)[0];
+        click_at(&ctx, &mut settings, lime);
+        assert_eq!(settings.accent, AccentColor::SoundDeskLime);
+        assert_eq!(
+            crate::theme::accent(&ctx),
+            AccentColor::SoundDeskLime.color()
+        );
         click(&ctx, &mut settings, "Light");
         click(&ctx, &mut settings, "Dark");
         assert_eq!(crate::theme::palette(&ctx), crate::theme::DARK);
-        assert_eq!(crate::theme::accent(&ctx), AccentColor::Red.color());
+        assert_eq!(
+            crate::theme::accent(&ctx),
+            AccentColor::SoundDeskLime.color()
+        );
         let other = Context::default();
         crate::theme::configure(&other);
         assert_eq!(crate::theme::accent(&other), AccentColor::default().color());
     }
 
-    fn accent_centers(shapes: &[egui::epaint::ClippedShape]) -> [Pos2; 8] {
+    fn accent_centers(shapes: &[egui::epaint::ClippedShape]) -> [Pos2; AccentColor::CHOICES.len()] {
         AccentColor::CHOICES.map(|accent| {
             shapes
                 .iter()
@@ -1869,6 +1889,7 @@ mod tests {
                 .all(|pair| pair[0].x < pair[1].x && pair[0].y == pair[1].y)
         );
         let expected = [
+            [0xdc, 0xfa, 0x72],
             [0xef, 0x53, 0x50],
             [0xff, 0x70, 0x43],
             [0xff, 0xca, 0x28],

@@ -46,18 +46,13 @@ pub fn power_label(ui: &mut Ui, label: &str, name: &str, on: bool) -> egui::Resp
             .round(),
     );
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), egui::Sense::click());
-    let (mut fill, _) = crate::theme::toggle_colors(ui.ctx(), on && ui.is_enabled());
+    let (mut fill, stroke_color) = crate::theme::unit_power_colors(ui.ctx(), on && ui.is_enabled());
     if !on
         && ui.is_enabled()
         && (response.hovered() || response.has_focus() || response.is_pointer_button_down_on())
     {
         fill = crate::theme::borderless_control_fill(ui.ctx());
     }
-    let stroke_color = if on && ui.is_enabled() {
-        crate::theme::accent(ui.ctx())
-    } else {
-        palette.secondary
-    };
     ui.painter().circle(
         rect.center(),
         (size - 1.0) * 0.5,
@@ -233,14 +228,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn strip_footer_labels_use_the_semibold_font() {
+    fn strip_footers_use_semibold_labels_and_record_red_for_power() {
         let ctx = egui::Context::default();
         crate::fonts::configure(&ctx);
+        let mut power = egui::Rect::NOTHING;
         let mut output = ctx.run_ui(Default::default(), |ui| {
             ui.set_width(200.0);
             unit_label(ui, "Output");
-            power_label(ui, "Color", "Toggle color", true);
+            power = power_label(ui, "Color", "Toggle color", true).rect;
         });
+        let fill = crate::theme::toggle_fill(
+            crate::theme::palette(&ctx).panel,
+            crate::theme::RECORD_COLOR,
+        );
+        assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Circle(circle) if circle.center == power.center()
+                && circle.fill == fill && circle.stroke.color == crate::theme::RECORD_COLOR
+        )));
         let expected = crate::fonts::semibold(crate::layout::HEADER_FONT_SIZE);
         for label in ["Output", "Color"] {
             let text = output

@@ -15,7 +15,7 @@ Select a MIDI track to play its instrument. Enable **R** on one or more MIDI
 tracks to play those tracks together. R sits in its own button group after M/S
 on the same row. When any track has R enabled, track selection does not change
 the input targets. When no track has R enabled, the selected MIDI track receives
-input. Its R text has the active color with the regular button background.
+input. Its R label uses Record red on the regular button background. Explicitly armed tracks have a red-tinted R button.
 Selecting an audio, beat, group or Return track gives no fallback MIDI target.
 R and track selection do not modify the project or enter Undo history.
 

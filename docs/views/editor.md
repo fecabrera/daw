@@ -7,7 +7,7 @@ and fit the clip. For beat clips, the step grid fits the full source pattern.
 Use [Timeline Editor](timeline.md#lower-editor) on the left toolbar to show or
 hide the pane.
 
-MIDI tracks have an **R** button in its own group after M/S on the same row. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R text shows the active color on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
+MIDI tracks have an **R** button in its own group after M/S on the same row. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
 
 For beat tracks, the lower editor shows the [beat step grid](beat-editor.md) and shared subtrack headers.
 

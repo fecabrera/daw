@@ -4,8 +4,8 @@
 
 Audio and MIDI track headers and compatible rows share the R control. When
 no Audio or MIDI track is explicitly armed, the selected Audio track is the
-recording destination. Its R text uses the accent color. Explicitly armed
-tracks use the active fill and retain their destinations across selection
+recording destination. Its R label uses the transport Record red. Explicitly
+armed tracks also use a red-tinted fill and retain their destinations across selection
 changes. Store channel routing in desktop session state by
 track ID and selected device. Interpret an unconfigured route as Mono 1. Support
 up to 16 armed Audio tracks and 16 distinct input channels. A stereo route uses

@@ -4,9 +4,11 @@ Use header dragging to arrange installed instrument components and effects. Use 
 
 ## Unit layout
 
-Units have a vertical title header on the left. Double-click it to collapse or expand the unit. The power dot stays at the top of the header and shows the on/off state.
+Units have a vertical title header on the left. Double-click it to collapse or expand the unit. The power dot stays at the top of the header. It matches the red Record button when the unit is on and shows a gray outline when the unit is off.
 
 Expanded units have a right header with the modulation dot. Click it to show or hide connection strips. Collapsed units hide the body and right header. Controls appear in rounded strips. Add buttons show a Plus symbol in a circle; it brightens on hover or keyboard focus.
+
+Enabled Power buttons inside units also match the red Record button.
 
 All strip footer labels use semibold text. This includes plain labels, labels beside a Power button, compact footers, and Macro names during rename.
 

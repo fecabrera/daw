@@ -17654,3 +17654,69 @@ alternating order. These are engine compute measurements.
   checked the ICO frames and embedded GTK resources. Exporter and packaging
   tests passed. The rebuilt release macOS bundle passed strict signature
   verification and contains the regenerated catalog and ICNS.
+
+## SoundDesk Lime accent
+
+- The settings tests verified that the first swatch applies `#DCFA72`, new
+  preferences use it by default, and saved accents round-trip. The legacy
+  Material Lime preference retains its original RGB values. The swatches
+  fit in one row at the native Settings minimum size.
+- The shared footer test verified dark text on solid Lime buttons and white
+  text on Amber. These focused tests passed in debug and release.
+- The debug and release workspace runs found one stale assertion for the
+  former red default. After correcting it, the full UI suites passed in
+  both profiles. The other workspace targets passed in the initial runs.
+  Both runs skipped native Audio Unit registration. Release checks used
+  LTO off and 16 codegen units. Formatting and strict Clippy passed.
+- The rebuilt local macOS bundle passed strict signature verification.
+
+## Mute, Solo, and record button colors
+
+- The shared M/S test compares enabled button fills and labels with the
+  selected unit header across Dark, Light, and Mist. It also checks the
+  independent click and disabled states.
+- The R-button test checks the transport Record red on ready and armed
+  labels, the red-tinted armed fill, and the separate button group.
+  Both focused tests passed in debug and release.
+- Formatting, strict workspace Clippy, and both workspace test suites passed.
+  Both suites skipped native Audio Unit registration. The release suite ran
+  with LTO off and 16 codegen units.
+- The rebuilt local macOS bundle passed strict signature verification.
+
+## Active Mute and Solo labels
+
+- The shared M/S test verified that active labels use the current accent
+  on the selected unit header’s fill. It checked Lime in Dark and Mist,
+  Indigo in Light, and standard and compact button sizes.
+- The focused tests passed in debug and release. The rebuilt local macOS
+  bundle passed strict signature verification.
+- Formatting, strict workspace Clippy, and both workspace test suites passed.
+  Both suites skipped native Audio Unit registration. The release suite ran
+  with LTO off and 16 codegen units.
+
+## Unit header power color
+
+- The shared header test checked Record red for enabled units and a hollow
+  secondary outline for off units in expanded, compact and collapsed panels.
+  The instrument interaction test checked the new color across two accents
+  and both themes while preserving click-on-release and collapse behavior.
+- The debug and release workspace runs found one assertion that still
+  expected the accent color. The other workspace targets passed. After
+  the assertion was updated, the full UI suites passed in both profiles.
+  The workspace runs skipped native Audio Unit registration. Release checks
+  used LTO off and 16 codegen units.
+- Formatting and strict workspace Clippy passed. The rebuilt local macOS
+  bundle passed strict signature verification.
+
+## Power buttons inside units
+
+- The oscillator and shared effect footer tests checked the Record-red
+  outline and red-tinted fill. The shared footer retained its semibold
+  label. The oscillator test also exercised the separate Add control.
+- The debug and release workspace runs found an oscillator assertion that
+  still expected the accent. Other workspace targets passed. After the
+  assertion was updated, the full UI suites passed in both profiles.
+  The workspace runs skipped native Audio Unit registration. Release checks
+  used LTO off and 16 codegen units.
+- Formatting and strict workspace Clippy passed. The rebuilt local macOS
+  bundle passed strict signature verification.

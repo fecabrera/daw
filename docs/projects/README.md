@@ -99,9 +99,9 @@ Changes apply on this computer and are retained across restarts. Close retains y
 Choose **Dark**, **Light**, **Mist**, or **Midnight** under **Appearance > Theme**. Light uses near-white backgrounds and white panels, with darker grey for buttons, knobs, unit headers, and separators. Text fields and meter backgrounds use a cool grey. Mist uses cool grey backgrounds and pale panels. Midnight uses charcoal with a subtle cool tint. All themes keep your selected accent and clip colors.
 
 Choose an **Accent color** by clicking its swatch in **Settings > Appearance**.
-The ring marks the current choice. Hover over a swatch to see its name. Red
-is the default. Previously saved accents stay active until you choose
-a new one.
+The ring marks the current choice. Hover over a swatch to see its name.
+Lime is first and is the default. Previously saved accents stay active until
+you choose a new one.
 
 ### Edit a theme file
 

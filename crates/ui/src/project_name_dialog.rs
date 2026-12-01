@@ -172,9 +172,9 @@ mod tests {
             let save = label_position("Save");
             assert!(cancel.x < save.x);
             let accent = if save_as {
-                egui::Color32::from_rgb(0x5c, 0x6b, 0xc0)
+                crate::settings::AccentColor::Indigo.color()
             } else {
-                egui::Color32::from_rgb(0xef, 0x53, 0x50)
+                crate::settings::AccentColor::SoundDeskLime.color()
             };
             assert!(shapes.iter().any(|shape| matches!(&shape.shape,
                 egui::Shape::Rect(rect) if rect.fill == accent

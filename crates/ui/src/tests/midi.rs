@@ -458,7 +458,7 @@ fn unit_power_controls_toggle_on_release_and_remain_visible_when_collapsed() {
                     assert_eq!(fill, theme::palette(&ctx).border);
                     assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == header && rect.fill == fill)));
                     let color = if on {
-                        theme::accent(&ctx)
+                        crate::transport_controls::RECORD_FILL
                     } else {
                         theme::palette(&ctx).secondary
                     };
@@ -2579,13 +2579,15 @@ fn oscillator_strips_have_centered_power_label_pairs_and_a_clickable_add_strip()
             );
         }
         assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text().starts_with("Oscillator "))));
+        let red = crate::transport_controls::RECORD_FILL;
+        let fill = theme::toggle_fill(theme::palette(&ctx).panel, red);
         for power in &app.midi_editor.oscillator_power_bounds {
             assert!(
                 shapes
                     .iter()
                     .any(|s| matches!(&s.shape, egui::Shape::Circle(c)
-                if c.center == power.center() && c.fill == theme::toggle_colors(&ctx, true).0
-                && c.stroke == egui::Stroke::new(1.0, theme::accent(&ctx))))
+                if c.center == power.center() && c.fill == fill
+                && c.stroke == egui::Stroke::new(1.0, red)))
             );
         }
         let hover_shapes = frame_shapes(

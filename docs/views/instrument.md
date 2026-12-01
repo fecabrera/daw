@@ -1,6 +1,6 @@
 # Instruments and effects
 
-MIDI tracks have an **R** button in its own group after M/S on the same row. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R text shows the active color on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
+MIDI tracks have an **R** button in its own group after M/S on the same row. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
 
 Use the left toolbar to switch between **Instrument components** and **Effects**. Instrument components opens by default. Its button shows a keyboard with a music note.
 The bottom **Effects lane** toggle shares its open or closed state with the other views.

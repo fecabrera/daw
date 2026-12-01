@@ -17,7 +17,7 @@ to hear your input. SoundDesk software input monitoring is off.
    as **Stereo 1–2**. The default is **Mono 1**. Input routes and R state
    apply to the current editing session.
 4. Select an Audio track to make it ready to record when no track is armed.
-   Its **R** text highlights. Click **R** to keep recording directed to that
+   Its **R** label turns red. Click **R** to keep recording directed to that
    track when you select another track. Arm several tracks to record them
    together. Turn off all armed tracks to return to the selected track.
    Hover over a recording Audio track's **R** button to check its input peak.

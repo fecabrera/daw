@@ -21,6 +21,8 @@ pub const GRID: Color32 = Color32::from_rgb(40, 40, 40);
 pub const GRID_SUBDIVISION: Color32 = Color32::from_rgb(28, 28, 28);
 /// Loop button and enabled ruler handles share one semantic color.
 pub const LOOP_COLOR: Color32 = Color32::from_rgb(175, 140, 62);
+/// Transport Record and unit Power controls share one semantic red.
+pub const RECORD_COLOR: Color32 = Color32::from_rgb(197, 78, 88);
 /// Lighter shade of the supplied gold, preserving its hue and saturation.
 const LOOP_RANGE_FILL: Color32 = Color32::from_rgb(208, 172, 60);
 pub const CLIP: Color32 = Color32::from_rgb(43, 81, 99);
@@ -225,6 +227,16 @@ pub fn toggle_colors(ctx: &Context, selected: bool) -> (Color32, Color32) {
         (fill, contrast_color(fill))
     } else {
         (Color32::TRANSPARENT, palette(ctx).secondary)
+    }
+}
+
+/// Fill and foreground for circular Power controls inside units.
+pub fn unit_power_colors(ctx: &Context, on: bool) -> (Color32, Color32) {
+    let palette = palette(ctx);
+    if on {
+        (toggle_fill(palette.panel, RECORD_COLOR), RECORD_COLOR)
+    } else {
+        (Color32::TRANSPARENT, palette.secondary)
     }
 }
 

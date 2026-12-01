@@ -20,6 +20,11 @@ palette text in Light mode and white in Dark and Mist. Apply the same colors at
 both selection states in Mixer and Timeline’s Track mixer. Selection remains UI
 state and retains its existing gestures and effect targeting.
 
+Enabled Mute and Solo buttons use the selected unit header’s fill and the
+current accent color for their labels. The same controls appear in track and
+layer headers. Use Record red for the active R label and a red-tinted fill
+for explicitly armed tracks.
+
 ## Accepted behavior
 
 Every non-Master strip shows a read-only output-destination row directly below

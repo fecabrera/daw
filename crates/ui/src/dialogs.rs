@@ -228,8 +228,13 @@ pub(super) fn footer<T: Copy>(ui: &mut egui::Ui, actions: &[FooterAction<'_, T>]
 }
 
 fn accent_button(ctx: &Context, label: &str) -> egui::Button<'static> {
-    egui::Button::new(RichText::new(label).color(egui::Color32::WHITE))
-        .fill(crate::theme::accent(ctx))
+    let accent = crate::theme::accent(ctx);
+    let text = if accent == crate::settings::AccentColor::SoundDeskLime.color() {
+        egui::Color32::BLACK
+    } else {
+        egui::Color32::WHITE
+    };
+    egui::Button::new(RichText::new(label).color(text)).fill(accent)
 }
 
 /// Return the fitted height of the content and footer, including their padding.
@@ -297,15 +302,17 @@ mod tests {
         let cancel = FooterAction::cancel("Cancel", ());
         let deny = FooterAction::deny("Discard", ());
         let width = 352.0;
-        for actions in [
-            &[accept][..],
-            &[accept, cancel],
-            &[cancel, deny, accept],
-            &[cancel],
+        use crate::settings::AccentColor::{Amber, SoundDeskLime};
+        use egui::Color32;
+        for (actions, accent_choice, text_color) in [
+            (&[accept][..], SoundDeskLime, Color32::BLACK),
+            (&[accept, cancel][..], Amber, Color32::WHITE),
+            (&[cancel, deny, accept][..], Amber, Color32::WHITE),
+            (&[cancel][..], Amber, Color32::WHITE),
         ] {
             let ctx = Context::default();
             crate::theme::configure(&ctx);
-            crate::theme::set_accent(&ctx, crate::settings::AccentColor::Amber.color());
+            crate::theme::set_accent(&ctx, accent_choice.color());
             let mut output = ctx.run_ui(
                 egui::RawInput {
                     screen_rect: Some(egui::Rect::from_min_size(
@@ -363,7 +370,7 @@ mod tests {
                 assert!(
                     glyphs.mesh.vertices[glyphs.glyph_vertex_range.clone()]
                         .iter()
-                        .all(|vertex| vertex.color == egui::Color32::WHITE)
+                        .all(|vertex| vertex.color == text_color)
                 );
             }
         }

@@ -740,7 +740,7 @@ impl PanelStyle {
         };
         paint_unit_title(ui, title_rect, &strip_title, header_text, true);
         let color = if *enabled {
-            crate::theme::accent(ui.ctx())
+            crate::transport_controls::RECORD_FILL
         } else {
             palette.secondary
         };
@@ -1056,6 +1056,7 @@ mod unit_side_header_tests {
                                     unit.response.rect,
                                     unit.header.rect,
                                     unit.modulation_header,
+                                    unit.power.rect.center(),
                                     slots,
                                 ));
                             }
@@ -1064,7 +1065,19 @@ mod unit_side_header_tests {
                         .rect;
                     });
                     output.textures_delta.clear();
-                    for (panel, left, right, slots) in &units {
+                    for ((panel, left, right, power, slots), enabled) in
+                        units.iter().zip([false, true])
+                    {
+                        let (fill, stroke) = if enabled {
+                            let record = crate::transport_controls::RECORD_FILL;
+                            (record, record)
+                        } else {
+                            (Color32::TRANSPARENT, crate::theme::palette(&ctx).secondary)
+                        };
+                        assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
+                            egui::Shape::Circle(circle)
+                                if circle.center == *power && circle.fill == fill && circle.stroke.color == stroke
+                        )));
                         assert_eq!(row.height(), unit_height(compact));
                         assert_eq!(panel.top() - row.top(), UNIT_VERTICAL_MARGIN);
                         assert_eq!(row.bottom() - panel.bottom(), UNIT_VERTICAL_MARGIN);
