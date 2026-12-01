@@ -53,6 +53,8 @@ A regular layer can have one source type: Oscillator, Sampler, Granulizer, or No
 
 Drag unused space inside an oscillator strip to change its source order. Drag unused space in a modulation strip to reorder its connections. Parameters and connections stay attached to their source as displayed numbers change.
 
+Hold Option on macOS or Ctrl on Windows/Linux while dragging a modulation strip to copy it within the same unit. The insertion line and copy cursor preview the drop. Release with the modifier held to place the copy. It keeps the source, destination, amount, and power settings.
+
 Drag effect headers to reorder selected effects in chain order. Modifier dragging copies the selected effects and keeps the originals. Effect copies retain their settings and source assignments.
 
 An insertion line previews the result. Hold near a lane edge to scroll. Changes take effect on release. Escape, focus loss, or an outside drop cancels. A same-position move makes no change.

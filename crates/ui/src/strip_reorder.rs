@@ -20,6 +20,16 @@ pub(super) fn finish_items<T: Clone + PartialEq + Send + Sync + 'static>(
     slots: &[(Id, Rect)],
     bounds: Rect,
 ) {
+    finish_with_copy(ui, owner, items, slots, bounds, None);
+}
+fn finish_with_copy<T: Clone + PartialEq + Send + Sync + 'static>(
+    ui: &Ui,
+    owner: egui::Id,
+    items: &mut Vec<T>,
+    slots: &[(Id, Rect)],
+    bounds: Rect,
+    copy: Option<fn(&T) -> T>,
+) {
     #[cfg(test)]
     for (id, rect) in slots {
         ui.ctx()
@@ -29,7 +39,7 @@ pub(super) fn finish_items<T: Clone + PartialEq + Send + Sync + 'static>(
         .iter()
         .map(|(id, r)| (egui::Id::new(id), *r))
         .collect();
-    daw_unit_ui::strip_reorder::finish(ui, owner, items, &slots, bounds);
+    daw_unit_ui::strip_reorder::finish_with_copy(ui, owner, items, &slots, bounds, copy);
 }
 pub(super) use arm_items as arm;
 pub(super) use arm_items as arm_bands;
@@ -40,7 +50,18 @@ pub(super) fn finish(
     slots: &[(Id, Rect)],
     bounds: Rect,
 ) {
-    finish_items(ui, owner, items, slots, bounds);
+    let copy = ui.input(|input| super::clip_copy_modifier(input.modifiers));
+    finish_with_copy(
+        ui,
+        owner,
+        items,
+        slots,
+        bounds,
+        copy.then_some(|route: &Modulation| Modulation {
+            id: Id::new_v4(),
+            ..*route
+        }),
+    );
 }
 pub(super) fn finish_bands(
     ui: &Ui,

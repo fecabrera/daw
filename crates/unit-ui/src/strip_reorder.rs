@@ -133,22 +133,38 @@ pub fn finish<T: Clone + PartialEq + Send + Sync + 'static>(
     slots: &[(Id, Rect)],
     bounds: Rect,
 ) {
+    finish_with_copy(ui, owner, items, slots, bounds, None);
+}
+
+/// A copy operation is supplied only while the host's copy modifier is held.
+pub fn finish_with_copy<T: Clone + PartialEq + Send + Sync + 'static>(
+    ui: &Ui,
+    owner: egui::Id,
+    items: &mut Vec<T>,
+    slots: &[(Id, Rect)],
+    bounds: Rect,
+    copy: Option<fn(&T) -> T>,
+) {
     let unchanged = state(ui.ctx()).is_some_and(|s| {
         s.original
             .downcast_ref::<Vec<T>>()
             .is_some_and(|original| items == original)
     });
-    if let Some((old, index)) = finish_move(ui, owner, unchanged, slots, bounds) {
-        let item = items.remove(old);
+    if let Some((old, index)) = finish_drop(ui, owner, unchanged, slots, bounds, copy.is_some()) {
+        let item = match copy {
+            Some(duplicate) => duplicate(&items[old]),
+            None => items.remove(old),
+        };
         items.insert(index, item);
     }
 }
-fn finish_move(
+fn finish_drop(
     ui: &Ui,
     owner: egui::Id,
     unchanged: bool,
     slots: &[(Id, Rect)],
     bounds: Rect,
+    copy: bool,
 ) -> Option<(usize, usize)> {
     let mut s = state(ui.ctx()).filter(|s| s.owner == owner)?;
     if drag::cancelled(ui) || !unchanged {
@@ -163,8 +179,8 @@ fn finish_move(
             .and_then(|p| {
                 let old = slots.iter().position(|(id, _)| *id == s.unit)?;
                 let slot = drag::insertion_slot(p, slots.iter().map(|(_, r)| *r));
-                let index = slot - usize::from(old < slot);
-                (index != old).then_some((slot, index, old))
+                let index = slot - usize::from(!copy && old < slot);
+                (copy || index != old).then_some((slot, index, old))
             })
     } else {
         None
@@ -178,10 +194,10 @@ fn finish_move(
                 bounds,
             );
         }
-        ui.ctx().set_cursor_icon(if target.is_some() {
-            egui::CursorIcon::Grabbing
-        } else {
-            egui::CursorIcon::NotAllowed
+        ui.ctx().set_cursor_icon(match (target.is_some(), copy) {
+            (true, true) => egui::CursorIcon::Copy,
+            (true, false) => egui::CursorIcon::Grabbing,
+            (false, _) => egui::CursorIcon::NotAllowed,
         });
         ui.ctx().request_repaint();
     }

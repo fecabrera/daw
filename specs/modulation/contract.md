@@ -146,7 +146,7 @@ These are UI definitions. The portable modulation protocol, source publication, 
 
 [Moving and copying components](../editing/components.md) uses the same stable source/target identities. Provider moves update all instrument and track-effect references in one core transaction, assigning a new provider ID only if the destination already owns that ID. Destination moves carry their routes. Destination copies receive new route/target IDs and retain source assignments; provider copies receive new IDs without taking over existing consumers. The shared modulation resolver and DSP are unchanged.
 
-All destination-owned modulation strips also use the same reorder gesture. Reordering changes list order only; route IDs, source assignments, target IDs, amounts, power, and compatible DSP history remain attached to their connection. See [strip reordering](../editing/components.md#reordering-strips).
+All destination-owned modulation strips use the shared reorder and copy gesture. Reordering changes list order only. Copying within a unit retains the source assignment, destination, amount, power, and sidechain settings. The copy receives a fresh route ID on release. A copied sidechain uses that ID for its own detector. See [strip reordering](../editing/components.md#reordering-strips).
 
 ## Providers that also consume modulation
 

@@ -933,6 +933,98 @@ fn shared_modulation_strips_reorder_on_amplitude_filter_drive_and_oscillator() {
 }
 
 #[test]
+fn modulation_copy_previews_adjacent_slot_and_commits_with_a_fresh_id() {
+    let (mut app, ctx, _) = setup(settings::ColorTheme::Dark, true);
+    let layer = &mut app.session.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .layers[0];
+    layer.oscillators.clear();
+    layer.amplitude.install(false);
+    layer.amplitude.modulation_open = true;
+    let route = daw_core::Modulation {
+        source: Some(daw_core::ModulationSourceId {
+            layer: layer.id,
+            unit: layer.lfos[0].id,
+        }),
+        amount: -0.5,
+        enabled: false,
+        ..daw_core::Modulation::new(daw_core::ModulationParameter::Amplitude)
+    };
+    layer.amplitude.modulations.push(route);
+    app.history = None;
+    frame(&mut app, &ctx, vec![]);
+    app.dirty = false;
+    app.session.project.validate().unwrap();
+    let before = app.session.project.clone();
+    let first = crate::strip_reorder::bounds(&ctx, route.id);
+    let start = egui::pos2(first.left() + 2.0, first.center().y);
+    let end = first.right_center() - egui::vec2(2.0, 0.0);
+    for release_copy in [false, true] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), event(start, true, false)],
+        );
+        let mut preview = ctx.run_ui(
+            egui::RawInput {
+                events: vec![
+                    egui::Event::ModifiersChanged(modifier(true)),
+                    egui::Event::PointerMoved(end),
+                ],
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        assert_eq!(preview.platform_output.cursor_icon, egui::CursorIcon::Copy);
+        assert!(preview.shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points, stroke }
+                if points[0].x == first.right() && points[1].x == first.right()
+                    && stroke.color == theme::accent(&ctx) && stroke.width == 2.0
+        )));
+        preview.textures_delta.clear();
+        assert_eq!(app.session.project, before);
+        assert!(!app.dirty);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::ModifiersChanged(modifier(release_copy)),
+                event(end, false, release_copy),
+            ],
+        );
+        assert!(!crate::strip_reorder::dragging(&ctx));
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert!(app.job.is_none(), "copy started a preparation job");
+        if !release_copy {
+            assert_eq!(app.session.project, before);
+        }
+    }
+    let routes = &app.session.project.tracks[0]
+        .instrument
+        .as_ref()
+        .unwrap()
+        .layers[0]
+        .amplitude
+        .modulations;
+    assert_eq!(routes.len(), 2);
+    assert_eq!(routes[0], route);
+    assert_ne!(routes[1].id, route.id);
+    assert_eq!(
+        routes[1],
+        daw_core::Modulation {
+            id: routes[1].id,
+            ..route
+        }
+    );
+    app.session.project.validate().unwrap();
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
 fn modulation_reorder_cancels_invalid_gestures_and_keeps_no_op_drops_clean() {
     for mode in [
         "escape",

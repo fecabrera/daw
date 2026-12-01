@@ -17789,3 +17789,14 @@ alternating order. These are engine compute measurements.
   passed. The workspace runs skipped native Audio Unit registration. Release
   used LTO off and 16 codegen units. The rebuilt local macOS bundle passed
   strict signature verification.
+
+## Copy modulation strips within a unit
+
+- The modulation drag test verified the adjacent-slot insertion line and
+  copy cursor, no project changes during preview, and the modifier choice
+  on release. It verified that a copy retains its settings with a fresh
+  route ID and that one Undo removes it.
+- Formatting, strict workspace Clippy, and the debug and release workspace
+  tests passed on macOS. The test runs skipped native Audio Unit registration.
+  Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
+  passed strict signature verification.
