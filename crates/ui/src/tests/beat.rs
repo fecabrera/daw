@@ -34,6 +34,86 @@ fn click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
 }
 
 #[test]
+fn beat_velocity_mode_draws_and_updates_hits_without_disabling_them() {
+    let (mut app, ctx, _, row, _) = setup();
+    let head = app.beat_ui.steps[&(row, 0)].center();
+    click(&mut app, &ctx, head);
+    let before = app.session.project.clone();
+    let beat_pattern = |project: &daw_core::Project| {
+        let asset = project.tracks[0].clips[0].asset_id;
+        project
+            .assets
+            .iter()
+            .find(|a| a.id == asset)
+            .unwrap()
+            .beat_pattern
+            .as_ref()
+            .unwrap()
+            .pattern
+            .clone()
+    };
+    let original = beat_pattern(&before).steps[0].clone();
+    let controls = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let [on_off, velocity] = app.beat_ui.step_mode_bounds.unwrap();
+    let fit = app.midi_editor.content.fit_bounds;
+    assert_eq!(on_off.height(), fit.height());
+    assert_eq!(velocity.height(), fit.height());
+    assert!(on_off.right() <= velocity.left() && velocity.right() < fit.left());
+    for (label, button) in [("On/Off", on_off), ("Velocity", velocity)] {
+        assert!(controls.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Text(text) if text.galley.text() == label
+                && button.contains(text.visual_bounding_rect().center())
+        )));
+    }
+    assert!(controls.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::LineSegment { points, stroke }
+            if points[0].x == points[1].x && (velocity.right()..fit.left()).contains(&points[0].x)
+                && points[0].y > velocity.top() && points[1].y < velocity.bottom()
+                && stroke.color == theme::palette(&ctx).border
+    )));
+    click(&mut app, &ctx, velocity.center());
+    assert_eq!(app.session.project, before);
+
+    let ticks = daw_core::BeatResolution::Sixteenth.step_ticks();
+    let head = app.beat_ui.steps[&(row, 0)];
+    let tail = app.beat_ui.steps[&(row, 2 * ticks)];
+    let start = Pos2::new(head.center().x, head.center().y);
+    let end = Pos2::new(tail.center().x, tail.bottom());
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(Pos2::new(end.x, start.y))],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    assert_eq!(app.session.project, before);
+    frame(&mut app, &ctx, vec![button(end, false)]);
+    let pattern = beat_pattern(&app.session.project);
+    assert_eq!(
+        pattern
+            .steps
+            .iter()
+            .map(|step| (step.start_tick, step.velocity))
+            .collect::<Vec<_>>(),
+        [(0, 64), (ticks, 64), (2 * ticks, 1)]
+    );
+    assert_eq!(pattern.steps[0].id, original.id);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(beat_pattern(&app.session.project), beat_pattern(&before));
+
+    frame(&mut app, &ctx, vec![]);
+    let [on_off, _] = app.beat_ui.step_mode_bounds.unwrap();
+    click(&mut app, &ctx, on_off.center());
+    let head = app.beat_ui.steps[&(row, 0)].center();
+    click(&mut app, &ctx, head);
+    assert!(beat_pattern(&app.session.project).steps.is_empty());
+}
+
+#[test]
 fn beat_step_stroke_toggles_steps_across_rows_in_single_undo_steps() {
     let (mut app, ctx, track, row, clip) = setup();
     let second = BeatSubtrack::new("Snare".into());

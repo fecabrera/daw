@@ -42,7 +42,12 @@ until included in playback. A shorter source length or coarser subdivision keeps
 hidden steps stored; expanding the source or restoring the finer subdivision
 reveals their original positions and velocities.
 
-Press a step to preview its toggle immediately, then drag across the grid to toggle other steps, including steps on other subtracks. Each step changes once per drag, even if you cross it again. New hits start at velocity 100. Release to apply the stroke as one undoable edit, or press Escape to cancel. With the headphones button on, the editor previews an added hit when you release.
+Use the two mode buttons beside **Fit Clip**.
+
+- **On/Off** toggles the step you press and every step you drag across. Each step changes once per drag. New hits start at velocity 100.
+- **Velocity** sets velocity by where you press or drag inside a step. The top of the tile is 127 and the bottom is 1. Press or drag over an empty step to add a hit, or over a filled step to change its velocity. The level marker shows the value, and wider tiles also show the number.
+
+In either mode, release to apply the stroke as one undoable edit, or press Escape to cancel. With the headphones button on, the editor previews an added hit at its velocity when you release.
 
 Right-click an enabled step to change velocity from 1 to 127. Drag the value, or click it, type a number and press Enter. The menu stays open while you edit. Right-click a subtrack header to set **Trigger pitch**. Its right-aligned value shows a note such as C4 or D3#. Drag to change it in semitones, or click and type a note; D#3 is also accepted. The range is C-1 to G9 (MIDI 0–127), and the default is C4 (60). Enter accepts a typed note; Escape cancels it. Invalid notes retain the current pitch. Every hit on that subtrack uses this pitch, plus any clip transpose.
 

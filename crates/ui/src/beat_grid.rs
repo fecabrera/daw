@@ -1,7 +1,7 @@
 //! Presentation lookup for immutable beat sources; hidden hits remain indexed.
 use daw_core::{BeatPattern, BeatStep, Id};
 use egui::{Event, PointerButton, Pos2, Rect};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Find intersecting cells from monotonic project-frame boundaries, including partial cells.
 pub(super) fn visible_slots(
@@ -34,11 +34,26 @@ pub(super) struct Cell {
     pub step_ticks: u32,
 }
 
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(super) enum StepEditMode {
+    #[default]
+    OnOff,
+    Velocity,
+}
+
 pub(super) struct StrokeTile {
     pub row: Id,
     pub tick: u32,
     pub bounds: Rect,
-    pub on: bool,
+    pub button: Rect,
+    pub velocity: Option<u8>,
+}
+
+impl StrokeTile {
+    fn velocity_at(&self, y: f32) -> u8 {
+        let height = ((self.button.bottom() - y) / self.button.height()).clamp(0.0, 1.0);
+        1 + (height * 126.0).round() as u8
+    }
 }
 
 /// A gesture holds only changed cells until it can replace the source in one edit.
@@ -46,8 +61,9 @@ pub(super) struct StepStroke {
     pub clip: Id,
     pub revision: u64,
     pub view: super::ViewMode,
-    pub audition_row: Option<Id>,
-    changed: HashSet<(Id, u32)>,
+    mode: StepEditMode,
+    audition_hit: Option<(Id, u32)>,
+    changed: HashMap<(Id, u32), Option<u8>>,
     previous: Option<Pos2>,
 }
 
@@ -56,26 +72,48 @@ impl StepStroke {
         clip: Id,
         revision: u64,
         view: super::ViewMode,
+        mode: StepEditMode,
         tile: &StrokeTile,
         origin: Pos2,
     ) -> Self {
-        Self {
+        let mut stroke = Self {
             clip,
             revision,
             view,
-            audition_row: (!tile.on).then_some(tile.row),
-            changed: HashSet::from([(tile.row, tile.tick)]),
+            mode,
+            audition_hit: None,
+            changed: HashMap::new(),
             previous: Some(origin),
-        }
+        };
+        stroke.record(tile, origin.y);
+        stroke
     }
 
-    pub fn contains(&self, row: Id, tick: u32) -> bool {
-        self.changed.contains(&(row, tick))
+    pub fn preview(&self, row: Id, tick: u32, velocity: Option<u8>) -> Option<u8> {
+        self.changed.get(&(row, tick)).copied().unwrap_or(velocity)
+    }
+
+    pub fn audition(&self) -> Option<(Id, u8)> {
+        let (row, tick) = self.audition_hit?;
+        self.changed[&(row, tick)].map(|velocity| (row, velocity))
+    }
+
+    fn record(&mut self, tile: &StrokeTile, y: f32) -> bool {
+        let key = (tile.row, tile.tick);
+        let next = match self.mode {
+            StepEditMode::OnOff if self.changed.contains_key(&key) => return false,
+            StepEditMode::OnOff => tile.velocity.is_none().then_some(100),
+            StepEditMode::Velocity => Some(tile.velocity_at(y)),
+        };
+        if tile.velocity.is_none() {
+            self.audition_hit.get_or_insert(key);
+        }
+        self.changed.insert(key, next).unwrap_or(tile.velocity) != next
     }
 
     /// Consume pointer samples in order, including the position of the release.
     pub fn trace(&mut self, ui: &egui::Ui, tiles: &[StrokeTile], started: bool) -> bool {
-        let count = self.changed.len();
+        let mut changed = started;
         let released = ui.input(|input| {
             let mut ready = !started;
             for event in &input.events {
@@ -98,11 +136,8 @@ impl StepStroke {
                 };
                 let previous = self.previous.replace(point).unwrap_or(point);
                 for tile in tiles {
-                    if crosses_tile(previous, point, tile.bounds)
-                        && self.changed.insert((tile.row, tile.tick))
-                        && !tile.on
-                    {
-                        self.audition_row.get_or_insert(tile.row);
+                    if let Some(exit) = tile_exit(previous, point, tile.bounds) {
+                        changed |= self.record(tile, egui::lerp(previous.y..=point.y, exit));
                     }
                 }
                 if released {
@@ -111,7 +146,7 @@ impl StepStroke {
             }
             false
         });
-        if started || self.changed.len() != count {
+        if changed {
             ui.ctx().request_repaint();
         }
         released
@@ -119,17 +154,23 @@ impl StepStroke {
 
     pub fn apply(self, mut pattern: BeatPattern) -> BeatPattern {
         let mut changed = self.changed;
-        // Remove existing hits at crossed positions. The remaining positions were empty.
+        pattern.steps.retain_mut(|step| {
+            match changed.remove(&(step.subtrack_id, step.start_tick)) {
+                Some(Some(velocity)) => step.velocity = velocity,
+                Some(None) => return false,
+                None => {}
+            }
+            true
+        });
         pattern
             .steps
-            .retain(|step| !changed.remove(&(step.subtrack_id, step.start_tick)));
-        pattern
-            .steps
-            .extend(changed.into_iter().map(|(row, tick)| BeatStep {
-                id: Id::new_v4(),
-                subtrack_id: row,
-                start_tick: tick,
-                velocity: 100,
+            .extend(changed.into_iter().filter_map(|((row, tick), velocity)| {
+                Some(BeatStep {
+                    id: Id::new_v4(),
+                    subtrack_id: row,
+                    start_tick: tick,
+                    velocity: velocity?,
+                })
             }));
         pattern
             .steps
@@ -138,15 +179,26 @@ impl StepStroke {
     }
 }
 
-fn crosses_tile(start: Pos2, end: Pos2, bounds: Rect) -> bool {
+/// Last position inside the visible tile along a pointer sample.
+fn tile_exit(start: Pos2, end: Pos2, bounds: Rect) -> Option<f32> {
     if !bounds.intersects(Rect::from_two_pos(start, end)) {
-        return false;
+        return None;
     }
-    if bounds.contains(start) || bounds.contains(end) {
-        return true;
+    let delta = end - start;
+    let mut entry: f32 = 0.0;
+    let mut exit: f32 = 1.0;
+    for (origin, distance, min, max) in [
+        (start.x, delta.x, bounds.left(), bounds.right()),
+        (start.y, delta.y, bounds.top(), bounds.bottom()),
+    ] {
+        if distance != 0.0 {
+            let first = (min - origin) / distance;
+            let last = (max - origin) / distance;
+            entry = entry.max(first.min(last));
+            exit = exit.min(first.max(last));
+        }
     }
-    let direction = (end - start).normalized();
-    bounds.intersects_ray(start, direction) && bounds.intersects_ray(end, -direction)
+    (entry <= exit).then_some(exit)
 }
 
 #[derive(Default)]

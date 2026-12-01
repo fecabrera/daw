@@ -14,6 +14,7 @@ enum Sound {
         row: Id,
         transpose: i8,
         resolution: daw_core::BeatResolution,
+        velocity: u8,
         direct: bool,
     },
 }
@@ -116,10 +117,13 @@ impl State {
                     row,
                     transpose,
                     resolution,
+                    velocity,
                     direct: false,
                 } => {
                     let result = session
-                        .audition_beat_step(track, row, transpose, resolution, &cancelled)
+                        .audition_beat_step_at_velocity(
+                            track, row, transpose, resolution, velocity, &cancelled,
+                        )
                         .map(PreparedAudition::Samples)
                         .map_err(|e| e.to_string());
                     let _ = sender.send(result);
@@ -205,20 +209,20 @@ impl DawUi {
         }
     }
 
-    pub(super) fn audition_beat_step(&mut self, track: Id, row: Id) {
+    pub(super) fn audition_beat_step(&mut self, track: Id, row: Id, velocity: u8) {
         if self.midi_editor.audition_enabled {
-            self.request_beat_audition(track, row, false);
+            self.request_beat_audition(track, row, velocity, false);
         }
     }
 
     /// An explicit row preview works without a selected pattern or automatic audition.
     pub(super) fn audition_beat_subtrack(&mut self, track: Id, row: Id) {
         if self.editing_enabled() {
-            self.request_beat_audition(track, row, true);
+            self.request_beat_audition(track, row, 100, true);
         }
     }
 
-    fn request_beat_audition(&mut self, track: Id, row: Id, direct: bool) {
+    fn request_beat_audition(&mut self, track: Id, row: Id, velocity: u8, direct: bool) {
         if self
             .session
             .project
@@ -251,6 +255,7 @@ impl DawUi {
             row,
             transpose,
             resolution,
+            velocity,
             direct,
         });
     }

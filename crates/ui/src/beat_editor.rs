@@ -1,5 +1,6 @@
 //! Shared beat subtrack selection, headers and release-only ordering for both views.
 use super::*;
+use crate::beat_grid::StepEditMode;
 use daw_core::{BeatEdit, BeatResolution, BeatSubtrack, TrackKind};
 
 mod timeline;
@@ -98,6 +99,7 @@ pub(super) struct BeatUi {
     rename: Option<(Id, String, bool)>,
     drag: Option<BeatDrag>,
     step_stroke: Option<crate::beat_grid::StepStroke>,
+    step_mode: StepEditMode,
     length_drag: Option<MonitorDrag>,
     length_preview: Option<(Id, u64, u64)>,
     length_cancelled: bool,
@@ -125,6 +127,8 @@ pub(super) struct BeatUi {
     #[cfg(test)]
     pub subdivision_bounds: Option<Rect>,
     #[cfg(test)]
+    pub step_mode_bounds: Option<[Rect; 2]>,
+    #[cfg(test)]
     pub subdivision_items: Vec<(BeatResolution, Rect)>,
     #[cfg(test)]
     pub mix_bounds: std::collections::HashMap<Id, [Rect; 4]>,
@@ -143,6 +147,38 @@ pub(super) enum BeatDragPane {
     Tracks,
 }
 impl DawUi {
+    pub(super) fn beat_step_mode_buttons(&mut self, ui: &mut egui::Ui) {
+        // The zoom controls lay out from right to left.
+        let group = rows::input_group_with_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+            [
+                (StepEditMode::Velocity, "Velocity", false),
+                (StepEditMode::OnOff, "On/Off", true),
+            ]
+            .map(|(mode, label, left)| {
+                let response = ui
+                    .scope(|ui| {
+                        rows::input_group_corners(ui, left, !left);
+                        ui.add(
+                            egui::Button::new(label)
+                                .wrap_mode(egui::TextWrapMode::Extend)
+                                .min_size(Vec2::splat(icons::TOOLBAR_BUTTON_SIZE))
+                                .selected(self.beat_ui.step_mode == mode),
+                        )
+                    })
+                    .inner;
+                if response.clicked() {
+                    self.beat_ui.step_mode = mode;
+                }
+                response.rect
+            })
+        });
+        rows::group_separator(ui, group.response.rect, group.inner[0].left());
+        #[cfg(test)]
+        {
+            self.beat_ui.step_mode_bounds = Some([group.inner[1], group.inner[0]]);
+        }
+    }
+
     pub(super) fn beat_subtrack_parent(&self) -> Option<Id> {
         self.beat_ui.track.filter(|&id| {
             self.selected_track.is_none()
@@ -971,6 +1007,7 @@ impl DawUi {
         let mut changed_pattern = None;
         let mut audition = None;
         let mut direct_audition = None;
+        let velocity_mode = self.beat_ui.step_mode == StepEditMode::Velocity;
         let can_edit = self.editing_enabled() && !crate::drag::cancelled(ui);
         // Use the press position even when egui receives subsequent motion or
         // release in the same frame and hit-tests at a different position.
@@ -1289,7 +1326,8 @@ impl DawUi {
                                             row: row.id,
                                             tick,
                                             bounds: button_rect.intersect(ui.clip_rect()),
-                                            on: step.is_some(),
+                                            button: button_rect,
+                                            velocity: step.as_ref().map(|step| step.velocity),
                                         };
                                         if tile.bounds.is_positive() {
                                             if !stroke_started
@@ -1303,6 +1341,7 @@ impl DawUi {
                                                         clip.id,
                                                         self.change_revision,
                                                         self.view_mode,
+                                                        self.beat_ui.step_mode,
                                                         &tile,
                                                         origin,
                                                     ));
@@ -1312,18 +1351,28 @@ impl DawUi {
                                             stroke_tiles.push(tile);
                                         }
                                     }
-                                    let crossed = self
+                                    let saved_velocity = step.as_ref().map(|step| step.velocity);
+                                    let velocity = self
                                         .beat_ui
                                         .step_stroke
                                         .as_ref()
-                                        .is_some_and(|stroke| stroke.contains(row.id, tick));
-                                    let on = step.is_some() ^ crossed;
+                                        .map_or(saved_velocity, |stroke| {
+                                            stroke.preview(row.id, tick, saved_velocity)
+                                        });
+                                    let on = velocity.is_some();
                                     let response = beat_step_button(
                                         ui,
                                         button_rect,
-                                        on,
+                                        on && !velocity_mode,
                                         Sense::click_and_drag(),
                                     );
+                                    let response = if velocity_mode && let Some(velocity) = velocity
+                                    {
+                                        paint_step_velocity(ui, response.rect, velocity);
+                                        response.on_hover_text(format!("Velocity {velocity}"))
+                                    } else {
+                                        response
+                                    };
                                     if focus_step {
                                         response.request_focus();
                                     }
@@ -1383,6 +1432,7 @@ impl DawUi {
                                         && can_edit
                                         && !stroke_started
                                         && keyboard_click
+                                        && (!velocity_mode || step.is_none())
                                         && let Some(clip) = cell_clip
                                         && let Some(pattern) = self
                                             .session
@@ -1399,7 +1449,7 @@ impl DawUi {
                                     {
                                         changed_pattern = Some((clip.id, next));
                                         if step.is_none() && self.midi_editor.audition_enabled {
-                                            audition = Some(row.id);
+                                            audition = Some((row.id, 100));
                                         }
                                     }
                                     if can_edit
@@ -1468,8 +1518,12 @@ impl DawUi {
         {
             let stroke = self.beat_ui.step_stroke.take().unwrap();
             if let Some(pattern) = pattern.as_ref() {
-                audition = stroke.audition_row;
-                changed_pattern = Some((stroke.clip, stroke.apply(pattern.clone())));
+                let clip_id = stroke.clip;
+                audition = stroke.audition();
+                let next = stroke.apply(pattern.clone());
+                if next != *pattern {
+                    changed_pattern = Some((clip_id, next));
+                }
             }
         }
         let grid = Rect::from_min_max(
@@ -1489,8 +1543,8 @@ impl DawUi {
             self.editor_select_clip(clip_id, track.id);
             self.edit(Edit::ReplaceBeatPattern { clip_id, pattern });
         }
-        if let Some(row) = audition {
-            self.audition_beat_step(track.id, row);
+        if let Some((row, velocity)) = audition {
+            self.audition_beat_step(track.id, row, velocity);
         }
         if let Some(row) = direct_audition {
             self.audition_beat_subtrack(track.id, row);
@@ -1571,4 +1625,33 @@ fn beat_step_button(ui: &mut egui::Ui, rect: Rect, selected: bool, sense: Sense)
             .corner_radius(2)
             .sense(sense),
     )
+}
+
+fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8) {
+    let palette = theme::palette(ui.ctx());
+    let track = bounds.shrink(2.0);
+    if !track.is_positive() {
+        return;
+    }
+    let level = (track.height() * f32::from(velocity) / 127.0).max(1.0);
+    let fill = Rect::from_min_max(
+        Pos2::new(track.left(), track.bottom() - level),
+        track.right_bottom(),
+    );
+    let painter = ui.painter_at(bounds);
+    painter.rect_filled(fill, 1, ui.visuals().selection.bg_fill);
+    painter.hline(
+        fill.x_range(),
+        fill.top(),
+        Stroke::new(1.0, theme::accent(ui.ctx())),
+    );
+    if track.width() >= 28.0 {
+        painter.text(
+            track.left_bottom() + Vec2::new(2.0, -1.0),
+            egui::Align2::LEFT_BOTTOM,
+            velocity.to_string(),
+            fonts::semibold(10.0),
+            palette.text,
+        );
+    }
 }

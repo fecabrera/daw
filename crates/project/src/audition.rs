@@ -2,7 +2,7 @@
 use super::*;
 
 enum BeatPreview {
-    Automatic(daw_core::BeatResolution),
+    Automatic(daw_core::BeatResolution, u8),
     Explicit(daw_core::BeatResolution),
 }
 
@@ -81,11 +81,24 @@ impl Session {
         resolution: daw_core::BeatResolution,
         cancelled: &impl Fn() -> bool,
     ) -> Result<Vec<[f32; 2]>> {
+        self.audition_beat_step_at_velocity(track, subtrack, transpose, resolution, 100, cancelled)
+    }
+
+    /// Preview a beat hit at its edited velocity.
+    pub fn audition_beat_step_at_velocity(
+        &self,
+        track: Id,
+        subtrack: Id,
+        transpose: i8,
+        resolution: daw_core::BeatResolution,
+        velocity: u8,
+        cancelled: &impl Fn() -> bool,
+    ) -> Result<Vec<[f32; 2]>> {
         let (mut renderer, gate) = self.beat_audition_renderer(
             track,
             subtrack,
             transpose,
-            BeatPreview::Automatic(resolution),
+            BeatPreview::Automatic(resolution, velocity),
             cancelled,
         )?;
         renderer.begin_finite_audition(subtrack, gate);
@@ -132,8 +145,9 @@ impl Session {
         preview: BeatPreview,
         cancelled: &impl Fn() -> bool,
     ) -> Result<(daw_engine::Renderer, u64)> {
-        let resolution = match preview {
-            BeatPreview::Automatic(resolution) | BeatPreview::Explicit(resolution) => resolution,
+        let (resolution, velocity) = match preview {
+            BeatPreview::Automatic(resolution, velocity) => (resolution, velocity),
+            BeatPreview::Explicit(resolution) => (resolution, 100),
         };
         if cancelled() {
             return Err(error("Beat audition cancelled"));
@@ -163,7 +177,7 @@ impl Session {
         let pattern = daw_core::BeatPattern::default()
             .with_grid(1, resolution)
             .map_err(error)?
-            .with_step(subtrack, 0, Some(100))
+            .with_step(subtrack, 0, Some(velocity))
             .map_err(error)?;
         session
             .project
@@ -171,7 +185,7 @@ impl Session {
             .map_err(error)?;
         let gate = session.project.midi_frame(resolution.step_ticks()).max(1);
         let gate = match preview {
-            BeatPreview::Automatic(_) => gate.min(8 * u64::from(session.project.sample_rate_hz)),
+            BeatPreview::Automatic(..) => gate.min(8 * u64::from(session.project.sample_rate_hz)),
             BeatPreview::Explicit(_) => gate,
         };
         let clip = session
@@ -428,7 +442,13 @@ mod tests {
             12 * u64::from(session.project.sample_rate_hz)
         );
         let (_, gate) = session
-            .beat_audition_renderer(track, row, 0, BeatPreview::Automatic(resolution), &|| false)
+            .beat_audition_renderer(
+                track,
+                row,
+                0,
+                BeatPreview::Automatic(resolution, 100),
+                &|| false,
+            )
             .unwrap();
         assert_eq!(gate, 8 * u64::from(session.project.sample_rate_hz));
     }
@@ -699,11 +719,15 @@ mod tests {
             .audition_beat_step(track, row_id, 12, resolution, &|| false)
             .unwrap();
         assert_ne!(samples, transposed);
+        let soft_hit = session
+            .audition_beat_step_at_velocity(track, row_id, 0, resolution, 25, &|| false)
+            .unwrap();
+        let energy = |data: &[[f32; 2]]| data.iter().flatten().map(|s| s * s).sum::<f32>();
+        assert!(energy(&soft_hit) > 0.0 && energy(&soft_hit) < energy(&samples) * 0.1);
         session.project.tracks[0].gain_db = -6.0;
         let quieter = session
             .audition_beat_step(track, row_id, 0, resolution, &|| false)
             .unwrap();
-        let energy = |data: &[[f32; 2]]| data.iter().flatten().map(|s| s * s).sum::<f32>();
         assert!(energy(&quieter) < energy(&samples) * 0.3);
         session.project = before.clone();
         assert!(

@@ -17765,3 +17765,27 @@ alternating order. These are engine compute measurements.
   passed. The workspace runs skipped native Audio Unit registration.
   Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
   passed strict signature verification.
+
+## Beat step velocity mode
+
+- Beat editor tests verified the two joined mode buttons before Fit Clip,
+  the shared button size, velocity drawing and revisiting cells, minimum
+  velocity, preserving existing hit identity, and one-step Undo. Switching
+  back to On/Off restored the toggle gesture.
+- The audition test verified that a hit at velocity 25 previews more quietly
+  than the default hit at velocity 100.
+- Formatting, strict workspace Clippy, and debug and release workspace tests
+  passed. The workspace runs skipped native Audio Unit registration.
+  Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
+  passed strict signature verification. Native pointer interaction was not
+  tested separately.
+
+## Beat editor mode labels and divider
+
+- The Beat editor input test verified the On/Off and Velocity labels,
+  Fit Clip button height, the toolbar divider after the joined group,
+  and both editing modes.
+- Formatting, strict workspace Clippy, and debug and release workspace tests
+  passed. The workspace runs skipped native Audio Unit registration. Release
+  used LTO off and 16 codegen units. The rebuilt local macOS bundle passed
+  strict signature verification.

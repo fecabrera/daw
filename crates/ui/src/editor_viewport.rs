@@ -319,6 +319,10 @@ impl DawUi {
                             self.midi_editor.content.zoom = self.midi_editor.content.fit_zoom;
                             self.midi_editor.content.scroll = self.midi_editor.content.start;
                         }
+                        if track.kind == daw_core::TrackKind::Beat {
+                            crate::transport_controls::readout_separator(ui);
+                            self.beat_step_mode_buttons(ui);
+                        }
                     });
                 });
             });

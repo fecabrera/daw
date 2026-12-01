@@ -91,6 +91,13 @@ Preserve the source rules in B10–B11 throughout. Editing the pattern or its gr
 
 A lane is one row of step toggles. A step is a time slot that the user can enable or disable. The editor will show one row per lane, with toggles across the row. The user chooses one pattern length and step resolution shared by all lanes.
 
+Place a joined two-button mode group before Fit Clip and zoom. Label the
+buttons **On/Off** and **Velocity**. Use the same button height as Fit Clip
+and the shared toolbar divider after the group. On/Off is the default. Mode
+is editor state and creates no project edit.
+
+### On/Off
+
 A primary press inside a visible step starts a stroke on the selected clip and
 previews the starting step's toggle in the press frame.
 Use the normal hover fill for a held step that has toggled off. Reserve the
@@ -100,12 +107,25 @@ on other subtracks. Toggle each crossed tile once per stroke. Grid gaps, the
 ruler and the audition gutter do not start strokes. Enabled tiles become empty.
 Empty tiles gain a hit at velocity 100. Hidden hits remain stored.
 
+### Velocity
+
+Map pointer height in each crossed tile linearly from 127 at the top to 1 at
+the bottom. Paint skipped tiles along the pointer segment at the height
+where the segment leaves the tile. Revisit a tile to update its preview.
+Empty tiles crossed during the stroke gain a hit. Existing hits keep their
+identity and receive the new velocity. Show velocity with an accent-colored
+level marker and a number where space permits. Keyboard activation on an
+empty tile adds a hit at 100. The context menu still supports numeric entry.
+
+### Commit and cancel
+
 Preview changes in the lower grid during the stroke. On primary release,
 replace the active clip's pattern once through the existing immutable source
 edit and undo history. The clip can share its previous source with other clips.
 Escape, focus loss, a changed editing context or an intervening project edit
 cancels the stroke. Retain keyboard toggles and the velocity context menu.
-Automatic audition previews one added hit on release if the stroke enables any steps.
+Automatic audition previews one added hit at its final velocity on release if
+the stroke enables any steps.
 
 The provided reference shows the lane-and-step interaction. Its exact colors, controls, spacing, and highlighted areas are not requirements.
 
