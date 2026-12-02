@@ -27,11 +27,7 @@ fn controls(
     let mut bounds = [Rect::NOTHING; 3];
     for (row, rect) in bounds.iter_mut().enumerate() {
         if index == 1 && row > 0 {
-            // Mid retains the shared row/footer geometry without legacy frequency/Q controls.
-            knobs::row(ui, &mut (), knobs::CHOICE_SIZE, |ui, _| {
-                ui.allocate_response(Vec2::splat(knobs::CHOICE_SIZE), egui::Sense::hover())
-            });
-            continue;
+            break;
         }
         let value = match row {
             0 => &mut band.gain_db,
@@ -117,7 +113,7 @@ pub fn show(
                                         &mut settings.modulation_open,
                                     );
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         body_height

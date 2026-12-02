@@ -141,22 +141,14 @@ pub fn show(
                     if !compact {
                         if section == 2 {
                             layout::unit_columns(ui, 2, |ui, column| {
-                                for row in 0..3 {
+                                for row in 0..2 {
                                     knobs::row(ui, s, knobs::CHOICE_SIZE, |ui, s| {
                                         let (slot, r) = match (column, row) {
                                             (0, 0) => (6, interval(ui, &mut s.pitch_1, 0)),
                                             (1, 0) => (8, interval(ui, &mut s.pitch_2, 1)),
                                             (0, 1) => (7, parameter(ui, s, 4, markers)),
                                             (1, 1) => (9, parameter(ui, s, 5, markers)),
-                                            _ => {
-                                                return ui.allocate_response(
-                                                    egui::vec2(
-                                                        ui.available_width(),
-                                                        knobs::CHOICE_SIZE,
-                                                    ),
-                                                    egui::Sense::hover(),
-                                                );
-                                            }
+                                            _ => unreachable!(),
                                         };
                                         b.controls[slot] = r.rect;
                                         r
@@ -164,7 +156,7 @@ pub fn show(
                                 }
                             });
                         } else {
-                            for row in 0..3 {
+                            for row in 0..if matches!(section, 1 | 3) { 2 } else { 3 } {
                                 // Dropdown rows own the same 52-point allocation as knobs.
                                 let mut control = |ui: &mut Ui, s: &mut Settings| {
                                     let (slot, r) = match (section, row) {
@@ -201,7 +193,7 @@ pub fn show(
                                         ),
                                         (5, 0) => (15, parameter(ui, s, 10, markers)),
                                         (5, 2) => (16, parameter(ui, s, 11, markers)),
-                                        _ => {
+                                        (5, 1) => {
                                             return ui.allocate_response(
                                                 egui::vec2(
                                                     ui.available_width(),
@@ -210,6 +202,7 @@ pub fn show(
                                                 egui::Sense::hover(),
                                             );
                                         }
+                                        _ => unreachable!(),
                                     };
                                     b.controls[slot] = r.rect;
                                     r
@@ -224,7 +217,7 @@ pub fn show(
                             }
                         }
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             height

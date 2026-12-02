@@ -1,6 +1,6 @@
 use crate::{icons, knobs, midi_editor::UNIT_STRIP_WIDTH, panels, rows, theme};
 use daw_core::{CurveShape, EnvelopeMode, EnvelopeSettings, EnvelopeStageSettings, EnvelopeTiming};
-use egui::{Rect, Sense, Ui, Vec2};
+use egui::{Rect, Ui, Vec2};
 
 use crate::modulation_panel;
 use daw_core::ModulationParameter as Parameter;
@@ -187,18 +187,9 @@ pub(super) fn body(
                                     );
                                 note_mode(ui, mode, shared_only, local_inputs)
                             });
-                        } else {
-                            ui.allocate_exact_size(
-                                Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
-                                Sense::hover(),
-                            );
                         }
-                        ui.allocate_exact_size(
-                            Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
-                            Sense::hover(),
-                        );
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             body_height(true)
@@ -276,12 +267,6 @@ pub(super) fn body(
                                             &markers,
                                             &mut envelope.modulation_open,
                                         );
-                                        for _ in 0..2 {
-                                            ui.allocate_exact_size(
-                                                Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
-                                                Sense::hover(),
-                                            );
-                                        }
                                     }
                                 }
                             }
@@ -290,7 +275,7 @@ pub(super) fn body(
                             } else {
                                 icons::COMPACT_BUTTON_SIZE
                             };
-                            rows::centered(ui, footer_height, |ui| {
+                            rows::unit_footer(ui, footer_height, |ui| {
                                 let label = rows::unit_label(ui, name);
                                 if name == "Release" {
                                     label.on_hover_text("Release starts at note-off. Release can continue past a MIDI clip. A sample can end sooner. Piano-roll audition allows up to one second after note-off.");

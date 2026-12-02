@@ -450,7 +450,7 @@ pub(super) fn targeted_body_with_sources<'a>(
                                                     |ui, value| ui.add(Knob::new(value, spec)),
                                                 );
                                             }
-                                            rows::centered(
+                                            rows::unit_footer(
                                                 ui,
                                                 if compact {
                                                     crate::envelope_panel::body_height(true)

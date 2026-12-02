@@ -85,7 +85,7 @@ pub fn show(
                                 .rect;
                         }
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             body_height

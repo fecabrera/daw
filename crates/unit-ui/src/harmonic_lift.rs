@@ -53,7 +53,6 @@ pub fn show(
         for column in 0..9 {
             b.sections[column] =
                 panels::unit_strip(ui, height, egui::UiBuilder::new().id_salt(column), |ui| {
-                    let start = ui.cursor().top();
                     if !compact {
                         if column == 0 {
                             b.controls[0] = knobs::row(ui, s, knobs::CHOICE_SIZE, |ui, s| {
@@ -148,12 +147,8 @@ pub fn show(
                                     .rect;
                             }
                         }
-                        ui.add_space(
-                            (height - panels::COMPACT_BUTTON_SIZE - (ui.cursor().top() - start))
-                                .max(0.0),
-                        );
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             height

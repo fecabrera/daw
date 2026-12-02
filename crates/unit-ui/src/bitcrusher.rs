@@ -53,18 +53,7 @@ pub fn show(
                                     for row in 0..3 {
                                         let index = column * 3 + row;
                                         if index == 5 {
-                                            knobs::row(
-                                                ui,
-                                                settings,
-                                                knobs::CHOICE_SIZE,
-                                                |ui, _| {
-                                                    ui.allocate_response(
-                                                        Vec2::splat(knobs::CHOICE_SIZE),
-                                                        egui::Sense::hover(),
-                                                    )
-                                                },
-                                            );
-                                            continue;
+                                            break;
                                         }
 
                                         let response = knobs::row(
@@ -109,7 +98,7 @@ pub fn show(
                                         bounds.controls[slot] = Some(response);
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         compact_height

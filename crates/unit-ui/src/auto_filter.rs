@@ -103,7 +103,7 @@ fn row(
                 )
                 .modulated(markers[3].as_ref(), &mut s.modulation_open),
             ),
-            _ => ui.allocate_response(Vec2::splat(knobs::CHOICE_SIZE), egui::Sense::hover()),
+            _ => unreachable!(),
         }
     })
     .rect
@@ -116,13 +116,13 @@ fn controls(
     bounds: &mut Bounds,
     markers: &[Option<knobs::ModulationMarker>; 7],
 ) {
-    for index in 0..3 {
+    for index in 0..if strip == 3 { 2 } else { 3 } {
         bounds.knobs[strip][index] = row(ui, settings, strip, index, markers);
     }
 }
 
 fn footer(ui: &mut Ui, name: &str, compact: bool, body_height: f32) {
-    rows::centered(
+    rows::unit_footer(
         ui,
         if compact {
             body_height
@@ -187,7 +187,7 @@ pub fn show(
                                     }
                                 }
                                 if section == 1 {
-                                    rows::centered(
+                                    rows::unit_footer(
                                         ui,
                                         if compact {
                                             body_height

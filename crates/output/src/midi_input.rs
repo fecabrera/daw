@@ -397,7 +397,12 @@ impl Receiver {
                     pitch,
                     velocity,
                 } => {
-                    renderer.live_midi_note(token, Some((pitch, velocity)));
+                    renderer.live_midi_note_at(
+                        token,
+                        Some((pitch, velocity)),
+                        None,
+                        Some(packet.at),
+                    );
                 }
                 MidiAction::ChannelAttack {
                     token,
@@ -405,10 +410,11 @@ impl Receiver {
                     velocity,
                     channel,
                 } => {
-                    renderer.live_midi_note_on_channel(
+                    renderer.live_midi_note_at(
                         token,
                         Some((pitch, velocity)),
                         Some(channel),
+                        Some(packet.at),
                     );
                 }
                 MidiAction::Release { token } => {

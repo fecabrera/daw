@@ -2666,13 +2666,15 @@ fn auto_filter_has_three_strips_with_evenly_spaced_lfo_columns_and_a_centered_fo
                     );
                 }
                 for strip in 0..4 {
-                    for row in 0..3 {
+                    let rows = if strip == 3 { 2 } else { 3 };
+                    for row in 0..rows {
                         assert!(
                             (bounds.knobs[strip][row].top() - bounds.knobs[0][row].top()).abs()
                                 < 0.1
                         );
                     }
                 }
+                assert_eq!(bounds.knobs[3][2], Rect::NOTHING);
                 assert!(
                     (bounds.lfo.center().y
                         - app.effects_bounds.drive_units[0].labels[0].center().y)

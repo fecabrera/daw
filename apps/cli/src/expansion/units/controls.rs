@@ -74,6 +74,7 @@ pub(super) fn parameters(path: &str, args: &ArgMatches, session: &mut Session) -
             .find(|layer| layer.id == container)
             .unwrap();
         match kind {
+            Component::Oscillators => scalar(&mut layer.oscillator_glide, path, args, &[]),
             Component::Oscillator(id) => scalar(
                 layer
                     .oscillators

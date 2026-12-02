@@ -13,6 +13,141 @@ mod midi_fixture;
 use midi_fixture::plan;
 
 #[test]
+fn oscillator_glide_matches_live_playback_and_offline_ranges_without_callback_allocations() {
+    let off = plan(Waveform::Sine, 48_000);
+    let onset = off.project.midi_frame(480) as usize;
+    let mut neutral = vec![[0.0; 2]; onset + 5000];
+    Renderer::new(off.clone()).render_offline(&mut neutral);
+    let mut configured = off.clone();
+    let layer = &mut configured.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .layers[0];
+    layer.oscillator_glide.glide_time_ms = 100;
+    configured.project.validate().unwrap();
+    let mut expected = vec![[0.0; 2]; neutral.len()];
+    Renderer::new(configured.clone()).render_offline(&mut expected);
+    assert_eq!(&expected[..onset], &neutral[..onset]);
+    assert_ne!(&expected[onset..], &neutral[onset..]);
+
+    let mut range = [[0.0; 2]; 128];
+    configured.render((onset + 800) as u64, &mut range);
+    assert_eq!(range, expected[onset + 800..onset + 928]);
+    let mut live = Renderer::new(configured);
+    live.play();
+    let mut actual = vec![[0.0; 2]; expected.len()];
+    ALLOCATIONS.with(|count| count.set(0));
+    TRACK_ALLOCATIONS.with(|track| track.set(true));
+    for sample in &mut actual {
+        *sample = live.next_sample();
+    }
+    TRACK_ALLOCATIONS.with(|track| track.set(false));
+    assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+    assert_eq!(&actual[onset..], &expected[onset..]);
+}
+
+#[test]
+fn oscillator_glide_wraps_clip_repeats_and_transport_loops_without_allocating() {
+    let base = plan(Waveform::Sine, 48_000);
+    // Both notes end before the loop boundary, so a release tail cannot
+    // account for a change in the first note after wrapping.
+    let span = base.project.midi_frame(2400);
+    let seam = span as usize;
+    for transport in [false, true] {
+        let mut off = base.clone();
+        if transport {
+            off.project.transport.r#loop = Loop {
+                enabled: true,
+                start_frame: 0,
+                end_frame: span,
+            };
+        } else {
+            let clip = &mut off.project.tracks[0].clips[0];
+            clip.length_frames = 2 * span;
+            clip.repeat = Some(ClipLoop {
+                length_frames: span,
+                phase_frame: 0,
+            });
+        }
+        let mut on = off.clone();
+        on.project.tracks[0].instrument.as_mut().unwrap().layers[0]
+            .oscillator_glide
+            .glide_time_ms = 100;
+        let play = |plan: RenderPlan| {
+            plan.project.validate().unwrap();
+            let mut renderer = Renderer::new(plan);
+            let mut output = vec![[0.0; 2]; seam + 1024];
+            renderer.play();
+            ALLOCATIONS.with(|count| count.set(0));
+            TRACK_ALLOCATIONS.with(|track| track.set(true));
+            for sample in &mut output {
+                *sample = renderer.next_sample();
+            }
+            TRACK_ALLOCATIONS.with(|track| track.set(false));
+            assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+            output
+        };
+        let neutral = play(off);
+        let wrapped = play(on.clone());
+        assert_eq!(&wrapped[..1024], &neutral[..1024]);
+        assert_ne!(
+            &wrapped[seam + 512..],
+            &neutral[seam + 512..],
+            "transport loop = {transport}"
+        );
+        if !transport {
+            let mut chased = [[0.0; 2]; 512];
+            on.render(span + 512, &mut chased);
+            assert_eq!(chased, wrapped[seam + 512..]);
+        }
+    }
+}
+
+#[test]
+fn oscillator_glide_carries_between_touching_clips_without_looping() {
+    let base = plan(Waveform::Sine, 48_000);
+    let clip_length = base.project.midi_frame(2400);
+    for gap in [0, base.project.midi_frame(480)] {
+        let mut off = base.clone();
+        let clips = &mut off.project.tracks[0].clips;
+        clips[0].length_frames = clip_length;
+        let mut next = clips[0].clone();
+        next.id = Id::new_v4();
+        next.start_frame = clip_length + gap;
+        clips.push(next);
+        off.project.validate().unwrap();
+
+        let mut on = off.clone();
+        on.project.tracks[0].instrument.as_mut().unwrap().layers[0]
+            .oscillator_glide
+            .glide_time_ms = 100;
+        let entry = (clip_length + gap) as usize;
+        let mut neutral = vec![[0.0; 2]; entry + 1024];
+        let mut expected = neutral.clone();
+        Renderer::new(off).render_offline(&mut neutral);
+        Renderer::new(on.clone()).render_offline(&mut expected);
+        assert_eq!(&expected[..1024], &neutral[..1024]);
+        assert_eq!(expected[entry + 512..] != neutral[entry + 512..], gap == 0);
+
+        let mut chased = [[0.0; 2]; 512];
+        on.render(entry as u64 + 512, &mut chased);
+        assert_eq!(chased, expected[entry + 512..]);
+        let mut live = Renderer::new(on);
+        live.play();
+        let mut actual = vec![[0.0; 2]; expected.len()];
+        ALLOCATIONS.with(|count| count.set(0));
+        TRACK_ALLOCATIONS.with(|track| track.set(true));
+        for sample in &mut actual {
+            *sample = live.next_sample();
+        }
+        TRACK_ALLOCATIONS.with(|track| track.set(false));
+        assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+        assert_eq!(&actual[entry..], &expected[entry..]);
+    }
+}
+
+#[test]
 fn layer_meters_follow_stereo_bus_mix_and_output_before_track_controls_without_allocations() {
     for effects in [false, true] {
         for mode in ["normal", "muted", "solo", "clip-gain"] {

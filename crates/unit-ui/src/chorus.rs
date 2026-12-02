@@ -100,8 +100,6 @@ pub fn show(
                                                          let _ = response;
                                                     }
                                     });
-                                    // Reserve the third shared row so all strip footers align.
-                                    ui.allocate_exact_size(Vec2::new(ui.available_width(), knobs::CHOICE_SIZE), egui::Sense::hover());
                                 } else {
                                     for (row, index) in if section == 0 { [0,1,2] } else { [5,6,7] }.into_iter().enumerate() {
                                         let response = knobs::row(ui, &mut (), knobs::CHOICE_SIZE, |ui, _| parameter(ui, s, index, markers[index].as_ref()));
@@ -110,7 +108,7 @@ pub fn show(
                                     }
                                 }
                             }
-                            rows::centered(ui, if compact { body_height } else { icons::COMPACT_BUTTON_SIZE }, |ui| rows::unit_label(ui, name));
+                            rows::unit_footer(ui, if compact { body_height } else { icons::COMPACT_BUTTON_SIZE }, |ui| rows::unit_label(ui, name));
                         })
                     }).inner.response.rect;
 

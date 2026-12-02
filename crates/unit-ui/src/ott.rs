@@ -150,7 +150,7 @@ pub fn show(
                                         },
                                     );
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         body_height

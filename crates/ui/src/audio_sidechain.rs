@@ -231,7 +231,6 @@ pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool
                 },
                 egui::UiBuilder::new(),
                 |ui| {
-                    let top = ui.cursor().top();
                     ui.spacing_mut().item_spacing.y = f32::from(theme::TOOLBAR_PADDING);
                     if !compact {
                         if section == 3 {
@@ -347,12 +346,8 @@ pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool
                                 curve_selector_row(ui, &mut s.curve);
                             }
                         }
-                        // Readout text can use less height than a knob row.
-                        // Keep every footer at the shared strip baseline.
-                        let footer_top = top + height - crate::icons::COMPACT_BUTTON_SIZE;
-                        ui.add_space((footer_top - ui.cursor().top()).max(0.0));
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             height

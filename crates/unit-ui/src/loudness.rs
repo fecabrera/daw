@@ -351,7 +351,7 @@ pub fn show(
                             }
                         }
                     }
-                    bounds.footers[strip] = rows::centered(
+                    bounds.footers[strip] = rows::unit_footer(
                         ui,
                         if compact {
                             height

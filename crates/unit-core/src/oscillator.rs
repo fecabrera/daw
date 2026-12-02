@@ -56,6 +56,20 @@ fn default_detune() -> f32 {
 fn default_width() -> f32 {
     100.0
 }
+pub const MAX_OSCILLATOR_GLIDE_TIME_MS: u16 = 1000;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct OscillatorGlide {
+    pub glide_time_ms: u16,
+}
+
+impl OscillatorGlide {
+    pub fn valid(self) -> bool {
+        self.glide_time_ms <= MAX_OSCILLATOR_GLIDE_TIME_MS
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct OscillatorSettings {
     pub id: uuid::Uuid,
@@ -113,6 +127,8 @@ struct SavedOscillator {
     transpose: i8,
     #[serde(default)]
     cents: f32,
+    #[serde(flatten)]
+    glide: OscillatorGlide,
     #[serde(default)]
     unison: OscillatorUnison,
     #[serde(default = "default_detune")]
@@ -151,11 +167,20 @@ impl<'de> Deserialize<'de> for OscillatorSettings {
 }
 pub(crate) fn saved_oscillators<'de, D: serde::Deserializer<'de>>(
     d: D,
-) -> Result<Vec<OscillatorSettings>, D::Error> {
+) -> Result<(Vec<OscillatorSettings>, OscillatorGlide), D::Error> {
     let saved = Vec::<SavedOscillator>::deserialize(d)?;
+    if saved.iter().any(|source| !source.glide.valid()) {
+        return Err(serde::de::Error::custom("Invalid oscillator glide amount"));
+    }
+    let default = OscillatorGlide::default();
+    let glide = saved
+        .iter()
+        .map(|source| source.glide)
+        .find(|glide| *glide != default)
+        .unwrap_or(default);
     let mut used: std::collections::HashSet<_> = saved.iter().filter_map(|s| s.id).collect();
     let mut candidate = 1;
-    Ok(saved
+    let sources = saved
         .into_iter()
         .map(|s| {
             while used.contains(&uuid::Uuid::from_u128(candidate)) {
@@ -167,7 +192,8 @@ pub(crate) fn saved_oscillators<'de, D: serde::Deserializer<'de>>(
             }
             s.settings(legacy_id)
         })
-        .collect())
+        .collect();
+    Ok((sources, glide))
 }
 
 #[cfg(test)]
@@ -177,6 +203,48 @@ mod tests {
         InstrumentSettings, Modulation, ModulationDestinationSettings, ModulationParameter,
     };
     use serde_json::json;
+
+    #[test]
+    fn glide_migrates_to_the_unit_and_round_trips() {
+        let layer = crate::InstrumentLayerSettings {
+            oscillators: vec![OscillatorSettings::default(), OscillatorSettings::default()],
+            ..Default::default()
+        };
+        let mut saved = serde_json::to_value(&layer).unwrap();
+        saved.as_object_mut().unwrap().remove("oscillator_glide");
+        let legacy: crate::InstrumentLayerSettings = serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(legacy.oscillator_glide, OscillatorGlide::default());
+        saved["oscillators"][0]["glide_mode"] = json!("rate");
+        saved["oscillators"][0]["glide_rate_percent"] = json!(80);
+        saved["oscillators"][1]["glide_mode"] = json!("rate");
+        saved["oscillators"][1]["glide_rate_percent"] = json!(17);
+        saved["oscillators"][1]["glide_time_ms"] = json!(219);
+        let migrated: crate::InstrumentLayerSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(
+            migrated.oscillator_glide,
+            OscillatorGlide { glide_time_ms: 219 }
+        );
+        let saved = serde_json::to_value(&migrated).unwrap();
+        assert!(saved["oscillators"][1].get("glide_mode").is_none());
+        assert_eq!(saved["oscillator_glide"], json!({"glide_time_ms": 219}));
+        assert_eq!(
+            serde_json::from_value::<crate::InstrumentLayerSettings>(saved.clone()).unwrap(),
+            migrated
+        );
+        let mut saved = saved;
+        saved["oscillator_glide"] = json!({
+            "glide_mode": "rate", "glide_rate_percent": 80, "glide_time_ms": 219
+        });
+        let legacy_unit: crate::InstrumentLayerSettings =
+            serde_json::from_value(saved.clone()).unwrap();
+        assert_eq!(legacy_unit, migrated);
+        saved["oscillator_glide"]
+            .as_object_mut()
+            .unwrap()
+            .remove("glide_time_ms");
+        let rate_only: crate::InstrumentLayerSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(rate_only.oscillator_glide, OscillatorGlide::default());
+    }
 
     #[test]
     fn noise_waveforms_round_trip_in_existing_oscillator_settings() {

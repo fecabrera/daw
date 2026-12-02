@@ -1,10 +1,13 @@
 //! Prepared oscillator sources backed by shared tone and noise generators.
 use daw_dsp_support::noise::NoiseGenerator;
-use daw_dsp_support::oscillator::{OscillatorBank, Waveform as DspWaveform};
+use daw_dsp_support::oscillator::{
+    GlideTiming, OscillatorBank, PitchGlide, Waveform as DspWaveform,
+};
 use daw_unit_core::{
     ModulationContext, ModulationDestination, ModulationInputs, ModulationParameter,
     ModulationScope, ModulationSmoother, ModulationTargetId, NoiseType, OSCILLATOR_TYPE_ID,
-    OscillatorSettings, PortKind, ProcessingContext, SourceUnit, UnitDescriptor, Waveform,
+    OscillatorGlide, OscillatorSettings, PortKind, ProcessingContext, SourceUnit, UnitDescriptor,
+    Waveform,
 };
 
 fn dsp_waveform(waveform: Waveform) -> DspWaveform {
@@ -33,6 +36,8 @@ enum Kernel {
 pub struct Oscillator {
     kernel: Kernel,
     frequency: f32,
+    glide_timing: GlideTiming,
+    glide: PitchGlide,
     target: Option<ModulationTargetId>,
     offsets: ModulationSmoother<4>,
     effective_offset: f32,
@@ -87,6 +92,8 @@ impl Oscillator {
         Self {
             kernel,
             frequency: 440.0,
+            glide_timing: GlideTiming::default(),
+            glide: PitchGlide::default(),
             target,
             offsets: ModulationSmoother::new(context),
             effective_offset: 0.0,
@@ -99,6 +106,12 @@ impl Oscillator {
     /// Prepare an identified instance. Hosts keep MIDI pitch and base transpose in the base frequency.
     pub fn from_settings(settings: &OscillatorSettings, context: ProcessingContext) -> Self {
         Self::prepare(settings.waveform, context, Some(settings))
+    }
+
+    /// Apply the containing oscillator unit's shared glide settings.
+    pub fn with_glide(mut self, settings: OscillatorGlide, sample_rate_hz: u32) -> Self {
+        self.glide_timing = GlideTiming::time(sample_rate_hz, settings.glide_time_ms);
+        self
     }
 
     /// Processed fine tuning plus modulation, in semitones; excludes MIDI/coarse pitch.
@@ -143,6 +156,7 @@ impl Oscillator {
         if !self.compatible(next) {
             return false;
         }
+        self.update_glide_timing(next);
         match (&mut self.kernel, &next.kernel) {
             (Kernel::Tone(a), Kernel::Tone(b)) => a.retarget(b),
             (Kernel::Noise { generator: a, .. }, Kernel::Noise { generator: b, .. }) => {
@@ -151,6 +165,11 @@ impl Oscillator {
             }
             _ => false,
         }
+    }
+
+    /// Publish settings for subsequent attacks without changing an active glide.
+    pub fn update_glide_timing(&mut self, next: &Self) {
+        self.glide_timing = next.glide_timing;
     }
 
     pub fn effective_cents(&self) -> f32 {
@@ -168,8 +187,19 @@ impl Oscillator {
 
     /// Start a note with an independent, reproducible noise stream.
     pub fn trigger(&mut self, note: u128) {
+        self.trigger_with_glide(note, None);
+    }
+
+    /// Trigger at the reference minus target interval, optionally at a chased age.
+    pub fn trigger_with_glide(&mut self, note: u128, origin: Option<(i16, u64)>) {
+        self.glide = PitchGlide::default();
         match &mut self.kernel {
-            Kernel::Tone(bank) => bank.reset(),
+            Kernel::Tone(bank) => {
+                bank.reset();
+                if let Some((interval, age)) = origin {
+                    self.glide = self.glide_timing.start(interval, age);
+                }
+            }
             Kernel::Noise { generator, .. } => {
                 generator.trigger(self.target.map_or(0, |id| id.as_u128()) ^ note);
             }
@@ -181,7 +211,7 @@ impl Oscillator {
 
     pub fn next_stereo_sample(&mut self) -> [f32; 2] {
         match &mut self.kernel {
-            Kernel::Tone(bank) => bank.sample(self.frequency, [0.0; 2]),
+            Kernel::Tone(bank) => bank.sample(self.glide.apply(self.frequency), [0.0; 2]),
             Kernel::Noise { generator, .. } => generator.render([0.0; 3]),
         }
     }
@@ -218,10 +248,11 @@ impl ModulationDestination for Oscillator {
             Kernel::Tone(bank) => {
                 // Bound the summed offset before exponentiation.
                 self.effective_offset = offset.clamp(-96.0, 96.0) as f32;
+                let base = self.glide.apply(self.frequency);
                 let frequency = if self.effective_offset == 0.0 {
-                    self.frequency
+                    base
                 } else {
-                    self.frequency * 2.0_f32.powf(self.effective_offset / 12.0)
+                    base * 2.0_f32.powf(self.effective_offset / 12.0)
                 };
                 let frequency = if self.output_pitch_ratio == 1.0 {
                     frequency

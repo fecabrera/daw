@@ -322,6 +322,7 @@ fn instrument(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Va
                     return Ok(json!({
                         "layerId": layer_id,
                         "units": layer.visible_units(),
+                        "oscillatorUnitId": (!layer.oscillators.is_empty()).then(|| module_id(layer.id, Component::Oscillators)),
                         "oscillatorIds": layer.oscillators.iter().map(|osc| osc.id).collect::<Vec<_>>(),
                         "noiseId": layer.noise.as_ref().map(|noise| noise.id),
                         "samplerId": layer.sampler.as_ref().map(|sampler| sampler.id),
@@ -437,6 +438,9 @@ fn source_kind(layer: &InstrumentLayerSettings) -> &'static str {
 fn component(settings: &InstrumentSettings, unit: Id) -> Result<(Id, Component)> {
     let mut matches = Vec::new();
     for layer in &settings.layers {
+        if !layer.oscillators.is_empty() && module_id(layer.id, Component::Oscillators) == unit {
+            matches.push((layer.id, Component::Oscillators));
+        }
         if layer.oscillators.iter().any(|osc| osc.id == unit) {
             matches.push((layer.id, Component::Oscillator(unit)));
         }
@@ -478,9 +482,10 @@ fn component(settings: &InstrumentSettings, unit: Id) -> Result<(Id, Component)>
     }
 }
 
-// These two modules have one slot per owner. Derive its address from the saved owner.
+// These modules have one slot per owner. Derive its address from the saved owner.
 fn module_id(owner: Id, module: Component) -> Id {
     let mask = match module {
+        Component::Oscillators => 0x7a6e_fc9a_6297_4d90_873a_c517_4edb_8ce2,
         Component::Amplitude => 0x223f_e1b0_b86a_08ee_b803_94b2_f806_b28c,
         Component::Macros => 0x4338_3da7_dca6_0763_a46a_8b9c_0663_42cb,
         _ => unreachable!("only single-slot modules have derived IDs"),

@@ -164,7 +164,7 @@ pub fn show_with_direction(
                                         );
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         body_height

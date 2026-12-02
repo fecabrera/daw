@@ -140,7 +140,6 @@ pub(crate) fn show(
         graph::WIDTH,
         egui::UiBuilder::new(),
         |ui| {
-            let start = ui.cursor().top();
             let (chart, _) = ui.allocate_exact_size(
                 Vec2::new(
                     graph::WIDTH - 2.0 * f32::from(layout::PANEL_MARGIN),
@@ -407,8 +406,7 @@ pub(crate) fn show(
                 bounds.preview = None;
                 bounds.threshold_preview = None;
             }
-            crate::multiband_compressor::footer_space(ui, start, dimensions.1);
-            rows::centered(ui, 18.0, |ui| rows::unit_label(ui, "Response"));
+            rows::unit_footer(ui, 18.0, |ui| rows::unit_label(ui, "Response"));
         },
     );
     bounds.section = section.response.rect;

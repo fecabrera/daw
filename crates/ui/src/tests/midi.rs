@@ -2229,6 +2229,53 @@ fn envelope_controls_edit_only_the_instrument_and_linear_retains_disabled_amount
 }
 
 #[test]
+fn oscillator_glide_knob_commits_one_unit_edit_on_release() {
+    use daw_unit_core::OscillatorGlide;
+
+    let (mut app, _, _, _) = fixture();
+    let ctx = context();
+    app.set_view_mode(ViewMode::Instrument, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let saved = |app: &DawUi| {
+        app.session.project.tracks[0]
+            .instrument
+            .as_ref()
+            .unwrap()
+            .layers[0]
+            .oscillator_glide
+    };
+    let amount = app.midi_editor.oscillator_glide_bounds;
+    assert!(amount.is_positive());
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let footer_y = |label| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => Some(text.pos.y),
+                _ => None,
+            })
+            .unwrap()
+    };
+    assert!((footer_y("Glide") - footer_y("Out")).abs() < 0.1);
+    let start = amount.center();
+    let end = start - Vec2::new(0.0, 20.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    assert_eq!(saved(&app), OscillatorGlide::default());
+    frame(&mut app, &ctx, vec![button(end, false)]);
+    let edited = saved(&app);
+    assert!(edited.glide_time_ms > 0);
+    app.perform_history_action(crate::HistoryAction::Undo, &ctx);
+    assert_eq!(saved(&app), OscillatorGlide::default());
+    app.perform_history_action(crate::HistoryAction::Redo, &ctx);
+    assert_eq!(saved(&app), edited);
+}
+
+#[test]
 fn oscillator_module_adds_sources_on_the_right_and_removes_the_target_through_its_menu() {
     for dark in [true, false] {
         let (mut app, track, _, _) = fixture();
@@ -7363,9 +7410,11 @@ fn oscillator_unit_level_occupies_the_last_column_and_edits_only_the_unit_output
         let output = app.midi_editor.oscillator_output_bounds;
         let knob = app.midi_editor.oscillator_level_bounds;
         let add = app.midi_editor.add_oscillator_strip_bounds;
+        let glide = app.midi_editor.oscillator_glide_strip_bounds;
         let source = app.midi_editor.oscillator_strip_bounds[0];
         assert!((output.width() - midi_editor::UNIT_STRIP_WIDTH).abs() < 0.1);
-        assert!((output.left() - add.right()).abs() < 0.1);
+        assert!((glide.left() - add.right()).abs() < 0.1);
+        assert!((output.left() - glide.right()).abs() < 0.1);
         assert!((output.top() - source.top()).abs() < 0.1);
         assert!((output.bottom() - source.bottom()).abs() < 0.1);
         assert!(

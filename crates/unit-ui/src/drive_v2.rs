@@ -207,7 +207,7 @@ pub fn show(
                                         bounds.controls[slot] = Some(response);
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         compact_height

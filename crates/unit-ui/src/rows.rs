@@ -11,6 +11,19 @@ pub fn centered<R>(
     )
 }
 
+/// Place the footer in the last row of a strip with a reserved minimum height.
+pub fn unit_footer<R>(
+    ui: &mut Ui,
+    height: f32,
+    content: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
+    let remaining = ui.min_rect().bottom() - height - ui.cursor().top();
+    if remaining > 0.0 {
+        ui.add_space(remaining);
+    }
+    centered(ui, height, content)
+}
+
 pub fn unit_label(ui: &mut Ui, name: &str) -> egui::Response {
     let label = ui.painter().layout_no_wrap(
         name.into(),

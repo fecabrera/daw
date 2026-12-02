@@ -95,7 +95,9 @@ fn lfo_panel_uses_shared_height_power_and_body_controls_in_both_themes() {
             panels::unit_height(false) - 2.0 * panels::UNIT_VERTICAL_MARGIN
         );
         let knobs = unit.inner.unwrap();
-        assert!(knobs.iter().flatten().all(|r| r.is_positive()));
+        assert!(knobs[..2].iter().flatten().all(|r| r.is_positive()));
+        assert!(knobs[2][..2].iter().all(|r| r.is_positive()));
+        assert_eq!(knobs[2][2], Rect::NOTHING);
         assert_eq!(knobs[0][0].center().y, knobs[1][0].center().y);
         let phase = knobs[0][1].center();
         draw(

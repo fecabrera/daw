@@ -130,7 +130,7 @@ pub fn show(
                                             row(ui, settings, column, index, markers);
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         body_height

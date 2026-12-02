@@ -23,8 +23,10 @@ For each voice and oscillator:
 
 ```text
 modulation offset = sum(source value × signed semitone amount × source enable weight)
-frequency = base MIDI/transpose frequency × 2^(smoothed offset / 12)
+frequency = base MIDI/transpose frequency × glide ratio × 2^(smoothed offset / 12)
 ```
+
+The [oscillator glide](../instruments/midi-patterns.md#oscillator-glide) ratio follows the note's own ramp. Pitch, Cents, and unison tuning compose with that ramp. Pitch telemetry continues to report tuning and modulation without the note's glide offset.
 
 The shared resolver filters routes by parameter and destination ID and reads cached source values. Reading pitch routes does not advance a source again. Unassigned, missing, disabled, and invalid runtime sources contribute neutral modulation. A source's unipolar or bipolar range determines its signed contribution. Equal opposite amounts on the same source cancel.
 

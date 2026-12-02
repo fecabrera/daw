@@ -531,6 +531,63 @@ For Basic waveforms, the portable oscillator prepares one backend per internal v
 Source and Out Cents compose with coarse Pitch and shared Pitch modulation. Pitch routes remain addressed by source UUID and apply equally to all internal voices. Cents and Width are typed modulation destinations through the [shared oscillator contract](../modulation/oscillator-pitch.md#cents-and-width-modulation--2026-11-09); Detune remains a base control. Continuous edits use 5 ms ramps and compatible phase/history transfer without callback allocation. Unison voice-count changes use prepared renderer replacement and the existing output transition. Reset and seek retain deterministic phases. The legacy mono source adapter averages the stereo output; the stereo source API and modulation destination expose stereo.
 
 
+### Oscillator glide
+
+The Glide strip beside Out has one time knob and uses the shared strip
+footer. Each Oscillator unit saves one whole-millisecond duration from 0
+to 1,000 for all its tonal sources. The default is zero (Off). Dragging
+the knob commits one instrument edit on release. Noise ignores glide.
+Whole-unit transfers to an empty destination carry the Glide time. A
+source strip uses the time set on its containing unit.
+
+When loading an earlier save, use the saved unit time. If there is no unit
+setting, use the first nonzero time saved on a source. Ignore legacy mode
+and rate fields. The next save stores only the time on the unit.
+
+The ramp moves linearly in semitones over the configured duration. Resolve
+the duration at the project sample rate, rounded to the nearest frame with
+a minimum of one. Zero duration or interval takes the direct pitch path.
+The ramp runs before tuning, modulation, and unison. A settings edit
+affects later attacks. The active ramp keeps its original duration through
+release and compatible render updates.
+
+Arrangement playback and export pair the current onset group with the last
+distinct onset group in the clip pass. On a clip repeat, pair the first
+onset with the last onset in the preceding pass. Use the visible portion
+of a partial first pass. Precompute repeat pairs so indexed chase uses the
+same references.
+
+When two MIDI clips touch on the same track, pair the first visible onset
+in the second clip with the last visible onset in the first clip. Use the
+scheduled clip bounds, including trim, stretch, and repeat phase. A gap,
+muted clip, or clip without visible onsets breaks this connection. Prepare
+these pairs for playback, export, and indexed chase.
+
+On a transport wrap, pair the first new onset on each MIDI track with the
+last onset played on that track within the loop during the preceding pass.
+Keep that reference across gaps and clip boundaries. When the preceding
+pass has no onset, the first note or chord starts at its own pitch. Prepare
+pairing storage off the audio thread.
+
+Group attacks by stretched reference frame. Pair pitches in ascending
+order. When the group sizes differ, choose the nearest available pitch
+for each note in the smaller group while leaving room for the remaining
+pairs. Unmatched notes start at
+their own pitch. Rests preserve the previous group. Apply each clip's
+transpose and clamp both pitches before calculating the interval. Indexed
+chase initializes the ramp at the note's elapsed age with
+the normal restart phase. Fast seek uses the score reference for later
+attacks. Isolated auditions and fixed-pitch Beat triggers start at their
+target pitch.
+
+Live MIDI groups accepted note-ons from each target's first attack through
+25 ms later, using the input timestamps in project-rate frames. Each
+attack starts immediately. It uses the nearest unused distinct pitch from
+the previous group, with ties going to the lower pitch. Untimestamped
+attacks use separate groups. Arrangement attacks and releases leave this
+history alone. Compatible live handoff preserves it. Reset and live-route
+release clear it.
+
 ### Noise waveforms
 
 Save White noise, Pink noise, and Brown noise as `white_noise`, `pink_noise`,

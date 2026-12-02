@@ -70,7 +70,7 @@ pub fn show(
                         return;
                     }
                     if !compact {
-                        for row in 0..3 {
+                        for row in 0..if section == 0 { 1 } else { 3 } {
                             let mut control = |ui: &mut Ui, s: &mut Settings| match (section, row) {
                                 (1, 0) => {
                                     let r = ui.add_enabled(
@@ -120,10 +120,6 @@ pub fn show(
                                     b.controls[3] = r.rect;
                                     r
                                 }
-                                (0, 1) | (0, 2) => ui.allocate_response(
-                                    egui::vec2(ui.available_width(), knobs::CHOICE_SIZE),
-                                    egui::Sense::hover(),
-                                ),
                                 (4, 1) => {
                                     let r = ui.add_enabled(
                                         true,
@@ -162,14 +158,14 @@ pub fn show(
                                 }
                                 _ => unreachable!(),
                             };
-                            if matches!((section, row), (0, 0) | (0, 1) | (0, 2)) {
+                            if section == 0 {
                                 control(ui, s);
                             } else {
                                 knobs::row(ui, s, knobs::CHOICE_SIZE, control);
                             }
                         }
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             height

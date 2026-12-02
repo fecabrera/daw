@@ -1926,6 +1926,17 @@ impl Renderer {
         attack: Option<(u8, u8)>,
         channel: Option<u8>,
     ) -> bool {
+        self.live_midi_note_at(token, attack, channel, None)
+    }
+
+    /// Deliver an input event with its timestamp in project-rate audio clock frames.
+    pub fn live_midi_note_at(
+        &mut self,
+        token: Id,
+        attack: Option<(u8, u8)>,
+        channel: Option<u8>,
+        onset: Option<u64>,
+    ) -> bool {
         let mut ready = true;
         for (track, runtime) in self.plan.project.tracks.iter().zip(&mut self.midi) {
             let Some(runtime) = runtime else { continue };
@@ -1934,7 +1945,7 @@ impl Renderer {
                 continue;
             }
             runtime.set_live_tempo(self.clock.tempo_at(self.playhead));
-            ready &= runtime.live_note(token, attack, options.monitor);
+            ready &= runtime.live_note_at(token, attack, options.monitor, onset);
         }
         ready
     }

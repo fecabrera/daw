@@ -93,6 +93,9 @@ pub(super) fn unit(
                                                 for (row, bounds) in
                                                     bounds[strip].iter_mut().enumerate()
                                                 {
+                                                    if strip == 2 && row == 2 {
+                                                        break;
+                                                    }
                                                     if strip == 2 && row == 1 {
                                                         *bounds = modulation_panel::selector_row(ui, "Mode", |ui| restart_mode(ui, &mut lfo.settings.restart)).rect;
                                                         continue;
@@ -156,7 +159,6 @@ pub(super) fn unit(
                                                                 lfo_controls::RateModulation { marker: rate_marker.as_ref(), open: &mut lfo.modulation_open, tempo: controls.tempo },
                                                             ),
                                                             (2, 0) => ui.add(Knob::new(&mut s.depth, crate::parameter_knobs::destination(daw_core::ModulationParameter::LfoDepth)).modulated(depth_marker.as_ref(), &mut lfo.modulation_open)),
-                                                            (2, _) => ui.allocate_exact_size(egui::Vec2::new(ui.available_width(), knobs::CHOICE_SIZE), egui::Sense::hover()).1,
                                                             _ => ui.add(Knob::new(
                                                                 &mut s.smooth_ms,
                                                                 KnobSpec::new(
@@ -176,7 +178,7 @@ pub(super) fn unit(
                                                     .rect;
                                                 }
                                             }
-                                            rows::centered(
+                                            rows::unit_footer(
                                                 ui,
                                                 if compact {
                                                     envelope_panel::body_height(true)

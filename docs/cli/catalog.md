@@ -185,6 +185,7 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
 - Instrument owners are `track:TRACK_UUID` or `subtrack:SUBTRACK_UUID`.
   Use `instrument.layer.list` to find a layer. Component listings show the
   stable IDs of oscillator strips, envelopes, LFOs and sample sources.
+  `oscillatorUnitId` addresses the whole Oscillator unit.
 - Effect owners are `master`, `track:TRACK_UUID`, `subtrack:SUBTRACK_UUID`,
   or `layer:OWNER_UUID:LAYER_UUID` for a regular layer. Hosted instrument
   sources use `source:OWNER_UUID:LAYER_UUID`.
@@ -197,6 +198,8 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
   Child controls use dotted keys, with saved IDs for effect bands. Use the
   given JSON type for numbers and booleans. Use plain text for enum values.
   Each unit checks its numeric bounds and enum choices during the edit.
+- On the Oscillator unit, set `glide_time_ms` to a whole millisecond from
+  0 to 1,000. Zero turns Glide off.
 - Modulation sources use `LAYER_UUID:PROVIDER_UUID`. Destinations use
   `UNIT_UUID:PARAMETER[:TARGET_UUID]`, with the target ID for a band or other
   repeated control. Amounts use the destination's own units and bounds.

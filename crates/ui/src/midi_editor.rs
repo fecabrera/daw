@@ -163,6 +163,10 @@ pub(super) struct MidiEditor {
     #[cfg(test)]
     pub(crate) oscillator_output_cents_bounds: Rect,
     #[cfg(test)]
+    pub(crate) oscillator_glide_bounds: Rect,
+    #[cfg(test)]
+    pub(crate) oscillator_glide_strip_bounds: Rect,
+    #[cfg(test)]
     pub(crate) oscillator_power_bounds: Vec<Rect>,
     #[cfg(test)]
     pub(crate) add_oscillator_bounds: Rect,
@@ -253,6 +257,10 @@ impl Default for MidiEditor {
             oscillator_controls: Vec::new(),
             #[cfg(test)]
             oscillator_output_cents_bounds: Rect::NOTHING,
+            #[cfg(test)]
+            oscillator_glide_bounds: Rect::NOTHING,
+            #[cfg(test)]
+            oscillator_glide_strip_bounds: Rect::NOTHING,
             #[cfg(test)]
             oscillator_power_bounds: Vec::new(),
             #[cfg(test)]

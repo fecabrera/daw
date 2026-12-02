@@ -64,7 +64,7 @@ impl DawUi {
                             |ui| {
                                 ui.spacing_mut().item_spacing.y = f32::from(theme::TOOLBAR_PADDING);
                                 if !compact {
-                                    for row in 0..3 {
+                                    for row in 0..if column == 0 { 3 } else { 2 } {
                                         let parameter = match (column, row) {
                                             (0, 1) => Some(P::NoiseColor),
                                             (1, 0) => Some(P::NoiseLevel),
@@ -163,7 +163,7 @@ impl DawUi {
                                         }
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         envelope_panel::body_height(true)

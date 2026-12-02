@@ -1,6 +1,6 @@
 use crate::{icons, knobs, modulation_panel, panels, rows};
 use daw_core::AmplitudeSettings;
-use egui::{Ui, Vec2};
+use egui::Ui;
 pub(super) struct Unit {
     pub panel: panels::UnitResponse<Option<crate::envelope_panel::Body>>,
     pub split: bool,
@@ -85,14 +85,8 @@ pub(super) fn unit(
                                                 .modulated(marker.as_ref(), &mut s.modulation_open),
                                             )
                                         });
-                                        for _ in 0..2 {
-                                            ui.allocate_exact_size(
-                                                Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
-                                                egui::Sense::hover(),
-                                            );
-                                        }
                                     }
-                                    rows::centered(
+                                    rows::unit_footer(
                                         ui,
                                         if compact {
                                             crate::envelope_panel::body_height(true)

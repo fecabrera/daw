@@ -704,6 +704,8 @@ impl DawUi {
                                                                 self.midi_editor.oscillator_strip_bounds.clear();
             self.midi_editor.oscillator_controls.clear();
             self.midi_editor.oscillator_output_cents_bounds = Rect::NOTHING;
+            self.midi_editor.oscillator_glide_bounds = Rect::NOTHING;
+            self.midi_editor.oscillator_glide_strip_bounds = Rect::NOTHING;
                                                                 self.midi_editor.oscillator_power_bounds.clear();
                                                                 self.midi_editor.oscillator_panel_bounds = Rect::NOTHING;
                                                             }
@@ -1736,6 +1738,7 @@ impl DawUi {
             oscillator_level_db: level,
             oscillator_pitch_semitones: output_pitch,
             oscillator_cents: output_cents,
+            oscillator_glide: glide,
             oscillator_collapsed: collapsed,
             ..
         } = layer;
@@ -1748,6 +1751,8 @@ impl DawUi {
             self.midi_editor.oscillator_bounds.clear();
             self.midi_editor.oscillator_controls.clear();
             self.midi_editor.oscillator_output_cents_bounds = Rect::NOTHING;
+            self.midi_editor.oscillator_glide_bounds = Rect::NOTHING;
+            self.midi_editor.oscillator_glide_strip_bounds = Rect::NOTHING;
             self.midi_editor.oscillator_strip_bounds.clear();
             self.midi_editor.oscillator_power_bounds.clear();
             self.midi_editor.oscillator_level_bounds = Rect::NOTHING;
@@ -1826,7 +1831,7 @@ impl DawUi {
                                                     });
                                                 }
                                                 responses.push(
-                                                    crate::rows::centered(
+                                                    crate::rows::unit_footer(
                                                         ui,
                                                         if compact {
                                                             strip_height
@@ -1907,6 +1912,30 @@ impl DawUi {
                         self.midi_editor.add_oscillator_strip_bounds = add_strip.response.rect;
                     }
                     add = add_strip.inner.clicked();
+                    let has_tonal_source = oscillators.iter().any(|source| source.waveform.noise_type().is_none());
+                    let glide_strip = ui.scope_builder(egui::UiBuilder::new()
+                        .id_salt(("oscillator-glide", track, layer_id))
+                        .sense(Sense::click_and_drag()), |ui| {
+                        panels::unit_strip(ui, strip_height, egui::UiBuilder::new(), |ui| {
+                            let control = if compact {
+                                Rect::NOTHING
+                            } else {
+                                knobs::row(ui, &mut glide.glide_time_ms, knobs::CHOICE_SIZE, |ui, millis| {
+                                    ui.add_enabled_ui(has_tonal_source, |ui| {
+                                        crate::oscillator_controls::glide_time(ui, millis)
+                                    }).inner
+                                }).rect
+                            };
+                            rows::unit_footer(ui, if compact { strip_height } else { icons::COMPACT_BUTTON_SIZE }, |ui| rows::unit_label(ui, "Glide"));
+                            control
+                        }).inner.inner
+                    });
+                    self.start_installed_component_drag(ui, &glide_strip.response, &[glide_strip.inner], track, layer_id, daw_core::InstrumentComponent::Oscillators);
+                    #[cfg(test)]
+                    {
+                        self.midi_editor.oscillator_glide_bounds = glide_strip.inner;
+                        self.midi_editor.oscillator_glide_strip_bounds = glide_strip.response.rect;
+                    }
                     let level_routes: Vec<_> = routes.iter().filter(|r| r.target.is_none()).copied().collect();
                     let live = self.output.as_ref().and_then(|o| o.modulation_snapshot(daw_engine::ModulationTarget::OscillatorLevel { track, layer: layer_id }))
                         .map_or([None; 6], |v| std::array::from_fn(|i| v[i].is_finite().then_some(v[i])));
@@ -1937,7 +1966,7 @@ impl DawUi {
                                         });
                                     }
                                 }
-                                rows::centered(ui, if compact { strip_height } else { icons::COMPACT_BUTTON_SIZE }, |ui| rows::unit_label(ui, "Out"));
+                                rows::unit_footer(ui, if compact { strip_height } else { icons::COMPACT_BUTTON_SIZE }, |ui| rows::unit_label(ui, "Out"));
                         });
                     });
 

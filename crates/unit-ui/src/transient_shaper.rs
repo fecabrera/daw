@@ -49,7 +49,7 @@ pub fn show(
                     let chart = spectrum_graph::chart(ui, height, false);
                     gain_preview(ui, chart, settings);
                 }
-                rows::centered(ui, footer_height, |ui| {
+                rows::unit_footer(ui, footer_height, |ui| {
                     rows::unit_label(ui, "Gain preview")
                         .on_hover_text("Illustrative gain change on example hits")
                 });
@@ -123,7 +123,7 @@ pub fn show(
                         );
                     }
                 }
-                rows::centered(ui, footer_height, |ui| rows::unit_label(ui, name));
+                rows::unit_footer(ui, footer_height, |ui| rows::unit_label(ui, name));
             });
             sections[column + 1] = strip.response.rect;
             if name == "Out" && !compact {

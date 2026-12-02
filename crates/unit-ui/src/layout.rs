@@ -162,6 +162,55 @@ mod tests {
     use super::*;
 
     #[test]
+    fn strip_footers_stay_at_the_bottom_with_zero_to_three_controls() {
+        let ctx = egui::Context::default();
+        crate::fonts::configure(&ctx);
+        crate::theme::configure(&ctx);
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    Vec2::new(800.0, 500.0),
+                )),
+                ..Default::default()
+            },
+            |ui| {
+                for compact in [false, true] {
+                    let height = if compact {
+                        COMPACT_BUTTON_SIZE
+                    } else {
+                        unit_control_height()
+                    };
+                    ui.horizontal_top(|ui| {
+                        ui.spacing_mut().item_spacing.y = f32::from(crate::theme::TOOLBAR_PADDING);
+                        let mut baseline = None;
+                        for controls in 0..=3 {
+                            let strip = unit_strip(ui, height, egui::UiBuilder::new(), |ui| {
+                                if !compact {
+                                    for _ in 0..controls {
+                                        ui.allocate_space(Vec2::splat(crate::knobs::CHOICE_SIZE));
+                                    }
+                                }
+                                crate::rows::unit_footer(ui, COMPACT_BUTTON_SIZE, |ui| {
+                                    crate::rows::unit_label(ui, "Footer")
+                                })
+                            });
+                            let footer = strip.inner.inner;
+                            assert_eq!(
+                                footer.response.rect.bottom(),
+                                strip.response.rect.bottom() - f32::from(PANEL_MARGIN),
+                            );
+                            let y = footer.inner.rect.center().y;
+                            assert_eq!(y, *baseline.get_or_insert(y));
+                        }
+                    });
+                }
+            },
+        );
+        output.textures_delta.clear();
+    }
+
+    #[test]
     fn strip_cards_keep_geometry_and_use_borderless_rounded_panel_surfaces() {
         for (base, palette) in [
             (egui::Theme::Dark, crate::theme::DARK),

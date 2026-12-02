@@ -1,6 +1,32 @@
-//! Compact joined Unison/Detune input; host settings/history own publication.
+//! Oscillator controls with staged edits for host settings and history.
 use super::*;
 use daw_core::OscillatorUnison;
+use daw_unit_core::MAX_OSCILLATOR_GLIDE_TIME_MS;
+
+pub(super) fn glide_time(ui: &mut egui::Ui, millis: &mut u16) -> egui::Response {
+    let format = |value| {
+        if value == 0.0 {
+            "Off".into()
+        } else {
+            format!("{value:.0} ms")
+        }
+    };
+    let mut value = f32::from(*millis);
+    let spec = knobs::KnobSpec::new(
+        "Oscillator glide time",
+        0.0..=f32::from(MAX_OSCILLATOR_GLIDE_TIME_MS),
+        0.0,
+        1.0,
+    )
+    .stepped(1.0)
+    .format(format)
+    .value_label(format);
+    let (response, _) = rows::staged_input(ui, "glide-time", &mut value, |ui, draft| {
+        ui.add(knobs::Knob::new(draft, spec))
+    });
+    *millis = value as u16;
+    response
+}
 
 /// Single-strip input footprint, centered over a standard knob column.
 pub(super) fn input_bounds(rect: Rect) -> Rect {

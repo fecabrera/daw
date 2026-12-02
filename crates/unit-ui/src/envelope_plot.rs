@@ -379,7 +379,7 @@ pub fn show(
                 }
             }
             if !compact {
-                rows::centered(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
+                rows::unit_footer(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
                     rows::unit_label(ui, "Shape")
                 });
             }

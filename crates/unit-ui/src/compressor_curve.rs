@@ -192,7 +192,6 @@ pub fn show_with_direction(
             spectrum_graph::WIDTH,
             egui::UiBuilder::new(),
             |ui| {
-                let start = ui.cursor().top();
                 let chart = spectrum_graph::chart(ui, height, compact);
                 let plot = if compact {
                     chart.shrink2(spectrum_graph::COMPACT_PLOT_INSET)
@@ -341,10 +340,7 @@ pub fn show_with_direction(
                     drag = None;
                     bounds.preview = None;
                 }
-                ui.add_space(
-                    (height - layout::COMPACT_BUTTON_SIZE - (ui.cursor().top() - start)).max(0.0),
-                );
-                rows::centered(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
+                rows::unit_footer(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
                     rows::unit_label(ui, "Curve").on_hover_text("Input/output curve")
                 });
             },

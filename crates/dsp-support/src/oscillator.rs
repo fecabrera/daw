@@ -2,6 +2,9 @@
 use crate::ramps::ModulationRamp;
 use fundsp::prelude32::*;
 
+mod glide;
+pub use glide::{GlideTiming, PitchGlide};
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Waveform {
     Sine,

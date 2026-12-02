@@ -535,7 +535,7 @@ fn show_inner(
         }
         // The normal item gap already separates the graph from its footer.
         if !compact {
-            rows::centered(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
+            rows::unit_footer(ui, layout::COMPACT_BUTTON_SIZE, |ui| {
                 rows::unit_label(ui, "Response")
             });
         }

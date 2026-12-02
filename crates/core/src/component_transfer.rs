@@ -507,6 +507,7 @@ fn transfer_oscillators(
         })
         .copied()
         .collect();
+    let glide = source.oscillator_glide;
     let shell = (
         source.oscillator_enabled,
         source.oscillator_level_db,
@@ -524,6 +525,7 @@ fn transfer_oscillators(
     let destination = i.layers.iter_mut().find(|l| l.id == to).unwrap();
     if destination.oscillators.is_empty() {
         if whole_unit {
+            destination.oscillator_glide = glide;
             destination
                 .oscillator_modulations
                 .retain(|r| r.target.is_some());

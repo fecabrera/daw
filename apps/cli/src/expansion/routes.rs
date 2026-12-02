@@ -973,7 +973,7 @@ pub(super) const ROUTES: &[Route] = &[
         params: &[
             argument("owner", Text, true, false),
             argument("unit", Id, true, false),
-            argument("to-layer", Text, true, false),
+            argument("to-layer", Selector, true, false),
             argument("before", Text, true, false),
         ],
     },
@@ -985,7 +985,7 @@ pub(super) const ROUTES: &[Route] = &[
         params: &[
             argument("owner", Text, true, false),
             argument("unit", Id, true, false),
-            argument("to-layer", Text, true, false),
+            argument("to-layer", Selector, true, false),
             argument("before", Text, true, false),
         ],
     },

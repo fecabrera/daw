@@ -43,7 +43,7 @@
 
 - Two-column unit strips use one shared horizontal gap between the control columns and the same gap at both outer edges, as in OTT. Do not join two independently padded 90-point strips. Reuse `panels::unit_columns`, `unit_column_gap`, and `unit_columns_width`: with the current 52-point controls and 90-point single strips, the gap is 19 points and the two-column strip is 161 points wide. Keep one centered footer, standard outer panel padding and full-height outer dividers, with no divider between columns. This is the standard for current and future double-width strips.
 
-- Unit footer Power/label pairs reuse `rows::power_label` for button size, gap, alignment, and text style. Effects units use `PanelStyle::unit_in_lane` to share the single status separator.
+- The default unit strip layout pins the footer label to the bottom of the strip. Use `rows::unit_footer` to fill unused space above the footer and align it with adjacent strips. Render only the needed control rows before the footer. Unit footer Power/label pairs reuse `rows::power_label` for button size, gap, alignment, and text style. Effects units use `PanelStyle::unit_in_lane` to share the single status separator.
 
 ## Level meters
 

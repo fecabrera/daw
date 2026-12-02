@@ -89,9 +89,6 @@ pub struct Controls<'a> {
     pub reductions: &'a [meters::GainReduction<'a>],
     pub add_enabled: bool,
 }
-pub(crate) fn footer_space(ui: &mut Ui, start: f32, height: f32) {
-    ui.add_space((height - 18.0 - (ui.cursor().top() - start)).max(0.0));
-}
 
 fn ranges(
     ui: &mut Ui,
@@ -102,7 +99,6 @@ fn ranges(
     let (compact, height) = dimensions;
     bounds.ranges =
         panels::unit_strip(ui, height, egui::UiBuilder::new().id_salt("ranges"), |ui| {
-            let start = ui.cursor().top();
             if !compact {
                 egui::ScrollArea::vertical()
                     .id_salt("crossovers")
@@ -148,9 +144,8 @@ fn ranges(
                             bounds.crossovers.push(response.rect);
                         }
                     });
-                footer_space(ui, start, height);
             }
-            rows::centered(ui, if compact { height } else { 18.0 }, |ui| {
+            rows::unit_footer(ui, if compact { height } else { 18.0 }, |ui| {
                 rows::unit_label(ui, "Split");
             });
         })
@@ -207,7 +202,6 @@ fn band(
                     .id_salt(s.id)
                     .sense(egui::Sense::click_and_drag()),
                 |ui| {
-                    let start = ui.cursor().top();
                     ui.spacing_mut().item_spacing.y = GAP;
                     if !compact {
                         panels::unit_columns(ui, 2, |ui, column| {
@@ -306,9 +300,8 @@ fn band(
                                 );
                             }
                         });
-                        footer_space(ui, start, height);
                     }
-                    rows::centered(ui, if compact { height } else { 18.0 }, |ui| {
+                    rows::unit_footer(ui, if compact { height } else { 18.0 }, |ui| {
                         ui.spacing_mut().item_spacing.x = 4.0;
                         let width = (ui.available_width() - 26.0).max(0.0);
                         b.power = ui
@@ -396,7 +389,6 @@ fn output(
 ) {
     let (compact, height) = dimensions;
     b.output = panels::unit_strip(ui, height, egui::UiBuilder::new().id_salt("out"), |ui| {
-        let start = ui.cursor().top();
         if !compact {
             for (i, p) in [P::Level, P::DryWet].into_iter().enumerate() {
                 b.output_knobs[i] = knobs::row(ui, s, knobs::CHOICE_SIZE, |ui, s| {
@@ -412,9 +404,8 @@ fn output(
                 })
                 .rect;
             }
-            footer_space(ui, start, height);
         }
-        rows::centered(ui, if compact { height } else { 18.0 }, |ui| {
+        rows::unit_footer(ui, if compact { height } else { 18.0 }, |ui| {
             rows::unit_label(ui, "Out");
         });
     })

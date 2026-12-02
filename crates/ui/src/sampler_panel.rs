@@ -214,7 +214,7 @@ impl DawUi {
                             ui.set_width(270.0);
                             ui.set_min_height(envelope_panel::body_height(compact));
                             if compact {
-                                rows::centered(ui, envelope_panel::body_height(true), |ui| {
+                                rows::unit_footer(ui, envelope_panel::body_height(true), |ui| {
                                     rows::unit_label(
                                         ui,
                                         s.input
@@ -425,14 +425,8 @@ impl DawUi {
                                         .modulated(marker.as_ref(), &mut s.modulation_open)),
                                 )
                                 .rect;
-                                for _ in 0..2 {
-                                    ui.allocate_exact_size(
-                                        Vec2::new(ui.available_width(), knobs::CHOICE_SIZE),
-                                        Sense::hover(),
-                                    );
-                                }
                             }
-                            rows::centered(
+                            rows::unit_footer(
                                 ui,
                                 if compact {
                                     envelope_panel::body_height(true)

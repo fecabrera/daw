@@ -169,9 +169,6 @@ pub(super) fn show(
                                 });
                             });
                         }
-                        if !compact {
-                            control_slot(ui, |_| {});
-                        }
                         footer(ui, "Plugin", compact).on_hover_text(if !available {
                             "Plugin unavailable. Its saved state is retained."
                         } else if settings.state.is_none() {
@@ -219,8 +216,6 @@ pub(super) fn show(
                                             revision = revision.saturating_add(1);
                                             p.edit_revision = revision;
                                         }
-                                    } else {
-                                        control_slot(ui, |_| {});
                                     }
                                 }
                             }
@@ -291,7 +286,7 @@ fn control_slot(ui: &mut Ui, body: impl FnOnce(&mut Ui)) {
     );
 }
 fn footer(ui: &mut Ui, label: &str, compact: bool) -> egui::Response {
-    daw_unit_ui::rows::centered(
+    daw_unit_ui::rows::unit_footer(
         ui,
         if compact {
             crate::envelope_panel::body_height(true)
@@ -524,13 +519,10 @@ fn pcm_inputs(ui: &mut Ui, settings: &mut HostedSettings, compact: bool) {
                             daw_unit_ui::knobs::CHOICE_SIZE,
                             |ui, value| ui.add(daw_unit_ui::knobs::Knob::new(value, spec)),
                         );
-                    } else {
-                        control_slot(ui, |_| {});
-                        control_slot(ui, |_| {});
                     }
                 }
                 if let Some(route) = settings.audio_inputs.iter_mut().find(|r| r.port == key) {
-                    daw_unit_ui::rows::centered(
+                    daw_unit_ui::rows::unit_footer(
                         ui,
                         if compact {
                             crate::envelope_panel::body_height(true)

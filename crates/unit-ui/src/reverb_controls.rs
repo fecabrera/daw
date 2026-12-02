@@ -76,7 +76,7 @@ impl FilterStrip<'_> {
             );
             bounds[2] = filter_slope(ui, self.slope, *self.enabled, slope_label).rect;
         }
-        rows::centered(
+        rows::unit_footer(
             ui,
             if compact {
                 height

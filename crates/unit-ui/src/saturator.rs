@@ -42,7 +42,7 @@ pub fn show(
      ui.set_width(UNIT_STRIP_WIDTH-2.0*f32::from(PANEL_MARGIN));
      ui.set_min_height(if compact {compact_height} else {crate::layout::unit_control_height()});
      if !compact { for row in 0..3 { let index=column*3+row;
-      if index==5 { knobs::row(ui,settings,knobs::CHOICE_SIZE,|ui,_| ui.allocate_response(Vec2::splat(knobs::CHOICE_SIZE),egui::Sense::hover())); continue; }
+      if index==5 { break; }
 
       let control=|ui:&mut Ui,s:&mut SaturatorSettings| {
        match index {
@@ -65,7 +65,7 @@ pub fn show(
       bounds.knobs[index]=response.rect;
       bounds.controls[slot]=Some(response);
      }}
-     rows::centered(ui,if compact {compact_height} else {COMPACT_BUTTON_SIZE},|ui| {rows::unit_label(ui,name);});
+     rows::unit_footer(ui,if compact {compact_height} else {COMPACT_BUTTON_SIZE},|ui| {rows::unit_label(ui,name);});
     });
   })).inner.response.rect;
   bounds.sections[column]=strip;

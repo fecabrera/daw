@@ -2,6 +2,153 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Oscillator Glide between touching MIDI clips, 2026-12-01
+
+With the transport loop off, the playback test checked Glide between
+touching clips and a reset across a gap. Playback, continuous export, and
+range rendering matched at the tested clip entry. The playback callback
+allocated no memory. The engine test checked chord pairing across a boundary
+with clipped repeat passes and clip transpose.
+
+The debug and release workspace runs each passed 3,932 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Formatting, strict Clippy, and CLI smoke checks passed. The rebuilt local
+macOS release bundle passed signature verification. Native listening and
+hardware MIDI remain unverified.
+
+## Oscillator Glide across loop boundaries, 2026-12-01
+
+The playback regression checked Glide at MIDI clip repeats and transport
+wraps, with zero callback allocations. The clip-repeat range render
+matched continuous playback. Engine tests covered a trimmed first pass
+and transport chord pairing across gaps and clips with different transpose
+settings.
+
+The debug and release workspace runs each passed 3,929 tests and found one
+test fixture with an invalid clip length. After correcting the fixture,
+the complete engine unit suite passed all 71 tests in both profiles. Both
+workspace runs ignored 25 tests and excluded 22 native Audio Unit
+registration tests. The release run used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Formatting, strict Clippy, and CLI smoke checks passed. The rebuilt local
+macOS release bundle passed signature verification. Native listening and
+hardware MIDI remain unverified.
+
+## Time-only oscillator glide, 2026-12-01
+
+The Glide knob test checked one edit on release, Undo and Redo, and
+alignment with the Out footer. The storage test checked legacy unit and
+source saves, including a Rate-only save that opens with Glide off. The
+CLI test checked the time control, copying, reset, and rejected edits.
+The DSP and engine tests checked fixed-duration ramps at all six project
+sample rates, live note handoff, and playback and export parity without
+allocations in the tested playback callback.
+
+The debug and release workspace runs each passed 3,927 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Formatting, strict workspace Clippy, and CLI smoke checks passed. The
+local macOS release bundle passed signature verification. Native UI and
+hardware MIDI remain unverified.
+
+## Bottom-pinned strip footers, 2026-12-01
+
+The shared strip test checks equal footer baselines and bottom padding for
+zero through three controls in expanded strips and for compact strips.
+The Glide regression checks the footer against Out without a placeholder
+control. Auto-filter and LFO regressions check the positions of their
+remaining controls and verify that the unused row has no control bounds.
+
+The initial workspace runs used three outdated test fixtures. Two expected
+placeholder bounds and the new footer test lacked font setup. After those
+fixtures were corrected, the debug and release UI suites each passed
+1,237 tests and ignored three. Strict workspace Clippy and macOS bundle
+signature verification passed. Native visual checks remain unverified.
+
+## Glide rate, chord pairing, and strip alignment, 2026-12-01
+
+The previous Rate scale completed a two-semitone glide at 100% in about
+1.7 ms. The updated scale takes about 17 ms at 100% and 53 ms at 50%.
+Rate and Time ramp tests ran at all six project sample rates.
+
+The arrangement regression used distinct starting pitches for two notes
+in the same chord. It also checked trim, chase age, and two tonal sources
+an octave apart. The live MIDI regression sent staggered timestamped attacks
+and checked each new voice against its matched pitch without delaying
+admission. The output MIDI input suite passed all ten tests. The existing
+playback and exact-range render check passed in both modes with no
+allocations in the tested playback callbacks.
+
+The desktop regression checked Rate and Time edits, Undo/Redo, and the
+Glide and Out footer positions. The rebuilt macOS release app passed
+signature verification. Formatting, strict workspace Clippy, and CLI smoke
+checks passed. Debug and release workspace runs each passed 3,926 tests and
+ignored 25, with 22 native Audio Unit registration cases excluded. Native
+listening and hardware MIDI remain unverified.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+## Oscillator unit Glide knob, 2026-12-01
+
+The desktop regression checked the shared Glide knob beside Out. Dragging
+saved one edit on release, Undo/Redo restored the amount, and switching the
+mode by keyboard kept the other amount. The storage test migrated earlier
+per-source settings and confirmed that the next save stores them on the unit.
+The arrangement chase test checked that two tonal sources an octave apart
+use the same glide while retaining their tuning interval.
+
+The CLI test verified that the whole unit carries Glide when copied to an
+empty layer. A two-source CLI project exported distinct Float32 WAVs for
+Off, Rate, and Time. A repeated Rate export matched byte for byte.
+
+The debug and release workspace runs found one layout regression apiece.
+The corrected layout keeps Out as the last column. The debug and release
+desktop suites then each passed 1,149 tests and ignored three. Strict
+workspace Clippy, CLI smoke checks, and macOS bundle signature verification
+passed.
+Native listening and hardware MIDI remain unverified for this change.
+
+## Oscillator glide DSP and initial controls, 2026-12-01
+
+The glide ramp tests checked Rate and Time at all six project sample rates,
+both directions, zero and equal-pitch bypass, and a chase into the ramp. The
+arrangement test checked how a chord shares the previous onset and how a
+trimmed pass excludes an earlier note. The live handoff test retained the
+current ramp, applied the new mode on the next attack, and cleared the
+reference when the live route closed.
+
+Both modes changed the second note without changing the first note's playback.
+Arrangement playback and exact offline ranges matched the continuous render.
+The tested playback callback allocated no memory. Storage and CLI tests
+covered legacy defaults, both amounts across mode switches, resets to zero,
+and rejection of invalid edits without changing the saved project. An
+automated desktop test exercised mode selection, dragging, confirmed text
+entry, and Undo/Redo through the oscillator source menu.
+Float32 WAV exports from a temporary CLI project differed across Off,
+Rate, and Time. A repeated Rate export matched byte for byte.
+
+Formatting, strict workspace Clippy, and CLI smoke checks passed. The debug
+and release workspace suites each passed 3,925 tests and ignored 25. Both
+suites excluded 22 native Audio Unit registration cases. The local macOS
+release build passed bundle signature verification.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Listening, native menu gestures, hardware MIDI, device-rate conversion,
+and dense polyphony performance remain unverified for this change.
+
 ## MIDI envelope releases beyond clip ends, 2026-11-30
 
 The engine regression checked a note-off before, at, and beyond the clip edge

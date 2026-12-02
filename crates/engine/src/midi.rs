@@ -28,12 +28,43 @@ struct PatternClip {
     note_states: Vec<super::modulation::NoteState>,
     slot_starts: Vec<Vec<usize>>,
     pitches: Vec<NotePitch>,
+    glide_onsets: GlideOnsets,
+    entry_glide_pass: u128,
 }
 #[derive(Clone)]
 struct NotePitch {
     note: Id,
     base: u8,
     input: super::live_midi_pitch::PitchInput,
+    preceding: Option<(u64, usize)>,
+    repeat_preceding: [Option<usize>; 2],
+    entry_glide_interval: Option<i16>,
+    glide_onset: usize,
+    glide_rank: usize,
+}
+
+#[derive(Clone)]
+struct GlideOnset {
+    frame: u64,
+    notes: std::ops::Range<usize>,
+}
+
+#[derive(Clone, Default)]
+struct GlideOnsets {
+    groups: Vec<GlideOnset>,
+    // Sort each group by pitch, then by the stable index in the clip's note list.
+    notes: Vec<(u8, usize)>,
+}
+
+impl GlideOnsets {
+    fn notes(&self, group: usize) -> &[(u8, usize)] {
+        &self.notes[self.groups[group].notes.clone()]
+    }
+
+    fn in_window(&self, start: u64, end: u64) -> std::ops::Range<usize> {
+        self.groups.partition_point(|onset| onset.frame < start)
+            ..self.groups.partition_point(|onset| onset.frame <= end)
+    }
 }
 #[derive(Clone, Copy)]
 struct ScheduledPitch {
@@ -51,7 +82,344 @@ impl PatternClip {
             note_id: event.note,
         }
     }
+
+    fn glide_origin(&self, event: &NoteEvent, pass: u128, age: u64) -> Option<(i16, u64)> {
+        let note = &self.pitches[event.pitch_index];
+        let pass_start = if pass == 0 {
+            self.clip.source_frame(0)
+        } else {
+            self.clip.source_offset_frame
+        };
+        let index = note
+            .preceding
+            .filter(|&(onset, _)| onset >= pass_start)
+            .map(|(_, index)| index)
+            .or_else(|| {
+                (pass != 0)
+                    .then(|| note.repeat_preceding[usize::from(pass > 1)])
+                    .flatten()
+            });
+        let Some(index) = index else {
+            return (pass == self.entry_glide_pass)
+                .then_some(note.entry_glide_interval)
+                .flatten()
+                .map(|interval| (interval, age));
+        };
+        let transpose = self.clip.transpose;
+        let reference = clip_pitch(self.pitches[index].base, transpose);
+        let target = clip_pitch(note.base, transpose);
+        Some((i16::from(reference) - i16::from(target), age))
+    }
+
+    /// Find the first visible onset and its pass, and the last visible onset.
+    /// A repeated clip needs at most its opening, full, and closing windows.
+    fn visible_glide_onsets(&self, last_local: u64) -> Option<((usize, u128), usize)> {
+        let clip = &self.clip;
+        let Some(repeat) = clip.repeat else {
+            let window = self
+                .glide_onsets
+                .in_window(clip.source_offset_frame, clip.source_frame(last_local));
+            return (!window.is_empty()).then(|| ((window.start, 0), window.end - 1));
+        };
+        let last_pass = (u128::from(repeat.phase_frame) + u128::from(last_local))
+            / u128::from(repeat.length_frames);
+        let base = clip.source_offset_frame;
+        let base_end = base + (repeat.length_frames - 1);
+        let last_source = clip.source_frame(last_local);
+        let opening = self.glide_onsets.in_window(
+            clip.source_frame(0),
+            if last_pass == 0 {
+                last_source
+            } else {
+                base_end
+            },
+        );
+        if last_pass == 0 {
+            return (!opening.is_empty()).then(|| ((opening.start, 0), opening.end - 1));
+        }
+        let closing = self.glide_onsets.in_window(base, last_source);
+        let full = self.glide_onsets.in_window(base, base_end);
+        let first_repeat = if last_pass == 1 { &closing } else { &full };
+        let first = if !opening.is_empty() {
+            (opening.start, 0)
+        } else if !first_repeat.is_empty() {
+            (first_repeat.start, 1)
+        } else {
+            return None;
+        };
+        let last = if !closing.is_empty() {
+            closing.end - 1
+        } else if last_pass > 1 {
+            full.end - 1
+        } else {
+            opening.end - 1
+        };
+        Some((first, last))
+    }
 }
+
+/// Pair pitch-ordered groups one to one, keeping enough slots for the remaining
+/// notes. The caller receives the rank in each group.
+fn pair_glide_notes(
+    previous: &[(u8, usize)],
+    current: &[(u8, usize)],
+    transpose: [i8; 2],
+    mut pair: impl FnMut(usize, usize),
+) {
+    let previous_is_short = previous.len() <= current.len();
+    let (short, long, short_transpose, long_transpose) = if previous_is_short {
+        (previous, current, transpose[0], transpose[1])
+    } else {
+        (current, previous, transpose[1], transpose[0])
+    };
+    let mut cursor = 0;
+    for (rank, &(pitch, _)) in short.iter().enumerate() {
+        let last = long.len() - (short.len() - rank);
+        if cursor < last {
+            let pitch = clip_pitch(pitch, short_transpose);
+            let split = cursor
+                + long[cursor..=last]
+                    .partition_point(|&(base, _)| clip_pitch(base, long_transpose) < pitch);
+            let lower = split.saturating_sub(1).max(cursor);
+            let upper = split.min(last);
+            cursor = if clip_pitch(long[upper].0, long_transpose).abs_diff(pitch)
+                < clip_pitch(long[lower].0, long_transpose).abs_diff(pitch)
+            {
+                upper
+            } else {
+                lower
+            };
+        }
+        if previous_is_short {
+            pair(rank, cursor);
+        } else {
+            pair(cursor, rank);
+        }
+        cursor += 1;
+    }
+}
+
+/// Index ordinary attacks and the two possible previous passes for a repeat.
+fn index_glide_origins(
+    clip: &Clip,
+    events: &[NoteEvent],
+    pitches: &mut [NotePitch],
+) -> GlideOnsets {
+    let mut onsets = GlideOnsets {
+        notes: Vec::with_capacity(pitches.len()),
+        ..Default::default()
+    };
+    let mut attacks = events.iter().filter(|event| event.on.is_some()).peekable();
+    while let Some(first) = attacks.next() {
+        let frame = output_frame(clip, first.frame);
+        let start = onsets.notes.len();
+        onsets
+            .notes
+            .push((pitches[first.pitch_index].base, first.pitch_index));
+        while let Some(event) = attacks.next_if(|event| output_frame(clip, event.frame) == frame) {
+            onsets
+                .notes
+                .push((pitches[event.pitch_index].base, event.pitch_index));
+        }
+        onsets.notes[start..].sort_unstable();
+        let group = onsets.groups.len();
+        onsets.groups.push(GlideOnset {
+            frame,
+            notes: start..onsets.notes.len(),
+        });
+        let current = onsets.notes(group);
+        for (rank, &(_, index)) in current.iter().enumerate() {
+            pitches[index].glide_onset = group;
+            pitches[index].glide_rank = rank;
+        }
+        if group > 0 {
+            let previous = onsets.notes(group - 1);
+            let previous_frame = onsets.groups[group - 1].frame;
+            pair_glide_notes(previous, current, [0; 2], |reference, target| {
+                pitches[current[target].1].preceding =
+                    Some((previous_frame, previous[reference].1));
+            });
+        }
+    }
+    if let Some(repeat) = clip.repeat {
+        let start = clip.source_offset_frame;
+        let end = start.saturating_add(repeat.length_frames);
+        let first = onsets.groups.partition_point(|onset| onset.frame < start);
+        let past_last = onsets.groups.partition_point(|onset| onset.frame < end);
+        if first < past_last {
+            let first = onsets.notes(first);
+            let last = onsets.notes(past_last - 1);
+            let initial_pass_contains_last =
+                onsets.groups[past_last - 1].frame >= clip.source_frame(0);
+            pair_glide_notes(last, first, [0; 2], |reference, target| {
+                let index = last[reference].1;
+                pitches[first[target].1].repeat_preceding =
+                    [initial_pass_contains_last.then_some(index), Some(index)];
+            });
+        }
+    }
+    onsets
+}
+
+fn index_clip_entry_glides(
+    clips: &mut [PatternClip],
+    clock: &daw_core::MusicalClock,
+    tempo_bpm: f32,
+    carries_clips: bool,
+) {
+    let mut previous_onset = None;
+    for index in 0..clips.len() {
+        let (earlier, remaining) = clips.split_at_mut(index);
+        let current = &mut remaining[0];
+        let clip = &current.clip;
+        if carries_clips && clip.length_frames < 2 {
+            previous_onset = None;
+            continue;
+        }
+        let last_local =
+            clock.sample_reference_position(clip.start_frame, clip.end() - 1, tempo_bpm);
+        let Some(((first, pass), last)) = current.visible_glide_onsets(last_local) else {
+            previous_onset = None;
+            continue;
+        };
+        if let Some((previous_clip, previous_onset)) = earlier.last().zip(previous_onset)
+            && clip.touches_edge(&previous_clip.clip, true)
+        {
+            let sources = previous_clip.glide_onsets.notes(previous_onset);
+            let targets = current.glide_onsets.notes(first);
+            let transpose = [previous_clip.clip.transpose, clip.transpose];
+            current.entry_glide_pass = pass;
+            pair_glide_notes(sources, targets, transpose, |source, target| {
+                let (pitch, index) = targets[target];
+                current.pitches[index].entry_glide_interval = Some(
+                    i16::from(clip_pitch(sources[source].0, transpose[0]))
+                        - i16::from(clip_pitch(pitch, transpose[1])),
+                );
+            });
+        }
+        previous_onset = Some(last);
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PlayedOnset {
+    clip: usize,
+    onset: usize,
+    frame: u64,
+}
+
+#[derive(Clone, Default)]
+struct TransportGlide {
+    last: Option<PlayedOnset>,
+    // The outer option marks a wrap, even when the loop had no attacks.
+    reference: Option<Option<PlayedOnset>>,
+    target: Option<(usize, u128, usize)>,
+    intervals: Vec<Option<i16>>,
+}
+
+impl TransportGlide {
+    fn clear(&mut self) {
+        self.last = None;
+        self.reference = None;
+        self.target = None;
+    }
+
+    fn wrap(&mut self) {
+        self.reference = Some(self.last.take());
+        self.target = None;
+    }
+
+    fn origin(
+        &mut self,
+        clips: &[PatternClip],
+        (clip_index, pass): (usize, u128),
+        event: &NoteEvent,
+        start: i128,
+        age: u64,
+        region: Option<(u64, u64)>,
+    ) -> Option<(i16, u64)> {
+        let clip = &clips[clip_index];
+        if let Some((begin, end)) = region
+            && let Ok(frame) = u64::try_from(start)
+            && (begin..end).contains(&frame)
+            && !self.intervals.is_empty()
+        {
+            let note = &clip.pitches[event.pitch_index];
+            let key = (clip_index, pass, note.glide_onset);
+            self.last = Some(PlayedOnset {
+                clip: clip_index,
+                onset: note.glide_onset,
+                frame,
+            });
+            if let Some(reference) = self.reference.take() {
+                self.target = Some(key);
+                let current = clip.glide_onsets.notes(note.glide_onset);
+                self.intervals[..current.len()].fill(None);
+                if let Some(reference) =
+                    reference.filter(|onset| (begin..end).contains(&onset.frame))
+                {
+                    let previous_clip = &clips[reference.clip];
+                    let previous = previous_clip.glide_onsets.notes(reference.onset);
+                    let transpose = [previous_clip.clip.transpose, clip.clip.transpose];
+                    pair_glide_notes(previous, current, transpose, |prior, next| {
+                        self.intervals[next] = Some(
+                            i16::from(clip_pitch(previous[prior].0, transpose[0]))
+                                - i16::from(clip_pitch(current[next].0, transpose[1])),
+                        );
+                    });
+                }
+            }
+            if self.target == Some(key) {
+                return self.intervals[note.glide_rank].map(|interval| (interval, age));
+            }
+            self.target = None;
+        }
+        clip.glide_origin(event, pass, age)
+    }
+}
+
+#[derive(Clone, Copy, Default)]
+struct LiveGlideHistory {
+    onset: Option<u64>,
+    current: u128,
+    available: u128,
+}
+
+impl LiveGlideHistory {
+    fn attack(&mut self, pitch: u8, onset: Option<u64>, window: u64) -> Option<(i16, u64)> {
+        if onset
+            .zip(self.onset)
+            .is_none_or(|(next, first)| next.saturating_sub(first) > window)
+        {
+            self.available = self.current;
+            self.current = 0;
+            self.onset = onset;
+        }
+        self.current |= 1_u128 << pitch;
+        if self.available == 0 {
+            return None;
+        }
+        // Find the nearest unused pitch on either side without searching or delaying an attack.
+        let below = self.available & ((1_u128 << pitch) - 1);
+        let above = self.available >> pitch;
+        let reference = match (below, above) {
+            (0, _) => pitch + above.trailing_zeros() as u8,
+            (_, 0) => 127 - below.leading_zeros() as u8,
+            (_, _) => {
+                let low = 127 - below.leading_zeros() as u8;
+                let high = pitch + above.trailing_zeros() as u8;
+                if pitch - low <= high - pitch {
+                    low
+                } else {
+                    high
+                }
+            }
+        };
+        self.available &= !(1_u128 << reference);
+        Some((i16::from(reference) - i16::from(pitch), 0))
+    }
+}
+
 #[derive(Clone)]
 struct LayerVoice {
     // Read-only tap before Amplitude; Voice applies note velocity before bus summing.
@@ -182,7 +550,7 @@ impl Voice {
         }
     }
     fn note_on(&mut self, id: Id, pitch: u8, velocity: u8, duration_frames: u64) {
-        self.note_on_with_duration(id, pitch, velocity, Some(duration_frames.max(1)));
+        self.note_on_with_duration(id, pitch, velocity, Some(duration_frames.max(1)), None);
     }
     fn note_on_with_duration(
         &mut self,
@@ -190,6 +558,7 @@ impl Voice {
         pitch: u8,
         velocity: u8,
         duration_frames: Option<u64>,
+        glide_origin: Option<(i16, u64)>,
     ) {
         self.sleeping = false;
         self.panic_remaining = 0;
@@ -251,7 +620,9 @@ impl Voice {
         self.velocity = f32::from(velocity) / 127.0;
         self.pitch = pitch;
         for oscillator in self.layers.iter_mut().flat_map(|layer| &mut layer.sources) {
-            oscillator.source.trigger(id.as_u128());
+            oscillator
+                .source
+                .trigger_with_glide(id.as_u128(), glide_origin);
             for route in &mut oscillator.routes {
                 route.reset();
             }
@@ -708,6 +1079,8 @@ pub(crate) struct MidiTrackRuntime {
     live_voices: Vec<Voice>,
     live_enabled: bool,
     live_ready: [bool; 128],
+    live_glide: LiveGlideHistory,
+    transport_glide: TransportGlide,
     clips: Vec<PatternClip>,
     clip_ranges: super::schedule::Ranges,
     sample_rate_hz: u32,
@@ -737,6 +1110,8 @@ impl MidiTrackRuntime {
                 .map(|c| {
                     c.clip.name.capacity() as u64
                         + vec_bytes(&c.pitches)
+                        + vec_bytes(&c.glide_onsets.groups)
+                        + vec_bytes(&c.glide_onsets.notes)
                         + vec_bytes(&c.events)
                         + vec_bytes(&c.stops)
                         + vec_bytes(&c.note_states)
@@ -744,6 +1119,7 @@ impl MidiTrackRuntime {
                         + c.slot_starts.iter().map(vec_bytes).sum::<u64>()
                 })
                 .sum::<u64>()
+            + vec_bytes(&self.transport_glide.intervals)
             + self.clip_ranges.heap_bytes()
             + self.lfo_notes.heap_bytes()
             + self.clock.memory_bytes();
@@ -897,7 +1273,7 @@ impl MidiTrackRuntime {
         let any_solo = layers.iter().any(|layer| layer.soloed);
         let fade_frames = (project.sample_rate_hz / 200).max(1);
         let mut voice_count = 0;
-        let clips: Vec<PatternClip> = track
+        let mut clips: Vec<PatternClip> = track
             .clips
             .iter()
             .filter(|clip| !clip.muted)
@@ -912,12 +1288,17 @@ impl MidiTrackRuntime {
                 let mut ordered: Vec<_> = pattern.notes.iter().collect();
                 ordered.sort_by_key(|note| (note.start_tick, note.id));
                 let mut free_at = Vec::new();
-                let pitches = ordered
+                let mut pitches: Vec<_> = ordered
                     .iter()
                     .map(|n| NotePitch {
                         note: n.id,
                         base: n.pitch,
                         input: Default::default(),
+                        preceding: None,
+                        repeat_preceding: [None; 2],
+                        entry_glide_interval: None,
+                        glide_onset: 0,
+                        glide_rank: 0,
                     })
                     .collect();
                 for (pitch_index, note) in ordered.into_iter().enumerate() {
@@ -1003,6 +1384,7 @@ impl MidiTrackRuntime {
                 voice_count = voice_count.max(free_at.len());
                 // Ends precede starts at a shared boundary; ID breaks simultaneous-on ties.
                 events.sort_by_key(|e| (e.frame, e.on.is_some(), e.note));
+                let glide_onsets = index_glide_origins(clip, &events, &mut pitches);
                 let mut state = super::modulation::NoteState::default();
                 let mut slot_starts = vec![Vec::new(); free_at.len()];
                 let note_states = events
@@ -1026,6 +1408,8 @@ impl MidiTrackRuntime {
                         .map(|tick| project.midi_frame(*tick))
                         .collect(),
                     pitches,
+                    glide_onsets,
+                    entry_glide_pass: 0,
                     events,
                     note_states,
                     slot_starts,
@@ -1192,7 +1576,22 @@ impl MidiTrackRuntime {
         let parallel_latency =
             super::layer_effects::parallel_latency(instrument, project.sample_rate_hz);
         let clock = std::sync::Arc::new(project.musical_clock().expect("validated MIDI timing"));
+        let max_glide_chord = if beat.is_none() && track.kind == TrackKind::Midi {
+            index_clip_entry_glides(&mut clips, &clock, project.tempo_bpm, carries_clips);
+            clips
+                .iter()
+                .flat_map(|clip| &clip.glide_onsets.groups)
+                .map(|onset| onset.notes.len())
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
         let mut runtime = Self {
+            transport_glide: TransportGlide {
+                intervals: vec![None; max_glide_chord],
+                ..Default::default()
+            },
             beat_stopped: false,
             loop_wrapped: false,
             tail_clip_gain: 1.0,
@@ -1310,6 +1709,7 @@ impl MidiTrackRuntime {
             held_sample: [0.0; 2],
             live_voices: Vec::new(),
             live_enabled: false,
+            live_glide: LiveGlideHistory::default(),
             live_ready: std::array::from_fn(|pitch| {
                 layers.iter().zip(&banks).all(|(layer, bank)| {
                     layer.sampler.as_ref().is_none_or(|s| !s.enabled)
@@ -1432,7 +1832,8 @@ impl MidiTrackRuntime {
                                             sample_rate_hz: project.sample_rate_hz,
                                             max_block_frames: project.buffer_size_frames,
                                         },
-                                    ),
+                                    )
+                                    .with_glide(layer.oscillator_glide, project.sample_rate_hz),
                                     // Muted sources still advance; retain their saved gain for unmuting.
                                     gain: if settings.muted {
                                         0.0
@@ -1776,6 +2177,11 @@ impl MidiTrackRuntime {
         // Pitch-only edits retain the schedule shape and voice slots. Transfer the newly
         // prepared pitches/mailboxes while leaving envelopes, clocks and source phase alive.
         std::mem::swap(&mut self.clips, &mut prepared.clips);
+        std::mem::swap(
+            &mut self.transport_glide.intervals,
+            &mut prepared.transport_glide.intervals,
+        );
+        self.transport_glide.target = None;
         for voice in &mut self.voices {
             voice.retune_scheduled_pitch(&self.clips);
         }
@@ -2476,6 +2882,8 @@ impl MidiTrackRuntime {
         self.held_sample
     }
     pub fn reset(&mut self) {
+        self.transport_glide.clear();
+        self.live_glide = LiveGlideHistory::default();
         for voice in &mut self.live_voices {
             voice.reset();
         }
@@ -2546,11 +2954,17 @@ impl MidiTrackRuntime {
                         {
                             sampler.inherit_bank(bank);
                         }
+                        for source in &mut layer.sources {
+                            if let Some(target) = next.sources.iter().find(|s| s.id == source.id) {
+                                source.source.update_glide_timing(&target.source);
+                            }
+                        }
                     }
                 }
             }
             std::mem::swap(&mut self.live_voices, &mut old.live_voices);
             self.shared.adopt_live(&old.shared);
+            self.live_glide = old.live_glide;
         }
     }
     pub fn live_route(&mut self, enabled: bool) {
@@ -2560,6 +2974,7 @@ impl MidiTrackRuntime {
         self.live_enabled = enabled;
     }
     pub fn release_live(&mut self) {
+        self.live_glide = LiveGlideHistory::default();
         for voice in &mut self.live_voices {
             for layer in &mut voice.layers {
                 layer.one_shot = false;
@@ -2576,11 +2991,22 @@ impl MidiTrackRuntime {
     pub fn set_live_tempo(&mut self, bpm: f32) {
         self.live_tempo_bpm = bpm;
     }
-    pub fn live_note(
+    #[cfg(test)]
+    fn live_note(
         &mut self,
         token: Id,
         attack: Option<(u8, u8)>,
         monitor: daw_core::MidiMonitor,
+    ) -> bool {
+        self.live_note_at(token, attack, monitor, None)
+    }
+
+    pub fn live_note_at(
+        &mut self,
+        token: Id,
+        attack: Option<(u8, u8)>,
+        monitor: daw_core::MidiMonitor,
+        onset: Option<u64>,
     ) -> bool {
         if let Some((pitch, velocity)) = attack {
             if (monitor == daw_core::MidiMonitor::Auto && !self.live_enabled)
@@ -2610,7 +3036,9 @@ impl MidiTrackRuntime {
                     self.shared.live_event(false);
                 }
                 voice.sampler_tempo(self.live_tempo_bpm);
-                voice.note_on_with_duration(token, pitch, velocity, None);
+                let chord_window = u64::from(self.sample_rate_hz / 40);
+                let origin = self.live_glide.attack(pitch, onset, chord_window);
+                voice.note_on_with_duration(token, pitch, velocity, None, origin);
                 self.shared.live_event(true);
                 return true;
             }
@@ -2668,7 +3096,7 @@ impl MidiTrackRuntime {
         self.last_clip = None;
         self.shared.event(true, None);
         if let Some(voice) = self.voices.first_mut() {
-            voice.note_on_with_duration(Id::new_v4(), pitch, 100, None);
+            voice.note_on_with_duration(Id::new_v4(), pitch, 100, None, None);
         }
     }
 
@@ -2735,6 +3163,7 @@ impl MidiTrackRuntime {
 
     /// Release note gates at a continuous wrap while retaining source/release state.
     pub fn wrap_loop(&mut self) {
+        self.transport_glide.wrap();
         self.reuse_release_bank_after_wrap = false;
         let close = self.clip_release_slots != 0
             && self.last_clip.is_some_and(|id| {
@@ -2813,6 +3242,7 @@ impl MidiTrackRuntime {
         self.carried_stop_gain = (gain < 1.0).then_some(gain);
     }
     pub fn end_notes(&mut self) {
+        self.transport_glide.clear();
         self.loop_wrapped = false;
         self.carried_stop_gain = None;
         self.end_scheduled_gates();
@@ -3018,6 +3448,9 @@ impl MidiTrackRuntime {
         let live_gain = if self.live_active() { 1.0 } else { 0.0 };
         let wrapped = self.loop_wrapped;
         let retain_tails = loop_region.is_some();
+        if !retain_tails {
+            self.transport_glide.clear();
+        }
         let carries_clips = self.clip_release_slots != 0;
         let clip_position = self.clip_ranges.at(frame).and_then(|index| {
             let clip = &self.clips[index].clip;
@@ -3205,7 +3638,20 @@ impl MidiTrackRuntime {
                         let start = 0;
                         let end = duration;
                         voice.sampler_tempo(self.clock.tempo_at(absolute_start.max(0) as u64));
-                        voice.note_on(event.note, pitch, velocity, duration);
+                        voice.note_on_with_duration(
+                            event.note,
+                            pitch,
+                            velocity,
+                            Some(duration),
+                            self.transport_glide.origin(
+                                &self.clips,
+                                (index, repeat_pass),
+                                event,
+                                absolute_start,
+                                elapsed,
+                                loop_region.filter(|_| absolute_start == i128::from(frame)),
+                            ),
+                        );
                         voice.clip_gain = clip_gain;
                         voice.scheduled_pitch = Some(prepared.scheduled_pitch(index, event));
                         voice.advance_envelopes(elapsed.min(end).saturating_sub(start));
@@ -3262,17 +3708,27 @@ impl MidiTrackRuntime {
                             ));
                         }
                         voice.sampler_tempo(self.clock.tempo_at(frame));
-                        let (_, _, duration) = occurrence(event);
+                        let (start, _, duration) = occurrence(event);
                         if voice.current.is_some() {
                             voice.end_note();
                             self.shared.event(false, None);
                         }
                         self.shared.event(true, Some(duration));
-                        voice.note_on(
+                        let age =
+                            u64::try_from((i128::from(frame) - start).max(0)).unwrap_or(u64::MAX);
+                        voice.note_on_with_duration(
                             event.note,
                             clip_pitch(pitch, clip.transpose),
                             velocity,
-                            duration,
+                            Some(duration),
+                            self.transport_glide.origin(
+                                &self.clips,
+                                (index, repeat_pass),
+                                event,
+                                start,
+                                age,
+                                loop_region,
+                            ),
                         );
                         voice.clip_gain = clip_gain;
                         voice.scheduled_pitch = Some(prepared.scheduled_pitch(index, event));
@@ -4042,6 +4498,200 @@ mod note_timing_tests {
 #[cfg(test)]
 mod restart_index_tests {
     use super::*;
+
+    fn glide_project() -> Project {
+        let mut project = Project::default();
+        let track = project.add_midi_track().unwrap();
+        let clip_id = project.add_midi_pattern(track, 0).unwrap();
+        project
+            .edit(daw_core::Edit::ReplaceMidiPattern {
+                clip_id,
+                pattern: daw_core::MidiPattern {
+                    length_ticks: 3840,
+                    notes: [(0, 60), (0, 57), (960, 69), (960, 72), (1920, 65)]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, (start_tick, pitch))| daw_core::MidiNote {
+                            id: Id::from_u128(1 + index as u128),
+                            start_tick,
+                            length_ticks: 480,
+                            pitch,
+                            velocity: 100,
+                        })
+                        .collect(),
+                },
+            })
+            .unwrap();
+        project.tracks[0].clips[0].length_frames = project.midi_frame(3840);
+        project
+    }
+
+    #[test]
+    fn glide_chase_uses_the_previous_onset_in_the_same_clip_pass() {
+        let mut project = glide_project();
+        let settings = daw_core::OscillatorSettings::default();
+        let glide = daw_unit_core::OscillatorGlide { glide_time_ms: 400 };
+        project.tracks[0].instrument = Some(settings.clone().into());
+        let upper = daw_core::OscillatorSettings {
+            transpose: 12,
+            ..Default::default()
+        };
+        let layer = &mut project.tracks[0].instrument.as_mut().unwrap().layers[0];
+        layer.oscillator_glide = glide;
+        layer.oscillators.push(upper.clone());
+        let mut runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        let mut prepared = runtime.clips[0].clone();
+        let attacks: Vec<_> = prepared
+            .events
+            .iter()
+            .filter(|event| event.on.is_some())
+            .cloned()
+            .collect();
+        assert_eq!(prepared.glide_origin(&attacks[0], 0, 0), None);
+        assert_eq!(prepared.glide_origin(&attacks[1], 0, 0), None);
+        assert_eq!(prepared.glide_origin(&attacks[2], 0, 0), Some((-12, 0)));
+        assert_eq!(prepared.glide_origin(&attacks[3], 0, 0), Some((-12, 0)));
+        assert_eq!(prepared.glide_origin(&attacks[4], 0, 0), Some((4, 0)));
+        prepared.clip.source_offset_frame = 1;
+        assert_eq!(prepared.glide_origin(&attacks[2], 0, 0), None);
+        assert_eq!(prepared.glide_origin(&attacks[3], 1, 0), None);
+        assert_eq!(prepared.glide_origin(&attacks[4], 1, 0), Some((4, 0)));
+
+        let age = 1000;
+        runtime.sample(attacks[2].frame + age);
+        let voice = runtime
+            .voices
+            .iter()
+            .find(|voice| voice.current == Some(attacks[2].note))
+            .unwrap();
+        for ((settings, frequency), source) in [(settings, 440.0), (upper, 880.0)]
+            .into_iter()
+            .zip(&voice.layers[0].sources)
+        {
+            let mut chased = source.source.clone();
+            let mut expected = Oscillator::from_settings(
+                &settings,
+                ProcessingContext {
+                    sample_rate_hz: runtime.sample_rate_hz,
+                    max_block_frames: 1,
+                },
+            )
+            .with_glide(glide, runtime.sample_rate_hz);
+            expected.set_frequency(frequency);
+            expected.trigger_with_glide(attacks[2].note.as_u128(), Some((-12, age)));
+            expected.next_stereo_sample();
+            assert_eq!(chased.next_stereo_sample(), expected.next_stereo_sample());
+        }
+    }
+
+    #[test]
+    fn glide_repeat_skips_onsets_hidden_by_the_repeat_range_and_initial_phase() {
+        let mut project = glide_project();
+        let offset = project.midi_frame(240);
+        let length = project.midi_frame(1920);
+        let phase = project.midi_frame(1800);
+        let clip = &mut project.tracks[0].clips[0];
+        clip.source_offset_frame = offset;
+        clip.repeat = Some(daw_core::ClipLoop {
+            length_frames: length,
+            phase_frame: phase,
+        });
+        let runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        let prepared = &runtime.clips[0];
+        let head: Vec<_> = prepared
+            .events
+            .iter()
+            .filter(|event| event.on.is_some() && event.frame == project.midi_frame(960))
+            .collect();
+        assert_eq!(prepared.glide_origin(head[0], 1, 0), None);
+        assert_eq!(prepared.glide_origin(head[1], 1, 0), None);
+        assert_eq!(prepared.glide_origin(head[0], 2, 123), Some((-4, 123)));
+        assert_eq!(prepared.glide_origin(head[1], 2, 123), None);
+    }
+
+    #[test]
+    fn adjacent_clip_glide_uses_the_last_visible_chord_and_the_first_visible_pass() {
+        let mut project = glide_project();
+        let repeat_length = project.midi_frame(2400);
+        let first_length = project.midi_frame(3600);
+        let phase = project.midi_frame(2160);
+        let clips = &mut project.tracks[0].clips;
+        clips[0].length_frames = first_length;
+        clips[0].repeat = Some(daw_core::ClipLoop {
+            length_frames: repeat_length,
+            phase_frame: 0,
+        });
+        let mut next = clips[0].clone();
+        next.id = Id::new_v4();
+        next.start_frame = clips[0].end();
+        next.transpose = -12;
+        next.repeat.as_mut().unwrap().phase_frame = phase;
+        clips.push(next);
+        project.validate().unwrap();
+        let runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        let prepared = &runtime.clips[1];
+        let head: Vec<_> = prepared
+            .events
+            .iter()
+            .filter(|event| event.on.is_some() && event.frame == 0)
+            .collect();
+        // The outgoing clip's last partial pass contains 69 and 72. The
+        // incoming clip opens with silence, then attacks 45 and 48 on pass 1.
+        for event in &head {
+            assert_eq!(prepared.glide_origin(event, 1, 123), Some((24, 123)));
+        }
+        // The next wrap uses this clip's own preceding pass.
+        assert_eq!(prepared.glide_origin(head[0], 2, 0), Some((5, 0)));
+        assert_eq!(prepared.glide_origin(head[1], 2, 0), None);
+    }
+
+    #[test]
+    fn glide_transport_wrap_matches_the_last_chord_across_clips_and_gaps() {
+        let mut project = glide_project();
+        let track = project.tracks[0].id;
+        let begin = project.midi_frame(480);
+        let head = project.midi_frame(960);
+        let tail = project.midi_frame(2880);
+        let end = project.midi_frame(3840);
+        project.tracks[0].clips[0].length_frames = project.midi_frame(1680);
+        let clip = project.add_midi_pattern(track, tail).unwrap();
+        project.tracks[0].clips[1].length_frames = project.midi_frame(480);
+        project
+            .edit(daw_core::Edit::ReplaceMidiPattern {
+                clip_id: clip,
+                pattern: daw_core::MidiPattern {
+                    length_ticks: 480,
+                    notes: vec![daw_core::MidiNote {
+                        id: Id::from_u128(6),
+                        start_tick: 0,
+                        length_ticks: 240,
+                        pitch: 65,
+                        velocity: 100,
+                    }],
+                },
+            })
+            .unwrap();
+        project.tracks[0].clips[1].transpose = 12;
+        project.transport.r#loop = daw_core::Loop {
+            enabled: true,
+            start_frame: begin,
+            end_frame: end,
+        };
+        let mut runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        let region = Some((begin, end));
+        for frame in begin..end {
+            runtime.sample_in_region(frame, region);
+        }
+        runtime.wrap_loop();
+        for frame in begin..=head {
+            runtime.sample_in_region(frame, region);
+        }
+        // The last pitch is 77 after transpose. Pair it with 72, leaving 69
+        // unmatched even though it had a predecessor in the written pattern.
+        assert_eq!(runtime.transport_glide.intervals, [None, Some(5)]);
+        assert!(runtime.transport_glide.target.is_some());
+    }
+
     #[test]
     fn indexed_voice_restart_matches_full_prefix_replay_after_slot_reuse() {
         for stretch in [None, daw_core::ClipStretch::new(2, 3)] {
@@ -4211,6 +4861,122 @@ mod live_pitch_tests {
 #[cfg(test)]
 mod external_input_tests {
     use super::*;
+
+    #[test]
+    fn live_chord_attacks_use_distinct_references_without_waiting() {
+        let mut project = Project::default();
+        project.add_midi_track().unwrap();
+        let layer = &mut project.tracks[0].instrument.as_mut().unwrap().layers[0];
+        layer.oscillator_glide = daw_unit_core::OscillatorGlide { glide_time_ms: 50 };
+        let mut runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        runtime.prepare_live();
+        runtime.live_route(true);
+        let monitor = daw_core::MidiMonitor::Auto;
+        for (id, pitch, frame) in [(1, 67, 0), (2, 60, 96), (3, 64, 192)] {
+            assert!(runtime.live_note_at(
+                Id::from_u128(id),
+                Some((pitch, 127)),
+                monitor,
+                Some(frame)
+            ));
+        }
+        let layer = &project.tracks[0].instrument.as_ref().unwrap().layers[0];
+        let rate = runtime.sample_rate_hz;
+        for (id, pitch, previous, frame) in [
+            (4, 62, 60_u8, 12_000),
+            (5, 65, 64, 12_096),
+            (6, 69, 67, 12_192),
+        ] {
+            let token = Id::from_u128(id);
+            assert!(runtime.live_note_at(token, Some((pitch, 127)), monitor, Some(frame)));
+            let voice = runtime
+                .live_voices
+                .iter()
+                .find(|voice| voice.current == Some(token))
+                .unwrap();
+            let mut actual = voice.layers[0].sources[0].source.clone();
+            let mut expected = Oscillator::from_settings(
+                &layer.oscillators[0],
+                ProcessingContext {
+                    sample_rate_hz: rate,
+                    max_block_frames: 1,
+                },
+            )
+            .with_glide(layer.oscillator_glide, rate);
+            expected.set_frequency(note_frequency(pitch, 0));
+            expected.trigger_with_glide(
+                token.as_u128(),
+                Some((i16::from(previous) - i16::from(pitch), 0)),
+            );
+            for _ in 0..128 {
+                assert_eq!(actual.next_stereo_sample(), expected.next_stereo_sample());
+            }
+        }
+    }
+
+    #[test]
+    fn live_handoff_keeps_the_active_glide_and_updates_future_attacks() {
+        let mut project = Project::default();
+        project.add_midi_track().unwrap();
+        let settings = daw_core::OscillatorSettings::default();
+        let mut glide = daw_unit_core::OscillatorGlide { glide_time_ms: 100 };
+        project.tracks[0].instrument = Some(settings.clone().into());
+        project.tracks[0].instrument.as_mut().unwrap().layers[0].oscillator_glide = glide;
+        let mut old = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        old.prepare_live();
+        old.live_route(true);
+        let first = Id::from_u128(1);
+        let second = Id::from_u128(2);
+        assert!(old.live_note(first, Some((57, 100)), daw_core::MidiMonitor::Auto));
+        assert!(old.live_note(second, Some((69, 100)), daw_core::MidiMonitor::Auto));
+        for frame in 0..500 {
+            old.sample(frame);
+        }
+        let source = |runtime: &MidiTrackRuntime, token| {
+            runtime
+                .live_voices
+                .iter()
+                .find(|voice| voice.current == Some(token))
+                .unwrap()
+                .layers[0]
+                .sources[0]
+                .source
+                .clone()
+        };
+        let mut active = source(&old, second);
+        glide.glide_time_ms = 300;
+        project.tracks[0].instrument.as_mut().unwrap().layers[0].oscillator_glide = glide;
+        let mut next = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
+        next.prepare_live();
+        next.inherit_live(&mut old);
+        assert_eq!(next.live_glide.current, 1_u128 << 69);
+        assert_eq!(
+            source(&next, second).next_stereo_sample(),
+            active.next_stereo_sample()
+        );
+
+        let third = Id::from_u128(3);
+        assert!(next.live_note(third, Some((57, 100)), daw_core::MidiMonitor::Auto));
+        next.sample(500);
+        let mut expected = Oscillator::from_settings(
+            &settings,
+            ProcessingContext {
+                sample_rate_hz: next.sample_rate_hz,
+                max_block_frames: 1,
+            },
+        )
+        .with_glide(glide, next.sample_rate_hz);
+        expected.set_frequency(220.0);
+        expected.trigger_with_glide(third.as_u128(), Some((12, 0)));
+        let mut adopted = source(&next, third);
+        expected.next_stereo_sample();
+        for _ in 0..500 {
+            assert_eq!(adopted.next_stereo_sample(), expected.next_stereo_sample());
+        }
+        next.live_route(false);
+        assert_eq!(next.live_glide.current, 0);
+    }
+
     #[test]
     fn clip_reconstruction_does_not_reset_live_voice_or_unknown_note_duration() {
         let mut project = Project::default();

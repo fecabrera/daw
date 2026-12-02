@@ -90,7 +90,7 @@ pub(super) fn controls(
                             }
                         }
                     }
-                    rows::centered(
+                    rows::unit_footer(
                         ui,
                         if compact {
                             envelope_panel::body_height(true)

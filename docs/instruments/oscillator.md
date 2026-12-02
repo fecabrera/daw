@@ -30,9 +30,21 @@ Cents adds fine tuning to Pitch. There are 100 cents in one semitone. Out Cents 
 
 Drag Pitch, Cents, Width, and Gain knobs to adjust them, hold Shift for finer movement, or use arrow keys. Double-click restores a default.
 
+### Glide between notes
+
+Find **Glide** beside **Out**. Drag the knob or use the arrow keys to set the time from 0 to 1,000 ms. Every pitch interval takes the same time. Glide defaults to Off (0 ms). Double-click the knob to turn Glide off. The setting applies to all tonal sources in the unit. Noise ignores it.
+
+Older projects use their saved Glide time. If the project saved only a Rate setting, Glide opens off.
+
+Notes glide from the preceding note or chord, even across a rest within a clip. When two MIDI clips touch on the same track, the first note or chord in the second clip can glide from the last one in the first clip. A timeline gap breaks the connection during linear playback.
+
+When a clip repeats or the transport loops, the first note or chord after the wrap can glide from the last one before it. In an arrangement, equal-sized chords pair notes from low to high. Notes without a match start at their own pitch.
+
+Live MIDI groups attacks within 25 ms and matches each note to the closest unused pitch from the previous group. Live notes start as soon as they arrive. A note can keep gliding through its release. Changes to Glide take effect on the next note.
+
 ### Output controls and meter
 
-The last column, **Out**, contains Level, Pitch, and Cents. Level controls the combined output of all oscillator sources before Amplitude and layer effects. Sources still sum independently without automatic normalization; adjust Level to balance their combined volume. Each layer saves its own Level.
+The **Out** column contains Level, Pitch, and Cents. Level controls the combined output of all oscillator sources before Amplitude and layer effects. Sources still sum independently without automatic normalization; adjust Level to balance their combined volume. Each layer saves its own Level.
 
 The gap after the unit holds its [stereo output meter and held-peak indicators](../effects/output-meter.md). It measures the sum across notes after source gains, unit Level and note velocity, before Amplitude and layer processing. Click the rail to reset only the held peak. The meter stays visible in compact/collapsed views; unit power-off clears it.
 

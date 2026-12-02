@@ -182,7 +182,7 @@ pub(super) fn unit(
                                 let gap = body_height - knobs::CHOICE_SIZE - f32::from(theme::TOOLBAR_PADDING) - icons::COMPACT_BUTTON_SIZE;
                                 if gap > 0.0 { ui.add_space(gap); }
                             }
-                            let footer = rows::centered(ui, if compact { envelope_panel::body_height(true) } else { icons::COMPACT_BUTTON_SIZE }, |ui| {
+                            let footer = rows::unit_footer(ui, if compact { envelope_panel::body_height(true) } else { icons::COMPACT_BUTTON_SIZE }, |ui| {
                                 let name = control.display_name(index).into_owned();
                                 let (power, label) = rows::power_label_with(ui, &name, &format!("Toggle {name}"), control.enabled,
                                     |ui, label, width| name_label(ui, control, controls.layer, controls.name_edit, label, width));

@@ -262,7 +262,7 @@ pub(super) fn power_label_with(
 }
 
 /// Center a standard unit footer label in its reserved row.
-pub use daw_unit_ui::rows::unit_label;
+pub use daw_unit_ui::rows::{unit_footer, unit_label};
 
 const INPUT_GROUP_RADIUS: u8 = 5;
 
@@ -343,6 +343,7 @@ struct InputDraft<T> {
     saved: T,
     value: T,
     generation: u64,
+    frame: u64,
 }
 /// Keep drag previews local and let the standard input own text entry and stepping.
 pub(super) fn staged_input<T: Copy + PartialEq + Send + Sync + 'static>(
@@ -352,18 +353,21 @@ pub(super) fn staged_input<T: Copy + PartialEq + Send + Sync + 'static>(
     add: impl FnOnce(&mut egui::Ui, &mut T) -> egui::Response,
 ) -> (egui::Response, T) {
     let id = ui.make_persistent_id(key);
+    let frame = ui.ctx().cumulative_frame_nr();
     let mut draft = ui
         .data_mut(|d| d.get_temp::<InputDraft<T>>(id))
         .unwrap_or(InputDraft {
             saved: *saved,
             value: *saved,
             generation: 0,
+            frame,
         });
-    if draft.saved != *saved {
+    if draft.saved != *saved || frame.saturating_sub(draft.frame) > 1 {
         draft.saved = *saved;
         draft.value = *saved;
         draft.generation = draft.generation.wrapping_add(1);
     }
+    draft.frame = frame;
     // Capture Escape before TextEdit consumes it. A new widget generation discards
     // its pending text, so losing focus on the next frame cannot commit that text.
     let cancelled =

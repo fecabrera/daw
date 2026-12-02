@@ -818,6 +818,12 @@ Selected unit titles use the shared `palette.text` color, matching strip labels,
 
 ## Strip footer typography — 2026-11-15
 
+The default control strip layout pins the footer label to the bottom of the
+strip. Render the controls first, then use `rows::unit_footer` to place the
+footer at the bottom of the reserved strip height. A strip with fewer
+controls keeps the same footer baseline as adjacent strips. Apply the same
+alignment to a footer that pairs its label with a control.
+
 All control-strip footer labels use the shared Outfit Semibold font at the
 existing 11-point footer size. This applies to plain labels, labels beside a
 Power control, editable Macro names and compact presentations in built-in units

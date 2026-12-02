@@ -110,14 +110,12 @@ pub fn band(
         egui::UiBuilder::new().sense(egui::Sense::click_and_drag()),
         |ui| {
             panels::unit_strip(ui, height, egui::UiBuilder::new(), |ui| {
-                let footer_top = ui.cursor().top() + height - crate::layout::COMPACT_BUTTON_SIZE;
                 ui.spacing_mut().item_spacing.y = CONTROL_GAP;
                 if !compact {
                     controls =
                         band_controls(ui, band, markers, open, &mut remove, solo, unit_enabled);
-                    ui.add_space((footer_top - ui.cursor().top()).max(0.0));
                 }
-                rows::centered(
+                rows::unit_footer(
                     ui,
                     if compact {
                         height
@@ -227,23 +225,15 @@ pub fn output(
     let mut control = Rect::NOTHING;
     let section = panels::unit_strip(ui, height, egui::UiBuilder::new(), |ui| {
         if !compact {
-            for row in 0..3 {
-                let r = knobs::row(ui, gain, knobs::CHOICE_SIZE, |ui, v| {
-                    if row == 0 {
-                        ui.add(
-                            Knob::new(v, parameter_knobs::destination(P::Level))
-                                .modulated(marker, open),
-                        )
-                    } else {
-                        ui.allocate_response(Vec2::splat(knobs::CHOICE_SIZE), egui::Sense::hover())
-                    }
-                });
-                if row == 0 {
-                    control = r.rect;
-                }
-            }
+            control = knobs::row(ui, gain, knobs::CHOICE_SIZE, |ui, value| {
+                ui.add(
+                    Knob::new(value, parameter_knobs::destination(P::Level))
+                        .modulated(marker, open),
+                )
+            })
+            .rect;
         }
-        rows::centered(
+        rows::unit_footer(
             ui,
             if compact {
                 height

@@ -333,6 +333,137 @@ fn export_and_collection_report_one_result_and_preserve_protected_files() {
 }
 
 #[test]
+fn oscillator_glide_controls_save_time_and_reset_to_zero() {
+    let f = Fixture::new();
+    f.json("project.create", &[]);
+    let track = f.json("track.add", &["--type", "midi", "--name", "Lead"]);
+    let owner = format!("track:{}", track["id"].as_str().unwrap());
+    let layers = f.json("instrument.layer.list", &["--owner", &owner]);
+    let layer = format!("id:{}", layers["layers"][0]["id"].as_str().unwrap());
+    let units = f.json(
+        "instrument.component.list",
+        &["--owner", &owner, "--layer", &layer],
+    );
+    let source = units["oscillatorIds"][0].as_str().unwrap();
+    let source_controls = f.json(
+        "unit.parameter.list",
+        &["--owner", &owner, "--unit", source],
+    );
+    assert!(
+        source_controls
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|parameter| { !parameter["key"].as_str().unwrap().starts_with("glide_") })
+    );
+    let oscillator = units["oscillatorUnitId"].as_str().unwrap();
+    let list = || {
+        f.json(
+            "unit.parameter.list",
+            &["--owner", &owner, "--unit", oscillator],
+        )
+    };
+    let parameter = |key: &str| {
+        list()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|item| item["key"] == key)
+            .unwrap()
+            .clone()
+    };
+    let set = |key, value| {
+        f.json(
+            "unit.parameter.set",
+            &[
+                "--owner",
+                &owner,
+                "--unit",
+                oscillator,
+                "--parameter",
+                key,
+                "--value",
+                value,
+            ],
+        )["value"]
+            .clone()
+    };
+    let parameters = list();
+    let glide_keys: Vec<_> = parameters
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|item| item["key"].as_str())
+        .filter(|key| key.starts_with("glide_"))
+        .collect();
+    assert_eq!(glide_keys, ["glide_time_ms"]);
+    assert_eq!(parameter("glide_time_ms")["unit"], "ms");
+    assert_eq!(parameter("glide_time_ms")["value"], 0);
+    assert_eq!(set("glide_time_ms", "1000"), 1000);
+    assert_eq!(parameter("glide_time_ms")["value"], 1000);
+    f.json(
+        "instrument.layer.add",
+        &["--owner", &owner, "--name", "Glide copy"],
+    );
+    f.json(
+        "instrument.component.copy",
+        &[
+            "--owner",
+            &owner,
+            "--unit",
+            oscillator,
+            "--to-layer",
+            "name:Glide copy",
+            "--before",
+            "end",
+        ],
+    );
+    let copied = f.json(
+        "instrument.component.list",
+        &["--owner", &owner, "--layer", "name:Glide copy"],
+    );
+    assert_eq!(
+        list(),
+        f.json(
+            "unit.parameter.list",
+            &[
+                "--owner",
+                &owner,
+                "--unit",
+                copied["oscillatorUnitId"].as_str().unwrap()
+            ],
+        ),
+    );
+    assert_eq!(set("glide_time_ms", "0"), 0);
+    let manifest = f.0.join("song/project.json");
+    let before = fs::read(&manifest).unwrap();
+    for (key, value) in [
+        ("glide_mode", "rate"),
+        ("glide_rate_percent", "50"),
+        ("glide_time_ms", "1001"),
+        ("glide_time_ms", "1.5"),
+    ] {
+        f.run(
+            &[
+                "--project",
+                "song",
+                "unit.parameter.set",
+                "--owner",
+                &owner,
+                "--unit",
+                oscillator,
+                "--parameter",
+                key,
+                "--value",
+                value,
+            ],
+            1,
+        );
+    }
+    assert_eq!(fs::read(&manifest).unwrap(), before);
+}
+
+#[test]
 fn catalog_edits_persist_and_a_rejected_batch_rolls_back() {
     let f = Fixture::new();
     let created = f.json("project.create", &[]);

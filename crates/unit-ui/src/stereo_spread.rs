@@ -40,7 +40,7 @@ pub fn show(
                                 ui.set_width(UNIT_STRIP_WIDTH - 2.0 * f32::from(PANEL_MARGIN));
                                 ui.set_min_height(body_height);
                                 if !compact {
-                                    for row in 0..3 {
+                                    for row in 0..if column == 2 { 1 } else { 2 } {
                                         knobs::row(ui, settings, knobs::CHOICE_SIZE, |ui, s| {
                                             if (column, row) == (2, 0) {
                                                 let mut order = f32::from(s.order);
@@ -64,12 +64,7 @@ pub fn show(
                                                 (0, 1) => (2, 1, &mut s.lower_frequency_hz),
                                                 (1, 0) => (1, 2, &mut s.upper_intensity),
                                                 (1, 1) => (3, 3, &mut s.upper_frequency_hz),
-                                                _ => {
-                                                    return ui.allocate_response(
-                                                        Vec2::splat(knobs::CHOICE_SIZE),
-                                                        egui::Sense::hover(),
-                                                    );
-                                                }
+                                                _ => unreachable!(),
                                             };
                                             let response = ui.add(
                                                 Knob::new(
@@ -100,7 +95,7 @@ pub fn show(
                                         });
                                     }
                                 }
-                                rows::centered(
+                                rows::unit_footer(
                                     ui,
                                     if compact {
                                         body_height
