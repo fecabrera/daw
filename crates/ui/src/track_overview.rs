@@ -30,23 +30,28 @@ impl DawUi {
     }
 
     // Selecting another clip on the same track must retain the viewport.
-    pub(super) fn prepare_track_overview(&mut self, track: Option<&Track>) {
+    pub(super) fn prepare_track_overview(&mut self) {
         let selected = self.beat_editor_clip_id();
+        let track = self.editor_track().map(|track| {
+            let clip_start = track
+                .clips
+                .iter()
+                .find(|clip| Some(clip.id) == selected)
+                .map(|clip| clip.start_frame);
+            (track.id, clip_start)
+        });
         self.midi_editor.source_origin = 0.0;
         if self.midi_editor.active_clip != selected && !self.midi_editor.dragging() {
             self.midi_editor.clear_note_selection();
             self.midi_editor.active_clip = selected;
         }
-        if let Some(track) = track
-            && self.midi_editor.active_track != Some(track.id)
+        if let Some((track, clip_start)) = track
+            && self.midi_editor.active_track != Some(track)
         {
             self.midi_editor.cancel();
-            self.midi_editor.scroll = track
-                .clips
-                .iter()
-                .find(|clip| Some(clip.id) == selected)
-                .map_or(0.0, |clip| self.session.project.seconds(clip.start_frame));
-            self.midi_editor.active_track = Some(track.id);
+            self.midi_editor.scroll =
+                clip_start.map_or(0.0, |frame| self.session.project.seconds(frame));
+            self.midi_editor.active_track = Some(track);
             self.midi_editor.active_clip = selected;
         } else if track.is_none() && self.timeline_editor_visible() {
             self.midi_editor.cancel();

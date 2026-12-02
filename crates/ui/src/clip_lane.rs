@@ -139,6 +139,7 @@ impl DawUi {
             .map(|(pos, _)| pos)
             .filter(|pos| {
                 response.enabled()
+                    && !egui::Popup::is_any_open(ui.ctx())
                     && response.rect.contains(*pos)
                     && block.intersect(lane).contains(*pos)
                     && ClipDragMode::at(block, *pos).resize_edge().is_some()

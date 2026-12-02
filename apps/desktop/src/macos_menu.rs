@@ -1,6 +1,6 @@
 use daw_ui::{
-    ClipAction, ClipMenuAction, DawUi, FileAction, HistoryAction, TrackAction, TransportAction,
-    ViewMode, ViewPanel,
+    ClipMenuAction, ClipboardAction, DawUi, FileAction, HistoryAction, TrackAction,
+    TransportAction, ViewMode, ViewPanel, take_select_all_shortcut,
 };
 use objc2::{
     AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained,
@@ -31,7 +31,8 @@ enum MenuAction {
     Transport(TransportAction, bool),
     ProjectSettings,
     File(FileAction),
-    Clip(ClipAction),
+    Clipboard(ClipboardAction),
+    SelectAll,
     ClipMenu(ClipMenuAction),
     History(HistoryAction),
     Track(TrackAction),
@@ -162,14 +163,32 @@ define_class!(
         }
 
         // SAFETY: The selector takes an NSMenuItem sender and returns void.
-        #[unsafe(method(performClipAction:))]
-        fn perform_clip_action(&self, item: &NSMenuItem) {
+        #[unsafe(method(performClipboardAction:))]
+        fn perform_clipboard_action(&self, item: &NSMenuItem) {
+            let mtm = self.mtm();
+            if NSApplication::sharedApplication(mtm).currentEvent().is_some_and(|event| {
+                event.r#type() == NSEventType::KeyDown && event.isARepeat()
+            }) {
+                return;
+            }
             if let Ok(index) = usize::try_from(item.tag())
-                && let Some(action) = ClipAction::ALL.get(index)
+                && let Some(action) = ClipboardAction::ALL.get(index)
             {
-                let _ = self.ivars().sender.send(MenuAction::Clip(*action));
+                let _ = self.ivars().sender.send(MenuAction::Clipboard(*action));
                 self.ivars().context.request_repaint();
             }
+        }
+
+        // SAFETY: The selector takes an NSMenuItem sender and returns void.
+        #[unsafe(method(performSelectAll:))]
+        fn perform_select_all(&self, _item: &NSMenuItem) {
+            if NSApplication::sharedApplication(self.mtm()).currentEvent().is_some_and(|event| {
+                event.r#type() == NSEventType::KeyDown && event.isARepeat()
+            }) {
+                return;
+            }
+            let _ = self.ivars().sender.send(MenuAction::SelectAll);
+            self.ivars().context.request_repaint();
         }
 
         // SAFETY: The selector takes an NSMenuItem sender and returns void.
@@ -364,28 +383,43 @@ impl NativeMenu {
             items.push((MenuAction::History(action), item));
         }
         edit_menu.addItem(&NSMenuItem::separatorItem(mtm));
-        for (index, action) in ClipAction::ALL
-            .into_iter()
-            .enumerate()
-            .filter(|(_, action)| matches!(action, ClipAction::Copy | ClipAction::Paste))
-        {
+        for (index, action) in ClipboardAction::ALL.into_iter().enumerate() {
             let key = action.shortcut().logical_key.name().to_lowercase();
             // SAFETY: The selector is defined above, with an NSMenuItem argument.
             let item = unsafe {
                 NSMenuItem::initWithTitle_action_keyEquivalent(
                     NSMenuItem::alloc(mtm),
                     &NSString::from_str(action.label()),
-                    Some(sel!(performClipAction:)),
+                    Some(sel!(performClipboardAction:)),
                     &NSString::from_str(&key),
                 )
             };
-            item.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+            let mut modifiers = NSEventModifierFlags::Command;
+            if action.shortcut().modifiers.shift {
+                modifiers |= NSEventModifierFlags::Shift;
+            }
+            item.setKeyEquivalentModifierMask(modifiers);
             item.setTag(index as isize);
             // SAFETY: NativeMenu retains the target, and detaches it before dropping.
             unsafe { item.setTarget(Some(&target)) };
             edit_menu.addItem(&item);
-            items.push((MenuAction::Clip(action), item));
+            items.push((MenuAction::Clipboard(action), item));
         }
+        edit_menu.addItem(&NSMenuItem::separatorItem(mtm));
+        // SAFETY: The selector above accepts an NSMenuItem sender.
+        let select_all = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(mtm),
+                ns_string!("Select All"),
+                Some(sel!(performSelectAll:)),
+                ns_string!("a"),
+            )
+        };
+        select_all.setKeyEquivalentModifierMask(NSEventModifierFlags::Command);
+        // SAFETY: NativeMenu retains the target and detaches it before dropping.
+        unsafe { select_all.setTarget(Some(&target)) };
+        edit_menu.addItem(&select_all);
+        items.push((MenuAction::SelectAll, select_all));
         let edit_item = NSMenuItem::new(mtm);
         edit_item.setTitle(ns_string!("Edit"));
         edit_item.setSubmenu(Some(&edit_menu));
@@ -586,7 +620,14 @@ impl NativeMenu {
                 }
                 MenuAction::ProjectSettings => ui.open_project_settings(),
                 MenuAction::File(action) => ui.perform_file_action(action),
-                MenuAction::Clip(action) => ui.perform_clip_action(action, ctx),
+                MenuAction::Clipboard(action) => {
+                    action.take_forwarded_shortcut(ctx);
+                    ui.perform_clipboard_action(action, ctx);
+                }
+                MenuAction::SelectAll => {
+                    take_select_all_shortcut(ctx);
+                    ui.perform_select_all(ctx);
+                }
                 MenuAction::ClipMenu(action) => {
                     ui.perform_clip_menu_action(action, ctx);
                     if let Some(shortcut) = action.shortcut() {
@@ -677,7 +718,8 @@ impl NativeMenu {
                 MenuAction::Transport(action, _) => ui.transport_action_enabled(*action),
                 MenuAction::ProjectSettings => ui.project_settings_enabled(),
                 MenuAction::File(action) => ui.file_action_enabled(*action),
-                MenuAction::Clip(action) => ui.clip_action_enabled(*action, ctx),
+                MenuAction::Clipboard(action) => ui.clipboard_action_enabled(*action, ctx),
+                MenuAction::SelectAll => ui.select_all_enabled(ctx),
                 MenuAction::ClipMenu(action) => ui.clip_menu_action_enabled(*action, ctx),
                 MenuAction::History(action) => ui.history_action_enabled(*action, ctx),
                 MenuAction::Track(action) => ui.track_action_enabled(*action, ctx),

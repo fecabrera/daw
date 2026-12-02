@@ -41,6 +41,10 @@ impl DawUi {
         if !take_delete(ctx) {
             return;
         }
+        self.delete_clip_selection();
+    }
+
+    pub(super) fn delete_clip_selection(&mut self) {
         if self.portion.is_some() {
             self.delete_portion();
         } else {

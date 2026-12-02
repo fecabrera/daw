@@ -545,6 +545,21 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     )));
     let start = app.timeline_editor.divider_bounds.center();
     assert!(app.timeline_bounds.bottom() <= app.timeline_editor.divider_bounds.top());
+    for x in [divider.left() + 14.0, start.x, divider.right() - 14.0] {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                events: vec![egui::Event::PointerMoved(Pos2::new(x, start.y))],
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        output.textures_delta.clear();
+        assert_eq!(
+            output.platform_output.cursor_icon,
+            egui::CursorIcon::ResizeVertical
+        );
+    }
     let end = start - Vec2::new(0.0, 80.0);
     drag(&mut app, start, end);
     assert!(app.timeline_editor.resizing());
@@ -599,6 +614,45 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     assert_eq!((app.zoom, app.scroll), timeline_transform);
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
+}
+
+#[test]
+fn midi_editor_resize_handle_shows_the_cursor_at_the_visible_edge() {
+    let (mut app, track, clip, _) = super::midi::fixture();
+    let ctx = context();
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let divider = app.timeline_editor.divider_bounds;
+    let toolbar = app.midi_editor.note_actions_bounds;
+    let start = Pos2::new(toolbar.center().x, divider.top() - 2.5);
+    let cursor = |app: &mut DawUi, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(start)]),
+        egui::CursorIcon::ResizeVertical
+    );
+    frame(&mut app, &ctx, vec![button(start, true)]);
+    let end = start - Vec2::new(0.0, 50.0);
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(end)]),
+        egui::CursorIcon::ResizeVertical
+    );
+    assert!(app.timeline_editor.resizing());
+    frame(&mut app, &ctx, vec![button(end, false)]);
+    assert_eq!(
+        app.timeline_editor.divider_bounds.top(),
+        divider.top() - 50.0
+    );
 }
 
 #[test]

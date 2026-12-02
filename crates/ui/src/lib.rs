@@ -24,6 +24,8 @@ mod audio_edits;
 mod audio_preparation;
 mod background_audio;
 mod clip_delete;
+mod clipboard_shortcuts;
+pub use clipboard_shortcuts::ClipboardAction;
 mod clip_fades;
 mod clip_lane;
 mod clip_marquee;
@@ -160,6 +162,7 @@ mod project_settings;
 pub mod rows;
 mod selection_focus;
 mod selection_shortcuts;
+pub use selection_shortcuts::{SELECT_ALL_SHORTCUT, take_select_all_shortcut};
 pub mod settings;
 mod settings_window;
 pub use settings_window::SettingsPicker;
@@ -2559,40 +2562,14 @@ impl DawUi {
         if !self.clip_actions_available(ctx) {
             return;
         }
-        let token = self
-            .clip_clipboard
-            .as_ref()
-            .map(|clipboard| clipboard.token.as_str());
+        self.clipboard_shortcuts(ctx);
         let native_menu = self.native_menu;
-        let (copy, paste, split, merge) = ctx.input_mut(|input| {
-            let copy = input
-                .events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Copy));
-            let paste = input.events.iter().any(
-                |event| matches!(event, egui::Event::Paste(text) if Some(text.as_str()) == token),
-            );
-            let native_paste = input
-                .events
-                .iter()
-                .any(|event| matches!(event, egui::Event::Paste(_)));
-            input.events.retain(|event| {
-                !matches!(event, egui::Event::Copy)
-                    && !matches!(event, egui::Event::Paste(text) if Some(text.as_str()) == token)
-            });
+        let (split, merge) = ctx.input_mut(|input| {
             (
-                input.consume_shortcut(&ClipAction::Copy.shortcut()) || copy,
-                (input.consume_shortcut(&ClipAction::Paste.shortcut()) && !native_paste) || paste,
                 !native_menu && input.consume_shortcut(&ClipAction::Split.shortcut()),
                 !native_menu && input.consume_shortcut(&ClipAction::Merge.shortcut()),
             )
         });
-        if copy {
-            self.copy_clip(ctx);
-        }
-        if paste {
-            self.paste_clip();
-        }
         if split {
             self.perform_clip_action(ClipAction::Split, ctx);
         }
@@ -2995,10 +2972,10 @@ impl DawUi {
             self.finish_clip_drag(ui);
         }
         if ui.is_enabled() {
+            self.apply_timeline_focus(&ctx);
             self.bounce_shortcuts(&ctx);
-        }
-        self.clip_shortcuts(&ctx);
-        if ui.is_enabled() {
+            self.clip_shortcuts(&ctx);
+            self.select_all_shortcuts(&ctx);
             self.track_shortcuts(&ctx);
         }
         if self.job.is_none()
@@ -3171,16 +3148,26 @@ impl DawUi {
     fn edit_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(220.0);
         self.history_menu(ui);
-        for action in [ClipAction::Copy, ClipAction::Paste] {
+        for action in ClipboardAction::ALL {
             let button = egui::Button::new(action.label())
                 .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &action.shortcut()));
             if ui
-                .add_enabled(self.clip_action_enabled(action, ui.ctx()), button)
+                .add_enabled(self.clipboard_action_enabled(action, ui.ctx()), button)
                 .clicked()
             {
-                self.perform_clip_action(action, ui.ctx());
+                self.perform_clipboard_action(action, ui.ctx());
                 ui.close();
             }
+        }
+        menus::separator(ui);
+        let select_all = menus::action_button("Select All")
+            .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &SELECT_ALL_SHORTCUT));
+        if ui
+            .add_enabled(self.select_all_enabled(ui.ctx()), select_all)
+            .clicked()
+        {
+            self.perform_select_all(ui.ctx());
+            ui.close();
         }
     }
 
@@ -4111,7 +4098,7 @@ impl DawUi {
                 return_rect.top().min(scrollbar_rect.top()),
             ),
         );
-        self.timeline_select_all(ui, clip_focus_bounds);
+        self.update_timeline_clip_focus(ui, clip_focus_bounds);
         if self.timeline_editor_visible()
             && (self.track_context() != track_before
                 || ui.input(|i| {

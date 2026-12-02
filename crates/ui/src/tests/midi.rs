@@ -3325,6 +3325,486 @@ fn empty_midi_lane_double_click_creates_one_beat_without_switching_views() {
 }
 
 #[test]
+fn right_click_on_a_midi_note_leaves_the_pattern_and_selection_intact() {
+    let (mut app, track, clip, note) = fixture();
+    let ctx = context();
+    app.open_overview_fixture(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let point = app.midi_editor.note_bounds[&note].center();
+    click_note_or_lane(&mut app, &ctx, point);
+    let before = app.session.project.clone();
+    let selected = std::collections::HashSet::from([(clip, note)]);
+    assert_eq!(app.midi_editor.selected_notes(), &selected);
+
+    for pressed in [true, false, true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerButton {
+                pos: point,
+                button: egui::PointerButton::Secondary,
+                pressed,
+                modifiers: Default::default(),
+            }],
+        );
+        assert_eq!(app.session.project, before);
+        assert_eq!(app.midi_editor.selected_notes(), &selected);
+    }
+}
+
+#[test]
+fn midi_note_toolbar_and_context_menu_share_clipboard_actions() {
+    let (mut app, track, clip, original_id) = fixture();
+    let mut source = pattern(&app).clone();
+    let second = Id::new_v4();
+    source.notes.push(MidiNote {
+        id: second,
+        start_tick: 1080,
+        length_ticks: 480,
+        pitch: 64,
+        velocity: 90,
+    });
+    app.session
+        .project
+        .edit(Edit::ReplaceMidiPattern {
+            clip_id: clip,
+            pattern: source.clone(),
+        })
+        .unwrap();
+    let ctx = context();
+    app.open_overview_fixture(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.midi_editor.note_actions_bounds.height(),
+        app.midi_editor.content.fit_bounds.height()
+    );
+    assert!(
+        app.midi_editor.note_actions_bounds.right() < app.midi_editor.content.fit_bounds.left()
+    );
+
+    let open_context = |app: &mut DawUi, note: Id| {
+        let pos = app.midi_editor.note_bounds[&note].center();
+        for pressed in [true, false] {
+            frame(
+                app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+    };
+    let open_toolbar = |app: &mut DawUi| {
+        let pos = app.midi_editor.note_actions_bounds.center();
+        click_note_or_lane(app, &ctx, pos);
+    };
+    let choose = |app: &mut DawUi, label: &str| {
+        let shapes = frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let pos = shapes
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing note action {label}"));
+        click_note_or_lane(app, &ctx, pos);
+        frame(app, &ctx, vec![]);
+    };
+
+    let first_pos = app.midi_editor.note_bounds[&original_id].center();
+    let second_pos = app.midi_editor.note_bounds[&second].center();
+    click_note_or_lane(&mut app, &ctx, first_pos);
+    shift_note_click(&mut app, &ctx, second_pos);
+    open_context(&mut app, original_id);
+    assert_eq!(app.midi_editor.selected_notes().len(), 2);
+    let assert_hints = |app: &mut DawUi| {
+        let shapes = frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        for action in ClipboardAction::ALL {
+            let shortcut = toolbars::format_menu_shortcut(&ctx, &action.shortcut());
+            assert!(
+                shapes
+                    .iter()
+                    .any(|shape| matches!(&shape.shape, egui::Shape::Text(text)
+                    if text.galley.text() == shortcut)),
+                "Missing hint for {}",
+                action.label()
+            );
+        }
+        let shortcut = toolbars::format_menu_shortcut(&ctx, &SELECT_ALL_SHORTCUT);
+        for label in ["Select All", shortcut.as_str()] {
+            assert!(
+                shapes
+                    .iter()
+                    .any(|shape| matches!(&shape.shape, egui::Shape::Text(text)
+                if text.galley.text() == label))
+            );
+        }
+    };
+    assert_hints(&mut app);
+    choose(&mut app, "Copy");
+    assert_eq!(pattern(&app), &source);
+    app.session.project.transport.playhead_frame = app.session.project.midi_frame(1920);
+    open_toolbar(&mut app);
+    assert_hints(&mut app);
+    choose(&mut app, "Paste");
+    let notes = &pattern(&app).notes;
+    assert_eq!(notes.len(), 4);
+    assert_eq!(&notes[..2], &source.notes);
+    let pasted = notes[2..].to_vec();
+    for (note, original) in pasted.iter().zip(&source.notes) {
+        assert_eq!(note.start_tick, original.start_tick + 960);
+        assert_eq!(note.length_ticks, original.length_ticks);
+        assert_eq!(
+            (note.pitch, note.velocity),
+            (original.pitch, original.velocity)
+        );
+        assert_ne!(note.id, original.id);
+    }
+    assert!(
+        pasted
+            .iter()
+            .all(|note| app.midi_editor.selected_notes().contains(&(clip, note.id))),
+        "Paste selects the inserted notes"
+    );
+
+    open_toolbar(&mut app);
+    assert_eq!(app.midi_editor.selected_notes().len(), 2);
+    choose(&mut app, "Paste Replace");
+    let notes = &pattern(&app).notes;
+    assert_eq!(notes.len(), 4);
+    assert_eq!(&notes[..2], &source.notes);
+    for (note, replaced) in notes[2..].iter().zip(&pasted) {
+        assert_eq!(note.start_tick, replaced.start_tick);
+        assert_ne!(note.id, replaced.id);
+    }
+    let replacement = notes[2].id;
+
+    open_context(&mut app, replacement);
+    choose(&mut app, "Cut");
+    assert_eq!(pattern(&app), &source);
+    open_toolbar(&mut app);
+    choose(&mut app, "Paste");
+    assert_eq!(pattern(&app).notes.len(), 4);
+    open_toolbar(&mut app);
+    choose(&mut app, "Delete");
+    assert_eq!(pattern(&app), &source);
+    assert!(app.midi_editor.selected_notes().is_empty());
+    open_toolbar(&mut app);
+    choose(&mut app, "Select All");
+    assert_eq!(app.midi_editor.selected_notes().len(), source.notes.len());
+}
+
+#[test]
+fn opening_the_lower_midi_editor_routes_shortcuts_immediately() {
+    for with_toggle in [false, true] {
+        let (mut app, track, clip, note) = fixture();
+        let ctx = context();
+        frame(&mut app, &ctx, vec![]);
+        let lane = app.lane_bounds[&track];
+        let source = &app.session.project.tracks[0].clips[0];
+        let block = app.clip_block(lane, source, source.start_frame);
+        let header = Pos2::new(block.center().x, block.top() + 8.0);
+        click_note_or_lane(&mut app, &ctx, header);
+        assert!(app.timeline_clips_focused);
+        let open_at = if with_toggle {
+            app.timeline_editor.toggle_bounds.center()
+        } else {
+            header
+        };
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(open_at), button(open_at, true)],
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                button(open_at, false),
+                egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                },
+            ],
+        );
+        assert!(app.timeline_editor_visible());
+        assert!(!app.timeline_clips_focused);
+        assert_eq!(
+            app.midi_editor.selected_notes(),
+            &HashSet::from([(clip, note)])
+        );
+        frame(&mut app, &ctx, vec![egui::Event::Copy]);
+        assert!(app.note_clipboard_token().is_some());
+        assert!(app.clip_clipboard.is_none());
+    }
+}
+
+#[test]
+fn closing_the_lower_midi_editor_restores_arrangement_shortcuts() {
+    for show_effects in [false, true] {
+        let (mut app, track, clip, _) = fixture();
+        let mut second = app.session.project.tracks[0].clips[0].clone();
+        second.id = Id::new_v4();
+        second.start_frame = second.end();
+        app.session.project.tracks[0].clips.push(second.clone());
+        let ctx = context();
+        app.open_clip_editor(clip, track, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        assert_eq!(app.focused_midi_note_track(), Some(track));
+        let close_at = if show_effects {
+            app.effects_bounds.lane_toggle.center()
+        } else {
+            app.timeline_editor.toggle_bounds.center()
+        };
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(close_at), button(close_at, true)],
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                button(close_at, false),
+                egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                },
+            ],
+        );
+        assert!(!app.timeline_editor_visible());
+        assert!(app.timeline_clips_focused);
+        assert_eq!(
+            app.selected_clips,
+            HashSet::from([clip, second.id]),
+            "effects={show_effects}, enabled={}, popup={}, input={:?}",
+            app.select_all_enabled(&ctx),
+            egui::Popup::is_any_open(&ctx),
+            ctx.input(|input| input.events.clone()),
+        );
+        assert!(app.midi_editor.selected_notes().is_empty());
+        frame(&mut app, &ctx, vec![egui::Event::Copy]);
+        assert_eq!(app.clip_clipboard.as_ref().unwrap().clips.len(), 2);
+        assert!(!app.dirty);
+    }
+}
+
+#[test]
+fn select_all_follows_piano_roll_and_timeline_focus() {
+    let (mut app, track, clip, note) = fixture();
+    let hidden = Id::new_v4();
+    let mut source = pattern(&app).clone();
+    source.notes[0].pitch = 69;
+    source.notes.push(MidiNote {
+        id: hidden,
+        start_tick: 0,
+        length_ticks: 480,
+        pitch: 68,
+        velocity: 100,
+    });
+    app.session
+        .project
+        .edit(Edit::ReplaceMidiPattern {
+            clip_id: clip,
+            pattern: source,
+        })
+        .unwrap();
+    let start = app.session.project.midi_frame(960);
+    let length = app.session.project.midi_frame(2880);
+    let far = Id::new_v4();
+    let other = Id::new_v4();
+    let original = app.session.project.tracks[0].clips[0].clone();
+    app.session.project.tracks[0].clips.push(Clip {
+        id: far,
+        source_offset_frame: start,
+        length_frames: length,
+        start_frame: frames(600.0),
+        ..original.clone()
+    });
+    app.session.project.add_midi_track().unwrap();
+    app.session.project.tracks[1].clips.push(Clip {
+        id: other,
+        ..original.clone()
+    });
+    app.session.project.validate().unwrap();
+    let before = app.session.project.clone();
+    let ctx = context();
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let pos = app.midi_editor.note_bounds[&note].center();
+    click_note_or_lane(&mut app, &ctx, pos);
+    let select_all = |app: &mut DawUi| {
+        let modifiers = egui::Modifiers::COMMAND;
+        let events = [true, false].map(|pressed| egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers,
+        });
+        frame(app, &ctx, events.into());
+    };
+    select_all(&mut app);
+    assert_eq!(
+        app.midi_editor.selected_notes(),
+        &[(clip, hidden), (clip, note), (far, note)]
+            .into_iter()
+            .collect()
+    );
+    assert_eq!(app.selected_clips, HashSet::from([clip]));
+
+    let lane = app.lane_bounds[&track];
+    let point = app
+        .clip_block(lane, &original, original.start_frame)
+        .center();
+    click_note_or_lane(&mut app, &ctx, point);
+    select_all(&mut app);
+    assert_eq!(app.selected_clips, HashSet::from([clip, far, other]));
+    assert!(app.midi_editor.selected_notes().is_empty());
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+}
+
+#[test]
+fn clipboard_shortcuts_follow_timeline_and_piano_roll_focus() {
+    for mac in [true, false] {
+        let (mut app, track, clip, note) = fixture();
+        let mut visible = pattern(&app).clone();
+        visible.notes[0].pitch = 69;
+        app.session
+            .project
+            .edit(Edit::ReplaceMidiPattern {
+                clip_id: clip,
+                pattern: visible,
+            })
+            .unwrap();
+        let ctx = context();
+        ctx.set_os(if mac {
+            egui::os::OperatingSystem::Mac
+        } else {
+            egui::os::OperatingSystem::Windows
+        });
+        app.open_clip_editor(clip, track, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        let note_position = app.midi_editor.note_bounds[&note].center();
+        click_note_or_lane(&mut app, &ctx, note_position);
+        let key = |action: ClipboardAction, pressed| {
+            let shortcut = action.shortcut();
+            egui::Event::Key {
+                key: shortcut.logical_key,
+                physical_key: None,
+                pressed,
+                repeat: false,
+                modifiers: egui::Modifiers {
+                    command: true,
+                    ctrl: !mac,
+                    mac_cmd: mac,
+                    shift: shortcut.modifiers.shift,
+                    ..Default::default()
+                },
+            }
+        };
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(ClipboardAction::Copy, true), egui::Event::Copy],
+        );
+        assert!(app.clip_clipboard.is_none());
+        let note_token = app.note_clipboard_token().unwrap().to_owned();
+        app.session.project.transport.playhead_frame = app.session.project.midi_frame(1920);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                key(ClipboardAction::Paste, true),
+                egui::Event::Paste(note_token.clone()),
+                key(ClipboardAction::Paste, false),
+            ],
+        );
+        assert_eq!(pattern(&app).notes.len(), 2);
+        let pasted = pattern(&app).notes[1].id;
+        let replace = if mac {
+            key(ClipboardAction::PasteReplace, true)
+        } else {
+            // Winit can translate Ctrl+Shift+V into a Paste event.
+            egui::Event::ModifiersChanged(egui::Modifiers {
+                ctrl: true,
+                command: true,
+                shift: true,
+                ..Default::default()
+            })
+        };
+        frame(
+            &mut app,
+            &ctx,
+            vec![replace, egui::Event::Paste(note_token)],
+        );
+        assert_eq!(pattern(&app).notes.len(), 2);
+        assert_ne!(pattern(&app).notes[1].id, pasted);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                key(ClipboardAction::PasteReplace, false),
+                egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+            ],
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(ClipboardAction::Cut, true), egui::Event::Cut],
+        );
+        assert_eq!(pattern(&app).notes[0].id, note);
+        assert_eq!(pattern(&app).notes.len(), 1);
+
+        let row = app.lane_bounds[&track];
+        let current_clip = &app.session.project.tracks[0].clips[0];
+        let position = app
+            .clip_block(row, current_clip, current_clip.start_frame)
+            .center();
+        click_note_or_lane(&mut app, &ctx, position);
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(ClipboardAction::Copy, true), egui::Event::Copy],
+        );
+        assert_eq!(app.clip_clipboard.as_ref().unwrap().clips[0].clip.id, clip);
+        frame(
+            &mut app,
+            &ctx,
+            vec![key(ClipboardAction::Cut, true), egui::Event::Cut],
+        );
+        assert!(app.session.project.tracks[0].clips.is_empty());
+        let clip_token = app.clip_clipboard.as_ref().unwrap().token.clone();
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                key(ClipboardAction::Paste, true),
+                egui::Event::Paste(clip_token),
+            ],
+        );
+        assert_eq!(app.session.project.tracks[0].clips.len(), 1);
+        assert_eq!(pattern(&app).notes[0].id, note);
+    }
+}
+
+#[test]
 fn double_click_deletes_only_the_edited_patterns_note() {
     let (mut app, track, clip, note) = fixture();
     let original = app.session.project.tracks[0].clips[0].clone();

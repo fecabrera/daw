@@ -290,6 +290,9 @@ impl DawUi {
                 if track.kind == daw_core::TrackKind::Beat {
                     self.beat_pattern_options(ui, track);
                 }
+                if midi {
+                    self.midi_note_actions_dropdown(ui, track.id);
+                }
                 ui.add_enabled_ui(enabled, |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut zoom = self.view_zoom();

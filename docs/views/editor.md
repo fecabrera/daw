@@ -49,7 +49,17 @@ In the piano roll, notes take priority over clip edges. You can resize a note th
 
 MIDI patterns contain notes. A MIDI track's instrument supplies their sound. Several clips can use the same pattern content.
 
-Right-click a header or border for the shared clip menu, including Velocity and Delete note when a note is selected.
+Open **Edit** on the left of the MIDI editor toolbar, or right-click a note, for **Cut**, **Copy**, **Paste**, **Paste Replace**, **Delete**, and **Select All**. Right-click a selected note to keep the group selected.
+
+Opening the lower editor gives it keyboard focus. Closing it returns shortcut focus to the Timeline clip lane. You can also click the clip lane while the editor is open to use clip shortcuts.
+
+Drag the editor’s top divider to resize it. The pointer shows a vertical resize cursor over the divider when you can resize the pane.
+
+In the MIDI editor, use Command+X, Command+C, Command+V, and Shift+Command+V for Cut, Copy, Paste, and Paste Replace. On Windows and Linux, use Ctrl in place of Command. Use Command+A or Ctrl+A to select all editable notes on the current MIDI track, including notes outside the viewport. When the Timeline clip lanes have focus, Cut, Copy, Paste, and Select All act on clips.
+
+**Paste** adds notes at the playhead in the active pattern, or at the pattern’s editable start if the playhead is outside it. **Paste Replace** removes the selected notes and starts the pasted group at the earliest selected note.
+
+Right-click a pattern header or border for clip actions and the selected note’s velocity.
 
 Selecting a clip keeps its notes in their original colors. Selected notes use the same lighter color as that clip’s selected header and have no outline.
 

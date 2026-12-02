@@ -346,7 +346,7 @@ impl DawUi {
         let below_track = (bounds.height() - minimum_content).max(0.0);
         let lane_visible = self.effects_lane_visible();
         let editor_visible = self.timeline_editor_visible();
-        let (strip_height, editor_resize) = if editor_visible {
+        let (strip_height, editor_resize, can_resize_editor) = if editor_visible {
             let master_height = if self.timeline_master_visible {
                 MASTER_HEIGHT
             } else {
@@ -355,9 +355,9 @@ impl DawUi {
             let maximum = (below_track - master_height).max(0.0);
             self.timeline_editor.layout(ui, bounds, maximum, allowed)
         } else if lane_visible {
-            (panels::unit_height(compact).min(below_track), false)
+            (panels::unit_height(compact).min(below_track), false, false)
         } else {
-            (0.0, false)
+            (0.0, false, false)
         };
         let strip = Rect::from_min_max(
             Pos2::new(bounds.left(), bounds.bottom() - strip_height),
@@ -670,8 +670,14 @@ impl DawUi {
             original_effects = effects.clone();
             original_compact = compact;
         }
+        if ui.is_enabled() && !self.timeline_editor_visible() {
+            self.apply_timeline_focus(ui.ctx());
+        }
         if editor_visible {
             self.timeline_editor_pane(ui, strip, editor_resize);
+            if can_resize_editor && self.timeline_editor_visible() {
+                self.timeline_editor.show_resize_handle(ui, strip);
+            }
         } else if lane_visible {
             ui.painter()
                 .rect_filled(strip, 0.0, theme::palette(ui.ctx()).background);

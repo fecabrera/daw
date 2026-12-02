@@ -340,7 +340,11 @@ fn lower_pattern_context_menus_keep_views_and_include_midi_note_controls() {
             "Disable clip",
             "Delete clip",
             "Velocity",
-            "Delete note",
+            "Cut",
+            "Copy",
+            "Paste",
+            "Paste Replace",
+            "Delete",
         ] {
             menu_item(&shapes, label);
         }

@@ -2,6 +2,86 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Lower editor close focus and resize cursor, 2026-12-01
+
+The MIDI interaction test closed the lower editor with the Editor toggle
+and by switching to the Effects Lane. Select All acted on clips on the
+closing frame. Copy used the clip selection immediately afterward. The
+resize tests checked the vertical cursor across the divider and just above
+the seam, including during a drag, and verified the resulting pane height.
+
+The debug and release workspace runs each passed 3,939 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The final
+resize check and complete UI suite passed in both profiles after adding
+the viewport bounds guard. The release runs used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+Formatting, strict Clippy, and macOS bundle signature verification passed.
+Native pointer and keyboard input remain unverified.
+
+## Lower editor focus on open, 2026-12-01
+
+The MIDI interaction test began with the Timeline clip lane focused. It
+opened the lower editor by double-clicking a clip and by clicking the
+Editor toggle. Select All acted on notes on the opening frame. Copy used
+the note clipboard on the next frame without a click in the piano roll.
+
+The debug and release workspace runs each passed 3,937 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native keyboard input
+remains unverified.
+
+## MIDI Select All and Edit chevron, 2026-12-01
+
+The focus test checked Select All across MIDI patterns on the current
+track, including an offscreen clip with a trimmed source. It then focused
+the Timeline clip lane and selected all clips across tracks. These
+selection changes kept the project clean. The menu test checked the
+shortcut hint in both note menus, selection through the Edit dropdown,
+and the button height with the chevron in place.
+
+The debug and release workspace runs each passed 3,936 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native keyboard input
+remains unverified.
+
+## MIDI clipboard shortcuts and Edit toolbar placement, 2026-12-01
+
+The focus test switched between the piano roll and the Timeline clip lane.
+It checked Cut, Copy, and Paste in both panes, plus Paste Replace with a
+raw Command shortcut and a translated Ctrl clipboard event. Duplicate raw
+and translated events applied one command. The menu test checked shortcut
+hints in both note menus and the Edit button placement and height.
+
+The debug and release workspace runs each passed 3,934 tests and detected
+one repeated clip paste regression. After the fix, the complete UI suite
+passed all 1,152 active tests in each profile. Both workspace runs ignored
+25 tests and excluded 22 native Audio Unit registration tests. The release
+run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native keyboard input
+remains unverified.
+
+## MIDI note action menus, 2026-12-01
+
+An editor interaction test checked the Note actions button height against
+Fit clip and exercised all five commands through the toolbar and context
+menus with a two-note selection. It checked spacing, duration, pitch, and
+velocity after Paste, fresh note IDs after Paste Replace, and selection
+preservation when opening the context menu. A separate test checked that
+secondary clicks preserve the pattern. Primary double-click deletion still
+passed its pattern-isolation test.
+
+The debug and release workspace runs each passed 3,934 tests and ignored
+25. Both runs excluded 22 native Audio Unit registration tests. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native pointer input remains
+unverified.
+
 ## Oscillator Glide between touching MIDI clips, 2026-12-01
 
 With the transport loop off, the playback test checked Glide between

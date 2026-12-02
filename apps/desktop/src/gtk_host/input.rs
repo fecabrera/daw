@@ -190,7 +190,7 @@ pub(super) fn connect_input(
         let mods = modifiers(flags);
         let mut state = input.borrow_mut();
         state.input.events.push(egui::Event::ModifiersChanged(mods));
-        if mods.command {
+        if mods.matches_exact(egui::Modifiers::COMMAND) {
             match value.to_unicode().map(|c| c.to_ascii_lowercase()) {
                 Some('c') => state.input.events.push(egui::Event::Copy),
                 Some('x') => state.input.events.push(egui::Event::Cut),
@@ -207,6 +207,9 @@ pub(super) fn connect_input(
                                 }
                             },
                         );
+                        // The clipboard callback emits Paste. Forwarding V
+                        // now could also paste before the clipboard read ends.
+                        return glib::Propagation::Stop;
                     }
                 }
                 _ => {}

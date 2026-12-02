@@ -2,6 +2,7 @@
 use super::*;
 
 const EDITOR_RESIZE_HIT_HEIGHT: f32 = 6.0;
+const EDITOR_RESIZE_ABOVE_EDGE: f32 = 3.0;
 const PLAYHEAD_FOLLOW_MARGIN: f64 = 96.0;
 
 #[derive(Default)]
@@ -64,6 +65,7 @@ pub(super) struct EditorPane {
     mode: LowerPane,
     height: f32,
     resize: Option<EditorResize>,
+    focus_requested: Option<TimelineFocus>,
     pub(super) sample_drop_context: Option<(Id, Option<Id>)>,
     #[cfg(test)]
     pub(super) toggle_bounds: Rect,
@@ -79,6 +81,12 @@ enum LowerPane {
     Hidden,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TimelineFocus {
+    Arrangement,
+    Editor,
+}
+
 struct EditorResize {
     previous_height: f32,
     visible_height: f32,
@@ -91,6 +99,7 @@ impl Default for EditorPane {
             mode: LowerPane::default(),
             height: daw_core::ProjectDisplay::default().timeline_editor_height_points,
             resize: None,
+            focus_requested: None,
             sample_drop_context: None,
             #[cfg(test)]
             toggle_bounds: Rect::NOTHING,
@@ -124,15 +133,35 @@ impl EditorPane {
         self.mode = LowerPane::Effects;
     }
 
+    fn divider_id(ui: &egui::Ui) -> egui::Id {
+        ui.id().with("timeline-editor-divider")
+    }
+
+    /// Register the handle after both panes so the seam owns pointer input.
+    pub(super) fn show_resize_handle(&self, ui: &egui::Ui, strip: Rect) {
+        let hit = Rect::from_min_max(
+            strip.min - Vec2::new(0.0, EDITOR_RESIZE_ABOVE_EDGE),
+            Pos2::new(
+                strip.right(),
+                strip.top() + EDITOR_RESIZE_HIT_HEIGHT.min(strip.height()),
+            ),
+        );
+        let response = ui.interact(hit, Self::divider_id(ui), Sense::drag());
+        if response.hovered() || self.resizing() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
+    }
+
     pub(super) fn layout(
         &mut self,
         ui: &egui::Ui,
         bounds: Rect,
         maximum: f32,
         enabled: bool,
-    ) -> (f32, bool) {
+    ) -> (f32, bool, bool) {
         let minimum = midi_editor::LOWER_MIN_HEIGHT.min(maximum);
         let height = self.height.clamp(minimum, maximum);
+        #[cfg(test)]
         let divider = |height: f32| {
             Rect::from_min_size(
                 Pos2::new(bounds.left(), bounds.bottom() - height),
@@ -142,14 +171,13 @@ impl EditorPane {
         let mut blocked = self.resizing();
         let (focused, escape) =
             ui.input(|input| (input.focused, input.key_pressed(egui::Key::Escape)));
-        let response = (enabled && focused && height > 0.0).then(|| {
-            ui.interact(
-                divider(height),
-                ui.id().with("timeline-editor-divider"),
-                Sense::drag(),
-            )
-            .on_hover_cursor(egui::CursorIcon::ResizeVertical)
-        });
+        let can_resize =
+            enabled && focused && bounds.is_positive() && height > 0.0 && minimum < maximum;
+        // egui computes this pass's input from the previous pass's widgets.
+        // Read the handle before layout and register it after drawing the panes.
+        let response = can_resize
+            .then(|| ui.ctx().read_response(Self::divider_id(ui)))
+            .flatten();
         if escape || response.is_none() {
             if let Some(resize) = self.resize.take() {
                 self.height = resize.previous_height;
@@ -171,7 +199,6 @@ impl EditorPane {
                     self.height = (resize.visible_height + resize.origin_y - pointer.y)
                         .clamp(minimum, maximum);
                 }
-                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                 if response.drag_stopped_by(button)
                     || !ui.input(|input| input.pointer.primary_down())
                 {
@@ -184,7 +211,7 @@ impl EditorPane {
         {
             self.divider_bounds = divider(height);
         }
-        (height, blocked)
+        (height, blocked, can_resize)
     }
 }
 
@@ -198,6 +225,7 @@ impl DawUi {
     }
 
     pub(super) fn set_timeline_editor_visible(&mut self, visible: bool) {
+        let was_visible = self.timeline_editor_visible();
         self.timeline_editor.mode = if visible {
             LowerPane::Editor
         } else {
@@ -209,9 +237,45 @@ impl DawUi {
         }
         self.midi_editor.cancel();
         self.timeline_editor.sample_drop_context = None;
+        self.timeline_editor.focus_requested = if visible {
+            Some(TimelineFocus::Editor)
+        } else if was_visible {
+            Some(TimelineFocus::Arrangement)
+        } else {
+            None
+        };
         self.midi_editor.delete_clips = true;
         self.cancel_beat_reorder(None);
         self.clear_clip_settings_edits();
+    }
+
+    pub(super) fn request_timeline_editor_focus(&mut self) {
+        self.timeline_editor.focus_requested = Some(TimelineFocus::Editor);
+    }
+
+    pub(super) fn apply_timeline_focus(&mut self, ctx: &egui::Context) {
+        if self.view_mode != ViewMode::Timeline || !self.edit_environment_available() {
+            return;
+        }
+        match self.timeline_editor.focus_requested.take() {
+            Some(TimelineFocus::Editor) if self.timeline_editor_visible() => {
+                self.prepare_track_overview();
+                self.timeline_clips_focused = false;
+                self.midi_editor.delete_clips = self
+                    .editor_track()
+                    .is_none_or(|track| track.kind == daw_core::TrackKind::Audio);
+            }
+            Some(TimelineFocus::Arrangement) if !self.timeline_editor_visible() => {
+                self.timeline_clips_focused = true;
+                self.midi_editor.delete_clips = true;
+            }
+            _ => return,
+        }
+        ctx.memory_mut(|memory| {
+            if let Some(focused) = memory.focused() {
+                memory.surrender_focus(focused);
+            }
+        });
     }
 
     pub(super) fn timeline_editor_pane(&mut self, ui: &mut egui::Ui, bounds: Rect, resize: bool) {
@@ -229,8 +293,13 @@ impl DawUi {
         pane.set_clip_rect(bounds.intersect(ui.clip_rect()));
         pane.spacing_mut().item_spacing = Vec2::ZERO;
         pane.add_enabled_ui(!resize, |ui| {
+            if ui.is_enabled()
+                && self.timeline_editor.focus_requested == Some(TimelineFocus::Editor)
+            {
+                self.apply_timeline_focus(ui.ctx());
+            }
             let (track, assets) = self.track_overview_content(ui);
-            self.prepare_track_overview(track.as_ref());
+            self.prepare_track_overview();
             let Some(track) = track else {
                 self.midi_editor.delete_clips = true;
                 if !self.clip_settings_visible {

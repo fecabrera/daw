@@ -1,6 +1,8 @@
 use super::*;
 use daw_core::{MIDI_TICKS_PER_BEAT, MidiNote, MidiPattern, TrackKind};
 
+mod note_actions;
+
 use crate::track_overview::LABEL_WIDTH as KEY_WIDTH;
 const NOTE_HEIGHT: f32 = 18.0;
 pub(super) const LOWER_MIN_HEIGHT: f32 = RULER_HEIGHT + toolbars::HEIGHT + 22.0 + 2.0 * NOTE_HEIGHT;
@@ -123,6 +125,9 @@ pub(super) struct MidiEditor {
     selected_note: Option<Id>,
     selected_notes: HashSet<(Id, Id)>,
     selection: Option<NoteSelection>,
+    note_clipboard: Option<note_actions::NoteClipboard>,
+    #[cfg(test)]
+    pub(crate) note_actions_bounds: Rect,
     pub(super) note_regions: Vec<((Id, Id), Rect)>,
     drag: Option<NoteDrag>,
     live_pitches: Vec<LivePitchPreview>,
@@ -218,6 +223,9 @@ impl Default for MidiEditor {
             selected_note: None,
             selected_notes: HashSet::new(),
             selection: None,
+            note_clipboard: None,
+            #[cfg(test)]
+            note_actions_bounds: Rect::NOTHING,
             note_regions: Vec::new(),
             drag: None,
             live_pitches: Vec::new(),
@@ -415,7 +423,7 @@ impl DawUi {
             self.set_timeline_editor_visible(true);
         }
         self.select_clip(clip, track, false);
-        self.midi_editor.delete_clips = true;
+        self.request_timeline_editor_focus();
         self.fit_editor_clip();
         ctx.request_repaint();
     }
@@ -492,7 +500,7 @@ impl DawUi {
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         self.update_editor_note_gestures(ui);
         let (track, assets) = self.track_overview_content(ui);
-        self.prepare_track_overview(track.as_ref());
+        self.prepare_track_overview();
         let viewport = Rect::from_min_max(
             Pos2::new(ui.max_rect().left() + KEY_WIDTH, ui.max_rect().top()),
             Pos2::new(
@@ -524,7 +532,6 @@ impl DawUi {
         assets: &[daw_core::Asset],
     ) -> Option<Rect> {
         self.midi_editor.content_active = true;
-        self.editor_content_header(ui, track);
         if track.kind == TrackKind::Audio {
             self.midi_editor.delete_clips = true;
         } else if ui.input(|input| {
@@ -536,6 +543,7 @@ impl DawUi {
         }) {
             self.midi_editor.delete_clips = false;
         }
+        self.editor_content_header(ui, track);
         let beat_bounds = if track.kind == TrackKind::Beat {
             // One lower-pane scroll area owns the left headers and right steps.
             let available = ui.available_rect_before_wrap();
@@ -919,32 +927,25 @@ impl DawUi {
             self.midi_editor.selection = None;
         }
     }
-    fn delete_selected_midi_notes(&mut self) {
+    fn midi_note_removals(&self) -> Vec<(Id, MidiPattern)> {
         let selected = &self.midi_editor.selected_notes;
-        let commands: Vec<_> = self
-            .session
+        self.session
             .project
             .tracks
             .iter()
             .flat_map(|track| &track.clips)
             .filter_map(|clip| {
-                let pattern = self
-                    .session
-                    .project
-                    .assets
-                    .iter()
-                    .find(|a| a.id == clip.asset_id)?
-                    .midi_pattern
-                    .as_ref()?;
+                let pattern = note_actions::midi_pattern_for(&self.session.project, clip)?;
                 let mut next = pattern.clone();
                 next.notes
                     .retain(|note| !selected.contains(&(clip.id, note.id)));
-                (next != *pattern).then_some(Edit::ReplaceMidiPattern {
-                    clip_id: clip.id,
-                    pattern: next,
-                })
+                (next != *pattern).then_some((clip.id, next))
             })
-            .collect();
+            .collect()
+    }
+
+    fn delete_selected_midi_notes(&mut self) {
+        let commands = note_actions::note_replacement_edits(self.midi_note_removals());
         if !commands.is_empty() {
             self.edit(Edit::Batch(commands));
             self.midi_editor.clear_note_selection();
@@ -1062,15 +1063,9 @@ impl DawUi {
                 pattern: next,
             });
         }
-        if ui
-            .add_enabled(
-                !self.midi_editor.dragging(),
-                egui::Button::new("Delete note"),
-            )
-            .clicked()
-        {
-            self.delete_midi_note(clip.id, &pattern);
-            ui.close();
+        if let Some(track) = self.selected_track {
+            menus::separator(ui);
+            self.midi_note_action_items(ui, track);
         }
     }
     fn editor_clip_notes(
@@ -1404,9 +1399,20 @@ impl DawUi {
                         self.midi_editor.select_note(clip.id, note.id);
                     }
                 }
+                if repetition == 0 && response.enabled() {
+                    if response.secondary_clicked() && !self.midi_editor.dragging() {
+                        if !selected {
+                            self.editor_select_clip(clip.id, track.id);
+                            self.midi_editor.select_note(clip.id, note.id);
+                        }
+                        self.midi_editor.delete_clips = false;
+                    }
+                    menus::ContextMenu::new(&response)
+                        .show(|ui| self.midi_note_action_items(ui, track.id));
+                }
                 if !self.midi_editor.dragging()
-                    && ((response.double_clicked() && !ui.input(|i| i.modifiers.shift))
-                        || response.secondary_clicked())
+                    && response.double_clicked()
+                    && !ui.input(|i| i.modifiers.shift)
                 {
                     self.editor_select_clip(clip.id, track.id);
                     let mut next = pattern.clone();
@@ -1862,21 +1868,6 @@ impl DawUi {
             }) {
                 draw.pattern = next;
             }
-        }
-    }
-    fn delete_midi_note(&mut self, clip: Id, pattern: &MidiPattern) {
-        let Some(id) = self.midi_editor.selected_note else {
-            return;
-        };
-        let mut next = pattern.clone();
-        next.notes.retain(|n| n.id != id);
-        self.midi_editor.selected_notes.remove(&(clip, id));
-        self.midi_editor.selected_note = None;
-        if next != *pattern {
-            self.edit(Edit::ReplaceMidiPattern {
-                clip_id: clip,
-                pattern: next,
-            });
         }
     }
 }

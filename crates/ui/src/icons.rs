@@ -248,6 +248,16 @@ pub(super) fn fit_clip_button(ui: &mut Ui) -> Response {
     fit_width_button(ui, "Fit clip")
 }
 
+pub(super) fn note_actions_button(ui: &mut Ui, enabled: bool) -> Response {
+    ui.add_enabled(
+        enabled,
+        egui::Button::new("Edit")
+            .right_text(Lucide::ChevronDown.size(TOOLBAR_ICON_SIZE).image())
+            .image_tint_follows_text_color(true)
+            .min_size(Vec2::splat(TOOLBAR_BUTTON_SIZE)),
+    )
+}
+
 pub(super) fn fit_width_button(ui: &mut Ui, name: &str) -> Response {
     let image = egui::Image::new(egui::include_image!(
         "../assets/icons/fit-clip-horizontal.svg"
