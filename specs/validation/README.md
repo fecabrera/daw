@@ -2,6 +2,22 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## MIDI zoom test modifier release, 2026-12-02
+
+The drawing fixture now releases the modifier after inserting the note.
+The zoom test verifies that the next drag moves the original note up
+one semitone and leaves two notes in the pattern. On Windows and Linux,
+a held Ctrl also activates note duplication.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both macOS runs passed 3,946 tests, ignored 25, and excluded 22
+sandbox-limited Audio Unit registration tests. Formatting and strict
+Clippy passed. The Windows and Linux CI runs remain unverified.
+
 ## Timeline marquee hover feedback, 2026-12-02
 
 The egui test kept the pointer still over the first MIDI clip edge.

@@ -24,7 +24,14 @@ fn draw_click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
         ctx,
         vec![egui::Event::PointerMoved(point), button(point, true)],
     );
-    frame(app, ctx, vec![button(point, false)]);
+    frame(
+        app,
+        ctx,
+        vec![
+            egui::Event::ModifiersChanged(egui::Modifiers::NONE),
+            button(point, false),
+        ],
+    );
     frame(app, ctx, vec![]);
 }
 pub(super) fn fixture() -> (DawUi, Id, Id, Id) {
@@ -4507,6 +4514,7 @@ fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
         Pos2::new(grid.left() + 40.0, grid.top() + 65.5 * row_height),
     );
     assert!(pattern(&app).notes.iter().any(|note| note.pitch == 62));
+    assert!(ctx.input(|input| input.modifiers.is_none()));
 
     let from = app.midi_editor.note_bounds[&note].center();
     let to = from - Vec2::new(0.0, row_height);
@@ -4517,6 +4525,7 @@ fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
     );
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(to)]);
     frame(&mut app, &ctx, vec![button(to, false)]);
+    assert_eq!(pattern(&app).notes.len(), 2);
     assert_eq!(
         pattern(&app)
             .notes
