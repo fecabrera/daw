@@ -25,9 +25,9 @@ and build directory sizes at several stages of the job.
 | --- | --- | --- |
 | Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
-| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.zip` |
+| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz` |
 
-Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux ZIP upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
+Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux tarball upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires
@@ -51,10 +51,15 @@ it with `v` to form the release tag. Older builds without `APP_VERSION` remain
 available for download during artifact retention. To draft a release, select
 a build from a commit that includes the version file.
 
-The workflow requires a SHA-256 digest for each artifact. It verifies
-the three downloads and creates a draft for the selected build's commit. The draft contains the Windows x64 ZIP,
-macOS arm64 DMG, and Linux x64 ZIP from that run. It includes a link back
-to the build. A maintainer reviews and publishes the draft under **Releases**.
+The workflow verifies the SHA-256 digest of each desktop artifact. The
+draft attaches the Windows x64 ZIP, macOS arm64 DMG, and Linux x64 tarball
+from the selected run. Older runs can supply the Linux ZIP. The workflow
+also attaches `SoundDesk-v<VERSION>-source.tar.gz` containing the tracked
+source from the build commit. The desktop packages carry the corresponding
+source and relinking materials described above.
+
+The draft links back to its build. A maintainer reviews and publishes it
+under **Releases**.
 [Standalone plugin previews](plugins.md#ci-builds) use
 their separate build workflow.
 

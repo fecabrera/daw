@@ -15,6 +15,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+
+## Standalone draft release and Linux tarball, 2026-12-02
+
+The manual Draft release workflow reads assets from the selected successful
+build. It attaches a tracked-source tarball from that build's commit.
+New Linux desktop builds produce `.tar.gz`; earlier builds can still supply
+a Linux ZIP.
+
+The POSIX packaging fixtures passed, including the Linux executable mode,
+source receipt and previous-package preservation checks. All six source
+packaging tests passed. Fourteen mocked release cases passed, including
+both Linux formats, digest verification and rejection of a failed or
+unreadable source archive. Workflow YAML, shell syntax, documentation
+links and `git diff --check` passed. Hosted draft creation and native
+Linux packaging remain unverified for this change.
+
 ## Application Effects menu and Windows version test, 2026-12-02
 
 Windows and Linux now expose Effects in the Application menu through the

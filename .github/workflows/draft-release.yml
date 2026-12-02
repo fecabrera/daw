@@ -98,9 +98,15 @@ jobs:
           printf 'sha=%s\ntag=%s\n' "$source_sha" "$release_tag" >> "$GITHUB_OUTPUT"
 
       - name: Download and verify distribution packages
+        id: packages
         run: |
           mkdir -p dist
           artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")
+          linux_asset=$(jq -er '
+            [.[].artifacts[] | select(.expired == false and
+              (.name == "SoundDesk-linux-x64.tar.gz" or .name == "SoundDesk-linux-x64.zip"))]
+            | if length == 1 then .[0].name else error("Expected one available Linux package") end
+          ' <<< "$artifacts")
           while read -r name filename; do
             artifact=$(jq -cer --arg name "$name" '
               [.[].artifacts[] | select(.name == $name and .expired == false)]
@@ -110,16 +116,27 @@ jobs:
             digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$artifact")
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "dist/$filename"
             printf '%s  %s\n' "${digest#sha256:}" "dist/$filename" | sha256sum -c -
-          done <<'PACKAGES'
+          done <<PACKAGES
           SoundDesk-windows-x64 SoundDesk-windows-x64.zip
           SoundDesk-macos-arm64.dmg SoundDesk-macos-arm64.dmg
-          SoundDesk-linux-x64.zip SoundDesk-linux-x64.zip
+          $linux_asset $linux_asset
           PACKAGES
+          printf 'linux_asset=%s\n' "$linux_asset" >> "$GITHUB_OUTPUT"
 
-      - name: Create draft with desktop packages
+      - name: Download source tarball
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
           RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          source="dist/SoundDesk-$RELEASE_TAG-source.tar.gz"
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$SOURCE_SHA" > "$source"
+          tar -tzf "$source" > /dev/null
+
+      - name: Create draft with desktop packages and source
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+          LINUX_ASSET: ${{ steps.packages.outputs.linux_asset }}
         run: |
           source_run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID"
           gh release create "$RELEASE_TAG" \
@@ -130,4 +147,5 @@ jobs:
             --notes "Built from commit $SOURCE_SHA in [Test and build run $SOURCE_RUN_ID]($source_run)." \
             dist/SoundDesk-windows-x64.zip \
             dist/SoundDesk-macos-arm64.dmg \
-            dist/SoundDesk-linux-x64.zip
+            "dist/$LINUX_ASSET" \
+            "dist/SoundDesk-$RELEASE_TAG-source.tar.gz"

@@ -30,13 +30,14 @@ retain their existing owners.
 All three desktop packages stage `VERSION.txt` with the executable.
 The macOS app places it in `Contents/Resources` and writes
 `CFBundleShortVersionString` before signing. Packagers verify the version
-again before publishing. Keep existing package names, app identities,
-source receipts and tracked-source inputs.
+again before publishing. Preserve app identities, source receipts and tracked-source inputs.
 
 The [manual draft workflow](../../.github/workflows/draft-release.yml)
 verifies the selected run and reads `APP_VERSION` from its commit as data.
 A successful build with all three available, verified artifacts can create
-a draft with tag `v<version>`. A conflicting tag, an existing release or a
+a draft with tag `v<version>`. Attach the Linux tarball or the ZIP from an
+older run. Attach a tracked-source tarball from the build commit.
+A conflicting tag, an existing release or a
 missing or invalid version stops the operation. The workflow leaves
 publication to the maintainer. Preview builds at the same version remain
 distinct through their run ID and commit. Earlier artifacts remain

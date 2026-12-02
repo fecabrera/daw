@@ -6,7 +6,7 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 
 - [Windows](windows.md): MSVC and libclang setup, builds, ZIP packaging, and troubleshooting.
 - [macOS](macos.md): builds, app bundles, and disk images.
-- [Linux](linux.md): prerequisites, builds, and portable ZIP packaging.
+- [Linux](linux.md): prerequisites, builds, and portable tarball packaging.
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.

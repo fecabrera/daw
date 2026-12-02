@@ -20,9 +20,9 @@ The Linux desktop uses GTK with OpenGL 3.3. Under **Settings > Appearance > Titl
 Application Settings opens in a separate GTK window. Its model and plugin
 folder choosers use GTK and attach to that window.
 
-## Package a local ZIP
+## Package a local tarball
 
-Create a local portable ZIP from the current files without committing:
+Create a local portable tarball from the current files without committing:
 
 ```sh
 sh tools/package_linux.sh debug --local
@@ -35,8 +35,8 @@ plus `SoundDesk/LOCAL-BUILD.txt`. They omit the corresponding-source archive, ac
 notice and manifest and are for local development. For distribution, omit
 `--local`: `sh tools/package_linux.sh release`.
 
-The archive is `target/<profile>/SoundDesk-linux-x64.zip` on x64 or
-`SoundDesk-linux-arm64.zip` on ARM64. Both modes use the same output path and replace
+The archive is `target/<profile>/SoundDesk-linux-x64.tar.gz` on x64 or
+`SoundDesk-linux-arm64.tar.gz` on ARM64. Both modes use the same output path and replace
 it only after packaging succeeds. Extract it and run `SoundDesk/sounddesk`. Keep
 `SoundDesk/LICENSE.txt` and `SoundDesk/licenses` with the executable. The archive preserves
 executable permissions and includes the same dependency notices as the other
@@ -44,7 +44,7 @@ packages. It does not bundle system libraries: the destination needs compatible
 C/C++ runtime, GTK 4.8 or newer, OpenGL 3.3, ALSA, and the D-Bus client library
 and XDG Desktop Portal for file dialogs.
 
-The ZIP includes `VERSION.txt` beside `sounddesk`.
+The archive includes `VERSION.txt` beside `sounddesk`.
 
 ## Distribution verification
 
@@ -57,7 +57,7 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Application launcher
 
-The app uses a graphite waveform on a rounded lime background. The ZIP also
+The app uses a graphite waveform on a rounded lime background. The archive also
 includes a desktop entry and icons for a desktop launcher. After extracting it,
 run these commands from the extracted `SoundDesk` directory to install for your user:
 
