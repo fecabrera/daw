@@ -15,6 +15,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Application Effects menu and Windows version test, 2026-12-02
+
+Windows and Linux now expose Effects in the Application menu through the
+shared Effects actions. The UI fixture opens the menu for its platform.
+On macOS, the shared Application menu tests passed, including adding a
+3-band EQ, closing the popup, and hiding and reopening the Effects Lane.
+The direct menubar and lane context-menu tests passed too.
+
+The shared app-version vector test now runs as a temporary Cargo test.
+All five Python unit tests passed, including the Rust vector test. A
+separate run through a configured linker with spaces in its absolute path
+confirmed that Cargo used the override. Windows CI configures the MSVC
+linker through the same Cargo setting. Native Windows and Linux CI runs
+remain to be verified.
+
+Workspace formatting, strict Clippy and `git diff --check` passed. The
+debug and release workspace runs each passed 3,947 tests and doctests.
+Each run ignored 25 tests and filtered out the 22 native AU registration
+tests after the local failure recorded below.
+
 ## Centralized SoundDesk app version, 2026-12-02
 
 [APP_VERSION](../../APP_VERSION) now drives desktop and CLI Cargo metadata,

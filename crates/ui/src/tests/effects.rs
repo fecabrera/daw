@@ -3840,6 +3840,7 @@ fn check_effects_menu(menubar: bool) {
     app.select_track(track, false);
     app.set_effects_catalog_visible(false);
     app.effects_catalog.set_external(Vec::new());
+    app.settings.titlebar = settings::TitlebarStyle::Native;
     frame(&mut app, &ctx, vec![]);
     let size = Vec2::new(1280.0, 800.0);
     let text = |shapes: &[egui::epaint::ClippedShape], label: &str| {
@@ -3855,7 +3856,15 @@ fn check_effects_menu(menubar: bool) {
     };
     let open = |app: &mut DawUi, mut pos: Pos2| {
         if menubar {
-            let shapes = frame_shapes(app, &ctx, vec![], size);
+            let mut shapes = frame_shapes(app, &ctx, vec![], size);
+            if cfg!(any(target_os = "windows", target_os = "linux")) {
+                let application_menu = Pos2::new(
+                    f32::from(theme::TOOLBAR_PADDING) + icons::TOOLBAR_BUTTON_SIZE * 0.5,
+                    text(&shapes, "Timeline").y,
+                );
+                click(app, &ctx, application_menu);
+                shapes = frame_shapes(app, &ctx, vec![], size);
+            }
             pos = text(&shapes, "Effects");
             click(app, &ctx, pos);
         } else {

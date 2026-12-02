@@ -16,11 +16,12 @@ Selected unit titles use the same normal text color as strip labels; unselected 
 
 ## Add an effect
 
-Use the **Effects** menubar menu or right-click empty space in the Effects
-Lane or its toolbar. Both menus offer **Add**, **Expand all**, **Collapse
-all**, and **Hide effects lane** for the current chain. **Add** uses the
-catalog folders and order, with a divider above VST3 and CLAP. The menubar
-can add effects and change unit expansion while the lane is hidden.
+Open **Effects** from the macOS menubar or choose **Application menu > Effects**
+on Windows and Linux. You can also right-click empty space in the Effects Lane
+or its toolbar. These menus offer **Add**, **Expand all**, **Collapse all**,
+and **Hide effects lane** for the current chain. **Add** uses the catalog
+folders and order, with a divider above VST3 and CLAP. The Effects menu can
+add effects and change unit expansion while the lane is hidden.
 
 When the lane is hidden, choose **Effects > Show effects lane** to reopen
 it. You can also use **View > Effects Lane** or the toolbar button.

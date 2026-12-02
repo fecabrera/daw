@@ -103,7 +103,18 @@ class VersionSyntaxTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         app_version.parse_version(data)
         with tempfile.TemporaryDirectory(prefix="sounddesk-version-rust-") as directory:
-            binary = Path(directory) / ("version-tests.exe" if os.name == "nt" else "version-tests")
-            subprocess.run(["rustc", "--edition=2024", "--test", str(tools / "app_version.rs"),
-                            "-o", str(binary)], cwd=app_version.ROOT, check=True)
-            subprocess.run([binary], check=True)
+            fixture = Path(directory)
+            for name in ("app_version.rs", "app_version_vectors.txt"):
+                (fixture / name).write_bytes((tools / name).read_bytes())
+            toolchain = "rust-toolchain.toml"
+            (fixture / toolchain).write_bytes((app_version.ROOT / toolchain).read_bytes())
+            (fixture / "Cargo.toml").write_text(
+                '[package]\nname = "sounddesk-version-vectors"\nversion = "0.0.0"\n'
+                'edition = "2024"\n\n[[test]]\nname = "version-vectors"\npath = "app_version.rs"\n',
+                encoding="utf-8",
+            )
+            # Cargo honors the absolute MSVC linker configured by Windows CI.
+            subprocess.run(
+                ["cargo", "test", "--offline", "--target-dir", str(fixture / "target")],
+                cwd=fixture, check=True,
+            )

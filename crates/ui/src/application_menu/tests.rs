@@ -102,7 +102,15 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
             let project = app.session.project.clone();
             let initial = frame(&mut app, &ctx, vec![]);
             let root = click(&mut app, &ctx, initial.button.center());
-            for label in ["File", "Edit", "Clip", "Track", "Transport", "View"] {
+            for label in [
+                "File",
+                "Edit",
+                "Clip",
+                "Track",
+                "Effects",
+                "Transport",
+                "View",
+            ] {
                 let text = text(&root, label);
                 assert_eq!(text.galley.rows.len(), 1);
                 assert!(
@@ -301,6 +309,40 @@ fn application_menu_view_action_works_from_row_padding() {
     );
     assert_eq!(app.view_mode, crate::ViewMode::Mixer);
     assert!(!egui::Popup::is_any_open(&ctx));
+    assert_eq!(app.session.project, project);
+    assert!(!app.dirty);
+}
+
+#[test]
+fn effects_submenu_adds_an_effect_and_controls_lane_visibility() {
+    let ctx = crate::tests::context();
+    let mut app = DawUi::default();
+    let track = app.session.project.add_track().unwrap();
+    app.select_track(track, false);
+    let initial = frame(&mut app, &ctx, vec![]);
+    let open = |app: &mut DawUi| {
+        let root = click(app, &ctx, initial.button.center());
+        click(app, &ctx, text_rect(&root, "Effects").center())
+    };
+
+    let effects = open(&mut app);
+    let folders = click(&mut app, &ctx, text_rect(&effects, "Add").center());
+    let eq = click(&mut app, &ctx, text_rect(&folders, "EQ").center());
+    click(&mut app, &ctx, text_rect(&eq, "3-band EQ").center());
+    assert!(matches!(
+        app.session.project.tracks[0].effects[0].unit,
+        daw_core::EffectSettings::Eq3(_)
+    ));
+    assert!(!egui::Popup::is_any_open(&ctx));
+
+    let project = app.session.project.clone();
+    app.dirty = false;
+    for (label, visible) in [("Hide effects lane", false), ("Show effects lane", true)] {
+        let child = open(&mut app);
+        click(&mut app, &ctx, text_rect(&child, label).center());
+        assert_eq!(app.effects_lane_visible(), visible);
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
     assert_eq!(app.session.project, project);
     assert!(!app.dirty);
 }
