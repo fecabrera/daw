@@ -24,9 +24,10 @@ def fixture():
         root = base / 'repository'
         (root / 'tools').mkdir(parents=True)
         for name in ('package_macos.sh', 'package_macos_dmg.sh', 'build_desktop.py', 'package_sources.py', 'runtime_notices.json',
-                     'copy_desktop_notices.sh', 'desktop_notices.txt', 'package_desktop_posix.sh'):
+                     'copy_desktop_notices.sh', 'desktop_notices.txt', 'package_desktop_posix.sh', 'app_version.py'):
             shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
         shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
+        (root / 'APP_VERSION').write_text('2.15.37\n')
         stage_notice_sources(ROOT, root, app_icons=True)
         (root / 'fixture.c').write_text('int main(void) { return 0; }\n')
         seed = base / 'native executable'
@@ -79,10 +80,13 @@ class DiskImageRetries(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='DMG retry ') as temporary:
             root = Path(temporary)
             (root / 'tools').mkdir()
-            shutil.copy(ROOT / 'tools/package_macos_dmg.sh', root / 'tools')
+            for name in ('package_macos_dmg.sh', 'package_desktop_posix.sh', 'app_version.py'):
+                shutil.copy(ROOT / 'tools' / name, root / 'tools')
+            (root / 'APP_VERSION').write_text('2.15.37\n')
             (root / 'tools/package_macos.sh').write_text('''#!/bin/sh
 set -eu
-mkdir -p target/debug/SoundDesk.app target/debug/SoundDesk-source-metadata
+mkdir -p target/debug/SoundDesk.app/Contents/Resources target/debug/SoundDesk-source-metadata
+printf '%s\\n' 2.15.37 > target/debug/SoundDesk.app/Contents/Resources/VERSION.txt
 ''')
             output = root / 'target/debug'
             output.mkdir(parents=True)

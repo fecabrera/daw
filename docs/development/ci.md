@@ -39,13 +39,17 @@ fixtures, but excludes untracked user data and build caches.
 ## Create a draft release
 
 Open **Actions > Draft release > Run workflow**. Enter the numeric run ID
-from a completed, successful **Test and build** run in the same repository
-and enter the release tag. Select a push or manual build whose three desktop
-downloads are still available.
+from a completed, successful **Test and build** run in the same repository.
+Select a push or manual build whose three desktop downloads are still available.
 
 ```sh
-gh workflow run draft-release.yml -f run_id=123456789 -f tag=v0.1.0
+gh workflow run draft-release.yml -f run_id=123456789
 ```
+
+The workflow reads `APP_VERSION` at the selected build's commit and prefixes
+it with `v` to form the release tag. Older builds without `APP_VERSION` remain
+available for download during artifact retention. To draft a release, select
+a build from a commit that includes the version file.
 
 The workflow requires a SHA-256 digest for each artifact. It verifies
 the three downloads and creates a draft for the selected build's commit. The draft contains the Windows x64 ZIP,

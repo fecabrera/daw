@@ -16,6 +16,8 @@ case "$(uname -m)" in
   *) echo 'Unsupported macOS architecture.' >&2; exit 2 ;;
 esac
 
+. tools/package_desktop_posix.sh
+package_read_version
 sh tools/package_macos.sh "$profile"
 staging_directory="$(mktemp -d "$PWD/target/$profile/.daw-dmg.XXXXXX")"
 trap 'rm -rf "$staging_directory"' EXIT
@@ -23,6 +25,10 @@ trap 'exit 1' HUP INT TERM
 mkdir "$staging_directory/image"
 cp -R "target/$profile/SoundDesk.app" "$staging_directory/image/SoundDesk.app"
 cp -R "target/$profile/SoundDesk-source-metadata" "$staging_directory/image/SoundDesk-source-metadata"
+if [ "$(cat "$staging_directory/image/SoundDesk.app/Contents/Resources/VERSION.txt")" != "$app_version" ]; then
+  echo 'The staged SoundDesk bundle has a different version. Rebuild the disk image.' >&2
+  exit 1
+fi
 codesign --verify --deep --strict --verbose=2 "$staging_directory/image/SoundDesk.app"
 ln -s /Applications "$staging_directory/image/Applications"
 # Hosted macOS workers can temporarily hold disk-image resources busy.
@@ -47,6 +53,7 @@ while :; do
   attempt=$((attempt + 1))
 done
 hdiutil verify "$staging_directory/SoundDesk.dmg"
+package_check_version
 # Publish only a complete disk image; failures retain the previous artifact.
 artifact="target/$profile/SoundDesk-macos-$architecture.dmg"
 mv -f "$staging_directory/SoundDesk.dmg" "$artifact"

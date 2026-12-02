@@ -44,6 +44,8 @@ packages. It does not bundle system libraries: the destination needs compatible
 C/C++ runtime, GTK 4.8 or newer, OpenGL 3.3, ALSA, and the D-Bus client library
 and XDG Desktop Portal for file dialogs.
 
+The ZIP includes `VERSION.txt` beside `sounddesk`.
+
 ## Distribution verification
 
 Desktop downloads also contain the exact [corresponding source and relinking

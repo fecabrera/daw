@@ -51,6 +51,14 @@ jobs:
         id: setup
         uses: ./.github/actions/setup-build
 
+      - name: Verify app version metadata
+        run: bash tools/capture_ci_log.sh work/ci-logs/app-version.log python tools/app_version.py check
+
+      - name: Test app version synchronization
+        run: |
+          bash tools/capture_ci_log.sh --append work/ci-logs/app-version.log \
+            python -m unittest discover -s tools -p test_app_version.py
+
       - name: Install Nextest 0.9.152
         id: nextest_setup
         run: |
@@ -211,6 +219,9 @@ jobs:
       - name: Set up native build
         id: setup
         uses: ./.github/actions/setup-build
+
+      - name: Verify app version metadata
+        run: bash tools/capture_ci_log.sh work/ci-logs/app-version.log python tools/app_version.py check
 
       - name: Package Windows executable and licenses
         id: windows_package

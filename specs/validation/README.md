@@ -9,11 +9,60 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
-| Desktop releases | [Manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Centralized SoundDesk app version, 2026-12-02
+
+[APP_VERSION](../../APP_VERSION) now drives desktop and CLI Cargo metadata,
+the SoundDesk version reported to CLAP plugins, native package markers, and
+the tag for a manually requested draft. The migration uses version `0.1.0`.
+
+- The Python generator and Rust parser passed shared version vectors.
+  Generator tests covered stale fields, repeated sync, competing updates,
+  unrelated Cargo changes, and rollback after a controlled failure.
+- In a disposable copy of the full workspace without Git metadata, a bump
+  to `0.2.17` changed only the desktop and CLI records in `Cargo.lock`.
+  Locked offline Cargo metadata and a subsequent sync passed. A warm
+  executable fixture rejected stale manifest metadata and reported
+  `9.14.25` after synchronization.
+- The rebuilt CLI reported `0.1.0` and passed the headless smoke check.
+  The owned CLAP and VST3 hosting checks passed. The CLAP fixture required
+  the host to advertise `APP_VERSION`. Both rebuilt app entry points passed
+  the embedded scanner checks for the owned modules.
+- A native macOS debug app built and passed signature verification.
+  Its plist and `VERSION.txt` both reported `0.1.0`. The AppKit About
+  options test confirmed that the panel receives the desktop Cargo version.
+- Workspace formatting and strict Clippy passed. Both workflow YAML files,
+  the packaging shell scripts, the documentation links and `git diff --check`
+  passed their local checks.
+- Full debug and release workspace runs reached the native AU registration
+  failure in Ambient Reverb. A serial rerun returned a null component too.
+  The runs used the cached ONNX Runtime after the initial offline invocation
+  could not link it.
+- The debug workspace rerun passed 3,946 tests and doctests, with 25 ignored
+  and 22 native AU registration tests filtered out. The rerun used
+  `cargo test --locked --offline --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- The release workspace rerun passed 3,946 tests and doctests, with 25 ignored
+  and 22 native AU registration tests filtered out. The rerun used
+  `cargo test --locked --offline --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Seven focused packaging tests passed. They checked version markers at a
+  distinct version, the macOS plist, the version input in ZIP source
+  materials, rejection of a version change during packaging, signed bundle
+  seals and receipts, and mocked DMG retry and rollback.
+- Thirteen mocked draft workflow cases passed. A successful run used the
+  selected commit's version and all three verified packages. The workflow
+  rejected missing or invalid versions, failed and foreign runs, pull
+  request runs, an invalid run ID, a conflicting tag, an existing release,
+  and unavailable, duplicate or corrupt artifacts.
+- Native macOS DMG creation failed with `Device not configured`. The same
+  test failed at the same step in an unmodified baseline. Native Windows PE
+  inspection, a native Linux launch, Finder and About inspection, and an
+  end-to-end hosted draft remain open. The generated Windows resource script
+  contained the expected fixed and string fields in a local compiler shim.
 
 ## Documentation and specification alignment, 2026-12-02
 

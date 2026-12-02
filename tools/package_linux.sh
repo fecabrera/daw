@@ -9,6 +9,7 @@ if [ "$(uname -s)" != Linux ]; then
   exit 2
 fi
 package_source_revision
+package_read_version
 executable="$(python3 tools/build_desktop.py "$profile" linux)"
 mkdir -p "$PWD/target/$profile"
 # Name the archive for the validated Rust target, including translated hosts.
@@ -26,6 +27,7 @@ package="$staging_directory/SoundDesk"
 mkdir -p "$package/licenses"
 cp "$executable" "$package/sounddesk"
 chmod 755 "$package/sounddesk"
+printf '%s\n' "$app_version" > "$package/VERSION.txt"
 cp LICENSE "$package/LICENSE.txt"
 cp docs/development/linux-runtime.txt "$package/LINUX-REQUIREMENTS.txt"
 mkdir -p "$package/share/applications" "$package/share/icons"
@@ -39,6 +41,7 @@ else
     --destination "$package" --binary "$package/sounddesk"
 fi
 (cd "$staging_directory" && zip -qr "$staging_directory/SoundDesk.zip" SoundDesk)
+package_check_version
 # Publish only a complete archive; failures retain the previous artifact.
 artifact="target/$profile/SoundDesk-linux-$architecture.zip"
 mv -f "$staging_directory/SoundDesk.zip" "$artifact"

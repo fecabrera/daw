@@ -28,6 +28,18 @@ package_source_revision() {
   fi
 }
 
+package_read_version() {
+  app_version="$(python3 tools/app_version.py show)"
+}
+
+package_check_version() {
+  current_version="$(python3 tools/app_version.py show)" || return 1
+  if [ "$current_version" != "$app_version" ]; then
+    echo 'APP_VERSION changed while packaging. Rebuild the package.' >&2
+    return 1
+  fi
+}
+
 package_local_marker() {
   cat > "$1" <<'NOTE'
 Local development build from the current working tree, including uncommitted changes.

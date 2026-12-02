@@ -10,6 +10,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+import sys
 import unittest
 import zipfile
 
@@ -24,9 +25,10 @@ class WindowsPackagingTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='windows packaging 音 % # ') as temporary:
             root = Path(temporary)
             (root / 'tools').mkdir()
-            for name in ('package_windows.ps1', 'desktop_notices.txt'):
+            for name in ('package_windows.ps1', 'desktop_notices.txt', 'app_version.py'):
                 shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
             shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
+            (root / 'APP_VERSION').write_text('2.15.37\n')
             stage_notice_sources(ROOT, root)
             extra_notice = 'archive test 音 % #.txt'
             (root / 'crates/ui/assets/licenses' / extra_notice).write_bytes(b'exact fixture notice')
@@ -34,7 +36,10 @@ class WindowsPackagingTests(unittest.TestCase):
             wrapper.write_text(r'''
 $ErrorActionPreference = 'Stop'
 $env:OS = 'Windows_NT'
-function global:python { throw 'SOURCE_PACKAGING_CALLED' }
+function global:python {
+    if ($args[0] -eq 'tools/package_sources.py') { throw 'SOURCE_PACKAGING_CALLED' }
+    & $env:DAW_TEST_PYTHON @args
+}
 function global:cargo {
     $buildProfile = if ($args -contains '--release') { 'release' } else { 'debug' }
     $outputDirectory = Join-Path $env:DAW_TEST_ROOT "outputs/$buildProfile"
@@ -62,7 +67,7 @@ switch ($env:DAW_TEST_SCENARIO) {
     'invalid' { & $packager fast --local }
 }
 ''')
-            env = dict(os.environ, DAW_TEST_ROOT=str(root), POWERSHELL_TELEMETRY_OPTOUT='1')
+            env = dict(os.environ, DAW_TEST_ROOT=str(root), DAW_TEST_PYTHON=sys.executable, POWERSHELL_TELEMETRY_OPTOUT='1')
 
             def run(scenario, failure=''):
                 return subprocess.run([POWERSHELL, '-NoLogo', '-NoProfile', '-File', str(wrapper)],
@@ -86,6 +91,7 @@ switch ($env:DAW_TEST_SCENARIO) {
                     with zipfile.ZipFile(archive_path) as archive:
                         names = archive.namelist()
                         self.assertIn('SoundDesk/SoundDesk.exe', names)
+                        self.assertEqual(archive.read('SoundDesk/VERSION.txt'), b'2.15.37\n')
                         for name in names:
                             self.assertTrue(name.startswith('SoundDesk/'), name)
                             self.assertNotIn('\\', name)

@@ -6,6 +6,8 @@ This tree contains implementation requirements, architecture, data formats, acce
 
 ## Architecture and baseline
 
+- [App version and release identity](architecture/app-version.md).
+
 - [External plugin hosting](architecture/external-plugin-hosting.md): active VST3 and CLAP hosting, scanner and runtime ownership, and [open acceptance gates](acceptance/external-plugin-hosting.md).
 
 - [Windows/Linux desktop packaging](architecture/windows-linux-packaging.md): local working-tree ZIPs and distribution source packages.

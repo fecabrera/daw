@@ -1,7 +1,11 @@
 //! Embed the Explorer icon and product details using the Windows SDK.
 use std::{env, path::PathBuf, process::Command};
 
+#[path = "../../tools/app_version.rs"]
+mod app_version;
+
 fn main() {
+    app_version::configure(Some(env!("CARGO_PKG_VERSION")));
     println!("cargo:rerun-if-changed=../../crates/ui/assets/app-icon/SoundDesk.ico");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

@@ -377,6 +377,15 @@ unsafe extern "C" fn create(
     if !instrument && id.to_bytes() != EFFECT_CLAP_ID.as_bytes() {
         return ptr::null();
     }
+    if let Ok(expected) = std::env::var("SOUNDDESK_EXPECT_HOST_VERSION") {
+        let version = unsafe { host.as_ref() }.map(|host| host.version);
+        let actual = version
+            .filter(|version| !version.is_null())
+            .map(|version| unsafe { CStr::from_ptr(version) });
+        if actual.map(CStr::to_bytes) != Some(expected.as_bytes()) {
+            return ptr::null();
+        }
+    }
     let mut instance = Box::new(Instance {
         host,
         processor: Processor::new(instrument),

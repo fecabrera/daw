@@ -10,10 +10,32 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.
-- [Draft releases from CI packages](ci.md#create-a-draft-release): select a successful build run and release tag.
+- [Draft releases from CI packages](ci.md#create-a-draft-release): select a successful build run. The workflow reads its version.
 
 For CLI commands, see the [CLI guide](../cli/README.md). For contribution rules and validation commands, see [build and validation workflow](repository-instructions/build-and-validation-workflow.md). Architecture and implementation contracts remain in [specifications](../../specs/README.md).
 The desktop MIDI adapter uses midir with native CoreMIDI, WinMM and ALSA backends. ALSA development libraries are required on Linux. MIDI device dependencies stay outside the CLI and portable engine. Packaged dependency notices are in `crates/ui/assets/licenses`. Physical keyboard, device-disconnect and latency checks must run on each platform.
+
+## Change the app version
+
+Use Python 3.11 or later. Run this command with the new version from the repository root.
+
+```sh
+python3 tools/app_version.py set X.Y.Z
+```
+
+You can also edit [APP_VERSION](../../APP_VERSION) and run
+`python3 tools/app_version.py sync`. Use three decimal components without
+leading zeros or suffixes. Each component has a configured limit of 65535.
+The command updates the desktop and CLI Cargo manifests and refreshes
+`Cargo.lock` with the pinned Cargo toolchain. Include those generated changes
+with `APP_VERSION` in the same commit.
+
+Use `python3 tools/app_version.py show` to read the version and
+`python3 tools/app_version.py check` to check the generated fields. If an
+interruption leaves the files out of sync, run `sync` again before building.
+Native packages include a `VERSION.txt` marker. See the
+[version contract](../../specs/architecture/app-version.md) for build and
+release rules.
 
 ## Headless tools
 

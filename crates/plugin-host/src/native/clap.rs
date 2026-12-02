@@ -273,7 +273,7 @@ impl ClapInstance {
             name: c"SoundDesk".as_ptr(),
             vendor: c"SoundDesk".as_ptr(),
             url: c"https://github.com/fecabrera/daw".as_ptr(),
-            version: c"0.1.0".as_ptr(),
+            version: concat!(env!("SOUNDDESK_APP_VERSION"), "\0").as_ptr().cast(),
             get_extension: Some(extension),
             request_restart: Some(request_restart),
             request_process: Some(request_process),

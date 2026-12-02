@@ -1,6 +1,7 @@
 """Exercise native shell packaging with generated artifacts and build shims."""
 import os
 import hashlib
+import io
 import json
 import plistlib
 from pathlib import Path
@@ -39,9 +40,10 @@ class DesktopPackagingTests(unittest.TestCase):
                         shutil.copy(script, root / 'tools' / script.name)
                         shutil.copy(ROOT / 'tools/package_sources.py', root / 'tools/package_sources.py')
                         shutil.copy(ROOT / 'tools/build_desktop.py', root / 'tools/build_desktop.py')
-                        for name in ('runtime_notices.json', 'copy_desktop_notices.sh', 'desktop_notices.txt', 'package_desktop_posix.sh'):
+                        for name in ('runtime_notices.json', 'copy_desktop_notices.sh', 'desktop_notices.txt', 'package_desktop_posix.sh', 'app_version.py'):
                             shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
                         shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
+                        (root / 'APP_VERSION').write_text('2.15.37\n')
                         stage_notice_sources(ROOT, root, app_icons=True)
                         default = root / 'target' / profile
                         default.mkdir(parents=True)
@@ -70,6 +72,8 @@ if target: base=base/target
 p=base/('release' if '--release' in args else 'debug')
 p.mkdir(parents=True, exist_ok=True)
 (p/'daw-desktop').write_text('unpublished' if os.environ.get('FAIL_SOURCE_VENDOR') else 'current')
+if os.environ.get('CHANGE_APP_VERSION'):
+    pathlib.Path('APP_VERSION').write_text('3.0.0')
 if os.environ.get('FAIL_CARGO_BUILD'): sys.exit(8)
 if not os.environ.get('OMIT_CARGO_ARTIFACT'):
     print(json.dumps({'reason':'compiler-artifact','target':{'name':'daw-desktop','kind':['bin']},'executable':str(p/'daw-desktop')}))
@@ -98,7 +102,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                         if override == 'environment':
                             env['CARGO_TARGET_DIR'] = str(root / 'custom build')
                         subprocess.run(['git', 'init', '-q', str(root)], check=True)
-                        subprocess.run(['git', '-C', str(root), '-c', 'core.autocrlf=false', 'add', 'tools', 'crates', 'LICENSE', '.cargo'], check=True)
+                        subprocess.run(['git', '-C', str(root), '-c', 'core.autocrlf=false', 'add', 'tools', 'crates', 'LICENSE', 'APP_VERSION', '.cargo'], check=True)
                         subprocess.run(['git', '-C', str(root), '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture'], check=True)
                         def package(*args):
                             result = subprocess.run(['sh', str(root / 'tools' / script.name), *args],
@@ -112,6 +116,8 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             self.assertEqual((source / 'SoundDesk.icns').read_bytes(),
                                              (ROOT / 'crates/ui/assets/app-icon/SoundDesk.icns').read_bytes())
                             metadata = plistlib.loads((default / 'SoundDesk.app/Contents/Info.plist').read_bytes())
+                            self.assertEqual(metadata['CFBundleShortVersionString'], '2.15.37')
+                            self.assertEqual((source / 'VERSION.txt').read_bytes(), b'2.15.37\n')
                             self.assertEqual(metadata['CFBundleName'], 'SoundDesk')
                             self.assertEqual(metadata['CFBundleDisplayName'], 'SoundDesk')
                             self.assertEqual(metadata['CFBundleExecutable'], 'SoundDesk')
@@ -121,7 +127,8 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             self.assertEqual(metadata['CFBundleIconName'], 'SoundDesk')
                             self.assertEqual((source / 'Assets.car').read_bytes(),
                                              (ROOT / 'crates/ui/assets/app-icon/Assets.car').read_bytes())
-                            self.assertTrue((source/'SoundDesk-source.zip').is_file())
+                            with zipfile.ZipFile(source / 'SoundDesk-source.zip') as source_archive:
+                                self.assertEqual(source_archive.read('SoundDesk/APP_VERSION'), b'2.15.37\n')
                             self.assertFalse((source / 'LOCAL-BUILD.txt').exists())
                             receipts = default/'SoundDesk-source-metadata'
                             self.assertFalse((source/'source-manifest.json').exists())
@@ -136,6 +143,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                     self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
                         else:
                             with zipfile.ZipFile(default / 'SoundDesk-linux-x64.zip') as archive:
+                                self.assertEqual(archive.read('SoundDesk/VERSION.txt'), b'2.15.37\n')
                                 self.assertEqual(archive.read('SoundDesk/LICENSE.txt'), (root/'LICENSE').read_bytes())
                                 self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-NOTICE.txt'), (root/'NOTICE').read_bytes())
                                 self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-BSD-2-Clause.txt'),
@@ -156,6 +164,8 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                 manifest=json.loads(archive.read('SoundDesk/source-manifest.json'))
                                 self.assertEqual(manifest['binary_sha256'],hashlib.sha256(data).hexdigest())
                                 source=archive.read('SoundDesk/SoundDesk-source.zip')
+                                with zipfile.ZipFile(io.BytesIO(source)) as source_archive:
+                                    self.assertEqual(source_archive.read('SoundDesk/APP_VERSION'), b'2.15.37\n')
                                 self.assertEqual(manifest['source_sha256'],hashlib.sha256(source).hexdigest())
                                 self.assertIn(manifest['revision'],archive.read('SoundDesk/SOURCE-ACCESS.txt').decode())
                                 for entry in json.loads((ROOT / 'tools/runtime_notices.json').read_text())['notices']:
@@ -220,7 +230,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                         package('--local', profile)
                         previous = local_contents()
                         previous_zip = (default / 'SoundDesk-linux-x64.zip').read_bytes() if platform == 'linux' else None
-                        for failure in ('FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT', 'FAIL_ICON_COPY'):
+                        for failure in ('FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT', 'CHANGE_APP_VERSION', 'FAIL_ICON_COPY'):
                             if failure == 'FAIL_ICON_COPY':
                                 missing = 'SoundDesk.icns' if platform == 'macos' else 'org.daw.DAW.desktop'
                                 (root / 'crates/ui/assets/app-icon' / missing).unlink()
@@ -229,6 +239,9 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             failed = subprocess.run(['sh', str(root / 'tools' / script.name), profile, '--local'],
                                                     cwd=root, env=env, capture_output=True)
                             self.assertNotEqual(failed.returncode, 0)
+                            if failure == 'CHANGE_APP_VERSION':
+                                self.assertIn(b'APP_VERSION changed while packaging', failed.stderr)
+                                (root / 'APP_VERSION').write_text('2.15.37\n')
                             self.assertEqual(local_contents(), previous)
                             if platform == 'linux':
                                 self.assertEqual((default / 'SoundDesk-linux-x64.zip').read_bytes(), previous_zip)

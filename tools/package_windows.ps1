@@ -47,6 +47,8 @@ try {
         $sourceRevision = & python tools/package_sources.py --revision-only
         if ($LASTEXITCODE -ne 0) { throw 'Cannot identify a clean corresponding-source revision.' }
     }
+    $appVersion = & python tools/app_version.py show
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot read APP_VERSION.' }
     $cargoArguments = @('build', '--locked', '-p', 'daw-desktop', '--message-format=json-render-diagnostics')
     if ($Profile -eq 'release') {
         $cargoArguments += '--release'
@@ -77,6 +79,7 @@ try {
     New-Item -ItemType Directory -Path $licenseDirectory | Out-Null
     Copy-Item -LiteralPath $executable -Destination (Join-Path $packageDirectory 'SoundDesk.exe')
     Copy-Item -LiteralPath 'LICENSE' -Destination (Join-Path $packageDirectory 'LICENSE.txt')
+    [System.IO.File]::WriteAllText((Join-Path $packageDirectory 'VERSION.txt'), "$appVersion`n")
 
     foreach ($entry in Get-Content -LiteralPath 'tools/desktop_notices.txt') {
         $source, $name = $entry -split '\|', 2
@@ -134,6 +137,10 @@ Keep LICENSE.txt and the licenses directory with this app.
 
     } finally {
         $archive.Dispose()
+    }
+    $currentVersion = & python tools/app_version.py show
+    if ($LASTEXITCODE -ne 0 -or $currentVersion -cne $appVersion) {
+        throw 'APP_VERSION changed while packaging. Rebuild the package.'
     }
     # Publish only the complete archive. Preserve the previous ZIP on packaging failure.
     if (Test-Path -LiteralPath $archivePath) {

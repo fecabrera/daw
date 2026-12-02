@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 package_arguments package_macos.sh "$@"
 
 package_source_revision
+package_read_version
 executable="$(python3 tools/build_desktop.py "$profile" macos)"
 mkdir -p "$PWD/target/$profile"
 artifact="target/$profile/SoundDesk.app"
@@ -54,7 +55,8 @@ rm -f "$bundle/Contents/MacOS/daw-plugin-scan"
 cp LICENSE "$bundle/Contents/Resources/LICENSE.txt"
 rm -f "$bundle/Contents/Resources/licenses/DM-Sans-OFL.txt"
 sh tools/copy_desktop_notices.sh "$bundle/Contents/Resources/licenses"
-cat > "$bundle/Contents/Info.plist" <<'PLIST'
+printf '%s\n' "$app_version" > "$bundle/Contents/Resources/VERSION.txt"
+cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -65,7 +67,7 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIconFile</key><string>SoundDesk.icns</string>
 <key>CFBundleIconName</key><string>SoundDesk</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>$app_version</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>SoundDesk uses the selected audio input when recording armed audio tracks.</string>
 </dict></plist>
@@ -87,6 +89,7 @@ if [ "$local_build" = 0 ]; then
     --destination "$bundle/Contents/Resources" --binary "$bundle/Contents/MacOS/SoundDesk" \
     --receipt-destination "$receipts" --refresh-receipt
 fi
+package_check_version
 # Publish the signed app and its matching receipt as one rollback transaction.
 if [ -e "$artifact" ]; then mv "$artifact" "$staging_directory/previous.app"; fi
 if [ -e "$metadata_artifact" ]; then mv "$metadata_artifact" "$staging_directory/previous-metadata"; fi

@@ -59,6 +59,9 @@ Do not use this override for a package whose integrity cannot be established.
 
 Stem separation requires Apple Silicon on macOS. Intel builds omit that backend and disable its controls; the other app features remain available.
 
+Finder and the About panel show the app version. The bundle also includes
+`Contents/Resources/VERSION.txt`.
+
 ## Distribution verification
 
 Desktop downloads also contain the exact [corresponding source and relinking
