@@ -4370,6 +4370,156 @@ fn audition_starts_on_press_and_releases_outside_the_editor_without_retriggering
 }
 
 #[test]
+fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
+    let (mut app, track, clip, _) = fixture();
+    let ctx = context();
+    app.open_clip_editor(clip, track, &ctx);
+    app.timeline_editor.restore_height(420.0);
+    frame(&mut app, &ctx, vec![]);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let grid = app.midi_editor.content.bounds;
+    let left = grid.left() - track_overview::LABEL_WIDTH;
+    let c_top = app.midi_editor.grid_bounds.top() + f32::from(127 - 60u8) * 18.0;
+    let white = Rect::from_min_max(
+        Pos2::new(left, c_top - 9.0),
+        Pos2::new(grid.left(), c_top + 18.0),
+    );
+    let black = Rect::from_min_size(
+        Pos2::new(left, c_top - 18.0),
+        Vec2::new(track_overview::LABEL_WIDTH / 2.0, 18.0),
+    );
+    let key = |bounds, gray| {
+        shapes
+            .iter()
+            .position(|shape| {
+                matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.rect == bounds && rect.fill == egui::Color32::from_gray(gray)
+                    && rect.corner_radius == egui::CornerRadius::ZERO)
+            })
+            .unwrap_or_else(|| panic!("missing gray {gray} key at {bounds:?}"))
+    };
+    assert!(key(white, 218) < key(black, 33));
+    let labels = shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if (left..grid.left()).contains(&text.pos.x)
+                    && text.pos.y >= app.midi_editor.content.bounds.top() =>
+            {
+                Some(text.galley.text())
+            }
+            _ => None,
+        })
+        .collect::<Vec<_>>();
+    assert!(labels.contains(&"C4"));
+    assert!(!labels.contains(&"D4"));
+
+    for (bounds, resting, darker) in [(white, 218, true), (black, 33, false)] {
+        let point = Pos2::new(bounds.right() - 8.0, bounds.bottom() - 5.0);
+        let fill = |shapes: &[egui::epaint::ClippedShape]| {
+            shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.rect == bounds => Some(rect.fill.r()),
+                    _ => None,
+                })
+                .unwrap()
+        };
+        let pressed = frame_shapes(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), button(point, true)],
+            Vec2::new(1280.0, 800.0),
+        );
+        assert_ne!(fill(&pressed), resting);
+        assert_eq!(fill(&pressed) < resting, darker);
+        let released = frame_shapes(
+            &mut app,
+            &ctx,
+            vec![button(point, false)],
+            Vec2::new(1280.0, 800.0),
+        );
+        assert_eq!(fill(&released), resting);
+    }
+}
+
+#[test]
+fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
+    let (mut app, track, clip, note) = fixture();
+    let ctx = context();
+    app.open_clip_editor(clip, track, &ctx);
+    app.timeline_editor.restore_height(450.0);
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![]);
+    let fit = app.midi_editor.content.fit_bounds;
+    let vertical = app.midi_editor.pitch_zoom_bounds;
+    let horizontal = app.midi_editor.content.zoom_bounds;
+    assert!(fit.right() <= vertical.left() && vertical.right() <= horizontal.left());
+    assert!((fit.center().y - vertical.center().y).abs() < 1.0);
+    let before = app.midi_editor.note_bounds[&note];
+    let center_row = |app: &DawUi| {
+        (app.midi_editor.content.bounds.center().y - app.midi_editor.grid_bounds.top())
+            / (18.0 * app.midi_editor.pitch_zoom)
+    };
+    let old_center = center_row(&app);
+    let old_time = (app.midi_editor.content.zoom, app.midi_editor.content.scroll);
+    click_note_or_lane(
+        &mut app,
+        &ctx,
+        Pos2::new(vertical.left() + 3.0, vertical.center().y),
+    );
+    assert_eq!(app.midi_editor.pitch_zoom, 0.5);
+    assert!((app.midi_editor.note_bounds[&note].height() - (before.height() - 9.0)).abs() < 0.1);
+    click_note_or_lane(
+        &mut app,
+        &ctx,
+        Pos2::new(vertical.right() - 3.0, vertical.center().y),
+    );
+    assert!(app.midi_editor.pitch_zoom > 1.5);
+    let row_height = 18.0 * app.midi_editor.pitch_zoom;
+    let after = app.midi_editor.note_bounds[&note];
+    assert!((center_row(&app) - old_center).abs() < 0.1);
+    assert_eq!(
+        (after.left(), after.right()),
+        (before.left(), before.right())
+    );
+    assert!((after.height() - before.height() - (row_height - 18.0)).abs() < 0.1);
+    assert_eq!(
+        (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
+        old_time
+    );
+    assert!(!app.dirty);
+    assert_eq!(pattern(&app).notes[0].pitch, 60);
+
+    let grid = app.midi_editor.grid_bounds;
+    draw_click(
+        &mut app,
+        &ctx,
+        Pos2::new(grid.left() + 40.0, grid.top() + 65.5 * row_height),
+    );
+    assert!(pattern(&app).notes.iter().any(|note| note.pitch == 62));
+
+    let from = app.midi_editor.note_bounds[&note].center();
+    let to = from - Vec2::new(0.0, row_height);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(from), button(from, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(to)]);
+    frame(&mut app, &ctx, vec![button(to, false)]);
+    assert_eq!(
+        pattern(&app)
+            .notes
+            .iter()
+            .find(|n| n.id == note)
+            .unwrap()
+            .pitch,
+        61
+    );
+}
+
+#[test]
 fn editor_headphones_toggle_auditions_keys_existing_notes_and_insertions() {
     for theme in settings::ColorTheme::ALL {
         let (mut app, track, clip, note) = fixture();
@@ -4407,6 +4557,11 @@ fn editor_headphones_toggle_auditions_keys_existing_notes_and_insertions() {
         );
         click_note_or_lane(&mut app, &ctx, key);
         assert_eq!(app.chords.audition.note_requests.last(), Some(&(track, 65)));
+        let sharp_y = grid.top() + f32::from(127 - 61u8) * 18.0 + 5.0;
+        click_note_or_lane(&mut app, &ctx, Pos2::new(grid.left() - 40.0, sharp_y));
+        assert_eq!(app.chords.audition.note_requests.last(), Some(&(track, 61)));
+        click_note_or_lane(&mut app, &ctx, Pos2::new(grid.left() - 8.0, sharp_y));
+        assert_eq!(app.chords.audition.note_requests.last(), Some(&(track, 62)));
         click_note_or_lane(&mut app, &ctx, note_pos);
         assert_eq!(app.chords.audition.note_requests.last(), Some(&(track, 60)));
         assert_eq!(app.session.project, before);
@@ -7645,20 +7800,26 @@ fn scale_selection_dims_outside_keys_and_notes_in_both_themes_without_retuning()
                     if r.rect == rect && r.fill == expected))
                 );
             }
-            for (name, pitch) in [("C4", 60), ("C#4", 61)] {
-                let expected = if app.session.project.tracks[0]
+            let grid = app.midi_editor.grid_bounds;
+            let key_left = app.midi_editor.content.bounds.left() - track_overview::LABEL_WIDTH;
+            for (pitch, width, normal, dimmed) in [
+                (60, track_overview::LABEL_WIDTH, 218, 155),
+                (61, track_overview::LABEL_WIDTH / 2.0, 33, 68),
+            ] {
+                let key_center = Pos2::new(
+                    key_left + width / 2.0,
+                    grid.top() + f32::from(127 - pitch) * 18.0 + 9.0,
+                );
+                let in_scale = app.session.project.tracks[0]
                     .midi_options
-                    .contains_pitch(pitch)
-                {
-                    palette.text
-                } else {
-                    palette.secondary
-                };
+                    .contains_pitch(pitch);
+                let expected = egui::Color32::from_gray(if in_scale { normal } else { dimmed });
                 assert!(
                     shapes
                         .iter()
-                        .any(|s| matches!(&s.shape, egui::Shape::Text(t)
-                    if t.galley.text() == name && t.fallback_color == expected))
+                        .any(|s| matches!(&s.shape, egui::Shape::Rect(r)
+                    if r.rect.left() == key_left && r.rect.width() == width
+                        && r.rect.contains(key_center) && r.fill == expected))
                 );
             }
             let small = egui::TextStyle::Small

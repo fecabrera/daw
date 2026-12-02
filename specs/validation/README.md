@@ -2,6 +2,62 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Piano roll minimum zoom, 2026-12-02
+
+The egui slider test selected 0.5× at the left end and verified
+half-height pitch rows.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,944 tests, ignored 25, and excluded 22 sandbox-limited
+Audio Unit registration tests. Formatting, strict Clippy, and the
+macOS bundle signature check passed. Native pointer interaction
+remains unverified.
+
+## Piano roll vertical zoom and key feedback, 2026-12-02
+
+The egui tests checked the zoom control's placement, pitch row scaling,
+and center pitch retention. The time viewport retained its transform.
+Drawing and dragging addressed the correct pitches at higher zoom.
+White keys darkened and black keys lightened during a press. Both
+restored their resting colors on release.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,944 tests, ignored 25, and excluded 22 sandbox-limited
+Audio Unit registration tests. Formatting, strict Clippy, and macOS
+bundle signature verification passed. Native appearance and pointer
+interaction remain unverified.
+
+## Piano roll keyboard, 2026-12-02
+
+The egui tests checked square white-key corners, half-width black keys,
+octave labels, scale dimming, and audition on both parts of a black-key
+row. The audition and scale tests verified that the source pattern stays
+unchanged.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+cargo test --offline --locked -p daw-ui --lib --no-fail-fast
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked -p daw-ui --lib --release --no-fail-fast
+```
+
+The workspace runs each passed 3,941 tests and found two UI assertion
+failures. One fixture clipped the tested octave and the other checked
+the previous pitch labels for scale dimming. After updating the tests,
+the complete UI suite passed 1,160 tests in each profile. The workspace
+runs ignored 25 tests and excluded 22 sandbox-limited Audio Unit
+registration tests. Formatting, strict Clippy, and macOS bundle
+signature verification passed. Native appearance and device audio
+remain unverified.
+
 ## Effects menu visibility command, 2026-12-02
 
 The egui menubar test hid the Effects Lane, reopened it with Show effects

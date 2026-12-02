@@ -31,7 +31,7 @@ the beat editor, it first clears selected subtracks; press it again to deselect 
 
 ## Editor zoom and scroll
 
-The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. The **Fit clip** button (outward arrows between two vertical edges), the zoom control immediately to its right above the lower ruler, and the bottom scrollbar control the waveform or piano roll. Pinch or scroll horizontally over the pane you want to change. The selected clip initially fills the lower editor width. Fit clip restores that view; while fitted, resizing the window keeps the clip fitted. For beat tracks, the lower fit/zoom/scroll controls apply to the full source pattern rather than the clip’s visible playback range.
+The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. The **Fit clip** button (outward arrows between two vertical edges), the horizontal zoom control above the lower ruler, and the bottom scrollbar control the waveform or piano roll. Pinch or scroll horizontally over the pane you want to change. The selected clip initially fills the lower editor width. Fit clip restores that view; while fitted, resizing the window keeps the clip fitted. For beat tracks, the lower fit/zoom/scroll controls apply to the full source pattern rather than the clip’s visible playback range.
 
 Zoom out in either audio or MIDI content to see other clips on that track. MIDI note selection and group edits across clips keep the working viewport. Single-click a clip in the arrangement to select it and scroll the lower pane to its start while keeping the current zoom. Double-click it to open the pane and fit the clip. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. The lower band positions the playhead. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
 
@@ -44,6 +44,13 @@ Zoom out in either audio or MIDI content to see other clips on that track. MIDI 
 5. Drag a note body to move it or an edge to change its length. Double-click a note to delete it.
 
 Each pattern has a named header below the lower ruler and a lighter header when selected. Unselected patterns have a continuous border around their header and visible note area. Click a header to select that pattern without changing zoom or scroll. Double-click a header to select and fit that clip to the lower editor width. Headers stay visible when you scroll the piano keys vertically.
+
+The vertical piano keyboard labels each octave on its C key. Click a key
+to hear its pitch when the headphones button is on. While pressed, white
+keys darken and black keys lighten.
+
+Use **Vertical zoom** between **Fit clip** and horizontal zoom to change
+the height of the keys and notes together from 0.5× to 2×.
 
 In the piano roll, notes take priority over clip edges. You can resize a note that reaches a clip boundary. Hold Command on macOS or Ctrl on Windows/Linux to draw in empty space at a clip edge; this disables clip-edge dragging beside the notes.
 

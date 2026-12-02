@@ -87,8 +87,34 @@ pub fn horizontal_zoom(
     zoom: &mut f32,
     limits: std::ops::RangeInclusive<f32>,
 ) -> egui::Response {
+    zoom_slider(
+        ui,
+        zoom,
+        limits,
+        "Horizontal zoom",
+        crate::icons::Lucide::MoveHorizontal,
+    )
+}
+
+pub(super) fn vertical_zoom(ui: &mut Ui, zoom: &mut f32) -> egui::Response {
+    zoom_slider(
+        ui,
+        zoom,
+        0.5..=2.0,
+        "Vertical zoom",
+        crate::icons::Lucide::MoveVertical,
+    )
+}
+
+fn zoom_slider(
+    ui: &mut Ui,
+    zoom: &mut f32,
+    limits: std::ops::RangeInclusive<f32>,
+    label: &'static str,
+    icon: crate::icons::Lucide,
+) -> egui::Response {
     let response = ui
-        .scope(|ui| {
+        .push_id(label, |ui| {
             ui.spacing_mut().slider_width = 56.0;
             ui.spacing_mut().slider_rail_height = SLIDER_RAIL_HEIGHT;
             ui.spacing_mut().interact_size.y = 14.0;
@@ -102,21 +128,19 @@ pub fn horizontal_zoom(
                     .trailing_fill(false)
                     .handle_shape(egui::style::HandleShape::Circle),
             );
-            response.widget_info(|| {
-                egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*zoom), "Horizontal zoom")
-            });
-            response.on_hover_text(format!("Horizontal zoom: {:.1}", *zoom))
+            response
+                .widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*zoom), label));
+            response.on_hover_text(format!("{label}: {zoom:.1}"))
         })
         .inner;
     ui.add(
-        crate::icons::Lucide::MoveHorizontal
-            .size(16.0)
+        icon.size(16.0)
             .stroke_width(2.0)
             .color(theme::palette(ui.ctx()).text)
             .image()
-            .alt_text("Horizontal zoom"),
+            .alt_text(label),
     )
-    .on_hover_text(format!("Horizontal zoom: {:.1}", *zoom));
+    .on_hover_text(format!("{label}: {zoom:.1}"));
     response
 }
 

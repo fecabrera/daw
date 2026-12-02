@@ -189,6 +189,24 @@ selection stays keyed by clip/note identity and independent of the primary clip.
 Apply the same fill rules to dense-repeat coverage. Later repetitions retain the
 dimmed unselected source color and cannot acquire a selection highlight.
 
+## Piano keyboard
+
+Keep a vertical keyboard at the left edge of the piano roll. Draw square
+white keys at full gutter width. Each white key ends halfway to its next
+white neighbor, with the end keys clipped to MIDI 0–127. Draw the black
+keys over the left half of the white keys and align each one to its own
+semitone row. Label each C key with its octave near the right edge. Use
+the visible key shapes for audition hit testing and dim keys outside the
+active scale. The keyboard scrolls vertically with the pitch grid and
+stays fixed during horizontal scrolling.
+
+Place Vertical zoom between Fit clip and Horizontal zoom on the MIDI
+toolbar. Scale the default 18-point pitch row height from 0.5× to 2×
+and keep the center pitch when the scroll limits permit. Use the scaled
+rows for keys, notes, and pitch gestures. Keep the time viewport and
+project data unchanged. While a primary press holds a key, shade its
+current fill toward mid-gray. Release restores the scale-aware fill.
+
 ## Lower MIDI pattern headers and outlines
 
 Below the content ruler, keep one 22-point pattern-header row outside the vertical piano-roll scroll area. Align its piano-key gutter and reserved vertical-scrollbar width with the note grid. Map every track clip through the lower content clock, including gaps, trims, repeats, and stretching. Reuse `clip_paint::paint_header` for names, theme colors, mute treatment, and clipping. Selected patterns have no selection outline. Use the theme divider for unselected patterns, with one continuous border around the header and visible note viewport after both areas are drawn. Do not stroke a separate header bottom or piano-roll top at their join. Use the fixed header origin and visible scroll-area bottom rather than the clip strip’s fixed row height or the vertically scrolled canvas origin. Lower headers and side borders use `clip_lane_response` for the same clip selection, group move/copy, header-edge looping, body-edge trimming, modifier stretching, tooltips, and context menu as the arrangement. Retain MIDI-only note controls. Give lower header and border responses distinct IDs from the arrangement. Cap side-edge hit areas at one quarter of the pattern width so narrow patterns keep a note-editing area. In the lower piano roll, note hit regions take precedence over clip body-edge trim/stretch regions. Subtract visible note rectangles from edge hit areas, including visible repetitions. Clip press capture must respect the enabled response and its hit rectangle. Command on macOS or Ctrl on Windows/Linux disables lower body-edge clip gestures so drawing can start at either clip boundary. Active note gestures retain ownership if the modifier changes. First-cycle pattern headers and the arrangement retain their clip gestures. Register the remaining edge responses after note backgrounds so empty border areas retain clip context menus. Scope release handling to the pane that started the drag; use its zoom for frame deltas and snapping so preview rendering in the other pane cannot change the edit. Reuse the shared raw previews and core overwrite/trim/resize/stretch transactions to paint candidate headers, outlines, notes, and affected neighbors. Commit only on release and keep worker publication, source isolation, overlap resolution, cancellation, and failure behavior shared. Lower clip gestures, single-click selection, and menu opening retain both viewport transforms and leave fitted mode. A double-click on a lower clip header selects and fits that clip; keep the arrangement transform unchanged. Keep job/dialog, window-focus, popup, and active-gesture guards; viewing, selecting, and cancelled gestures do not edit project data or history. Time-range gestures remain in the arrangement; note drawing, selection, moving, and resizing remain in the piano roll.

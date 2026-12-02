@@ -1,5 +1,6 @@
 use super::*;
 use daw_core::{MIDI_TICKS_PER_BEAT, MidiNote, MidiPattern, TrackKind};
+use egui::Color32;
 
 mod note_actions;
 
@@ -95,6 +96,9 @@ struct NoteSelection {
 }
 pub(super) struct MidiEditor {
     pub(super) content: crate::editor_viewport::EditorViewport,
+    pub(super) pitch_zoom: f32,
+    #[cfg(test)]
+    pub(super) pitch_zoom_bounds: Rect,
     pub(super) content_active: bool,
     /// Clip strips and audio content own clip deletion; note/step content does not.
     pub(super) delete_clips: bool,
@@ -194,6 +198,9 @@ impl Default for MidiEditor {
     fn default() -> Self {
         Self {
             content: Default::default(),
+            pitch_zoom: 1.0,
+            #[cfg(test)]
+            pitch_zoom_bounds: Rect::NOTHING,
             content_active: false,
             delete_clips: true,
             #[cfg(test)]
@@ -341,16 +348,16 @@ pub(super) fn primary_press(ui: &egui::Ui) -> Option<(Pos2, egui::Modifiers)> {
     })
 }
 
-fn note_rect(grid: Rect, note: &MidiNote, beat_width: f32) -> Rect {
+fn note_rect(grid: Rect, note: &MidiNote, beat_width: f32, row_height: f32) -> Rect {
     let scale = beat_width / MIDI_TICKS_PER_BEAT as f32;
     Rect::from_min_size(
         Pos2::new(
             grid.left() + note.start_tick as f32 * scale,
-            grid.top() + f32::from(127 - note.pitch) * NOTE_HEIGHT,
+            grid.top() + f32::from(127 - note.pitch) * row_height,
         ),
         Vec2::new(
             (note.length_ticks as f32 * scale).max(2.0),
-            NOTE_HEIGHT - 1.0,
+            row_height - 1.0,
         ),
     )
 }
@@ -579,6 +586,88 @@ impl DawUi {
         beat_bounds
     }
 
+    fn piano_keyboard(
+        &mut self,
+        ui: &egui::Ui,
+        canvas: Rect,
+        options: daw_core::MidiOptions,
+        row_height: f32,
+    ) {
+        let keyboard = Rect::from_min_size(canvas.min, Vec2::new(KEY_WIDTH, canvas.height()));
+        let painter = ui.painter_at(keyboard);
+        // Register the black keys after the white keys so they also sit above them in hit tests.
+        for black in [false, true] {
+            for pitch in (0..=127u8).filter(|&pitch| black_key(pitch) == black) {
+                let row_top = canvas.top() + f32::from(127 - pitch) * row_height;
+                let mut key = Rect::from_min_size(
+                    Pos2::new(keyboard.left(), row_top),
+                    Vec2::new(KEY_WIDTH, row_height),
+                );
+                if black {
+                    key.max.x = keyboard.center().x;
+                } else {
+                    if pitch < 127 && black_key(pitch + 1) {
+                        key.min.y -= row_height / 2.0;
+                    }
+                    if pitch > 0 && black_key(pitch - 1) {
+                        key.max.y += row_height / 2.0;
+                    }
+                }
+                let hit = key.intersect(painter.clip_rect());
+                if !hit.is_positive() {
+                    continue;
+                }
+                let in_scale = options.contains_pitch(pitch);
+                let fill = Color32::from_gray(match (black, in_scale) {
+                    (false, true) => 218,
+                    (false, false) => 155,
+                    (true, true) => 33,
+                    (true, false) => 68,
+                });
+                let response =
+                    ui.interact(hit, ui.id().with(("audition-key", pitch)), Sense::click());
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(
+                        egui::WidgetType::Button,
+                        ui.is_enabled(),
+                        note_name(pitch),
+                    )
+                });
+                if ui.input(|i| i.pointer.primary_pressed())
+                    && (response.is_pointer_button_down_on() || response.clicked())
+                    && self.edit_shortcuts_available(ui.ctx())
+                    && !egui::Popup::is_any_open(ui.ctx())
+                {
+                    self.audition_editor_note(pitch);
+                }
+                let fill = if response.is_pointer_button_down_on()
+                    && ui.input(|i| i.pointer.primary_down())
+                {
+                    fill.lerp_to_gamma(Color32::from_gray(128), 0.28)
+                } else {
+                    fill
+                };
+                painter.rect_filled(key, 0.0, fill);
+                if !black {
+                    painter.hline(
+                        key.x_range(),
+                        key.top() + 0.5,
+                        Stroke::new(1.0, Color32::from_gray(104)),
+                    );
+                }
+                if pitch.is_multiple_of(12) {
+                    painter.text(
+                        Pos2::new(key.right() - 5.0, row_top + row_height / 2.0),
+                        egui::Align2::RIGHT_CENTER,
+                        note_name(pitch),
+                        egui::FontId::proportional(12.0_f32.min(row_height - 1.0)),
+                        Color32::from_gray(37),
+                    );
+                }
+            }
+        }
+    }
+
     fn piano_roll(
         &mut self,
         ui: &mut egui::Ui,
@@ -602,25 +691,29 @@ impl DawUi {
             .unwrap_or(track);
         let assets = preview.as_ref().map_or(assets, |p| p.assets.as_slice());
         let headers = self.midi_pattern_headers(ui, track);
+        let row_height = NOTE_HEIGHT * self.midi_editor.pitch_zoom;
+        let height = 128.0 * row_height;
+        let viewport_height = ui.available_height().max(0.0);
         let mut scroll = egui::ScrollArea::vertical().id_salt(("piano-roll", track.id));
-        let track_key = ui.id().with("piano-roll-track");
-        let previous_track = ui.data_mut(|data| {
-            let previous = data.get_temp::<Id>(track_key);
-            data.insert_temp(track_key, track.id);
-            previous
-        });
-        if previous_track != Some(track.id) {
-            scroll = scroll.vertical_scroll_offset(55.0 * NOTE_HEIGHT);
+        let scroll_key = ui.id().with("piano-roll-scroll");
+        let previous = ui.data(|data| data.get_temp::<(Id, f32, f32)>(scroll_key));
+        let offset = match previous {
+            Some((id, previous_row_height, center_row)) if id == track.id => (previous_row_height
+                != row_height)
+                .then_some(center_row * row_height - viewport_height / 2.0),
+            _ => Some(55.0 * row_height),
+        };
+        if let Some(offset) = offset {
+            scroll = scroll
+                .vertical_scroll_offset(offset.clamp(0.0, (height - viewport_height).max(0.0)));
         }
         let scrolled = scroll
             .auto_shrink([false, false])
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
-            .max_height(ui.available_height().max(0.0))
+            .max_height(viewport_height)
             .show(ui, |ui| {
-                let (canvas, _) = ui.allocate_exact_size(
-                    Vec2::new(ui.available_width(), 128.0 * NOTE_HEIGHT),
-                    Sense::hover(),
-                );
+                let (canvas, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
                 let grid_left = canvas.left() + KEY_WIDTH;
                 self.midi_editor.content.left = grid_left;
                 #[cfg(test)]
@@ -641,30 +734,12 @@ impl DawUi {
                 let p = ui.painter_at(canvas);
                 let palette = theme::palette(ui.ctx());
                 for pitch in 0..=127u8 {
-                    let y = canvas.top() + f32::from(127 - pitch) * NOTE_HEIGHT;
-                    let row = Rect::from_min_size(
-                        Pos2::new(canvas.left(), y),
-                        Vec2::new(canvas.width(), NOTE_HEIGHT),
+                    let y = canvas.top() + f32::from(127 - pitch) * row_height;
+                    let row = Rect::from_min_max(
+                        Pos2::new(grid_left, y),
+                        Pos2::new(canvas.right(), y + row_height),
                     );
                     if row.intersects(ui.clip_rect()) {
-                        let key = Rect::from_min_max(row.min, Pos2::new(grid_left, row.bottom()))
-                            .intersect(ui.clip_rect());
-                        let key_response =
-                            ui.interact(key, ui.id().with(("audition-key", pitch)), Sense::click());
-                        key_response.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::WidgetType::Button,
-                                ui.is_enabled(),
-                                note_name(pitch),
-                            )
-                        });
-                        if ui.input(|i| i.pointer.primary_pressed())
-                            && (key_response.is_pointer_button_down_on() || key_response.clicked())
-                            && self.edit_shortcuts_available(ui.ctx())
-                            && !egui::Popup::is_any_open(ui.ctx())
-                        {
-                            self.audition_editor_note(pitch);
-                        }
                         p.rect_filled(
                             row,
                             0.0,
@@ -678,19 +753,9 @@ impl DawUi {
                             [Pos2::new(grid_left, y), Pos2::new(canvas.right(), y)],
                             Stroke::new(1.0, palette.divider),
                         );
-                        p.text(
-                            Pos2::new(canvas.left() + 4.0, y + NOTE_HEIGHT / 2.0),
-                            egui::Align2::LEFT_CENTER,
-                            note_name(pitch),
-                            egui::FontId::proportional(10.0),
-                            if track.midi_options.contains_pitch(pitch) {
-                                palette.text
-                            } else {
-                                palette.secondary
-                            },
-                        );
                     }
                 }
+                self.piano_keyboard(ui, canvas, track.midi_options, row_height);
                 let grid = Rect::from_min_max(Pos2::new(grid_left, canvas.top()), canvas.max);
                 self.paint_grid(&ui.painter_at(note_viewport), grid);
                 for clip in &track.clips {
@@ -711,6 +776,9 @@ impl DawUi {
                     paint_project_playhead(&p, x, canvas.top(), canvas.bottom());
                 }
             });
+        let center_row =
+            (scrolled.state.offset.y + scrolled.inner_rect.height() / 2.0) / row_height;
+        ui.data_mut(|data| data.insert_temp(scroll_key, (track.id, row_height, center_row)));
         // Paint one shell after both panes, independent of the vertically scrolled canvas.
         let outline = Rect::from_min_max(
             headers.min,
@@ -1088,6 +1156,7 @@ impl DawUi {
         }
         let painter = ui.painter_at(viewport);
         let palette = theme::palette(ui.ctx());
+        let row_height = NOTE_HEIGHT * self.midi_editor.pitch_zoom;
         let colors = theme::clip_colors(track.color, clip.color);
         let selected_note_color = clip_paint::header_colors(
             ui.ctx(),
@@ -1144,10 +1213,10 @@ impl DawUi {
                 let start = clip.stretch.map_or(start, |s| s.scale(start).unwrap_or(0));
                 let end = clip.stretch.map_or(end, |s| s.scale(end).unwrap_or(0));
                 if start < clip.source_offset_frame + base && end > clip.source_offset_frame {
-                    let y = canvas.top() + f32::from(127 - note.pitch) * NOTE_HEIGHT;
+                    let y = canvas.top() + f32::from(127 - note.pitch) * row_height;
                     let band = Rect::from_min_max(
                         Pos2::new(visible.left(), y + 1.0),
-                        Pos2::new(visible.right(), y + NOTE_HEIGHT - 2.0),
+                        Pos2::new(visible.right(), y + row_height - 2.0),
                     );
                     let color = if track.midi_options.contains_pitch(note.pitch) {
                         colors.header
@@ -1239,17 +1308,17 @@ impl DawUi {
                             + (m.frame(tick) - i128::from(clip.start_frame)) as f32 / rate as f32
                                 * zoom
                     };
-                    let top = grid.top() + f32::from(127 - note.pitch) * NOTE_HEIGHT + 1.0;
+                    let top = grid.top() + f32::from(127 - note.pitch) * row_height + 1.0;
                     Rect::from_min_max(
                         Pos2::new(x(f64::from(note.start_tick)), top),
                         Pos2::new(
                             x(f64::from(note.start_tick + note.length_ticks))
                                 .max(x(f64::from(note.start_tick)) + 2.0),
-                            top + NOTE_HEIGHT - 2.0,
+                            top + row_height - 2.0,
                         ),
                     )
                 } else {
-                    note_rect(grid, note, width)
+                    note_rect(grid, note, width, row_height)
                 }
             };
             let note_viewport = viewport.intersect(span);
@@ -1486,7 +1555,7 @@ impl DawUi {
                     .iter()
                     .any(|n| note_rect(grid, n, beat_width).contains(pointer))
             {
-                let pitch = (127 - ((pointer.y - grid.top()) / NOTE_HEIGHT).floor() as i16)
+                let pitch = (127 - ((pointer.y - grid.top()) / row_height).floor() as i16)
                     .clamp(0, 127) as u8;
                 let pitch =
                     track
@@ -1657,6 +1726,7 @@ impl DawUi {
         let timeline_left = self.midi_editor.content.left;
         let bypass = musical_time::snap_bypassed(ui);
         let scale = self.editor_midi_options();
+        let row_height = NOTE_HEIGHT * self.midi_editor.pitch_zoom;
         let mut audition = None;
         if let Some(drag) = &mut self.midi_editor.drag
             && ui.input(|i| {
@@ -1666,7 +1736,7 @@ impl DawUi {
         {
             let movement = f64::from(pointer.x - drag.origin.x);
             let mut pixels = movement;
-            let mut pitch_delta = ((pointer.y - drag.origin.y) / NOTE_HEIGHT).round() as i16;
+            let mut pitch_delta = ((pointer.y - drag.origin.y) / row_height).round() as i16;
             {
                 let mut min_pixels = f64::NEG_INFINITY;
                 let mut max_pixels = f64::INFINITY;

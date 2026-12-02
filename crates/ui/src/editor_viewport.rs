@@ -272,10 +272,10 @@ impl DawUi {
         }
         let toolbar = rows::fixed(ui, toolbars::HEIGHT, |ui| {
             toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
-                let enabled = (clip.is_some()
-                    || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty()))
-                    && self.editing_enabled()
-                    && !self.midi_editor.dragging();
+                let zoom_enabled = self.editing_enabled() && !self.midi_editor.dragging();
+                let time_zoom_enabled = zoom_enabled
+                    && (clip.is_some()
+                        || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty()));
                 if track.kind == daw_core::TrackKind::Audio {
                     let details_enabled = self.edit_shortcuts_available(ui.ctx())
                         && !ui.ctx().text_edit_focused()
@@ -293,40 +293,58 @@ impl DawUi {
                 if midi {
                     self.midi_note_actions_dropdown(ui, track.id);
                 }
-                ui.add_enabled_ui(enabled, |ui| {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let mut zoom = self.view_zoom();
-                        let response = toolbars::horizontal_zoom(
-                            ui,
-                            &mut zoom,
-                            self.midi_editor.content.minimum_zoom
-                                ..=self.midi_editor.content.maximum_zoom,
-                        );
-                        #[cfg(test)]
-                        {
-                            self.midi_editor.content.zoom_bounds = response.rect;
-                        }
-                        if response.changed() {
-                            self.set_view_zoom(zoom);
-                        }
-
-                        let fit = ui
-                            .add_enabled_ui(clip.is_some(), icons::fit_clip_button)
+                #[cfg(test)]
+                {
+                    self.midi_editor.pitch_zoom_bounds = Rect::NOTHING;
+                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut zoom = self.view_zoom();
+                    let response = ui
+                        .add_enabled_ui(time_zoom_enabled, |ui| {
+                            toolbars::horizontal_zoom(
+                                ui,
+                                &mut zoom,
+                                self.midi_editor.content.minimum_zoom
+                                    ..=self.midi_editor.content.maximum_zoom,
+                            )
+                        })
+                        .inner;
+                    #[cfg(test)]
+                    {
+                        self.midi_editor.content.zoom_bounds = response.rect;
+                    }
+                    if response.changed() {
+                        self.set_view_zoom(zoom);
+                    }
+                    if midi {
+                        let _response = ui
+                            .add_enabled_ui(zoom_enabled, |ui| {
+                                toolbars::vertical_zoom(ui, &mut self.midi_editor.pitch_zoom)
+                            })
                             .inner;
                         #[cfg(test)]
                         {
-                            self.midi_editor.content.fit_bounds = fit.rect;
+                            self.midi_editor.pitch_zoom_bounds = _response.rect;
                         }
-                        if fit.clicked() {
-                            self.midi_editor.content.fitted = true;
-                            self.midi_editor.content.zoom = self.midi_editor.content.fit_zoom;
-                            self.midi_editor.content.scroll = self.midi_editor.content.start;
-                        }
-                        if track.kind == daw_core::TrackKind::Beat {
+                    }
+                    let fit = ui
+                        .add_enabled_ui(time_zoom_enabled && clip.is_some(), icons::fit_clip_button)
+                        .inner;
+                    #[cfg(test)]
+                    {
+                        self.midi_editor.content.fit_bounds = fit.rect;
+                    }
+                    if fit.clicked() {
+                        self.midi_editor.content.fitted = true;
+                        self.midi_editor.content.zoom = self.midi_editor.content.fit_zoom;
+                        self.midi_editor.content.scroll = self.midi_editor.content.start;
+                    }
+                    if track.kind == daw_core::TrackKind::Beat {
+                        ui.add_enabled_ui(time_zoom_enabled, |ui| {
                             crate::transport_controls::readout_separator(ui);
                             self.beat_step_mode_buttons(ui);
-                        }
-                    });
+                        });
+                    }
                 });
             });
         });
