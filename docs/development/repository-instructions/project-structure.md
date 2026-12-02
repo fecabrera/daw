@@ -46,7 +46,7 @@ The table includes existing unit implementations at their current locations.
 | `crates/drive-editor` | Drive body bindings, bounded editor/control messages, gestures and instance appearance. No SDK or audio ownership. |
 | `crates/plugin-window` | Native child-window adapter over the selected egui backend. Keep platform parent handles, main-thread lifetime and display scaling here. |
 | `crates/plugin-support` | Format-neutral ABI containment, fixed atomic snapshots, and bounded UTF-8 text helpers. No SDK, SoundDesk, window, or device dependencies. |
-| `crates/plugin-host` | Control-thread external plugin discovery, native executable checks, fingerprints, catalog cache and isolated scan supervision. Uses the existing narrow format bindings; no callback filesystem or loader work. Active-instance hosting remains pending. |
+| `crates/plugin-host` | Control-thread discovery, native executable checks, fingerprints, catalog cache, isolated scan supervision, and native VST3/CLAP instance, state and editor lifecycle. Reuse narrow format bindings and keep filesystem and loader work outside the callback. |
 | `crates/plugin-clap` | Narrow CLAP binding facade; reexports shared boundary helpers. No concrete unit, SoundDesk, window, or device dependencies. |
 | `crates/plugin-auv2` | Locally generated Apple C bindings, checked native buffer views, Cocoa bridge and ABI containment; follow [AUv2 exports](../../../specs/architecture/auv2-plugin-builds.md). |
 | `crates/plugin-vst3` | Narrow VST3 binding facade, platform TUID encoding, UTF-16 text and borrowed stream helpers. No concrete unit, SoundDesk, window, or device dependencies. |

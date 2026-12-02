@@ -109,6 +109,9 @@ Use the **Track height** slider between Fit all clips and horizontal zoom to cho
 
 The Tracks header’s Add track (Plus) button opens a dropdown with **Add audio track**, **Add MIDI track**, and **Add beat track**. Choose an item to create and select a new empty track. Opening or dismissing the menu does not add a track.
 
+Use **Track > Add Return** to add a [Return bus](../editing/track-sends.md).
+Use **Track > Bounce tracks** to [render selected tracks](../editing/bounce.md).
+
 The Add track and Duplicate track buttons stay available when another pane or non-text control has focus. Duplicate still requires a selected track. Text entry, jobs, dialogs, active gestures, and loss of window focus retain their guards.
 
 Press M to toggle Mute and S to toggle Solo on each selected track. These shortcuts work from any focused pane or control in Timeline, except while you enter text. Dialogs, blocking jobs and active drags still disable them. Release a dragged control before using M/S. Holding a key does not toggle repeatedly.
@@ -276,7 +279,17 @@ visible against colored clips.
 
 Click a clip to select it. Shift-click toggles group membership. Drag a rectangle in empty space to select intersecting clips; Shift-drag toggles them against the starting selection.
 
-Hold Command on macOS, or Ctrl on Windows and Linux, and drag across a track to select a time range. The pointer uses the same crosshair as creating a loop range. The range can cover part of a clip, several clips, and the silence between them. Drag the range to move its contents. Hold Option on macOS, or Ctrl on Windows and Linux, and drag the range to duplicate it. On Windows and Linux, start that drag inside the range; Ctrl-drag outside the range selects a new range. Copy with Command+C or Ctrl+C, and paste at the playhead. The copy keeps the gaps and any silence before the first clip. Delete or Backspace removes the selected time and leaves the rest of each clip. Opening the editor pane with its toolbar button keeps the time range selected. Shift bypasses grid snapping. Escape or a click outside the range clears it.
+Hold Command on macOS, or Ctrl on Windows and Linux, and drag across the
+arrangement to select a time range in every track lane the drag crosses.
+The crosshair marks range selection. A range can include part of a clip,
+several clips, and silence. Drag inside the range to move its contents.
+Hold Option on macOS, or Ctrl on Windows and Linux, while moving to
+duplicate the range. On Windows and Linux, Ctrl-drag outside the range
+starts a new selection, and Ctrl-drag on a clip edge stretches the clip.
+Copy with Command+C or Ctrl+C and paste at the playhead. The copy keeps the
+gaps and any leading silence. Delete or Backspace removes the selected
+time. Opening the lower editor with its toggle keeps the range selected.
+Shift bypasses grid snapping. Escape or a click outside the range clears it.
 
 The pointer shows a forbidden symbol over incompatible targets. Releasing there cancels the whole move or copy and retains the clips, selected range and Undo history.
 

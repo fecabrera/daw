@@ -17,6 +17,7 @@
 - When moving technical material out of a user guide, preserve requirements, decisions, provenance, and historical validation evidence in `specs/`. Update incoming links and anchors. Keep user-guide navigation in `docs/README.md` and technical navigation in `specs/README.md`. Check documentation links and review `docs/` for implementation leakage before completion.
 - For behavior changes, record completed checks in `specs/validation/README.md`: behavior covered, commands/results, and remaining native/device/platform checks. Retain historical evidence and identify superseded behavior clearly. Do not claim a check that was not run.
 - Document defaults, units, bounds, cancellation, and failure behavior. Keep confirmed requirements separate from proposals. Use numbered steps for procedures and tables for comparisons. Use repository-relative links and verify that targets exist.
+- When a change affects a user-visible workflow, public command, supported platform or format, or delivery artifact, check its owning guide and specification, summary and index links, and acceptance evidence. Compare changing values with the source definitions. Identify the tested platform or revision when linking results.
 - Keep versions tied to Cargo manifests/lockfile and the toolchain file; avoid copying changing test counts or versions into the repository instructions. Update the applicable instruction files when structure or workflow changes.
 
 ## Dependency notices

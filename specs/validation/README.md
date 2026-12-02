@@ -2,6 +2,46 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Find validation by topic
+
+| Topic | Recorded checks |
+| --- | --- |
+| Timeline and MIDI | [Marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
+| Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
+| Desktop releases | [Manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
+| AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
+| Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
+| EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Documentation and specification alignment, 2026-12-02
+
+The cleanup checked 234 Markdown pages for repository-relative links, images,
+reference destinations, and heading fragments. All pages were reachable from
+README and AGENTS. The one broken baseline link referred to the historical
+Saturator implementation. The updated review preserves the original path in
+text and links separately to the current shared code. All earlier validation
+entries and their headings remain intact.
+
+Project-free help from the existing debug CLI matched all 131 catalog
+commands. The new examples were checked against the typed arguments and
+handlers. The 22 AUv2 products matched the manifests, packager discovery and
+CI matrix. The release guide was checked against workflow declarations and
+packager source. The View and Settings lists were checked against their
+production definitions. `git diff --check` passed.
+
+Two product decisions remain open. What order should the full Track menu use?
+The contributor rule places Mute and Solo before Rename and Duplicate, while
+the current implementation places them after those actions and the grouping
+actions. Which desktop controls should broader stem delivery expose for bounds,
+tails, naming, Returns and Master? The [production roadmap](../architecture/production-workflows-roadmap.md#bounce-freeze-and-batch-stem-export)
+retains that scope.
+
+The scope of these checks was documentation and project-free CLI help.
+The existing native, hardware, listening, plugin host and hosted release
+acceptance gates still apply.
+
 ## Manual draft release workflow, 2026-12-02
 
 YAML parsing and Bash syntax checks passed. A mocked GitHub CLI run

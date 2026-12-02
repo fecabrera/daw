@@ -1,10 +1,10 @@
-# Inspect installed plugins
+# Manage installed plugins
 
 ## Scan for plugins
 
-Use `daw-cli plugin.catalog.scan` to discover VST3 and CLAP plugin descriptors. This command
-does not add plugins to a project. Use the [desktop plugin browser](../plugins.md)
-to install units. `project.export.mix` processes plugins already saved in a project.
+Use `daw-cli plugin.catalog.scan` to discover VST3 and CLAP plugin descriptors.
+Use the saved catalog to find identities for the separate installation
+commands or use the [desktop plugin browser](../plugins.md).
 
 ```sh
 daw-cli plugin.catalog.scan
@@ -41,6 +41,26 @@ Legacy `plugins` retains its original flags and raw registry JSON output.
 Failed plugin scans produce unavailable entries and do not stop other scans.
 Use `--mode retry-failed` to check failed modules again. Cache/output/scanner
 setup errors return exit code 1. Invalid arguments return 2.
+
+## Add and inspect saved hosted units
+
+Save and close the project in the desktop app. Scan without `--cache` to
+refresh the default registry used by installation. Read the available
+plugin's `key` from the default catalog.
+
+```sh
+daw-cli --json plugin.catalog.list
+daw-cli --project MyProject plugin.instance.add --owner master --plugin-id PLUGIN_KEY
+daw-cli --project MyProject plugin.instance.list --owner master
+```
+
+Replace `PLUGIN_KEY` with the exact listed key. The example adds an
+effect to Master. Use `source:OWNER_UUID:LAYER_UUID` for a plugin
+instrument on an empty regular layer. Use
+[`instrument.layer.list`](catalog.md#saved-owners-and-controls) to find
+the layer ID and the [listed owner forms](catalog.md#saved-owners-and-controls)
+for other effects. The list command reads saved instances without
+activating them.
 
 ## Render a project with plugins
 

@@ -1,8 +1,9 @@
 # Basic production workflows: implementation roadmap
 
 Updated 2026-11-25. Initial recovery, fades/crossfades, live MIDI and MIDI
-recording, audio recording, audio sidechain modulation and clip/track Bounce
-are implemented. Software input monitoring, automation and the remaining
+recording, audio recording, audio sidechain modulation, clip/track Bounce,
+CLI track/group stem export and VST3/CLAP hosting are implemented. Software
+input monitoring, automation and the remaining
 feature extensions are pending. Native acceptance remains a release gate.
 
 Existing topic contracts remain authoritative. Proposed work still needs its
@@ -208,8 +209,8 @@ See the [audio recording contract](../editing/audio-recording.md).
 
 Audio track R selects the destination. The capture stream accepts the saved
 input device and explicit mono or stereo routes. The worker aligns dry PCM to
-the playback clock and capture shows input peaks. Software monitoring defaults
-to Off and explicit monitor routing remains pending. Validate every supported
+the playback clock and capture shows input peaks. Software input monitoring
+and explicit monitor routing remain planned. Validate every supported
 project rate, negotiated device formats, physical placement, and long-run drift.
 
 ### 4B: recording lifecycle
@@ -322,9 +323,9 @@ failure behavior. Retain existing behavior until its replacement is specified.
 | --- | --- | --- |
 | 7 | Whole-section editing; section markers implemented | Shared timeline interaction, history and persistence |
 | 8 | MIDI performance tools | Stage 3 recording; Stage 5 lane editing for controller lanes |
-| 9 | Explicit time-range Bounce, freeze and batch stem export; clip/track Bounce implemented | Shared renderer/export, source ownership and Stage 1 recovery |
+| 9 | Explicit time-range Bounce, freeze and broader batch stem controls; clip/track Bounce and CLI track/group stem export implemented | Shared renderer/export, source ownership and Stage 1 recovery |
 | 10 | Tempo ramps; step tempo/signature maps implemented | Shared musical clock; Stage 5 automation time-basis contract |
-| 11 | Third-party plugin hosting | Stage 3 live input, Stage 5 automation and stable render/event contracts |
+| 11 | Native acceptance for implemented VST3 and CLAP hosting | Stable render/event contracts and [hosting acceptance](../acceptance/external-plugin-hosting.md) |
 
 ### Arrangement markers
 
@@ -372,10 +373,12 @@ the render point, effect tails, latency alignment and treatment of sends/Returns
 before implementing each action. Reuse worker rendering and transactional source
 publication; never render in UI painting or overwrite source media.
 
-Batch stem export also remains pending. Add explicit track selection, shared start/end bounds,
-tail policy, file naming, destination collision handling and cancellation.
-Define whether stems include shared returns and Master processing; do not imply
-that separately exported stems always sum to the stereo mix.
+The CLI [stem export](../../docs/cli/render.md#export-track-and-group-stems)
+renders selected tracks and groups to a new directory with common automatic
+bounds. Broader batch delivery remains pending. Define the desktop entry point,
+caller-set start/end bounds, tail policy, naming, collision handling and
+cancellation. Decide Return and Master treatment and document any differences
+between separately rendered stems and the stereo mix.
 
 Exit gate: render/live parity at the specified render point, aligned stems,
 clipping/tail diagnostics, failed/cancelled publication, source retention,
@@ -397,24 +400,17 @@ native checks separately in the [validation index](../validation/README.md).
 
 ### Third-party plugin hosting
 
-Begin with a feasibility and license review using current SDK documentation.
-Select the first format explicitly; existing independent CLAP/VST3 products do
-not establish host support. Define scanning, compatibility diagnostics, missing
-plugin state preservation, editor lifetime, state capture, process failures and
-latency compensation. Decide the isolation policy before loading untrusted
-plugins into production sessions.
+The [external hosting contract](external-plugin-hosting.md) covers the
+implemented VST3 and CLAP adapters, isolated scanning, in-process instances,
+state recall, native editors and shared offline rendering. Independent
+plugin products retain their [export contracts](unit-plugin-builds.md).
 
-Deliver one format with instruments/effects and state restoration, then add
-stable automation mapping and offline render/freeze support. Reuse shared
-parameter/event scheduling while retaining SDK and native window ownership in
-host adapters. Add another format only after the first meets its acceptance
-matrix. Keep the CLI usable without a display or audio device, and specify its
-behavior when a project requires an unavailable plugin or editor-only service.
-
-Exit gate: representative third-party instruments and effects on all supported
-platforms, state/automation round trips, editor scaling/lifetime, variable
-latency, offline rendering, scan/load failures and missing-plugin recovery pass.
-Record callback guarantees and third-party limitations explicitly.
+Use the [hosting acceptance matrix](../acceptance/external-plugin-hosting.md)
+for representative instruments and effects, editor lifecycle, state recall,
+latency, offline rendering and recovery on each shipped platform. Authored
+Timeline automation remains Stage 5. Keep the CLI device- and display-free.
+Record actual checks and third-party limits in the
+[hosting validation record](../validation/external-plugin-hosting-integration-2026-11-17.md).
 
 Advanced beat editing, punch/loop recording, take comping, additional effects
 and custom instrument routing remain outside this ordered sequence until their

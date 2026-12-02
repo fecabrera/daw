@@ -11,9 +11,11 @@ On macOS, choose **SoundDesk > About SoundDesk** to see the app version,
 copyright, and license. The app bundle includes the full license and
 third-party notices.
 
-Dropdown and context menus use padded rows and the same corner rounding as standard controls. Unit selectors, including modulation sources, layer submenus and destinations, use smaller text. Their hover background matches unselected view buttons. Selected view and toolbar buttons keep their active background when hovered or pressed. Open a layer submenu to choose its modulation sources. Effects, Components and Chords catalogs and the Instrument Tracks panel use the same corner rounding, row spacing and inset selection highlights.
+Open a layer submenu to choose its modulation sources.
 
-On Windows and Linux, open the application menu for File, Edit, Clip, Track, Transport and View. Its categories and submenus use the same design as dropdown menus. Keyboard shortcuts appear beside the actions that support them. Unavailable actions appear dimmed.
+On Windows and Linux, open the application menu for File, Edit, Clip, Track,
+Effects, Transport and View. Keyboard shortcuts appear beside the actions that
+support them. Unavailable actions appear dimmed.
 
 Use **Transport** for Play or Pause, Stop, Loop, Record, Metronome, Count-in and Panic. Loop, Record, Metronome and Count-in show a checkmark when active.
 
@@ -21,13 +23,10 @@ Right-click an item to open its available actions. Context menus for clips, trac
 
 ## Control appearance
 
-Standard buttons, joined button groups and dropdowns use filled, rounded surfaces without outlines. Hover highlights the control; active choices retain their active color. Text inputs also have rounded corners without an outline, while the caret and text-selection highlight remain visible. Dividers occupy space between joined buttons and input fields without covering the controls. Frameless toolbar toggles use matching rounded backgrounds when hovered or active. SoundDesk and independent plugin editors share the standard control appearance.
-
-See [Tooltips and Details](views/tooltips.md) for hover values, actions and diagnostic reports.
-
-Panel titles, including Tracks, Layers and Beat subtracks, use semibold text.
-The Timeline, Instrument and Mixer view buttons use semibold labels. Dragging a view button does not move the window.
-Unit strip footer labels use semibold text, including editable Macro names.
+Hover over a control to highlight it and see available details. Active
+view and toolbar buttons keep their selected appearance while you hover
+or press them. See [Tooltips and Details](views/tooltips.md) for values,
+actions, and diagnostic reports.
 
 ## Views
 
@@ -40,12 +39,11 @@ Mixer on macOS. Use Ctrl with the same numbers on Windows and Linux.
 - [Mixer](views/mixer.md): balance tracks and Master.
 - [Beat tracks and step editor](views/beat-editor.md): create rhythms and configure independent subtrack instruments.
 
-Use the **View** menu to show or hide Tracks, Components, Effects Catalog, Chords,
-Clip Settings, Effects Lane, Timeline Editor, Returns and Master. Unavailable panels are greyed out. A
-checkmark shows whether the panel is open in the current view; it updates when
-you switch views or use a toolbar toggle. The panel items sit between the view
-choices and the full-screen command, with a divider on each side. Panels that
-need a selection retain their usual empty-selection prompts.
+Use **View** to show or hide Components, Effects Catalog, Chords, Clip
+Settings, Track Mixer, Effects Lane, Timeline Editor, Returns and Master.
+A checkmark shows that the panel is open in the current view. Unavailable
+panels appear dimmed. Instrument shows its Tracks browser beside the
+instrument workspace.
 
 ## Instrument components
 
@@ -132,7 +130,8 @@ need a selection retain their usual empty-selection prompts.
 ### Manage projects and playback
 
 - [Projects, settings, and export](projects/README.md).
-- [Command-line interface](cli/README.md): track inspection, validation, source collection and export.
+- [Save and Save As](projects/README.md#save-and-open), [Collect project sources](projects/README.md#collect-project-sources), and [Export](projects/README.md#export).
+- [Command-line interface](cli/README.md): inspect tracks, collect sources, recover a saved project, manage plugins, and export.
 - [Application Settings](projects/README.md#application-settings): Appearance, Playback, Time stretch, MIDI, Recording, Stem Separation, and Plugins.
 - [Audio devices](projects/README.md#audio-devices): output/input selection and output sample rate, bit depth, and buffer size.
 - [Seek mode](projects/README.md#seek-mode) chooses how playback starts or jumps.
@@ -142,4 +141,4 @@ need a selection retain their usual empty-selection prompts.
 
 ## Audio preparation
 
-- [Stem separation](audio/stem-separation.md): local models, four-stem groups, progress, and source retention.
+- [Stem separation](audio/stem-separation.md): local models, four- or six-stem groups, progress, and source retention.

@@ -2,7 +2,8 @@
 
 ## Scope and ownership
 
-All 20 manifest-registered effect products have independent AUv2 export targets.
+Each AUv2 entry in a unit manifest declares an independent export target. The
+[plugin build matrix](../../.github/workflows/plugins.yml) covers those products.
 AUv2 is an export format. It adds no third-party hosting to the DAW.
 `crates/plugin-auv2` owns locally generated Apple C declarations, buffer views,
 callback containment, the small Cocoa bridge, and independent C ABI probes.
@@ -199,7 +200,7 @@ transaction.
 macOS workflow workers use `xcode-27` and select the approved CLTools installation.
 The [published runner inventory](https://github.com/actions/runner-images/blob/main/images/macos/xcode-27-arm64-Readme.md)
 lists CLTools 27.2.0.0.1792721180 and SDK 27.2. Actual generated hashes still gate
-builds; a runner label alone is not provenance approval. All 20 products retain
+builds; a runner label alone is not provenance approval. Each registered AUv2 product retains
 Windows/Linux CLAP/VST3 gates and gain macOS AU debug/release ABI tests and preview
 uploads. Registry tests catch missing metadata/targets/workflow entries.
 

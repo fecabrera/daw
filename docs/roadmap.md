@@ -15,7 +15,8 @@ SoundDesk provides audio, MIDI and beat arrangement, layered instruments, effect
 - Mix tracks and nested [group buses](editing/track-groups.md) with gain, pan, mute, solo, shared effects and sends to Returns. Use Output to balance instrument layers.
 - [Bounce selected clips or complete tracks](editing/bounce.md) to new audio tracks while retaining disabled originals.
 - Save projects, collect source media, and use [private autosave and recovery](projects/recovery.md) for saved and unnamed projects.
-- Export stereo WAV, MP3 or AAC. Inspect tracks, validate projects or render audio with the [CLI](cli/README.md).
+- Export stereo or mono WAV, MP3 or AAC from the desktop. The [CLI](cli/README.md) inspects and validates projects, exports stereo mixes and ranges, and renders aligned stems for selected tracks and groups.
+- Use [external VST3 and CLAP effects and instruments](plugins.md) with saved plugin state and native editors. See the compatibility limits and open native checks in the plugin guide.
 
 ## Current limits
 
@@ -47,11 +48,10 @@ Each dependent milestone must still pass its required checks before it ships.
 
 ### 4. Capture audio
 
-Add explicit mono/stereo input channels, input meters and monitoring that starts
-off. Add recording, take finalization and timing alignment against the playing
-arrangement. Keep original takes, support Undo/Redo and recovery, and report
-device loss, disk errors and capture gaps. Punch recording, loop takes and take
-comping remain later extensions.
+Audio recording already supports explicit mono/stereo routes, input meters,
+recoverable takes and timing alignment. Native device and loopback checks remain
+open. Planned extensions include software input monitoring, punch recording,
+loop takes and take comping.
 
 ### 5. Automate the mix
 
@@ -74,13 +74,13 @@ listed explicitly so completed Bounce work is not counted as pending.
 | --- | --- | --- |
 | 7 | Arrangement markers | Implemented: named section blocks, one-bar creation, edge resizing, editing/navigation, persistence and history. Moving or copying complete sections remains later work. |
 | 8 | MIDI performance tools | Quantize, swing, humanization and controller/sustain editing. |
-| 9 | Bounce, freeze and stem export | Clip and complete-track Bounce are implemented. Explicit time-range Bounce, reversible instrument freeze and batch stem export remain pending. |
+| 9 | Bounce, freeze and stem export | Clip and complete-track Bounce and CLI track/group stem export are available. Explicit time-range Bounce, reversible instrument freeze and broader batch stem controls remain pending. |
 | 10 | Tempo and time-signature maps | Step maps and Timeline lanes are implemented. Tempo ramps remain pending. |
-| 11 | Third-party plugin hosting | External instruments/effects, saved plugin state and automation. Existing standalone SoundDesk effect plugins do not provide hosting. |
+| 11 | Third-party plugin hosting | VST3 and CLAP instruments and effects, saved state, native editors and offline rendering are available. Broader native acceptance is open. Authored Timeline automation remains milestone 5. |
 
-Deliver markers before section editing, note timing tools before controller
-lanes, and one hosted plugin format before expanding format support. Retain
-Undo/Redo, save/reopen and playback/export consistency where applicable.
+Deliver section editing on the existing markers and note timing tools before
+controller lanes. Retain Undo/Redo, save/reopen and playback/export consistency
+where applicable.
 
 Advanced beat editing, punch recording, take comping, additional effects and
 custom instrument routing remain a later backlog without an assigned order.

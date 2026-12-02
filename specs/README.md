@@ -6,7 +6,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 
 ## Architecture and baseline
 
-- [External plugin hosting](architecture/external-plugin-hosting.md): accepted complete scope, scanner foundations and remaining runtime integration; [acceptance gates](acceptance/external-plugin-hosting.md).
+- [External plugin hosting](architecture/external-plugin-hosting.md): active VST3 and CLAP hosting, scanner and runtime ownership, and [open acceptance gates](acceptance/external-plugin-hosting.md).
 
 - [Windows/Linux desktop packaging](architecture/windows-linux-packaging.md): local working-tree ZIPs and distribution source packages.
 - [macOS application packaging](architecture/macos-packaging.md): local working-tree bundles and distribution source packages.
@@ -14,7 +14,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 - [Linux GTK window host](architecture/linux-gtk-titlebar.md): default Linux launcher, actual window controls, preferences migration and validation.
 
 - [MVP scope and architecture](architecture/mvp-scope.md).
-- [Basic production workflows roadmap](architecture/production-workflows-roadmap.md): implemented workflow slices, pending capture/automation and later feature work, with native acceptance tracked separately.
+- [Basic production workflows roadmap](architecture/production-workflows-roadmap.md): implemented capture, hosting and other workflows, planned monitoring and automation, and native acceptance.
 - [Iteration 1 implementation specification](architecture/iteration-1.md).
 - [Modular audio units](architecture/modular-audio-units.md).
 - [Plugin development tools](architecture/plugin-development-tools.md): Drive contract, validator, feasibility, and native-editor commands.
@@ -126,7 +126,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 - [Live MIDI input](audio/live-midi.md).
 
 - [AAC-LC export](audio/aac-export.md): portable streaming encoding, rate conversion and ADTS limits.
-- [Audio import](audio/import.md): WAV, MP3 and AAC-LC decoding, metadata and preparation limits.
+- [Audio import](audio/import.md): WAV, MP3, AAC-LC and Opus decoding, metadata and preparation limits.
 - [Project time signature](audio/time-signature.md): saved meter, transport input, musical display, snapping and metronome grouping.
 - [Arrangement markers and timing maps](audio/timing-maps.md): shared clock, source mapping, transactions and Timeline lanes.
 - [Playback metronome](audio/metronome.md): transport toggle, sample-clock timing and live monitor output.

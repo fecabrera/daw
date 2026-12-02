@@ -12,10 +12,10 @@ This matrix distinguishes automated coverage from native release acceptance.
 | Automation | Signed ramps/sample offsets, choices, malformed batch atomicity, capacity bounds, pre-render scheduling and contention; zero-frame updates. |
 | Real time | Warm render/reset/dense schedules have no allocation or retirement; expected errors stay bounded. Contained render fault is silent, latched and recovers only after reinitialization. |
 | Editor | Shared body/gesture/state tests plus native Cocoa attach/reopen, scale/focus/keyboard/accessibility, views after instance close and balanced gestures. |
-| Packaging | Both profiles and platform-relative APIs, all 20 AU plists/targets, notices, executable modes, signatures, provenance, subset checksums and publication rollback. |
+| Packaging | Both profiles and platform-relative APIs, plists and targets for every registered AUv2 product, notices, executable modes, signatures, provenance, subset checksums and publication rollback. |
 | Regression | Rustfmt, strict workspace Clippy, debug and release workspace tests; all Python tooling tests; existing CLAP/VST3 ABI gates. |
 | Apple validator | Install in a disposable test environment; run `python3 tools/check_auv2.py --units all` for each profile. Retain strict auval logs and exact component hashes. Process-local registration tests do not establish this gate. |
-| Hosts | Logic Pro scan/insert, multiple instances, automation modes, dirty state/presets/save/reopen, generic/custom editor, timing, bypass/delay compensation, offline/realtime bounce and tails for all 20. GarageBand and REAPER AU provide independent host coverage. |
+| Hosts | Logic Pro scan/insert, multiple instances, automation modes, dirty state/presets/save/reopen, generic/custom editor, timing, bypass/delay compensation, offline/realtime bounce and tails for every registered AUv2 product. GarageBand and REAPER AU provide independent host coverage. |
 | Platforms | Native minimum macOS 12 and supported arm64 host checks. Windows/Linux and Intel macOS workspace checks verify inert AU crates without AU SDK generation or framework linking. Intel/universal AU exports are outside this delivery. |
 
 Only executed checks belong in validation history. Automated success does not

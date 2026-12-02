@@ -2,7 +2,7 @@
 
 Build, run, and package SoundDesk, its CLI, and its effect plugins. Choose your platform first.
 
-Run commands from the repository root with the toolchain pinned in [rust-toolchain.toml](../../rust-toolchain.toml). Dependency and minimum Rust versions are defined in [Cargo.toml](../../Cargo.toml) and [Cargo.lock](../../Cargo.lock). The bundled Opus decoder requires CMake and a C compiler. Rubber Band is built from bundled source and requires a C++ compiler and Clang/libclang for its Rust bindings. The packaged app needs no separate Rubber Band, LAME, Opus, or ONNX Runtime installation. The first build downloads the pinned ONNX Runtime binaries; it does not download model weights.
+Run commands from the repository root with the toolchain pinned in [rust-toolchain.toml](../../rust-toolchain.toml). Dependency and minimum Rust versions are defined in [Cargo.toml](../../Cargo.toml) and [Cargo.lock](../../Cargo.lock). The bundled Opus decoder requires CMake and a C compiler. Rubber Band is built from bundled source and requires a C++ compiler and Clang/libclang for its Rust bindings. The packaged app needs no separate Rubber Band, LAME, Opus, or ONNX Runtime installation. On Apple Silicon macOS, Windows x64 and Linux x64, the first build with stem separation downloads the pinned ONNX Runtime binaries. Obtain model weights separately. Intel macOS omits stem separation.
 
 - [Windows](windows.md): MSVC and libclang setup, builds, ZIP packaging, and troubleshooting.
 - [macOS](macos.md): builds, app bundles, and disk images.
@@ -10,6 +10,7 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.
+- [Draft releases from CI packages](ci.md#create-a-draft-release): select a successful build run and release tag.
 
 For CLI commands, see the [CLI guide](../cli/README.md). For contribution rules and validation commands, see [build and validation workflow](repository-instructions/build-and-validation-workflow.md). Architecture and implementation contracts remain in [specifications](../../specs/README.md).
 The desktop MIDI adapter uses midir with native CoreMIDI, WinMM and ALSA backends. ALSA development libraries are required on Linux. MIDI device dependencies stay outside the CLI and portable engine. Packaged dependency notices are in `crates/ui/assets/licenses`. Physical keyboard, device-disconnect and latency checks must run on each platform.

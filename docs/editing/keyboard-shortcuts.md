@@ -87,6 +87,9 @@ See [Timeline clip editing](../views/timeline.md#select-and-edit-clips),
 | Focus or selection | Shortcut | Result |
 | --- | --- | --- |
 | Timeline clip area | Cmd+A / Ctrl+A | Select all timeline clips and clear any selected time range. |
+| MIDI piano roll | Cmd+A / Ctrl+A | Select all editable notes on the displayed track. |
+| MIDI piano roll | Cmd+X, Cmd+C, Cmd+V / Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, or paste notes. |
+| MIDI piano roll | Cmd+Shift+V / Ctrl+Shift+V | Paste Replace at the earliest selected note. |
 | Arrangement lanes with a section marker, tempo point, or signature selected | Cmd+A / Ctrl+A | Select all arrangement items of the selected type. |
 | Installed instrument or effect lane | Cmd+A / Ctrl+A | Select all installed units in that lane. |
 | Clip editing | Delete or Backspace | Remove the selected time range, if any, or the selected clips. |
@@ -100,6 +103,9 @@ See [Timeline clip editing](../views/timeline.md#select-and-edit-clips),
 | Mixer | Escape | Clear the track, group, and Master selection. |
 | Focused catalog | Escape | Clear the catalog selection. |
 
+Opening the Timeline Editor gives it shortcut focus. Closing it with the
+Editor toggle returns focus to the Timeline clip area. Opening the Effects
+Lane gives it focus. Closing that lane in Timeline returns focus to clips.
 Click a clip header to return to clip editing after selecting MIDI notes.
 See [Timeline Editor](../views/editor.md), [beat subtracks](../views/beat-editor.md),
 and [moving and copying units](units.md).
@@ -126,7 +132,7 @@ See the [Instrument view](../views/instrument.md) and
 | Toggle a clip or track in a selection | Shift-click or Cmd-click | Shift-click or Ctrl-click |
 | Toggle a note, arrangement block, beat subtrack, layer, unit, or catalog entry in its selection | Shift-click | Shift-click |
 | Toggle clips or notes using a selection rectangle | Shift-drag in empty space | Shift-drag in empty space |
-| Select a time range on the Timeline lane or lower editor clip strip | Cmd-drag | Ctrl-drag. Start outside an existing range to create a new one. |
+| Select a time range across Timeline arrangement lanes | Cmd-drag, including from a clip edge | Ctrl-drag outside an existing range and away from clip edges. |
 | Copy clips, a selected time range, MIDI notes, layers, or installed units during a move | Option-drag | Ctrl-drag. For a time range, start inside the range. |
 | Stretch a clip | Option-drag a trim or loop edge | Ctrl-drag a trim or loop edge |
 | Draw a note in empty piano-roll space | Cmd-drag | Ctrl-drag |

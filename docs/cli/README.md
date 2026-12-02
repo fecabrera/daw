@@ -31,10 +31,29 @@ The [complete command catalog](catalog.md) covers every dotted command.
 | [`project.validate`](validate.md) | Check a project and its referenced audio. |
 | [`project.source.collect`](collect-sources.md) | Copy original media into a saved project. |
 | [`project.export.mix`](render.md) | Export a stereo mix as WAV, MP3 or AAC. |
+| [`project.export.range`](render.md#export-a-bounded-range) | Export a bounded stereo mix interval. |
+| [`project.export.stems`](render.md#export-track-and-group-stems) | Export aligned WAV stems for selected tracks or groups. |
+| [`project.recovery.list` and `project.recovery.restore`](#recover-a-saved-project) | List and restore recovery entries for a saved project. |
 | [`plugin.catalog.list`](plugins.md) | Read the saved machine-local plugin catalog. |
 | [`plugin.catalog.scan`](plugins.md) | Refresh the catalog with isolated VST3 and CLAP scans. |
+| [`plugin.instance.add` and `plugin.instance.list`](plugins.md#add-and-inspect-saved-hosted-units) | Add and inspect hosted units in a saved project. |
 
 The separate [time-stretch and pitch tool](timestretch.md) processes WAV files without a SoundDesk project.
+
+## Recover a saved project
+
+Close the project in the desktop app. List the latest verified checkpoint for
+each inactive session of the saved project. Copy the `entryId` you want to restore.
+
+```sh
+daw-cli --project MyProject --json project.recovery.list
+daw-cli --project MyProject project.recovery.restore --entry ENTRY_UUID --destination RecoveredProject
+```
+
+Replace `ENTRY_UUID` with that ID. Choose a new folder under an existing
+parent. Restore verifies the media and creates a copy with a new project
+ID. The entry remains available for future recovery. For unnamed projects
+and interrupted takes, use [desktop recovery](../projects/recovery.md).
 
 ## Results and failures
 

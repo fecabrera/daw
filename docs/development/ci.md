@@ -27,7 +27,7 @@ and build directory sizes at several stages of the job.
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
 | Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.zip` |
 
-Download artifacts from the workflow run's summary. Windows downloads as a ZIP containing the executable and licenses; it is not an installer. The disk image and Linux ZIP upload directly as files. The macOS app is ad-hoc signed. These builds have no trusted publisher signature or macOS notarization and do not publish a GitHub release. The Linux package targets Ubuntu 24.04 and compatible systems; it is not a static binary for every distribution. Linux CI also runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
+Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux ZIP upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires
@@ -39,22 +39,24 @@ fixtures, but excludes untracked user data and build caches.
 ## Create a draft release
 
 Open **Actions > Draft release > Run workflow**. Enter the numeric run ID
-from a successful **Test and build** run and the release tag. Select a
-push or manual build run whose three desktop downloads are still available.
+from a completed, successful **Test and build** run in the same repository
+and enter the release tag. Select a push or manual build whose three desktop
+downloads are still available.
 
 ```sh
 gh workflow run draft-release.yml -f run_id=123456789 -f tag=v0.1.0
 ```
 
-The workflow verifies the three download checksums and creates a draft
-for the selected build's commit. The draft contains the Windows x64 ZIP,
+The workflow requires a SHA-256 digest for each artifact. It verifies
+the three downloads and creates a draft for the selected build's commit. The draft contains the Windows x64 ZIP,
 macOS arm64 DMG, and Linux x64 ZIP from that run. It includes a link back
-to the build. Open the draft under **Releases** to review it and publish
-when ready.
+to the build. A maintainer reviews and publishes the draft under **Releases**.
+[Standalone plugin previews](plugins.md#ci-builds) use
+their separate build workflow.
 
-An existing tag must point to the build's commit. If a draft already
-exists, the workflow stops. If a release upload fails partway, review
-the incomplete draft before removing it and retrying the workflow.
+An existing tag must point to the build's commit. If a draft or published
+release already exists for the tag, the workflow stops. If an upload fails
+partway, review the incomplete draft before removing it and retrying.
 
 ## Read command logs
 

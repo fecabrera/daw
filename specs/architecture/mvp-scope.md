@@ -43,6 +43,8 @@ Provide a headless command-line mode from the start, using the same project mode
 | MVP-12 | Clip boundaries | Apply short fades at clip boundaries to prevent clicks. |
 | MVP-13 | Headless mode | Load and validate an existing project and export its arrangement as WAV or MP3 from the command line, without a graphical session or audio output device. |
 
+The [current audio import contract](../audio/import.md#supported-inputs-and-decoded-metadata) extends MVP-01 with Ogg Opus.
+
 The original MVP excluded undo/redo and retired MVP-09. [Session history](../editing/undo-redo.md) supersedes that exclusion; the remaining IDs are unchanged.
 
 ## MVP technology stack

@@ -37,7 +37,9 @@ Zoom out in either audio or MIDI content to see other clips on that track. MIDI 
 
 ## Create and edit a pattern
 
-1. Add a MIDI track from the Track menu.
+1. Add a MIDI track from the Track menu. Its first layer starts with a
+   sine-wave Oscillator and an enabled Amplitude Envelope. Open **Instrument**
+   to change the sound.
 2. Double-click empty MIDI lane space to create a one-beat pattern.
 3. Double-click the clip to open and fit it in the Timeline editor.
 4. Hold Command on macOS or Ctrl on Windows/Linux and drag in the piano roll to draw a note.
@@ -180,7 +182,12 @@ or loss of window focus cancels the selection and restores the previous group.
 Dragging a clip still moves it; dragging in the piano-roll note area still selects
 notes. The arrangement and lower pane keep their own zoom and scroll.
 
-Use the Timeline arrangement for time-range selection. Both the arrangement and the editor support clip selection, copy and paste, split, move, trim, loop, and stretch. Delete or Backspace removes all selected clips when clip editing is active. Note and beat-step editing keep Delete in their own pane. Click a clip header to switch back to clip deletion; selecting notes gives note deletion priority. A selected time range takes precedence and removes only that range. Clip deletion supports Undo and keeps source media. Text fields, active gestures, dialogs and unfocused windows retain their existing keyboard protection. Command-drag on macOS, or Ctrl-drag on Windows and Linux, selects a time range on the clip strip. The pointer uses the same crosshair as creating a loop range. Split at playhead uses the same Clip menu command and shortcut as Timeline. MIDI notes that cross the playhead follow Split MIDI notes in Settings. Timeline also supports vertical placement onto other compatible tracks or new track space. Clip moves inside the editor keep their track assignments. Shift bypasses grid snapping.
+Select a [time range in the Timeline arrangement](timeline.md#select-and-edit-clips). Both the arrangement and the editor support clip selection, copy and paste, split, move, trim, loop, and stretch. Delete or Backspace removes selected clips when clip editing is active and removes the selected range when a time range takes precedence. Click a clip header to return to clip editing. Selecting notes or editing beat steps gives Delete to that pane. Clip deletion supports Undo and keeps source media. Text fields, active gestures, dialogs and unfocused windows retain their keyboard protection.
+
+Use the same **Split at playhead** command and shortcut in both panes. Notes
+that cross the playhead follow **Split MIDI notes** in Settings. Move clips to
+another compatible track or new track space in the arrangement. Moves in the
+lower editor stay on the displayed track. Hold Shift to bypass grid snapping.
 
 To join MIDI clips with or without gaps, select them and choose **Merge** from the **Clip**
 menu or a selected clip’s context menu. Press **Command+J** on macOS or **Ctrl+J**

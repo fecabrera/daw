@@ -72,7 +72,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 - **Editing history:** [undo and redo](docs/editing/undo-redo.md) for project edits.
 - **Projects:** open the editor while audio prepares in the background, reuse saved audio caches, save projects, [collect media sources](docs/projects/README.md#collect-project-sources), and configure audio processing settings. Normal imports retain external references. Included recordings and saved stems stay inside the project folder. Missing audio remains visible and plays as silence.
 - **Appearance:** Dark, Light, and Mist themes, accent colors, and colored clips.
-- **Export and CLI.** Export stereo or mono WAV, MP3, or AAC at a selectable sample rate. The [CLI](docs/cli/README.md) edits saved projects, manages plugins and sources, and exports mixes, ranges, and stems.
+- **Export and CLI.** Export stereo or mono WAV, MP3, or AAC at a selectable sample rate. The [CLI](docs/cli/README.md) edits saved projects, manages plugins and sources, and exports mixes, bounded ranges, and stems for selected tracks and groups.
 - **Standalone audio tools:** experimental offline time stretching and pitch shifting, with three-engine comparisons.
 - **Stem separation:** use local HTDemucs models through Charon to create four or six aligned stem tracks in a group and retain the disabled original clip. See [Stem separation](docs/audio/stem-separation.md) for setup and limits.
 - **External plugins:** use VST3 and CLAP effects and instruments in the shared renderer, with plugin discovery, mapped controls, native editors, shared modulation and audio sidechains. See [External plugins](docs/plugins.md) for use and platform limits.
@@ -83,7 +83,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 Most of the features are experimental, including (but not limited to) the project manifest format and the layout of both the main application and the effects.
 
-Pending feature work includes software input monitoring, timeline automation, advanced beat editing, additional effects and custom instrument routing. The [features and roadmap](docs/roadmap.md) separates implemented milestones, remaining feature work and native acceptance checks.
+Audio and MIDI recording and VST3/CLAP hosting are available. The [features and roadmap](docs/roadmap.md) lists their open native acceptance checks. Planned features include software input monitoring, Timeline automation, advanced beat editing, additional effects and custom instrument routing.
 </details>
 
 ## Documentation
@@ -108,6 +108,7 @@ SoundDesk, its headless CLI and its plugin products use the GNU General Public
 License, version 3 or later. [License text](LICENSE) · [Copyright and scope](NOTICE)
 
 The standalone [audio-analysis](crates/audio-analysis/LICENSE),
+[analysis kernels](crates/dsp-support/analysis-kernels/LICENSE),
 [timestretch](crates/timestretch/LICENSE) and
 [timestretch-cli](crates/timestretch-cli/LICENSE) packages use BSD-2-Clause
 for their original code. Bundled dependencies and assets carry their own

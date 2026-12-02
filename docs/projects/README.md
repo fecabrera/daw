@@ -2,6 +2,9 @@
 
 Projects store the arrangement, instruments, effects, and settings. Normal imports reference external audio files. Keep those recordings available when sharing or moving a project. Included recordings, when present, travel inside the project folder. Use source collection to include external recordings.
 
+Go to [Save or Save As](#save-and-open), [Collect project sources](#collect-project-sources),
+[Autosave and recovery](recovery.md), or [Export](#export).
+
 ## Save and open
 
 For First Save and Save As, enter a project name and click **Save** to choose a parent folder. Click **Cancel** to dismiss the naming dialog. The Save Project and Unsaved Changes windows use the system title bar. Close either window to cancel the prompt. First Save and Save As create a new named project folder. Regular Save uses the current location. It writes the project state from when you pressed Save in the background. The workspace stays visible and editable, and the status bar shows Saving project. Changes made during the write remain marked as unsaved; save again to include them. File menu actions are unavailable until the write finishes. Save As keeps external recordings as references and copies already-included recordings into the new project. It also copies project-owned sources retained only by Undo/Redo. Generated [stems](../audio/stem-separation.md) are copied into the new project folder, including temporary stems created before the first save.
@@ -18,7 +21,16 @@ If Save As fails because an included recording or generated stem is missing, res
 
 Saving fails if a directory occupies the `project.json` destination. The directory and its contents remain intact. Move that directory out of the project folder or choose another save location, then retry.
 
-See [Autosave and recovery](recovery.md) for private checkpoints and interrupted MIDI takes. Choose the input and channel under **Settings > MIDI**. Set recording offset and count-in under **Settings > Recording**. The Numbers transport button toggles that count-in preference.
+See [Autosave and recovery](recovery.md) for private checkpoints and interrupted
+recording takes. Choose the input and channel under **Settings > MIDI**.
+Set recording offset and count-in under **Settings > Recording**. The Numbers
+transport button toggles that count-in preference.
+
+| Command | Project location | Media outcome |
+| --- | --- | --- |
+| **Save** | Writes the captured project state to the current project folder. | Keeps included files and external references. |
+| **Save As** | Creates a new named project folder. | Copies included recordings, generated stems and project-owned sources retained by Undo/Redo. Keeps external references. |
+| **Collect project sources** | Saves the current project in its existing folder. | Copies complete originals for external sources and updates their references after verification. |
 
 ## Background audio preparation
 
@@ -82,7 +94,7 @@ opens inside the main window.
 
 Choose a group in the left sidebar. The right panel shows only that group’s settings. The selected group is remembered during the app session; switching groups does not change preferences or modify the project.
 
-Settings groups controls into six categories:
+Settings groups controls into seven categories:
 
 - **Appearance**: titlebar style where supported, theme, and accent color.
 - **Playback**: input/output devices, audio quality defaults, and seek cache profile.
@@ -125,7 +137,9 @@ On Linux, **Appearance > Titlebar > Custom** combines the menu, project title, a
 
 The main **Settings** window exposes **Output device** and **Input device** under **Playback**. Select an output device and, if needed, save an input-device choice. **ALSA default** on Linux uses the ALSA default device when the next stream opens. It can differ from the desktop audio output. Select **pipewire** or **pulse** when available to use the desktop audio service. On macOS and Windows, **System default** uses the operating system's default device. Opening **Playback** refreshes both lists. Use **Refresh devices** to scan again. An unavailable saved device is marked in the list. Output selection tests the replacement before saving it. Failure keeps the previous device and shows an error in Settings; success stops playback and keeps the playhead. Input selection saves immediately without interrupting playback.
 
-Audio tracks record from the selected input when armed. See [audio recording](../editing/audio-recording.md). Software input monitoring is off.
+Audio tracks record from the selected input when armed. See
+[audio recording](../editing/audio-recording.md) for routing and input meters.
+[Software input monitoring](../roadmap.md#4-capture-audio) is planned.
 
 The output device must support the project's output bit depth. If playback reports an unsupported format, choose another output bit depth in Project Settings or another device in Settings. Device output uses sample-rate conversion when needed and can adapt the hardware buffer size. These adaptations do not rewrite project quality. The driver may mix or convert the stream to a different physical hardware format. Internal processing remains floating point, and export encoding remains separate.
 
@@ -243,7 +257,9 @@ Progress and completion appear in the **Export status** window with a system tit
 
 ## Command line
 
-Use the [CLI guide](../cli/README.md) to inspect tracks, validate projects, collect sources and export a mix without opening the desktop app.
+Use the [CLI guide](../cli/README.md) to inspect tracks, validate projects and
+collect sources. It also covers [restoring a saved project](../cli/README.md#recover-a-saved-project)
+and [exporting a mix, bounded range or selected stems](../cli/render.md).
 
 ## Stem-separation models
 

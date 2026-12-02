@@ -11,9 +11,10 @@ VST3/CLAP folders, scan, rescan, retry failures or cancel a scan. Folder choices
 are saved on this computer and shared with CLI scans and rendering. Default
 folders stay enabled. The status list shows modules and scan failures.
 
-Scans run in disposable child processes. No separate scanner install is required.
-A scan crash or timeout affects that plugin candidate. A failed module stays
-unavailable until it changes or you retry it with the [plugin CLI](cli/plugins.md).
+SoundDesk includes the scanner. It runs in disposable child processes. A scan crash or timeout affects that
+plugin candidate. To rescan an unchanged failed module, choose
+**Settings > Plugins > Retry failed** when the scanner is idle. The
+[plugin CLI](cli/plugins.md#scan-failures) also supports retries.
 
 ## Add a plugin
 

@@ -203,8 +203,9 @@ Run portable package tests first, then applicable formatting, strict Clippy, ind
 
 This comparison supplements, and does not replace, existing TS/IP and listening
 gates. Revision 5 adopts Combined by explicit user request for the experimental
-Integrated engine; human listening acceptance remains pending. The app's Rubber
-Band backend default is unchanged.
+Integrated engine. Broader listening acceptance was pending at revision 5. See
+the later [revision-7 acceptance decision](#revision-7-acceptance-decision--2026-11-08).
+At revision 5, the app kept Rubber Band as its default backend.
 
 | ID | Coverage and comparison |
 | --- | --- |
