@@ -18,8 +18,9 @@ Linux accepts `tools/package_linux.sh [debug|release] [--local]`. The profile
 defaults to debug and the flag can precede or follow it. Reject unknown
 arguments and duplicate profiles with exit code 2 before building. The native
 host check remains required. The build helper overrides Cargo target-directory
-and target settings and validates the native executable. Both modes produce
-`SoundDesk-linux-<arch>.tar.gz`, with `SoundDesk/sounddesk`, runtime requirements,
+and target settings, validates the native executable and retains the existing
+architecture-specific ZIP format. Both modes produce
+`SoundDesk-linux-<arch>.zip`, with `SoundDesk/sounddesk`, runtime requirements,
 the SoundDesk desktop entry, and hicolor icons. The desktop ID stays stable.
 
 ## Windows inputs and outputs
@@ -45,7 +46,7 @@ local marker and dependency-notice hashes inside the archive.
 
 ## Staging and publication
 
-Both modes build fresh staging directories and publish only complete archives.
+Both modes build fresh staging directories and publish only complete ZIP files.
 Failures preserve the previous archive. Fresh staging excludes stale distribution
 metadata from local packages and excludes the local marker from distributions.
 Linux uses its existing archive move; Windows uses the existing file replace or

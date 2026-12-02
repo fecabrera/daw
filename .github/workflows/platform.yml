@@ -239,7 +239,7 @@ jobs:
           mkdir -p work/ci-logs
           bash tools/capture_ci_log.sh work/ci-logs/package.log sh tools/package_macos_dmg.sh release
 
-      - name: Package Linux tarball
+      - name: Package Linux ZIP
         id: linux_package
         if: runner.os == 'Linux'
         run: |
@@ -266,12 +266,12 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload Linux tarball
+      - name: Upload Linux ZIP
         id: linux_artifact
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
-          path: target/release/SoundDesk-linux-x64.tar.gz
+          path: target/release/SoundDesk-linux-x64.zip
           archive: false
           if-no-files-found: error
           retention-days: 14

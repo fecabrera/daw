@@ -1,0 +1,133 @@
+name: Draft release
+run-name: Draft SoundDesk from run ${{ inputs.run_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: ID of a successful Test and build workflow run
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: draft-release
+  cancel-in-progress: false
+
+jobs:
+  draft-release:
+    name: Create draft release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN_ID: ${{ inputs.run_id }}
+    steps:
+      - name: Check out the version reader
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: tools/app_version.py
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Verify source run and release tag
+        id: source
+        run: |
+          if [[ ! "$SOURCE_RUN_ID" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::Enter the numeric ID of a Test and build run."
+            exit 1
+          fi
+
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")
+          if ! jq -e --arg repo "$GITHUB_REPOSITORY" '
+            .path == ".github/workflows/build-and-test.yml"
+            and .head_repository.full_name == $repo
+            and (.event == "push" or .event == "workflow_dispatch")
+            and .status == "completed" and .conclusion == "success"
+          ' <<< "$run" > /dev/null; then
+            echo "::error::Select a successful Test and build run from a push or manual dispatch in this repository."
+            exit 1
+          fi
+          source_sha=$(jq -er '.head_sha | select(test("^[0-9a-f]{40}$"))' <<< "$run")
+
+          version_file="$RUNNER_TEMP/sounddesk-app-version"
+          if ! gh api --header 'Accept: application/vnd.github.raw+json' \
+            "repos/$GITHUB_REPOSITORY/contents/APP_VERSION?ref=$source_sha" > "$version_file"; then
+            echo "::error::Select a build from a commit that contains APP_VERSION."
+            exit 1
+          fi
+          version=$(python3 tools/app_version.py show --file "$version_file")
+          release_tag="v$version"
+
+          tag_sha=$(gh api graphql \
+            -f owner="${GITHUB_REPOSITORY%%/*}" \
+            -f name="${GITHUB_REPOSITORY#*/}" \
+            -f ref="refs/tags/$release_tag" \
+            -f query='
+              query($owner: String!, $name: String!, $ref: String!) {
+                repository(owner: $owner, name: $name) {
+                  ref(qualifiedName: $ref) {
+                    target { oid ... on Tag { target { oid } } }
+                  }
+                }
+              }' \
+            --jq '.data.repository.ref.target | .target.oid // .oid // empty')
+          if [[ -n "$tag_sha" && "$tag_sha" != "$source_sha" ]]; then
+            echo "::error::The release tag points to a different commit than the source run."
+            exit 1
+          fi
+
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          existing_release=$(jq -r --arg tag "$release_tag" 'any(.[][]; .tag_name == $tag)' <<< "$releases")
+          if [[ "$existing_release" == true ]]; then
+            echo "::error::A release or draft already exists for this tag."
+            exit 1
+          fi
+          printf 'sha=%s\ntag=%s\n' "$source_sha" "$release_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify distribution packages
+        run: |
+          mkdir -p dist
+          artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/artifacts?per_page=100")
+          while read -r name filename; do
+            artifact=$(jq -cer --arg name "$name" '
+              [.[].artifacts[] | select(.name == $name and .expired == false)]
+              | if length == 1 then .[0] else error("Expected one available artifact named " + $name) end
+            ' <<< "$artifacts")
+            id=$(jq -er '.id' <<< "$artifact")
+            digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$artifact")
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "dist/$filename"
+            printf '%s  %s\n' "${digest#sha256:}" "dist/$filename" | sha256sum -c -
+          done <<'PACKAGES'
+          SoundDesk-windows-x64 SoundDesk-windows-x64.zip
+          SoundDesk-macos-arm64.dmg SoundDesk-macos-arm64.dmg
+          SoundDesk-linux-x64.zip SoundDesk-linux-x64.zip
+          PACKAGES
+
+      - name: Create draft with desktop packages
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          RELEASE_TAG: ${{ steps.source.outputs.tag }}
+        run: |
+          source_run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID"
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$SOURCE_SHA" \
+            --title "SoundDesk $RELEASE_TAG" \
+            --notes "Built from commit $SOURCE_SHA in [Test and build run $SOURCE_RUN_ID]($source_run)." \
+            dist/SoundDesk-windows-x64.zip \
+            dist/SoundDesk-macos-arm64.dmg \
+            dist/SoundDesk-linux-x64.zip

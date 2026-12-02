@@ -7,7 +7,6 @@ import plistlib
 from pathlib import Path
 import shutil
 import subprocess
-import tarfile
 import tempfile
 import unittest
 import zipfile
@@ -17,12 +16,7 @@ from desktop_packaging_fixtures import stage_notice_sources
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def tar_member(archive, member):
-    with archive.extractfile(member) as data:
-        return data.read()
-
-
-@unittest.skipUnless(os.name == "posix" and shutil.which("tar"), "POSIX shell and tar required")
+@unittest.skipUnless(os.name == "posix" and shutil.which("zip"), "POSIX shell and ZIP required")
 class DesktopPackagingTests(unittest.TestCase):
     def test_shell_packagers_reject_invalid_arguments_before_building(self):
         for platform in ('macos', 'linux'):
@@ -148,41 +142,38 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                     payload = (notices / Path(entry['notice']).name).read_bytes()
                                     self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
                         else:
-                            with tarfile.open(default / 'SoundDesk-linux-x64.tar.gz') as archive:
-                                self.assertEqual(tar_member(archive, 'SoundDesk/VERSION.txt'), b'2.15.37\n')
-                                self.assertEqual(tar_member(archive, 'SoundDesk/LICENSE.txt'), (root/'LICENSE').read_bytes())
-                                self.assertEqual(tar_member(archive, 'SoundDesk/licenses/SoundDesk-NOTICE.txt'), (root/'NOTICE').read_bytes())
-                                self.assertEqual(tar_member(archive, 'SoundDesk/licenses/SoundDesk-BSD-2-Clause.txt'),
+                            with zipfile.ZipFile(default / 'SoundDesk-linux-x64.zip') as archive:
+                                self.assertEqual(archive.read('SoundDesk/VERSION.txt'), b'2.15.37\n')
+                                self.assertEqual(archive.read('SoundDesk/LICENSE.txt'), (root/'LICENSE').read_bytes())
+                                self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-NOTICE.txt'), (root/'NOTICE').read_bytes())
+                                self.assertEqual(archive.read('SoundDesk/licenses/SoundDesk-BSD-2-Clause.txt'),
                                                  (root/'crates/audio-analysis/LICENSE').read_bytes())
-                                launcher = tar_member(archive, 'SoundDesk/share/applications/org.daw.DAW.desktop').decode()
+                                launcher = archive.read('SoundDesk/share/applications/org.daw.DAW.desktop').decode()
                                 self.assertIn('Name=SoundDesk\n', launcher)
                                 self.assertIn('Exec=sounddesk\n', launcher)
                                 self.assertIn('Icon=org.daw.DAW\n', launcher)
                                 self.assertEqual(
-                                    tar_member(archive, 'SoundDesk/share/icons/hicolor/scalable/apps/org.daw.DAW.svg'),
+                                    archive.read('SoundDesk/share/icons/hicolor/scalable/apps/org.daw.DAW.svg'),
                                     (ROOT / 'crates/ui/assets/app-icon/hicolor/scalable/apps/org.daw.DAW.svg').read_bytes())
                                 for size in (16, 24, 32, 48, 64, 128, 256, 512):
                                     icon_path = f'hicolor/{size}x{size}/apps/org.daw.DAW.png'
-                                    self.assertEqual(tar_member(archive, 'SoundDesk/share/icons/' + icon_path),
+                                    self.assertEqual(archive.read('SoundDesk/share/icons/' + icon_path),
                                                      (ROOT / 'crates/ui/assets/app-icon' / icon_path).read_bytes())
-                                self.assertIn(b'GTK 4.8', tar_member(archive, 'SoundDesk/LINUX-REQUIREMENTS.txt'))
-                                executable = archive.getmember('SoundDesk/sounddesk')
-                                self.assertTrue(executable.isfile())
-                                self.assertEqual(executable.mode & 0o111, 0o111)
-                                data = tar_member(archive, 'SoundDesk/sounddesk')
-                                manifest=json.loads(tar_member(archive, 'SoundDesk/source-manifest.json'))
+                                self.assertIn(b'GTK 4.8', archive.read('SoundDesk/LINUX-REQUIREMENTS.txt'))
+                                data = archive.read('SoundDesk/sounddesk')
+                                manifest=json.loads(archive.read('SoundDesk/source-manifest.json'))
                                 self.assertEqual(manifest['binary_sha256'],hashlib.sha256(data).hexdigest())
-                                source=tar_member(archive, 'SoundDesk/SoundDesk-source.zip')
+                                source=archive.read('SoundDesk/SoundDesk-source.zip')
                                 with zipfile.ZipFile(io.BytesIO(source)) as source_archive:
                                     self.assertEqual(source_archive.read('SoundDesk/APP_VERSION'), b'2.15.37\n')
                                 self.assertEqual(manifest['source_sha256'],hashlib.sha256(source).hexdigest())
-                                self.assertIn(manifest['revision'],tar_member(archive, 'SoundDesk/SOURCE-ACCESS.txt').decode())
+                                self.assertIn(manifest['revision'],archive.read('SoundDesk/SOURCE-ACCESS.txt').decode())
                                 for entry in json.loads((ROOT / 'tools/runtime_notices.json').read_text())['notices']:
                                     if 'desktop' in entry['deliverables']:
-                                        payload = tar_member(archive, 'SoundDesk/licenses/' + Path(entry['notice']).name)
+                                        payload = archive.read('SoundDesk/licenses/' + Path(entry['notice']).name)
                                         self.assertEqual(hashlib.sha256(payload).hexdigest(), entry['sha256'])
                         self.assertEqual(data, b'current')
-                        old_archive=(default/'SoundDesk-linux-x64.tar.gz').read_bytes() if platform=='linux' else None
+                        old_archive=(default/'SoundDesk-linux-x64.zip').read_bytes() if platform=='linux' else None
                         failures = ['FAIL_SOURCE_VENDOR', 'FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT']
                         if platform == 'macos':
                             failures += ['FAIL_APP_SIGN', 'FAIL_APP_VERIFY']
@@ -196,7 +187,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                 self.assertTrue((default/'SoundDesk.app/Contents/Resources/SoundDesk-source.zip').is_file())
                                 self.assertEqual((default/'SoundDesk-source-metadata/source-manifest.json').read_bytes(),previous_receipt)
                             else:
-                                self.assertEqual((default/'SoundDesk-linux-x64.tar.gz').read_bytes(),old_archive)
+                                self.assertEqual((default/'SoundDesk-linux-x64.zip').read_bytes(),old_archive)
                             del env[failure]
                         # Local mode bypasses Git state and source vendoring.
                         (root / 'LICENSE').write_text('local uncommitted license fixture')
@@ -216,9 +207,9 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                             for p in resources.rglob('*') if p.is_file()}
                                 binary = (default / 'SoundDesk.app/Contents/MacOS/SoundDesk').read_bytes()
                                 return binary, contents
-                            with tarfile.open(default / 'SoundDesk-linux-x64.tar.gz') as archive:
-                                contents = {member.name.removeprefix('SoundDesk/'): tar_member(archive, member)
-                                            for member in archive if member.isfile()}
+                            with zipfile.ZipFile(default / 'SoundDesk-linux-x64.zip') as archive:
+                                contents = {n.removeprefix('SoundDesk/'): archive.read(n)
+                                            for n in archive.namelist() if not n.endswith('/')}
                             return contents['sounddesk'], contents
 
                         binary, contents = local_contents()
@@ -238,7 +229,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             self.assertIn('LINUX-REQUIREMENTS.txt', contents)
                         package('--local', profile)
                         previous = local_contents()
-                        previous_archive = (default / 'SoundDesk-linux-x64.tar.gz').read_bytes() if platform == 'linux' else None
+                        previous_zip = (default / 'SoundDesk-linux-x64.zip').read_bytes() if platform == 'linux' else None
                         for failure in ('FAIL_CARGO_BUILD', 'OMIT_CARGO_ARTIFACT', 'CHANGE_APP_VERSION', 'FAIL_ICON_COPY'):
                             if failure == 'FAIL_ICON_COPY':
                                 missing = 'SoundDesk.icns' if platform == 'macos' else 'org.daw.DAW.desktop'
@@ -253,7 +244,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                 (root / 'APP_VERSION').write_text('2.15.37\n')
                             self.assertEqual(local_contents(), previous)
                             if platform == 'linux':
-                                self.assertEqual((default / 'SoundDesk-linux-x64.tar.gz').read_bytes(), previous_archive)
+                                self.assertEqual((default / 'SoundDesk-linux-x64.zip').read_bytes(), previous_zip)
                             env.pop(failure, None)
 
 

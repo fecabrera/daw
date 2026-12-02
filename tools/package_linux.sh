@@ -40,9 +40,9 @@ else
   python3 tools/package_sources.py --revision "$source_revision" --profile "$profile" \
     --destination "$package" --binary "$package/sounddesk"
 fi
-tar -czf "$staging_directory/SoundDesk.tar.gz" -C "$staging_directory" SoundDesk
+(cd "$staging_directory" && zip -qr "$staging_directory/SoundDesk.zip" SoundDesk)
 package_check_version
 # Publish only a complete archive; failures retain the previous artifact.
-artifact="target/$profile/SoundDesk-linux-$architecture.tar.gz"
-mv -f "$staging_directory/SoundDesk.tar.gz" "$artifact"
+artifact="target/$profile/SoundDesk-linux-$architecture.zip"
+mv -f "$staging_directory/SoundDesk.zip" "$artifact"
 printf '%s\n' "$artifact"

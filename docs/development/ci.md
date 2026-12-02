@@ -25,9 +25,9 @@ and build directory sizes at several stages of the job.
 | --- | --- | --- |
 | Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
-| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz` |
+| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.zip` |
 
-Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux tarball upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
+Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux ZIP upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires
@@ -38,24 +38,24 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Create a draft release
 
-Open **Actions > Test and build > Run workflow**. Select the branch and
-check **Create draft release**. The checkbox defaults off. The draft job
-runs after the audit and all three platform builds pass. Pushes and pull
-requests skip the draft job.
+Open **Actions > Draft release > Run workflow**. Enter the numeric run ID
+from a completed, successful **Test and build** run in the same repository.
+Select a push or manual build whose three desktop downloads are still available.
 
 ```sh
-gh workflow run build-and-test.yml -f create_draft_release=true
+gh workflow run draft-release.yml -f run_id=123456789
 ```
 
-The job verifies the SHA-256 digests of the Windows x64 ZIP, macOS arm64
-DMG, and Linux x64 tarball from its own run. It reads `APP_VERSION` from
-the build commit, prefixes it with `v` for the tag, and attaches
-`SoundDesk-v<VERSION>-source.tar.gz` from that commit. This tarball contains
-the tracked source. The desktop packages carry the corresponding source
-and relinking materials described above.
+The workflow reads `APP_VERSION` at the selected build's commit and prefixes
+it with `v` to form the release tag. Older builds without `APP_VERSION` remain
+available for download during artifact retention. To draft a release, select
+a build from a commit that includes the version file.
 
-The draft links back to its build. A maintainer reviews and publishes it
-under **Releases**. [Standalone plugin previews](plugins.md#ci-builds) use
+The workflow requires a SHA-256 digest for each artifact. It verifies
+the three downloads and creates a draft for the selected build's commit. The draft contains the Windows x64 ZIP,
+macOS arm64 DMG, and Linux x64 ZIP from that run. It includes a link back
+to the build. A maintainer reviews and publishes the draft under **Releases**.
+[Standalone plugin previews](plugins.md#ci-builds) use
 their separate build workflow.
 
 An existing tag must point to the build's commit. If a draft or published

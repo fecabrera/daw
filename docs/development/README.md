@@ -6,11 +6,11 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 
 - [Windows](windows.md): MSVC and libclang setup, builds, ZIP packaging, and troubleshooting.
 - [macOS](macos.md): builds, app bundles, and disk images.
-- [Linux](linux.md): prerequisites, builds, and portable tarball packaging.
+- [Linux](linux.md): prerequisites, builds, and portable ZIP packaging.
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.
-- [Draft releases from CI packages](ci.md#create-a-draft-release): use the checkbox when starting Test and build.
+- [Draft releases from CI packages](ci.md#create-a-draft-release): select a successful build run. The workflow reads its version.
 
 For CLI commands, see the [CLI guide](../cli/README.md). For contribution rules and validation commands, see [build and validation workflow](repository-instructions/build-and-validation-workflow.md). Architecture and implementation contracts remain in [specifications](../../specs/README.md).
 The desktop MIDI adapter uses midir with native CoreMIDI, WinMM and ALSA backends. ALSA development libraries are required on Linux. MIDI device dependencies stay outside the CLI and portable engine. Packaged dependency notices are in `crates/ui/assets/licenses`. Physical keyboard, device-disconnect and latency checks must run on each platform.
