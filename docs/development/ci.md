@@ -36,6 +36,26 @@ and `SoundDesk-source.zip` with the binary and licenses. See the linked source g
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.
 
+## Create a draft release
+
+Open **Actions > Draft release > Run workflow**. Enter the numeric run ID
+from a successful **Test and build** run and the release tag. Select a
+push or manual build run whose three desktop downloads are still available.
+
+```sh
+gh workflow run draft-release.yml -f run_id=123456789 -f tag=v0.1.0
+```
+
+The workflow verifies the three download checksums and creates a draft
+for the selected build's commit. The draft contains the Windows x64 ZIP,
+macOS arm64 DMG, and Linux x64 ZIP from that run. It includes a link back
+to the build. Open the draft under **Releases** to review it and publish
+when ready.
+
+An existing tag must point to the build's commit. If a draft already
+exists, the workflow stops. If a release upload fails partway, review
+the incomplete draft before removing it and retrying the workflow.
+
 ## Read command logs
 
 Workers also upload command logs as `logs-test-<OS>-<architecture>` and `logs-build-<OS>-<architecture>`, including failed jobs, with 14-day retention. Job summaries show step results, a download link, and the last command output on failure. These artifacts contain formatting, Clippy, test, CLI, or packaging output; checkout and external setup-action details remain in the raw runner logs. If the job page shows no steps, retrieve those logs with `gh run view <run-id> --log` from the repository ([GitHub log documentation](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs)). A skipped build job has no worker or build logs.

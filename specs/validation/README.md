@@ -2,6 +2,19 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Manual draft release workflow, 2026-12-02
+
+YAML parsing and Bash syntax checks passed. A mocked GitHub CLI run
+verified the draft command, build commit, and all three release assets.
+It checked rejection of failed and foreign runs, pull request runs,
+invalid inputs, conflicting tags and drafts, expired artifacts, and
+checksum mismatches. Read-only GitHub API checks confirmed the package
+names and digests on a completed build and verified a downloaded log
+artifact against its digest.
+
+`PYTHONDONTWRITEBYTECODE=1 python3 tools/test_desktop_packaging.py`
+passed both tests. Draft creation on a hosted runner remains unverified.
+
 ## MIDI zoom test modifier release, 2026-12-02
 
 The drawing fixture now releases the modifier after inserting the note.
