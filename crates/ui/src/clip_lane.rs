@@ -107,9 +107,16 @@ impl DawUi {
         if response.hovered()
             && let Some(pos) = response.hover_pos()
         {
-            match ClipDragMode::at(block, pos)
-                .with_stretch_modifier(ui.input(|input| clip_copy_modifier(input.modifiers)))
+            let modifiers = ui.input(|input| input.modifiers);
+            match ClipDragMode::at(block, pos).with_stretch_modifier(clip_copy_modifier(modifiers))
             {
+                mode if mode.resize_edge().is_some()
+                    && !self.midi_editor.content_active
+                    && self.editing_enabled()
+                    && portion::command_selects_at_clip_edge(modifiers) =>
+                {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
+                }
                 ClipDragMode::StretchLeft | ClipDragMode::StretchRight => {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     response.clone().on_hover_text("Stretch clips");
@@ -155,7 +162,7 @@ impl DawUi {
             let on_edge = ClipDragMode::at(block, origin).resize_edge().is_some();
             // Edge drags keep trim, loop, and stretch. Command-drag, and a drag
             // that starts inside a time range, belongs to that range instead.
-            let range_drag = !on_edge || (modifiers.command && !clip_copy_modifier(modifiers));
+            let range_drag = !on_edge || portion::command_selects_at_clip_edge(modifiers);
             if !self.midi_editor.content_active
                 && range_drag
                 && self.begin_portion_drag(

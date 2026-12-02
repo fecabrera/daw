@@ -832,6 +832,13 @@ impl DawUi {
             return false;
         }
         let pointer = ui.input(|i| i.pointer.latest_pos());
+        // A fade handle can overlap the edge where Command starts a Timeline range.
+        if !self.midi_editor.content_active
+            && ui.input(|i| portion::command_selects_at_clip_edge(i.modifiers))
+            && pointer.is_some_and(|pos| ClipDragMode::at(block, pos).resize_edge().is_some())
+        {
+            return false;
+        }
         for (left, fade) in [(true, clip.fades.fade_in), (false, clip.fades.fade_out)] {
             let (endpoint, midpoint) = points(
                 block,

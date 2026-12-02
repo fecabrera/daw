@@ -6,6 +6,17 @@ fn modifiers_frame(
     events: Vec<egui::Event>,
     modifiers: egui::Modifiers,
 ) -> egui::CursorIcon {
+    modifiers_output(app, ctx, events, modifiers)
+        .platform_output
+        .cursor_icon
+}
+
+fn modifiers_output(
+    app: &mut DawUi,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    modifiers: egui::Modifiers,
+) -> egui::FullOutput {
     let events = events
         .into_iter()
         .map(|event| match event {
@@ -34,12 +45,96 @@ fn modifiers_frame(
         |ui| app.show(ui),
     );
     output.textures_delta.clear();
-    output.platform_output.cursor_icon
+    output
 }
 
 fn x_at(app: &DawUi, lane: Rect, frame: u64) -> f32 {
     lane.left()
         + ((app.session.project.seconds(frame) - app.view_scroll()) as f32) * app.view_zoom()
+}
+
+#[test]
+fn command_hover_switches_from_trim_to_marquee_on_a_midi_clip_edge() {
+    let (mut app, track, _, _) = super::midi::fixture();
+    let ctx = context();
+    frame(&mut app, &ctx, vec![]);
+    ctx.global_style_mut(|style| {
+        style.interaction.tooltip_delay = 0.0;
+        style.interaction.show_tooltips_only_when_still = false;
+    });
+    let lane = app.lane_bounds[&track];
+    let edge = Pos2::new(lane.left() + 2.0, lane.top() + 26.0);
+    let trim_tooltip = |output: &egui::FullOutput| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Trim clips")
+        })
+    };
+    modifiers_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(edge)],
+        egui::Modifiers::NONE,
+    );
+    let trim = modifiers_output(&mut app, &ctx, vec![], egui::Modifiers::NONE);
+    assert_eq!(
+        trim.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeHorizontal
+    );
+    assert!(trim_tooltip(&trim));
+
+    let range = modifiers_output(&mut app, &ctx, vec![], egui::Modifiers::COMMAND);
+    assert_eq!(
+        range.platform_output.cursor_icon,
+        egui::CursorIcon::Crosshair
+    );
+    assert!(!trim_tooltip(&range));
+    assert!(app.portion_drag.is_none());
+
+    let trim = modifiers_output(&mut app, &ctx, vec![], egui::Modifiers::NONE);
+    assert_eq!(
+        trim.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeHorizontal
+    );
+    assert!(trim_tooltip(&modifiers_output(
+        &mut app,
+        &ctx,
+        vec![],
+        egui::Modifiers::NONE,
+    )));
+}
+
+#[test]
+fn command_press_at_the_first_clip_edge_keeps_the_range_cursor() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    frame(&mut app, &ctx, vec![]);
+    let lane = app.lane_bounds[&track];
+    let start = Pos2::new(lane.left(), lane.top() + crate::clip_fades::HANDLE_CENTER);
+    let end = Pos2::new(x_at(&app, lane, frames(1.0)), start.y);
+    let command = egui::Modifiers::COMMAND;
+    let before = app.session.project.clone();
+    let cursor = modifiers_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start)],
+        command,
+    );
+    assert_eq!(cursor, egui::CursorIcon::Crosshair);
+    let cursor = modifiers_frame(&mut app, &ctx, vec![button(start, true)], command);
+    assert_eq!(cursor, egui::CursorIcon::Crosshair);
+    assert!(app.drag.is_none());
+    assert!(app.portion_drag.is_some());
+    modifiers_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(end)],
+        command,
+    );
+    modifiers_frame(&mut app, &ctx, vec![button(end, false)], command);
+    let portion = app.portion.as_ref().unwrap();
+    assert_eq!(portion.tracks, vec![track]);
+    assert_eq!((portion.start_frame, portion.end_frame), (0, frames(1.0)));
+    assert_eq!(app.session.project, before);
 }
 
 #[test]

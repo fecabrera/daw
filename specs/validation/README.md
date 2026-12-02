@@ -2,6 +2,38 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Timeline marquee hover feedback, 2026-12-02
+
+The egui test kept the pointer still over the first MIDI clip edge.
+Pressing Command switched from the resize cursor to the crosshair and
+dismissed the Trim clips tooltip. Releasing Command restored both trim
+indicators. The test used modifier events without a mouse press.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,946 tests, ignored 25, and excluded 22 sandbox-limited
+Audio Unit registration tests. Formatting, strict Clippy, and macOS
+signature verification passed. Native pointer input remains unverified.
+
+## Timeline marquee at the first clip edge, 2026-12-02
+
+The egui test checked the crosshair on Command hover and press over the
+fade handle at time zero. The drag selected a time range from zero and
+left the project clean.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs covered the MIDI zoom default and marquee changes. Each
+passed 3,945 tests, ignored 25, and excluded 22 sandbox-limited Audio
+Unit registration tests. Formatting, strict Clippy, and macOS bundle
+signature verification passed. Native pointer input remains unverified.
+
 ## MIDI editor initial vertical zoom, 2026-12-02
 
 The egui zoom test opened a fresh MIDI editor at 0.5×, checked the

@@ -225,6 +225,12 @@ including its crossover, for hover ownership. Clicking or double-clicking in the
 crossover resolves to the visual owner for selection/editor opening, preserving
 selection modifiers. Keep shared handle and viewport clipping allowances.
 
+At a Timeline clip edge, a Command press that starts a time range takes
+priority over an overlapping fade handle, including the inset handle at
+time zero. Use the time range crosshair on Command hover and through the
+drag. Releasing Command before the press restores the edge's usual
+cursor and tooltip.
+
 Draw crossfade guides at both crossover edges with a
 one-point dark stroke from the header bottom (22 points below the clip top,
 including the handle band) to the clip bottom. Crossover shading starts at the

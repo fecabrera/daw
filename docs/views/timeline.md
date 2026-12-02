@@ -280,6 +280,9 @@ Hold Command on macOS, or Ctrl on Windows and Linux, and drag across a track to 
 
 The pointer shows a forbidden symbol over incompatible targets. Releasing there cancels the whole move or copy and retains the clips, selected range and Undo history.
 
+On macOS, hold Command over a clip edge to see the time range crosshair
+before you drag, including at the start of a track.
+
 Drag a waveform edge to trim. Drag a header edge to repeat the current range. Hold the copy/stretch modifier while dragging an edge to [stretch duration](../audio/time-stretch.md). Group edits preserve relative timing and apply together. Drag the dividing line between touching waveforms to move their shared boundary while keeping their outer endpoints fixed.
 
 MIDI trims retain hidden notes and complete note lengths. Drag an edge back to

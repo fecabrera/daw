@@ -51,6 +51,10 @@ pub(super) struct PortionDrag {
     slices: Vec<SelectedClip>,
 }
 
+pub(super) fn command_selects_at_clip_edge(modifiers: egui::Modifiers) -> bool {
+    modifiers.command && !super::clip_copy_modifier(modifiers)
+}
+
 impl DawUi {
     pub(super) fn begin_portion_drag(
         &mut self,
@@ -507,7 +511,7 @@ impl DawUi {
         });
         // Match the gesture: edges keep trim, loop, and stretch unless Command
         // starts a range. The pointer then uses the loop-creation crosshair.
-        if on_edge && !(modifiers.command && !copy) {
+        if on_edge && !command_selects_at_clip_edge(modifiers) {
             return;
         }
         let frame = self.ruler_frame(lane, pointer);
