@@ -4,6 +4,11 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      create_draft_release:
+        description: Create draft release
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -83,3 +88,111 @@ jobs:
     with:
       platform: ${{ matrix.platform }}
       runner: ${{ matrix.runner }}
+
+  draft-release:
+    name: Create draft release
+    needs: [dependency-audit, platform]
+    if: github.event_name == 'workflow_dispatch' && inputs.create_draft_release
+    permissions:
+      actions: read
+      contents: write
+    concurrency:
+      group: draft-release
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out app version files
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            /APP_VERSION
+            /tools/app_version.py
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+
+      - name: Verify release tag
+        id: version
+        run: |
+          version=$(python3 tools/app_version.py show)
+          release_tag="v$version"
+
+          tag_sha=$(gh api graphql \
+            -f owner="${GITHUB_REPOSITORY%%/*}" \
+            -f name="${GITHUB_REPOSITORY#*/}" \
+            -f ref="refs/tags/$release_tag" \
+            -f query='
+              query($owner: String!, $name: String!, $ref: String!) {
+                repository(owner: $owner, name: $name) {
+                  ref(qualifiedName: $ref) {
+                    target { oid ... on Tag { target { oid } } }
+                  }
+                }
+              }' \
+            --jq '.data.repository.ref.target | .target.oid // .oid // empty')
+          if [[ -n "$tag_sha" && "$tag_sha" != "$GITHUB_SHA" ]]; then
+            echo "::error::The release tag points to a different commit than the source run."
+            exit 1
+          fi
+
+          releases=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100")
+          existing_release=$(jq -r --arg tag "$release_tag" 'any(.[][]; .tag_name == $tag)' <<< "$releases")
+          if [[ "$existing_release" == true ]]; then
+            echo "::error::A release or draft already exists for this tag."
+            exit 1
+          fi
+          printf 'tag=%s\n' "$release_tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify distribution packages
+        run: |
+          mkdir -p dist
+          artifacts=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100")
+          while read -r name filename; do
+            artifact=$(jq -cer --arg name "$name" '
+              [.[].artifacts[] | select(.name == $name and .expired == false)]
+              | if length == 1 then .[0] else error("Expected one available artifact named " + $name) end
+            ' <<< "$artifacts")
+            id=$(jq -er '.id' <<< "$artifact")
+            digest=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' <<< "$artifact")
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "dist/$filename"
+            printf '%s  %s\n' "${digest#sha256:}" "dist/$filename" | sha256sum -c -
+          done <<'PACKAGES'
+          SoundDesk-windows-x64 SoundDesk-windows-x64.zip
+          SoundDesk-macos-arm64.dmg SoundDesk-macos-arm64.dmg
+          SoundDesk-linux-x64.tar.gz SoundDesk-linux-x64.tar.gz
+          PACKAGES
+
+      - name: Download source tarball
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          source="dist/SoundDesk-$RELEASE_TAG-source.tar.gz"
+          gh api "repos/$GITHUB_REPOSITORY/tarball/$GITHUB_SHA" > "$source"
+          tar -tzf "$source" > /dev/null
+
+      - name: Create draft with desktop packages and source
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          source_run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          gh release create "$RELEASE_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "SoundDesk $RELEASE_TAG" \
+            --notes "Built from commit $GITHUB_SHA in [Test and build run $GITHUB_RUN_ID]($source_run)." \
+            dist/SoundDesk-windows-x64.zip \
+            dist/SoundDesk-macos-arm64.dmg \
+            dist/SoundDesk-linux-x64.tar.gz \
+            "dist/SoundDesk-$RELEASE_TAG-source.tar.gz"
