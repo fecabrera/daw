@@ -2,7 +2,7 @@
 
 A desktop digital audio workstation for macOS, Windows and Linux, written in Rust. It imports external WAV, MP3, AAC, and Opus sources, and shares its rendering engine with a headless command-line interface.
 
-![Timeline during playback with audio, beat and MIDI clips above Ambient Reverb and Transient Shaper](docs/assets/screenshots/timeline-playback.png)
+![Timeline during playback with audio, beat and MIDI clips above two compressors](docs/assets/screenshots/timeline-playback.png)
 
 <p align="center">
 <a href="https://github.com/fecabrera/daw/commits/main/">
@@ -28,7 +28,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 **[Timeline effects](docs/views/timeline.md#add-effects)**
 
-![Timeline with the Effects browser open and Ambient Reverb and Transient Shaper in the effects lane](docs/assets/screenshots/timeline-effects.png)
+![Timeline with the Effects browser open and two compressors in the Effects Lane](docs/assets/screenshots/timeline-effects.png)
 
 **[Audio editor](docs/views/editor.md#audio-clips)**
 
@@ -36,7 +36,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 **[MIDI editor](docs/views/editor.md#create-and-edit-a-pattern)**
 
-![Bass notes in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
+![MIDI chord progression in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
 
 **[Beat editor](docs/views/beat-editor.md)**
 
@@ -50,7 +50,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 **[Mixer](docs/views/mixer.md)**
 
-![Mixer during playback with four track strips, the pinned Master strip and two compressors](docs/assets/screenshots/mixer.png)
+![Mixer during playback with expanded beat subtracks, the pinned Master strip, Ambient Reverb and Transient Shaper](docs/assets/screenshots/mixer.png)
 
 </details>
 
