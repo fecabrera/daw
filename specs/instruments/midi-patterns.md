@@ -94,9 +94,10 @@ range when the Timeline clip lanes have focus. Focused text fields keep
 their own clipboard shortcuts.
 
 Opening the lower editor transfers shortcut focus from the arrangement.
-Closing the editor returns focus to the Timeline clip lane, including when
-the Effects Lane replaces the editor. Clicking the clip lane also returns
-focus there while the editor is open. The editor’s top divider owns the
+Closing the editor with its toggle returns focus to the Timeline clip lane.
+Opening the Effects Lane takes focus there, including when it replaces
+the editor. Clicking the clip lane returns focus there while the editor
+is open. The editor’s top divider owns the
 resize gesture and shows the vertical resize cursor while it can resize.
 
 Command+A on macOS or Ctrl+A on Windows and Linux selects all editable

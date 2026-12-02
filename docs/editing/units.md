@@ -16,9 +16,16 @@ Selected unit titles use the same normal text color as strip labels; unselected 
 
 ## Add an effect
 
-Right-click empty space in the effects lane or its toolbar to add an effect,
-expand or collapse all units, or hide the lane. **Add** uses the catalog folders and order,
-with a divider above VST3 and CLAP. Use **View > Effects Lane** to show it again.
+Use the **Effects** menubar menu or right-click empty space in the Effects
+Lane or its toolbar. Both menus offer **Add**, **Expand all**, **Collapse
+all**, and **Hide effects lane** for the current chain. **Add** uses the
+catalog folders and order, with a divider above VST3 and CLAP. The menubar
+can add effects and change unit expansion while the lane is hidden.
+
+When the lane is hidden, choose **Effects > Show effects lane** to reopen
+it. You can also use **View > Effects Lane** or the toolbar button.
+Opening the lane gives it keyboard focus for unit selection and removal.
+When you close the lane in Timeline, clip shortcuts are available immediately.
 
 In Instrument, effects share the regular layer or Output lane with control components. Click a lane before adding effects from the catalog, or drag catalog effects to an insertion line between control components, including before Macro. Audio sources stay pinned first. Effect selection, removal, reordering, and drag duplication work within that chain. Output has its own inline effect chain. Click the bottom effects lane to target track effects.
 

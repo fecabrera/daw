@@ -104,6 +104,7 @@ mod drive_panel;
 mod drive_v2_panel;
 mod effects_catalog;
 mod effects_panel;
+pub use effects_panel::{EffectsMenuAction, EffectsMenuAvailability, EffectsMenuFolder};
 mod effects_reorder;
 mod envelope_panel;
 mod equalizer_panel;
@@ -961,6 +962,7 @@ pub struct DawUi {
     clip_transpose_drag: Option<clip_settings::TransposeDrag>,
     clip_settings_change: Option<clip_settings::DragChange>,
     effects_lane_open: bool,
+    effects_lane_focus_requested: bool,
     timeline_editor: timeline_workspace::EditorPane,
     effects_lane_focus: selection_focus::SelectionFocus,
     effects_drag: Option<effects_reorder::EffectDrag>,
@@ -1128,6 +1130,7 @@ impl Default for DawUi {
             clip_transpose_drag: None,
             clip_settings_change: None,
             effects_lane_open: true,
+            effects_lane_focus_requested: false,
             timeline_editor: Default::default(),
             master_selected: false,
             return_bank_height: 180.0,
@@ -3672,6 +3675,7 @@ impl DawUi {
                         ui.menu_button("Edit", |ui| self.edit_menu(ui));
                         ui.menu_button("Clip", |ui| self.clip_menu(ui));
                         ui.menu_button("Track", |ui| self.track_menu(ui));
+                        ui.menu_button("Effects", |ui| self.effects_menu(ui));
                         ui.menu_button("Transport", |ui| self.transport_menu(ui));
                         ui.menu_button("View", |ui| self.view_menu(ui));
                         #[cfg(not(any(target_os = "windows", target_os = "linux")))]

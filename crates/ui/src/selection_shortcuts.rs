@@ -46,14 +46,29 @@ impl DawUi {
         self.selection_escape_available(ctx)
             && !ctx.text_edit_focused()
             && !ctx.input(|input| input.pointer.any_down())
-            && (self.timeline_clips_focused || self.focused_midi_note_track().is_some())
+            && (self.focused_effect_chain(ctx).is_some()
+                || self.timeline_clips_focused
+                || self.focused_midi_note_track().is_some())
+    }
+
+    fn focused_effect_chain(&self, ctx: &egui::Context) -> Option<&[daw_core::EffectInstance]> {
+        if !self.effects_lane_visible()
+            || self.instrument_ui.effects_layer.is_some()
+            || !self.effects_lane_focus.owns(ctx)
+        {
+            return None;
+        }
+        let target = self.effects_target()?;
+        self.effect_chain(target).map(|(effects, _)| effects)
     }
 
     pub fn perform_select_all(&mut self, ctx: &egui::Context) {
         if !self.select_all_enabled(ctx) {
             return;
         }
-        if self.timeline_clips_focused {
+        if let Some(effects) = self.focused_effect_chain(ctx) {
+            self.selected_effects = effects.iter().map(|effect| effect.id).collect();
+        } else if self.timeline_clips_focused {
             let mut ids = self
                 .session
                 .project

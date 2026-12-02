@@ -10,6 +10,7 @@ pub(super) struct Catalog {
     external_selection: Option<daw_core::PluginIdentity>,
     builtin_folders: usize,
     external_enabled: bool,
+    add_menu_revision: u64,
     pub selection: HashSet<&'static str>,
     disabled_entries: HashSet<&'static str>,
     folders: Vec<Folder>,
@@ -160,6 +161,7 @@ impl Catalog {
             .collect();
         self.folders.truncate(self.builtin_folders);
         self.external = plugins;
+        self.add_menu_revision = self.add_menu_revision.wrapping_add(1);
         self.external_enabled = true;
         for (slot, format) in [daw_core::PluginFormat::Vst3, daw_core::PluginFormat::Clap]
             .into_iter()
@@ -487,6 +489,27 @@ impl Catalog {
         output
     }
 
+    pub fn add_menu_revision(&self) -> u64 {
+        self.add_menu_revision
+    }
+
+    pub fn add_menu_folders(
+        &self,
+    ) -> impl Iterator<Item = (&'static str, bool, impl Iterator<Item = (&str, Item)> + '_)> + '_
+    {
+        self.folders.iter().enumerate().map(|(index, folder)| {
+            let entries = folder.entries.iter().filter_map(|&index| {
+                if let Some(&(id, name)) = self.entries.get(index) {
+                    Some((name, Item::Builtin(id)))
+                } else {
+                    let entry = self.external.get(index - self.entries.len())?;
+                    Some((entry.name.as_str(), Item::External(entry.identity.clone())))
+                }
+            });
+            (folder.name, index >= self.builtin_folders, entries)
+        })
+    }
+
     /// Use the full catalog order, independent of expansion and selection.
     pub fn add_menu(
         &self,
@@ -494,26 +517,27 @@ impl Catalog {
         can_load: impl Fn(&daw_core::PluginIdentity) -> bool,
     ) -> Option<Item> {
         let mut selected = None;
-        for (index, folder) in self.folders.iter().enumerate() {
-            if index == self.builtin_folders && index > 0 {
-                crate::menus::separator(ui);
+        let mut external_group = false;
+        for (index, (name, external, entries)) in self.add_menu_folders().enumerate() {
+            if external && !external_group {
+                if index > 0 {
+                    crate::menus::separator(ui);
+                }
+                external_group = true;
             }
-            ui.add_enabled_ui(!folder.entries.is_empty(), |ui| {
-                crate::menus::submenu(ui, folder.name, |ui| {
-                    for &index in &folder.entries {
-                        if let Some(&(id, name)) = self.entries.get(index) {
-                            if ui.add(crate::menus::action_button(name)).clicked() {
-                                selected = Some(Item::Builtin(id));
-                            }
-                        } else if let Some(entry) = self.external.get(index - self.entries.len())
-                            && ui
-                                .add_enabled(
-                                    can_load(&entry.identity),
-                                    crate::menus::action_button(&entry.name),
-                                )
-                                .clicked()
+            let mut entries = entries.peekable();
+            ui.add_enabled_ui(entries.peek().is_some(), |ui| {
+                crate::menus::submenu(ui, name, |ui| {
+                    for (label, item) in entries {
+                        let enabled = match &item {
+                            Item::Builtin(_) => true,
+                            Item::External(identity) => can_load(identity),
+                        };
+                        if ui
+                            .add_enabled(enabled, crate::menus::action_button(label))
+                            .clicked()
                         {
-                            selected = Some(Item::External(entry.identity.clone()));
+                            selected = Some(item);
                         }
                     }
                 });

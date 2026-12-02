@@ -462,6 +462,17 @@ Timeline owns the effects catalog and bottom lane; the dedicated Effects view is
 
 Timeline adds a left toolbar spanning playback to status, beside both the catalog and effects lane. Its borderless Lucide Library toggle shows/hides the catalog without changing track effects or project state. The 38-point rail retains a centered 24-point button and 16-point icon. Use active-view fill on, transparent off, and one translucent gray hover overlay for both themes. The lane continues across the remaining width to the rail's right; hiding the catalog expands the upper timeline viewport. This updates the earlier full-window lane geometry by reserving the rail. A matching Gallery Horizontal button sits at the bottom with a seven-point inset and independently shows/hides the effects lane. Clip settings shares this column only in Timeline; see [Clip settings](../editing/clip-settings.md). Both toggles are 24×24 points with 16-point icons. Lane visibility starts on and remains UI state across view changes. Hiding the lane gives its height back to the timeline/catalog and clears unit selection and pending gestures; the hidden lane has no keyboard removal or drag/drop target. Catalog click/Enter addition remains available.
 
+The Effects menubar menu shares Add, Expand all, Collapse all, and Hide
+effects lane with the bottom lane's context menu. Both menus use the
+same catalog hierarchy and target the bottom lane's current chain. The
+menubar can add effects and change expansion while the lane is hidden.
+Its visibility command reads Show effects lane while the lane is hidden
+and Hide effects lane while the lane is visible.
+Opening the lane transfers shortcut focus to it, including when it
+replaces the Timeline Editor. Select All and Delete use the effects
+selection in the focused lane. Closing the lane in Timeline returns
+shortcut focus to the arrangement.
+
 
 Tracks and Master meet the catalog, or the toolbar when the catalog is hidden, with one shared 1-point divider and no gap. The catalog/toolbar owns that divider; individual track/Master rows do not draw another left border. Selected-track outlines remain available.
 

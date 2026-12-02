@@ -3553,55 +3553,42 @@ fn opening_the_lower_midi_editor_routes_shortcuts_immediately() {
 
 #[test]
 fn closing_the_lower_midi_editor_restores_arrangement_shortcuts() {
-    for show_effects in [false, true] {
-        let (mut app, track, clip, _) = fixture();
-        let mut second = app.session.project.tracks[0].clips[0].clone();
-        second.id = Id::new_v4();
-        second.start_frame = second.end();
-        app.session.project.tracks[0].clips.push(second.clone());
-        let ctx = context();
-        app.open_clip_editor(clip, track, &ctx);
-        frame(&mut app, &ctx, vec![]);
-        assert_eq!(app.focused_midi_note_track(), Some(track));
-        let close_at = if show_effects {
-            app.effects_bounds.lane_toggle.center()
-        } else {
-            app.timeline_editor.toggle_bounds.center()
-        };
-        frame(
-            &mut app,
-            &ctx,
-            vec![egui::Event::PointerMoved(close_at), button(close_at, true)],
-        );
-        frame(
-            &mut app,
-            &ctx,
-            vec![
-                button(close_at, false),
-                egui::Event::Key {
-                    key: egui::Key::A,
-                    physical_key: None,
-                    pressed: true,
-                    repeat: false,
-                    modifiers: egui::Modifiers::COMMAND,
-                },
-            ],
-        );
-        assert!(!app.timeline_editor_visible());
-        assert!(app.timeline_clips_focused);
-        assert_eq!(
-            app.selected_clips,
-            HashSet::from([clip, second.id]),
-            "effects={show_effects}, enabled={}, popup={}, input={:?}",
-            app.select_all_enabled(&ctx),
-            egui::Popup::is_any_open(&ctx),
-            ctx.input(|input| input.events.clone()),
-        );
-        assert!(app.midi_editor.selected_notes().is_empty());
-        frame(&mut app, &ctx, vec![egui::Event::Copy]);
-        assert_eq!(app.clip_clipboard.as_ref().unwrap().clips.len(), 2);
-        assert!(!app.dirty);
-    }
+    let (mut app, track, clip, _) = fixture();
+    let mut second = app.session.project.tracks[0].clips[0].clone();
+    second.id = Id::new_v4();
+    second.start_frame = second.end();
+    app.session.project.tracks[0].clips.push(second.clone());
+    let ctx = context();
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.focused_midi_note_track(), Some(track));
+    let close_at = app.timeline_editor.toggle_bounds.center();
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(close_at), button(close_at, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            button(close_at, false),
+            egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            },
+        ],
+    );
+    assert!(!app.timeline_editor_visible());
+    assert!(app.timeline_clips_focused);
+    assert_eq!(app.selected_clips, HashSet::from([clip, second.id]));
+    assert!(app.midi_editor.selected_notes().is_empty());
+    frame(&mut app, &ctx, vec![egui::Event::Copy]);
+    assert_eq!(app.clip_clipboard.as_ref().unwrap().clips.len(), 2);
+    assert!(!app.dirty);
 }
 
 #[test]

@@ -131,6 +131,7 @@ impl EditorPane {
 
     pub(super) fn show_effects(&mut self) {
         self.mode = LowerPane::Effects;
+        self.focus_requested = None;
     }
 
     fn divider_id(ui: &egui::Ui) -> egui::Id {
@@ -251,6 +252,10 @@ impl DawUi {
 
     pub(super) fn request_timeline_editor_focus(&mut self) {
         self.timeline_editor.focus_requested = Some(TimelineFocus::Editor);
+    }
+
+    pub(super) fn request_timeline_arrangement_focus(&mut self) {
+        self.timeline_editor.focus_requested = Some(TimelineFocus::Arrangement);
     }
 
     pub(super) fn apply_timeline_focus(&mut self, ctx: &egui::Context) {

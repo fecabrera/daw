@@ -10,10 +10,62 @@ pub(super) struct UnitLane<'a> {
     pub sources: &'a [crate::modulation_panel::Source],
 }
 
-enum LaneMenuAction {
-    Add(catalog::Item),
-    SetCollapsed(bool),
-    Hide,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EffectsMenuAction {
+    AddBuiltin(&'static str),
+    AddExternal(daw_core::PluginIdentity),
+    ExpandAll,
+    CollapseAll,
+    ToggleLane,
+}
+
+impl EffectsMenuAction {
+    pub const COMMANDS: [Self; 3] = [Self::ExpandAll, Self::CollapseAll, Self::ToggleLane];
+
+    pub fn label(&self, lane_visible: bool) -> &'static str {
+        match self {
+            Self::AddBuiltin(_) | Self::AddExternal(_) => "Add",
+            Self::ExpandAll => "Expand all",
+            Self::CollapseAll => "Collapse all",
+            Self::ToggleLane if lane_visible => "Hide effects lane",
+            Self::ToggleLane => "Show effects lane",
+        }
+    }
+}
+
+impl From<catalog::Item> for EffectsMenuAction {
+    fn from(item: catalog::Item) -> Self {
+        match item {
+            catalog::Item::Builtin(id) => Self::AddBuiltin(id),
+            catalog::Item::External(identity) => Self::AddExternal(identity),
+        }
+    }
+}
+
+pub struct EffectsMenuFolder {
+    pub name: &'static str,
+    pub external: bool,
+    pub items: Vec<(String, EffectsMenuAction)>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct EffectsMenuAvailability {
+    pub add: bool,
+    pub add_external: bool,
+    pub set_expansion: bool,
+    toggle_lane: bool,
+    pub lane_visible: bool,
+}
+
+impl EffectsMenuAvailability {
+    pub fn enables(self, action: &EffectsMenuAction) -> bool {
+        match action {
+            EffectsMenuAction::AddBuiltin(_) => self.add,
+            EffectsMenuAction::AddExternal(_) => self.add_external,
+            EffectsMenuAction::ExpandAll | EffectsMenuAction::CollapseAll => self.set_expansion,
+            EffectsMenuAction::ToggleLane => self.toggle_lane,
+        }
+    }
 }
 
 struct LaneInteraction {
@@ -192,9 +244,17 @@ impl DawUi {
     }
 
     pub(super) fn set_effects_lane_visible(&mut self, visible: bool) {
+        let was_visible = self.effects_lane_visible();
+        if !visible || !was_visible {
+            self.effects_lane_focus_requested = visible;
+        }
         self.effects_lane_open = visible;
-        if visible && self.view_mode == ViewMode::Timeline {
-            self.timeline_editor.show_effects();
+        if self.view_mode == ViewMode::Timeline {
+            if visible {
+                self.timeline_editor.show_effects();
+            } else if was_visible {
+                self.request_timeline_arrangement_focus();
+            }
         }
     }
 
@@ -704,6 +764,12 @@ impl DawUi {
             }
             #[cfg(not(test))]
             let _ = response;
+            let opening_focus = allowed
+                && strip.is_positive()
+                && std::mem::take(&mut self.effects_lane_focus_requested);
+            if opening_focus {
+                self.timeline_clips_focused = false;
+            }
             if let Some(transfer) = self.effects_lane(
                 ui,
                 strip,
@@ -712,7 +778,7 @@ impl DawUi {
                 compact,
                 LaneInteraction {
                     allowed,
-                    request_focus: focus_transferred,
+                    request_focus: focus_transferred || opening_focus,
                 },
             ) {
                 self.edit(transfer.edit);
@@ -737,20 +803,7 @@ impl DawUi {
         if let Some(target) = selected
             && (effects != original_effects || compact != original_compact)
         {
-            self.edit(match target {
-                EffectTarget::Track(track_id) => Edit::SetEffects {
-                    track_id,
-                    effects,
-                    compact,
-                },
-                EffectTarget::Layer { track, layer } => Edit::SetLayerEffects {
-                    track_id: track,
-                    layer_id: layer,
-                    effects,
-                    compact,
-                },
-                EffectTarget::Master => Edit::SetMasterEffects { effects, compact },
-            });
+            self.edit(target.edit(effects, compact));
         }
         #[cfg(test)]
         {
@@ -823,7 +876,7 @@ impl DawUi {
         if request_focus {
             keyboard_focus.request_focus();
         }
-        if crate::unit_selection::clicked(&lane, strip, allowed) {
+        if request_focus || crate::unit_selection::clicked(&lane, strip, allowed) {
             self.instrument_ui.effects_layer = None;
             self.instrument_ui.track_effects_target = true;
         }
@@ -832,6 +885,7 @@ impl DawUi {
             || crate::unit_selection::clicked(&lane, strip, allowed);
         if focused {
             self.effects_lane_focus.set(&lane, strip, true);
+            self.effects_lane_focus.set_keyboard_target(keyboard_id);
         }
         let scrolled = lane
             .add_enabled_ui(allowed, |ui| {
@@ -885,7 +939,7 @@ impl DawUi {
             keyboard_focus.request_focus();
             lane.ctx().request_repaint();
         }
-        if focused {
+        if focused && self.effects_lane_visible() {
             self.effect_selection_shortcuts(&lane, effects, allowed, &keyboard_focus);
         }
         if let Some(target) = target
@@ -903,6 +957,7 @@ impl DawUi {
             )
         {
             self.effects_lane_focus.set(&lane, strip, true);
+            self.effects_lane_focus.set_keyboard_target(keyboard_id);
             keyboard_focus.request_focus();
             return Some(transfer);
         }
@@ -935,9 +990,7 @@ impl DawUi {
         slots: &[(Id, Rect)],
         allowed: bool,
     ) {
-        let allowed = allowed
-            && self.effects_drag.is_none()
-            && self.view_panel_enabled(ViewPanel::EffectsLane, ui.ctx());
+        let allowed = allowed && self.effects_menu_available(ui.ctx());
         let response = ui.interact(
             bounds,
             ui.id().with(("effects-lane-menu", target)),
@@ -958,60 +1011,175 @@ impl DawUi {
             } else {
                 Some(egui::SetOpenCommand::Bool(false))
             })
-            .show(|ui| {
-                let mut action = None;
-                ui.add_enabled_ui(target.is_some(), |ui| {
-                    menus::submenu(ui, "Add", |ui| {
-                        action = self
-                            .effects_catalog
-                            .add_menu(ui, |id| self.can_install_external_effect(id))
-                            .map(LaneMenuAction::Add);
-                    });
-                });
-                menus::separator(ui);
-                for (label, collapsed) in [("Expand all", false), ("Collapse all", true)] {
-                    if ui
-                        .add_enabled(!effects.is_empty(), menus::action_button(label))
-                        .clicked()
-                    {
-                        action = Some(LaneMenuAction::SetCollapsed(collapsed));
-                    }
-                }
-                if !matches!(target, Some(EffectTarget::Layer { .. })) {
-                    menus::separator(ui);
-                    if ui.add(menus::action_button("Hide effects lane")).clicked() {
-                        action = Some(LaneMenuAction::Hide);
-                    }
-                }
-                action
-            })
+            .show(|ui| self.effects_menu_items(ui, target, effects, allowed))
             .and_then(|menu| menu.inner);
         if let Some(action) = action {
             egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&response));
-            match action {
-                LaneMenuAction::Add(catalog::Item::Builtin(id)) => {
-                    effects.extend(effects_catalog::instantiate(&[id]));
-                }
-                LaneMenuAction::Add(catalog::Item::External(id)) => {
-                    if let Some(target) = target {
-                        self.install_external_effect(
-                            id,
-                            target,
-                            effects.len(),
-                            effects.iter().map(|effect| effect.id).collect(),
-                            None,
-                        );
-                    }
-                }
-                LaneMenuAction::SetCollapsed(collapsed) => {
-                    for effect in effects {
-                        if let Some(panel) = effect.unit.collapsed_mut() {
-                            *panel = collapsed;
-                        }
-                    }
-                }
-                LaneMenuAction::Hide => self.toggle_view_panel(ViewPanel::EffectsLane, ui.ctx()),
+            self.apply_effects_menu_action(action, target, effects, ui.ctx());
+        }
+    }
+
+    pub fn effects_menu_revision(&self) -> u64 {
+        self.effects_catalog.add_menu_revision()
+    }
+
+    pub fn effects_menu_folders(&self) -> Vec<EffectsMenuFolder> {
+        self.effects_catalog
+            .add_menu_folders()
+            .map(|(name, external, entries)| EffectsMenuFolder {
+                name,
+                external,
+                items: entries
+                    .map(|(name, item)| (name.to_owned(), item.into()))
+                    .collect(),
+            })
+            .collect()
+    }
+
+    fn effects_menu_available(&self, ctx: &egui::Context) -> bool {
+        self.effects_editing_available(ctx)
+            && self.effects_drag.is_none()
+            && self.view_panel_enabled(ViewPanel::EffectsLane, ctx)
+    }
+
+    pub fn effects_menu_availability(&self, ctx: &egui::Context) -> EffectsMenuAvailability {
+        let available = self.effects_menu_available(ctx);
+        let target = self.effects_target();
+        let add = available && target.is_some();
+        EffectsMenuAvailability {
+            add,
+            add_external: add && self.external_effect_installation_available(),
+            set_expansion: available
+                && target
+                    .and_then(|target| self.effect_chain(target))
+                    .is_some_and(|(effects, _)| !effects.is_empty()),
+            toggle_lane: available,
+            lane_visible: self.effects_lane_visible(),
+        }
+    }
+
+    fn effects_menu_action_applies(
+        &self,
+        action: &EffectsMenuAction,
+        target: Option<EffectTarget>,
+        effects: &[daw_core::EffectInstance],
+    ) -> bool {
+        match action {
+            EffectsMenuAction::AddBuiltin(_) => target.is_some(),
+            EffectsMenuAction::AddExternal(id) => {
+                target.is_some() && self.can_install_external_effect(id)
             }
+            EffectsMenuAction::ExpandAll | EffectsMenuAction::CollapseAll => !effects.is_empty(),
+            EffectsMenuAction::ToggleLane => !matches!(target, Some(EffectTarget::Layer { .. })),
+        }
+    }
+
+    fn effects_menu_action_enabled(&self, action: &EffectsMenuAction, ctx: &egui::Context) -> bool {
+        let target = self.effects_target();
+        let effects = target
+            .and_then(|target| self.effect_chain(target))
+            .map_or(&[][..], |(effects, _)| effects);
+        self.effects_menu_available(ctx)
+            && self.effects_menu_action_applies(action, target, effects)
+    }
+
+    fn effects_menu_items(
+        &self,
+        ui: &mut egui::Ui,
+        target: Option<EffectTarget>,
+        effects: &[daw_core::EffectInstance],
+        allowed: bool,
+    ) -> Option<EffectsMenuAction> {
+        let mut action = None;
+        ui.add_enabled_ui(allowed && target.is_some(), |ui| {
+            menus::submenu(ui, "Add", |ui| {
+                action = self
+                    .effects_catalog
+                    .add_menu(ui, |id| self.can_install_external_effect(id))
+                    .map(Into::into);
+            });
+        });
+        menus::separator(ui);
+        for item in EffectsMenuAction::COMMANDS {
+            if item == EffectsMenuAction::ToggleLane {
+                if matches!(target, Some(EffectTarget::Layer { .. })) {
+                    break;
+                }
+                menus::separator(ui);
+            }
+            if ui
+                .add_enabled(
+                    allowed && self.effects_menu_action_applies(&item, target, effects),
+                    menus::action_button(item.label(self.effects_lane_visible())),
+                )
+                .clicked()
+            {
+                action = Some(item);
+            }
+        }
+        action
+    }
+
+    pub(super) fn effects_menu(&mut self, ui: &mut egui::Ui) {
+        let target = self.effects_target();
+        let effects = target
+            .and_then(|target| self.effect_chain(target))
+            .map_or(&[][..], |(effects, _)| effects);
+        if let Some(action) =
+            self.effects_menu_items(ui, target, effects, self.effects_menu_available(ui.ctx()))
+        {
+            self.perform_effects_menu_action(action, ui.ctx());
+            ui.close();
+        }
+    }
+
+    pub fn perform_effects_menu_action(&mut self, action: EffectsMenuAction, ctx: &egui::Context) {
+        if !self.effects_menu_action_enabled(&action, ctx) {
+            return;
+        }
+        let target = self.effects_target();
+        let (compact, mut effects) = self.effects_state(target);
+        self.apply_effects_menu_action(action, target, &mut effects, ctx);
+        if let Some(target) = target
+            && self
+                .effect_chain(target)
+                .is_some_and(|(saved, _)| saved != effects)
+        {
+            self.edit(target.edit(effects, compact));
+        }
+    }
+
+    fn apply_effects_menu_action(
+        &mut self,
+        action: EffectsMenuAction,
+        target: Option<EffectTarget>,
+        effects: &mut Vec<daw_core::EffectInstance>,
+        ctx: &egui::Context,
+    ) {
+        match action {
+            EffectsMenuAction::AddBuiltin(id) => {
+                effects.extend(effects_catalog::instantiate(&[id]))
+            }
+            EffectsMenuAction::AddExternal(id) => {
+                if let Some(target) = target {
+                    self.install_external_effect(
+                        id,
+                        target,
+                        effects.len(),
+                        effects.iter().map(|effect| effect.id).collect(),
+                        None,
+                    );
+                }
+            }
+            EffectsMenuAction::ExpandAll | EffectsMenuAction::CollapseAll => {
+                let collapsed = action == EffectsMenuAction::CollapseAll;
+                for effect in effects {
+                    if let Some(panel) = effect.unit.collapsed_mut() {
+                        *panel = collapsed;
+                    }
+                }
+            }
+            EffectsMenuAction::ToggleLane => self.toggle_view_panel(ViewPanel::EffectsLane, ctx),
         }
     }
 

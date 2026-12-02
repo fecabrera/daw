@@ -3826,6 +3826,15 @@ fn timeline_track_click_switches_effect_chain_and_retains_state_across_view_chan
 }
 #[test]
 fn effects_lane_menu_adds_by_catalog_folder_and_controls_the_whole_lane() {
+    check_effects_menu(false);
+}
+
+#[test]
+fn effects_menubar_menu_adds_by_catalog_folder_and_controls_the_whole_lane() {
+    check_effects_menu(true);
+}
+
+fn check_effects_menu(menubar: bool) {
     let (mut app, track) = fixture();
     let ctx = context();
     app.select_track(track, false);
@@ -3844,21 +3853,27 @@ fn effects_lane_menu_adds_by_catalog_folder_and_controls_the_whole_lane() {
             })
             .unwrap_or_else(|| panic!("missing menu item {label}"))
     };
-    let open = |app: &mut DawUi, pos: Pos2| {
-        for pressed in [true, false] {
-            frame(
-                app,
-                &ctx,
-                vec![
-                    egui::Event::PointerMoved(pos),
-                    egui::Event::PointerButton {
-                        pos,
-                        button: egui::PointerButton::Secondary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ],
-            );
+    let open = |app: &mut DawUi, mut pos: Pos2| {
+        if menubar {
+            let shapes = frame_shapes(app, &ctx, vec![], size);
+            pos = text(&shapes, "Effects");
+            click(app, &ctx, pos);
+        } else {
+            for pressed in [true, false] {
+                frame(
+                    app,
+                    &ctx,
+                    vec![
+                        egui::Event::PointerMoved(pos),
+                        egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Secondary,
+                            pressed,
+                            modifiers: Default::default(),
+                        },
+                    ],
+                );
+            }
         }
         assert!(egui::Popup::is_any_open(&ctx), "menu at {pos:?}");
         frame_shapes(app, &ctx, vec![], size)
@@ -3922,12 +3937,157 @@ fn effects_lane_menu_adds_by_catalog_folder_and_controls_the_whole_lane() {
         }
         assert_eq!(chain(&app), expected);
     }
+    app.set_effects_lane_visible(false);
+    app.set_effects_lane_visible(true);
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.effects_lane_focus.owns(&ctx));
     let project = app.session.project.clone();
     let toolbar = app.effects_bounds.lane_toolbar.center();
     let menu = open(&mut app, toolbar);
-    click(&mut app, &ctx, text(&menu, "Hide effects lane"));
-    assert!(!app.effects_lane_visible());
+    let hide = text(&menu, "Hide effects lane");
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(hide), button(hide, true)],
+    );
+    check_clip_shortcuts_on_effects_close(&mut app, &ctx, vec![button(hide, false)]);
+    if menubar {
+        let menu = open(&mut app, Pos2::ZERO);
+        click(&mut app, &ctx, text(&menu, "Show effects lane"));
+        assert!(app.effects_lane_visible());
+        assert!(app.effects_lane_focus.owns(&ctx));
+        assert!(!app.timeline_clips_focused);
+        let menu = open(&mut app, Pos2::ZERO);
+        click(&mut app, &ctx, text(&menu, "Hide effects lane"));
+        assert!(!app.effects_lane_visible());
+    }
     assert_eq!(app.session.project, project);
+}
+
+#[test]
+fn closing_effects_lane_restores_arrangement_shortcuts() {
+    for toolbar in [true, false] {
+        let (mut app, _, _, _) = super::midi::fixture();
+        let mut second = app.session.project.tracks[0].clips[0].clone();
+        second.id = Id::new_v4();
+        second.start_frame = second.end();
+        app.session.project.tracks[0].clips.push(second);
+        let ctx = context();
+        frame(&mut app, &ctx, vec![]);
+        app.toggle_view_panel(ViewPanel::EffectsLane, &ctx);
+        app.toggle_view_panel(ViewPanel::EffectsLane, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        assert!(app.effects_lane_focus.owns(&ctx));
+        assert_eq!(app.selected_clips.len(), 1);
+
+        let events = if toolbar {
+            let close = app.effects_bounds.lane_toggle.center();
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(close), button(close, true)],
+            );
+            vec![button(close, false)]
+        } else {
+            app.toggle_view_panel(ViewPanel::EffectsLane, &ctx);
+            Vec::new()
+        };
+        check_clip_shortcuts_on_effects_close(&mut app, &ctx, events);
+        assert!(!app.dirty);
+    }
+}
+
+fn check_clip_shortcuts_on_effects_close(
+    app: &mut DawUi,
+    ctx: &egui::Context,
+    mut close_events: Vec<egui::Event>,
+) {
+    let clips = app
+        .session
+        .project
+        .tracks
+        .iter()
+        .flat_map(|track| track.clips.iter().map(|clip| clip.id))
+        .collect::<HashSet<_>>();
+    close_events.push(egui::Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::COMMAND,
+    });
+    frame(app, ctx, close_events);
+    assert!(!app.effects_lane_visible());
+    assert!(app.timeline_clips_focused);
+    assert_eq!(app.selected_clips, clips);
+    frame(app, ctx, vec![egui::Event::Copy]);
+    assert_eq!(
+        app.clip_clipboard.as_ref().unwrap().clips.len(),
+        clips.len()
+    );
+}
+
+#[test]
+fn opening_effects_lane_gives_it_shortcut_focus() {
+    for from_editor in [false, true] {
+        let (mut app, track, clip, _) = super::midi::fixture();
+        let ctx = context();
+        let first = daw_core::EffectInstance::drive();
+        let second = daw_core::EffectInstance::drive();
+        let ids = HashSet::from([first.id, second.id]);
+        app.session.project.tracks[0].effects = vec![first, second];
+        if from_editor {
+            app.open_clip_editor(clip, track, &ctx);
+        } else {
+            app.set_effects_lane_visible(false);
+        }
+        frame(&mut app, &ctx, vec![]);
+        let toggle = app.effects_bounds.lane_toggle.center();
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(toggle), button(toggle, true)],
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                button(toggle, false),
+                egui::Event::Key {
+                    key: egui::Key::A,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                },
+            ],
+        );
+        assert!(app.effects_lane_visible());
+        assert!(!app.timeline_editor_visible());
+        assert!(app.effects_lane_focus.owns(&ctx));
+        assert_eq!(app.selected_effects, ids, "from_editor={from_editor}");
+        assert_eq!(app.selected_clips, HashSet::from([clip]));
+        assert!(!app.dirty);
+
+        app.selected_effects.clear();
+        assert!(app.select_all_enabled(&ctx));
+        app.perform_select_all(&ctx);
+        assert_eq!(app.selected_effects, ids);
+
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Delete,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            }],
+        );
+        assert!(app.session.project.tracks[0].effects.is_empty());
+        assert_eq!(app.session.project.tracks[0].clips[0].id, clip);
+    }
 }
 
 #[test]

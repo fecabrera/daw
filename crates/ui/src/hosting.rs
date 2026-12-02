@@ -548,9 +548,12 @@ impl DawUi {
         }
     }
 
+    pub(super) fn external_effect_installation_available(&self) -> bool {
+        self.hosting.client.is_some() && self.hosting.installation.is_none()
+    }
+
     pub(super) fn can_install_external_effect(&self, identity: &PluginIdentity) -> bool {
-        self.hosting.client.is_some()
-            && self.hosting.installation.is_none()
+        self.external_effect_installation_available()
             && self
                 .hosting
                 .catalog

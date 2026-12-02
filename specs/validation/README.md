@@ -2,6 +2,57 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## Effects menu visibility command, 2026-12-02
+
+The egui menubar test hid the Effects Lane, reopened it with Show effects
+lane, and hid it again with Hide effects lane. Reopening restored
+keyboard focus to the lane. The project stayed unchanged.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,942 tests, ignored 25, and excluded 22 sandbox-limited
+native Audio Unit registration tests. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native menubar interaction
+remains unverified.
+
+## Effects Lane close focus, 2026-12-02
+
+The egui tests closed the Effects Lane with the toolbar, View command,
+Effects menu, and lane context menu. Select All selected clips on the
+closing frame. Copy used the clip selection on the next frame.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,942 tests, ignored 25, and excluded 22 sandbox-limited
+native Audio Unit registration tests. Formatting, strict Clippy, and
+macOS bundle signature verification passed. Native keyboard and menu
+interaction remain unverified.
+
+## Effects menu and opening focus, 2026-12-02
+
+The egui tests exercised Add, Expand all, Collapse all, and Hide effects
+lane from both menus. They verified catalog folder order and the divider
+above VST3 and CLAP. The focus test opened the lane from the arrangement
+and from the MIDI editor. It checked keyboard Select All, the Select All
+menu action, and Delete while preserving clip selection and content.
+
+```sh
+cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs passed 3,941 tests, ignored 25, and excluded 22 sandbox-limited native Audio
+Unit registration tests. The complete UI suite passed 1,158 tests in
+each profile after the final focus guard. Formatting, strict Clippy, and
+the rebuilt macOS release bundle's signature check passed. Native
+menubar and keyboard interaction remain unverified.
+
 ## Lower editor close focus and resize cursor, 2026-12-01
 
 The MIDI interaction test closed the lower editor with the Editor toggle

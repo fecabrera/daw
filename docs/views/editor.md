@@ -51,7 +51,7 @@ MIDI patterns contain notes. A MIDI track's instrument supplies their sound. Sev
 
 Open **Edit** on the left of the MIDI editor toolbar, or right-click a note, for **Cut**, **Copy**, **Paste**, **Paste Replace**, **Delete**, and **Select All**. Right-click a selected note to keep the group selected.
 
-Opening the lower editor gives it keyboard focus. Closing it returns shortcut focus to the Timeline clip lane. You can also click the clip lane while the editor is open to use clip shortcuts.
+Opening the lower editor gives it keyboard focus. Close it with the Editor toggle to return shortcut focus to the Timeline clip lane. Switch to Effects Lane to focus the effects. You can also click the clip lane while the editor is open to use clip shortcuts.
 
 Drag the editor’s top divider to resize it. The pointer shows a vertical resize cursor over the divider when you can resize the pane.
 

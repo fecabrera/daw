@@ -5,6 +5,7 @@ use egui::{Context, LayerId, Rect, Ui};
 pub(super) struct SelectionFocus {
     bounds: Option<Rect>,
     layer: Option<LayerId>,
+    keyboard_target: Option<egui::Id>,
     horizontal_scroll: bool,
     vertical_scroll: bool,
 }
@@ -13,6 +14,7 @@ impl SelectionFocus {
     pub fn set(&mut self, ui: &Ui, bounds: Rect, horizontal_scroll: bool) {
         self.bounds = Some(bounds);
         self.layer = Some(ui.layer_id());
+        self.keyboard_target = None;
         self.horizontal_scroll = horizontal_scroll;
         self.vertical_scroll = false;
     }
@@ -22,8 +24,17 @@ impl SelectionFocus {
         self.vertical_scroll = true;
     }
 
+    pub fn set_keyboard_target(&mut self, id: egui::Id) {
+        self.keyboard_target = Some(id);
+    }
+
     pub fn owns(&self, ctx: &Context) -> bool {
-        ctx.memory(|memory| memory.focused())
+        let focused = ctx.memory(|memory| memory.focused());
+        // Reading a widget response can surrender focus on the click that opened the pane.
+        if focused.is_some() && focused == self.keyboard_target {
+            return true;
+        }
+        focused
             .and_then(|id| ctx.read_response(id))
             .is_some_and(|response| {
                 self.layer == Some(response.layer_id)

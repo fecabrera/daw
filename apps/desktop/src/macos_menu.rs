@@ -1,6 +1,6 @@
 use daw_ui::{
-    ClipMenuAction, ClipboardAction, DawUi, FileAction, HistoryAction, TrackAction,
-    TransportAction, ViewMode, ViewPanel, take_select_all_shortcut,
+    ClipMenuAction, ClipboardAction, DawUi, EffectsMenuAction, EffectsMenuAvailability, FileAction,
+    HistoryAction, TrackAction, TransportAction, ViewMode, ViewPanel, take_select_all_shortcut,
 };
 use objc2::{
     AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained,
@@ -16,14 +16,15 @@ use objc2_foundation::{
     MainThreadMarker, NSAttributedString, NSData, NSDictionary, NSObject, NSObjectProtocol,
     NSString, ns_string,
 };
+use std::cell::{Cell, RefCell};
 use std::sync::mpsc;
 
 struct MenuTargetIvars {
     sender: mpsc::Sender<MenuAction>,
     context: egui::Context,
+    effects_actions: RefCell<Vec<EffectsMenuAction>>,
 }
 
-#[derive(Clone, Copy)]
 enum MenuAction {
     About,
     Settings,
@@ -34,6 +35,7 @@ enum MenuAction {
     Clipboard(ClipboardAction),
     SelectAll,
     ClipMenu(ClipMenuAction),
+    Effects(EffectsMenuAction),
     History(HistoryAction),
     Track(TrackAction),
     View(ViewMode),
@@ -192,6 +194,17 @@ define_class!(
         }
 
         // SAFETY: The selector takes an NSMenuItem sender and returns void.
+        #[unsafe(method(performEffectsMenuAction:))]
+        fn perform_effects_menu_action(&self, item: &NSMenuItem) {
+            if let Ok(index) = usize::try_from(item.tag())
+                && let Some(action) = self.ivars().effects_actions.borrow().get(index)
+            {
+                let _ = self.ivars().sender.send(MenuAction::Effects(action.clone()));
+                self.ivars().context.request_repaint();
+            }
+        }
+
+        // SAFETY: The selector takes an NSMenuItem sender and returns void.
         #[unsafe(method(performClipMenuAction:))]
         fn perform_clip_menu_action(&self, item: &NSMenuItem) {
             let mtm = MainThreadMarker::from(self);
@@ -246,10 +259,128 @@ define_class!(
     }
 );
 
+struct NativeEffectsMenu {
+    menu: Retained<NSMenu>,
+    revision: Cell<Option<u64>>,
+    availability: Cell<Option<EffectsMenuAvailability>>,
+    items: RefCell<Vec<Retained<NSMenuItem>>>,
+}
+
+impl NativeEffectsMenu {
+    fn append_command(
+        menu: &NSMenu,
+        target: &DawMenuTarget,
+        label: &str,
+        action: EffectsMenuAction,
+        actions: &mut Vec<EffectsMenuAction>,
+        items: &mut Vec<Retained<NSMenuItem>>,
+    ) {
+        // SAFETY: DawMenuTarget defines the selector with an NSMenuItem argument.
+        let item = unsafe {
+            NSMenuItem::initWithTitle_action_keyEquivalent(
+                NSMenuItem::alloc(target.mtm()),
+                &NSString::from_str(label),
+                Some(sel!(performEffectsMenuAction:)),
+                ns_string!(""),
+            )
+        };
+        item.setTag(actions.len() as isize);
+        // SAFETY: NativeMenu retains the target until all items detach.
+        unsafe { item.setTarget(Some(target)) };
+        menu.addItem(&item);
+        actions.push(action);
+        items.push(item);
+    }
+
+    fn detach_items(&self) {
+        for item in self.items.borrow_mut().drain(..) {
+            // SAFETY: The menu still retains the item and NativeMenu retains its target.
+            unsafe { item.setTarget(None) };
+        }
+    }
+
+    fn update(&self, target: &DawMenuTarget, ui: &DawUi, ctx: &egui::Context) {
+        let availability = ui.effects_menu_availability(ctx);
+        let revision = ui.effects_menu_revision();
+        if self.revision.get() != Some(revision) {
+            self.revision.set(Some(revision));
+            self.availability.set(None);
+            self.detach_items();
+            self.menu.removeAllItems();
+            let mtm = target.mtm();
+            let mut actions = target.ivars().effects_actions.borrow_mut();
+            actions.clear();
+            let mut items = self.items.borrow_mut();
+            let add = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Add"));
+            add.setAutoenablesItems(false);
+            let mut external = false;
+            for folder in ui.effects_menu_folders() {
+                if folder.external && !external {
+                    add.addItem(&NSMenuItem::separatorItem(mtm));
+                    external = true;
+                }
+                let name = NSString::from_str(folder.name);
+                let submenu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &name);
+                submenu.setAutoenablesItems(false);
+                let folder_item = NSMenuItem::new(mtm);
+                folder_item.setTitle(&name);
+                folder_item.setEnabled(!folder.items.is_empty());
+                for (label, action) in folder.items {
+                    Self::append_command(
+                        &submenu,
+                        target,
+                        &label,
+                        action,
+                        &mut actions,
+                        &mut items,
+                    );
+                }
+                folder_item.setSubmenu(Some(&submenu));
+                add.addItem(&folder_item);
+            }
+            let add_item = NSMenuItem::new(mtm);
+            add_item.setTitle(ns_string!("Add"));
+            add_item.setSubmenu(Some(&add));
+            self.menu.addItem(&add_item);
+            self.menu.addItem(&NSMenuItem::separatorItem(mtm));
+            for action in EffectsMenuAction::COMMANDS {
+                if action == EffectsMenuAction::ToggleLane {
+                    self.menu.addItem(&NSMenuItem::separatorItem(mtm));
+                }
+                Self::append_command(
+                    &self.menu,
+                    target,
+                    action.label(availability.lane_visible),
+                    action,
+                    &mut actions,
+                    &mut items,
+                );
+            }
+        }
+        let previous = self.availability.replace(Some(availability));
+        if previous == Some(availability) {
+            return;
+        }
+        if let Some(add) = self.menu.itemAtIndex(0) {
+            add.setEnabled(availability.add);
+        }
+        let actions = target.ivars().effects_actions.borrow();
+        for (action, item) in actions.iter().zip(self.items.borrow().iter()) {
+            item.setEnabled(availability.enables(action));
+            if *action == EffectsMenuAction::ToggleLane
+                && previous.is_some_and(|state| state.lane_visible != availability.lane_visible)
+            {
+                item.setTitle(&NSString::from_str(action.label(availability.lane_visible)));
+            }
+        }
+    }
+}
+
 pub struct NativeMenu {
     // NSMenuItem does not retain its target. Keep it alive until targets are detached.
-    _target: Retained<DawMenuTarget>,
+    target: Retained<DawMenuTarget>,
     items: Vec<(MenuAction, Retained<NSMenuItem>)>,
+    effects: NativeEffectsMenu,
     receiver: mpsc::Receiver<MenuAction>,
 }
 
@@ -257,7 +388,11 @@ impl NativeMenu {
     pub fn new(context: egui::Context) -> Self {
         let mtm = MainThreadMarker::new().expect("AppKit menus require the main thread");
         let (sender, receiver) = mpsc::channel();
-        let allocated = DawMenuTarget::alloc(mtm).set_ivars(MenuTargetIvars { sender, context });
+        let allocated = DawMenuTarget::alloc(mtm).set_ivars(MenuTargetIvars {
+            sender,
+            context,
+            effects_actions: RefCell::default(),
+        });
         // SAFETY: NSObject's init has this signature and initializes the allocated target.
         let target: Retained<DawMenuTarget> = unsafe { msg_send![super(allocated), init] };
 
@@ -509,6 +644,13 @@ impl NativeMenu {
         track_item.setTitle(ns_string!("Track"));
         track_item.setSubmenu(Some(&track_menu));
         menubar.addItem(&track_item);
+        let effects = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Effects"));
+        effects.setAutoenablesItems(false);
+        let effects_item = NSMenuItem::new(mtm);
+        effects_item.setTitle(ns_string!("Effects"));
+        effects_item.setSubmenu(Some(&effects));
+        menubar.addItem(&effects_item);
+
         let transport_menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("Transport"));
         transport_menu.setAutoenablesItems(false);
         for (index, action) in TransportAction::ALL.into_iter().enumerate() {
@@ -592,8 +734,14 @@ impl NativeMenu {
         app.setMainMenu(Some(&menubar));
 
         Self {
-            _target: target,
+            target,
             items,
+            effects: NativeEffectsMenu {
+                menu: effects,
+                revision: Cell::default(),
+                availability: Cell::default(),
+                items: RefCell::default(),
+            },
             receiver,
         }
     }
@@ -624,6 +772,7 @@ impl NativeMenu {
                     action.take_forwarded_shortcut(ctx);
                     ui.perform_clipboard_action(action, ctx);
                 }
+                MenuAction::Effects(action) => ui.perform_effects_menu_action(action, ctx),
                 MenuAction::SelectAll => {
                     take_select_all_shortcut(ctx);
                     ui.perform_select_all(ctx);
@@ -675,6 +824,7 @@ impl NativeMenu {
     }
 
     pub fn update_enabled(&self, ui: &DawUi, ctx: &egui::Context) {
+        self.effects.update(&self.target, ui, ctx);
         for (action, item) in &self.items {
             if let MenuAction::File(action) = action {
                 item.setToolTip(Some(&NSString::from_str(
@@ -721,6 +871,7 @@ impl NativeMenu {
                 MenuAction::Clipboard(action) => ui.clipboard_action_enabled(*action, ctx),
                 MenuAction::SelectAll => ui.select_all_enabled(ctx),
                 MenuAction::ClipMenu(action) => ui.clip_menu_action_enabled(*action, ctx),
+                MenuAction::Effects(action) => ui.effects_menu_availability(ctx).enables(action),
                 MenuAction::History(action) => ui.history_action_enabled(*action, ctx),
                 MenuAction::Track(action) => ui.track_action_enabled(*action, ctx),
                 MenuAction::View(_) => ui.view_switch_enabled(),
@@ -732,6 +883,7 @@ impl NativeMenu {
 
 impl Drop for NativeMenu {
     fn drop(&mut self) {
+        self.effects.detach_items();
         for (_, item) in &self.items {
             // SAFETY: Removing the target prevents callbacks after it is released.
             unsafe { item.setTarget(None) };
