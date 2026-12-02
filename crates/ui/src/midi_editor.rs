@@ -198,7 +198,7 @@ impl Default for MidiEditor {
     fn default() -> Self {
         Self {
             content: Default::default(),
-            pitch_zoom: 1.0,
+            pitch_zoom: 0.5,
             #[cfg(test)]
             pitch_zoom_bounds: Rect::NOTHING,
             content_active: false,

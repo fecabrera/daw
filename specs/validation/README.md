@@ -2,6 +2,14 @@
 
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
+## MIDI editor initial vertical zoom, 2026-12-02
+
+The egui zoom test opened a fresh MIDI editor at 0.5×, checked the
+slider minimum, and exercised note edits after zooming in.
+`cargo test --offline --locked -p daw-ui --lib --no-fail-fast`
+passed 1,161 tests and ignored three. Native pointer input remains
+unverified.
+
 ## Piano roll minimum zoom, 2026-12-02
 
 The egui slider test selected 0.5× at the left end and verified

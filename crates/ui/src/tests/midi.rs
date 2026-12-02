@@ -28,6 +28,13 @@ fn draw_click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
     frame(app, ctx, vec![]);
 }
 pub(super) fn fixture() -> (DawUi, Id, Id, Id) {
+    let (mut app, track, clip, note) = fixture_at_default_zoom();
+    // Keep the 18-point pitch rows used by the existing gesture fixtures.
+    app.midi_editor.pitch_zoom = 1.0;
+    (app, track, clip, note)
+}
+
+fn fixture_at_default_zoom() -> (DawUi, Id, Id, Id) {
     let mut app = DawUi {
         instrument_subview: crate::instrument_workspace::InstrumentSubview::Layer,
         ..Default::default()
@@ -3961,9 +3968,10 @@ fn piano_roll_note_size_and_snapping_follow_zoom_without_a_subdivision_selector(
                 .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text() == "1/16"))
         );
         let grid = app.midi_editor.grid_bounds;
+        let row_height = 18.0 * app.midi_editor.pitch_zoom;
         let point = Pos2::new(
             grid.left() + zoom * 0.5 * 0.35,
-            grid.top() + f32::from(127 - 64u8) * 18.0 + 9.0,
+            grid.top() + (f32::from(127 - 64u8) + 0.5) * row_height,
         );
         draw_click(&mut app, &ctx, point);
         let note = &pattern(&app).notes[0];
@@ -4445,10 +4453,10 @@ fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
 
 #[test]
 fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
-    let (mut app, track, clip, note) = fixture();
+    let (mut app, track, clip, note) = fixture_at_default_zoom();
     let ctx = context();
     app.open_clip_editor(clip, track, &ctx);
-    app.timeline_editor.restore_height(450.0);
+    app.timeline_editor.restore_height(300.0);
     frame(&mut app, &ctx, vec![]);
     frame(&mut app, &ctx, vec![]);
     let fit = app.midi_editor.content.fit_bounds;
@@ -4457,6 +4465,7 @@ fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
     assert!(fit.right() <= vertical.left() && vertical.right() <= horizontal.left());
     assert!((fit.center().y - vertical.center().y).abs() < 1.0);
     let before = app.midi_editor.note_bounds[&note];
+    assert_eq!(app.midi_editor.pitch_zoom, 0.5);
     let center_row = |app: &DawUi| {
         (app.midi_editor.content.bounds.center().y - app.midi_editor.grid_bounds.top())
             / (18.0 * app.midi_editor.pitch_zoom)
@@ -4469,7 +4478,7 @@ fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
         Pos2::new(vertical.left() + 3.0, vertical.center().y),
     );
     assert_eq!(app.midi_editor.pitch_zoom, 0.5);
-    assert!((app.midi_editor.note_bounds[&note].height() - (before.height() - 9.0)).abs() < 0.1);
+    assert_eq!(app.midi_editor.note_bounds[&note], before);
     click_note_or_lane(
         &mut app,
         &ctx,
@@ -4483,7 +4492,7 @@ fn vertical_zoom_resizes_pitch_rows_without_changing_the_time_view() {
         (after.left(), after.right()),
         (before.left(), before.right())
     );
-    assert!((after.height() - before.height() - (row_height - 18.0)).abs() < 0.1);
+    assert!((after.height() - before.height() - (row_height - 9.0)).abs() < 0.1);
     assert_eq!(
         (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
         old_time

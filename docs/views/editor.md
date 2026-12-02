@@ -50,7 +50,8 @@ to hear its pitch when the headphones button is on. While pressed, white
 keys darken and black keys lighten.
 
 Use **Vertical zoom** between **Fit clip** and horizontal zoom to change
-the height of the keys and notes together from 0.5× to 2×.
+the height of the keys and notes together from 0.5× to 2×. The editor
+starts at 0.5×.
 
 In the piano roll, notes take priority over clip edges. You can resize a note that reaches a clip boundary. Hold Command on macOS or Ctrl on Windows/Linux to draw in empty space at a clip edge; this disables clip-edge dragging beside the notes.
 

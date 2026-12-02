@@ -201,8 +201,8 @@ active scale. The keyboard scrolls vertically with the pitch grid and
 stays fixed during horizontal scrolling.
 
 Place Vertical zoom between Fit clip and Horizontal zoom on the MIDI
-toolbar. Scale the default 18-point pitch row height from 0.5× to 2×
-and keep the center pitch when the scroll limits permit. Use the scaled
+toolbar. Start at 0.5×. Scale the 18-point reference pitch row height
+from 0.5× to 2× and keep the center pitch when the scroll limits permit. Use the scaled
 rows for keys, notes, and pitch gestures. Keep the time viewport and
 project data unchanged. While a primary press holds a key, shade its
 current fill toward mid-gray. Release restores the scale-aware fill.
