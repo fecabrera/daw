@@ -147,14 +147,28 @@ impl DawUi {
             .filter(|pos| {
                 response.enabled()
                     && !egui::Popup::is_any_open(ui.ctx())
+                    && ui.ctx().layer_id_at(*pos) == Some(response.layer_id)
                     && response.rect.contains(*pos)
-                    && block.intersect(lane).contains(*pos)
+                    && block
+                        .intersect(lane)
+                        .intersect(ui.clip_rect())
+                        .contains(*pos)
                     && ClipDragMode::at(block, *pos).resize_edge().is_some()
             });
-        if self.clip_actions_available(ui.ctx())
-            && (edge_press.is_some() || response.drag_started())
-            && let Some(pos) = edge_press.or_else(|| response.interact_pointer_pos())
-        {
+        let ctx = ui.ctx();
+        // A press on a visible clip edge can take over from a focused control,
+        // such as a beat step. Text editing and keyboard shortcuts keep their guards.
+        let drag_origin = if let Some(pos) = edge_press {
+            (self.view_mode != ViewMode::Instrument
+                && self.edit_shortcuts_available(ctx)
+                && !ctx.text_edit_focused())
+            .then_some(pos)
+        } else if response.drag_started() && self.clip_actions_available(ctx) {
+            response.interact_pointer_pos()
+        } else {
+            None
+        };
+        if let Some(pos) = drag_origin {
             // Capture edges on press, before egui's movement threshold. Both views
             // need the same source snapshot for their first resize preview.
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);

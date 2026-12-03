@@ -413,6 +413,8 @@ Body-edge drags extend unlooped beat clips through the shared pattern resize
 path. Keep frame-based trims and the existing header-edge looping behavior.
 Source growth, timing, grid bounds and source isolation follow
 [beat body-edge source extension](beat-model.md#beat-body-edge-source-extension).
+Allow an arrangement edge press to start a trim, loop or stretch when a step
+has keyboard focus. Keep text editing and keyboard shortcut focus guards.
 
 The Length monitor derives its value from the selected clip's visible frame
 length, project rate and tempo, rather than `BeatPattern::bars`. Include trims,

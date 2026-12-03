@@ -6,7 +6,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 
 | Topic | Recorded checks |
 | --- | --- |
-| Timeline and MIDI | [Marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Timeline and MIDI | [Beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
@@ -15,6 +15,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+
+## Beat clip edge focus, 2026-12-02
+
+The Timeline regression test toggles a step in the open Beat Editor, then
+trims, loops or stretches the selected arrangement clip. It confirmed that
+step focus previously blocked the edge press. All three gestures now commit
+on release and preserve the underlying pattern source. The `daw-ui` suite
+passed 1,165 tests and ignored three. The debug and release workspace runs
+each passed 3,948 tests and doctests, ignored 25, and excluded 22 Audio Unit
+registration tests that require native host access. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+Formatting and strict workspace Clippy passed. `sh tools/package_macos.sh
+debug --local` rebuilt and verified the signed local app. Native pointer
+gestures remain unverified.
 
 ## Draft release asset names and source archives, 2026-12-02
 

@@ -1948,6 +1948,76 @@ fn subtrack_name_input_selects_the_whole_name_and_matches_track_commit_and_cance
 }
 
 #[test]
+fn beat_clip_edges_work_in_the_arrangement_after_editing_steps() {
+    for (mode, y, delta) in [
+        (ClipDragMode::TrimRight, 30.0, -60.0),
+        (ClipDragMode::LoopRight, 10.0, 60.0),
+        (ClipDragMode::StretchRight, 30.0, 60.0),
+    ] {
+        let (mut app, ctx, track, row, clip) = setup();
+        app.set_view_mode(ViewMode::Timeline, &ctx);
+        app.set_timeline_editor_visible(true);
+        app.zoom = 120.0;
+        app.scroll = 0.0;
+        frame(&mut app, &ctx, vec![]);
+        let step = app.beat_ui.steps[&(row, 0)].center();
+        click(&mut app, &ctx, step);
+        assert!(ctx.egui_wants_keyboard_input());
+        let before = app.session.project.clone();
+        let original = &before.tracks[0].clips[0];
+        let bounds = app.clip_block(app.lane_bounds[&track], original, original.start_frame);
+        let origin = Pos2::new(bounds.right() - 1.0, bounds.top() + y);
+        let end = origin + Vec2::new(delta, 0.0);
+        let stretch = mode == ClipDragMode::StretchRight;
+        let modifiers = egui::Modifiers {
+            shift: true,
+            alt: stretch && cfg!(target_os = "macos"),
+            ctrl: stretch && !cfg!(target_os = "macos"),
+            ..Default::default()
+        };
+        let pointer = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::ModifiersChanged(modifiers),
+                egui::Event::PointerMoved(origin),
+                pointer(origin, true),
+            ],
+        );
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        assert_eq!(app.drag.as_ref().map(|drag| drag.mode), Some(mode));
+        assert_eq!(app.session.project, before);
+        frame(&mut app, &ctx, vec![pointer(end, false)]);
+        wait_for_save(&mut app);
+        assert!(app.error.is_none(), "{mode:?}: {:?}", app.error);
+        let resized = &app.session.project.tracks[0].clips[0];
+        assert_eq!(resized.id, clip);
+        assert_eq!(resized.asset_id, original.asset_id);
+        assert_eq!(resized.start_frame, original.start_frame);
+        let expected_delta = if mode == ClipDragMode::TrimRight {
+            -24_000
+        } else {
+            24_000
+        };
+        assert_eq!(
+            resized.length_frames,
+            original
+                .length_frames
+                .checked_add_signed(expected_delta)
+                .unwrap()
+        );
+        assert_eq!(resized.repeat.is_some(), mode == ClipDragMode::LoopRight);
+        assert_eq!(resized.stretch != original.stretch, stretch);
+    }
+}
+
+#[test]
 fn beat_body_edges_extend_in_timeline_and_editor_with_release_only_commit_and_escape() {
     for view in [ViewMode::Timeline, ViewMode::Edit] {
         for edge in [daw_core::ClipEdge::Left, daw_core::ClipEdge::Right] {

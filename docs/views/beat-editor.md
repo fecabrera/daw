@@ -175,19 +175,21 @@ Steps hidden by a shorter source length or coarser subdivision also stay stored.
 Expand the range or restore the finer subdivision to reveal them. Use **Merge**
 when you want a new pattern that contains only the visible hits.
 
-## Extend a beat clip
+## Trim, loop, or stretch a beat clip
 
-In the Timeline arrangement, drag either edge of an unlooped clip’s
-body to extend it. Hold Shift to bypass snapping. Release to apply; Escape
-cancels. The opposite edge stays fixed. Extending beyond the saved source grows
-that clip’s pattern, up to 16 bars, and leaves other clips unchanged. Existing
-hits keep their timing. Previously hidden hits can become visible in the added
-range. Shortening keeps the pattern content available for later extension.
+Use the clip in the Timeline arrangement above the step grid. Drag either
+body edge to trim or extend, or drag either header edge to loop the clip.
+Hold Option on macOS or Ctrl on Windows/Linux and drag either edge to stretch
+the clip. Hold Shift to bypass snapping. Release to apply or press Escape to
+cancel. The opposite edge stays fixed. Extending an unlooped clip past its
+saved source grows that clip’s pattern up to 16 bars. Existing hits keep their
+timing, and other clips keep their pattern sources. Previously hidden hits can
+become visible in the added range. Shortening keeps the pattern content
+available for later extension.
 The clip can end partway through a bar; **Clip length** follows its visible duration.
 
-Drag a clip header’s edge to extend repetitions. Looped clips retain their
-existing body-trim behavior. Resize previews include any neighboring clips that
-will be trimmed or removed. Undo restores the complete change.
+Resize previews include any neighboring clips that will be trimmed or
+removed. Undo restores the complete change.
 
 ## Playback and effect tails
 
