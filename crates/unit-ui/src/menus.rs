@@ -12,6 +12,53 @@ pub fn action_button(label: impl Into<WidgetText>) -> egui::Button<'static> {
     egui::Button::new(label.into()).gap(ITEM_SPACING)
 }
 
+/// A toggle with the same hit area, padding and highlight as a menu action.
+pub fn checkbox(ui: &mut Ui, checked: &mut bool, label: &str) -> egui::Response {
+    let indicator = egui::Id::new("menu_checkbox");
+    let size = Vec2::splat(ui.spacing().icon_width);
+    // Match the visible inset from the popup border to the checkbox.
+    let gap = f32::from(ui.spacing().menu_margin.left) + ui.spacing().button_padding.x;
+    let row = egui::Button::new((egui::Atom::custom(indicator, size), label))
+        .gap(gap)
+        .atom_ui(ui);
+    let slot = row.rect(indicator);
+    let mut response = row.response;
+    if response.clicked() {
+        *checked = !*checked;
+        response.mark_changed();
+    }
+    response.widget_info(|| {
+        egui::WidgetInfo::selected(
+            egui::WidgetType::Checkbox,
+            response.enabled(),
+            *checked,
+            label,
+        )
+    });
+    if let Some(slot) = slot {
+        let rect = egui::Rect::from_center_size(slot.center(), size);
+        let box_style = &ui.visuals().widgets.inactive;
+        ui.painter().rect(
+            rect,
+            box_style.corner_radius,
+            box_style.bg_fill,
+            box_style.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
+        if *checked {
+            let mark = egui::Rect::from_center_size(
+                rect.center(),
+                Vec2::splat(ui.spacing().icon_width_inner),
+            );
+            ui.painter().add(egui::Shape::line(
+                vec![mark.left_center(), mark.center_bottom(), mark.right_top()],
+                ui.style().interact(&response).fg_stroke,
+            ));
+        }
+    }
+    response
+}
+
 /// Give an editable value the same row padding and height as menu actions.
 pub fn value_row<R>(
     ui: &mut Ui,

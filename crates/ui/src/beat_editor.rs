@@ -691,32 +691,37 @@ impl DawUi {
                 if pitch != row.trigger_pitch {
                     self.edit_beat(track, BeatEdit::SetPitch { id: row.id, pitch });
                 }
-                ui.menu_button("Stops", |ui| {
-                    let siblings = self
-                        .session
-                        .project
-                        .beat(track)
-                        .map(|b| b.subtracks.iter().map(BeatRow::from).collect::<Vec<_>>())
-                        .unwrap_or_default();
-                    for other in siblings.iter().filter(|r| r.id != row.id) {
-                        let mut selected = row.stops.contains(&other.id);
-                        if ui.checkbox(&mut selected, &other.name).changed() {
-                            let mut targets = row.stops.clone();
-                            if selected {
-                                targets.push(other.id);
-                            } else {
-                                targets.retain(|id| *id != other.id);
+                menus::submenu_with_close_behavior(
+                    ui,
+                    "Stops",
+                    egui::PopupCloseBehavior::CloseOnClickOutside,
+                    |ui| {
+                        let siblings = self
+                            .session
+                            .project
+                            .beat(track)
+                            .map(|b| b.subtracks.iter().map(BeatRow::from).collect::<Vec<_>>())
+                            .unwrap_or_default();
+                        for other in siblings.iter().filter(|r| r.id != row.id) {
+                            let mut selected = row.stops.contains(&other.id);
+                            if menus::checkbox(ui, &mut selected, &other.name).changed() {
+                                let mut targets = row.stops.clone();
+                                if selected {
+                                    targets.push(other.id);
+                                } else {
+                                    targets.retain(|id| *id != other.id);
+                                }
+                                self.edit_beat(
+                                    track,
+                                    BeatEdit::SetStops {
+                                        id: row.id,
+                                        targets,
+                                    },
+                                );
                             }
-                            self.edit_beat(
-                                track,
-                                BeatEdit::SetStops {
-                                    id: row.id,
-                                    targets,
-                                },
-                            );
                         }
-                    }
-                });
+                    },
+                );
             });
     }
     pub(super) fn finish_beat_rows(

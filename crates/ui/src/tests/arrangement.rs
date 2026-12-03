@@ -41,6 +41,7 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
     for lane in 0..names.len() {
         let (mut app, track) = expanded_fixture();
         let ctx = context();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
         let shapes = frame_shapes(&mut app, &ctx, vec![], size);
         for name in names {
             assert!(shapes.iter().any(|shape| matches!(&shape.shape,
@@ -92,6 +93,58 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
         ] {
             assert!(!labels.contains(&removed));
         }
+        let label = shapes
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == names[lane] => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .expect("visibility menu label");
+        let padding = f32::from(menus::ITEM_PADDING);
+        let margin = f32::from(menus::OUTER_MARGIN);
+        let icon_width = ctx.global_style().spacing.icon_width;
+        let row_left = label.left() - 2.0 * padding - margin - icon_width;
+        let edge = Pos2::new(row_left + menus::MIN_WIDTH - 2.0, label.center().y);
+        let hovered = frame_shapes(&mut app, &ctx, vec![egui::Event::PointerMoved(edge)], size);
+        let row = hovered
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(row)
+                    if row.fill == daw_unit_ui::theme::TOOLBAR_HOVER_FILL
+                        && row.rect.contains(edge)
+                        && row.rect.width() >= menus::MIN_WIDTH =>
+                {
+                    Some(row.rect)
+                }
+                _ => None,
+            })
+            .expect("full-width hover highlight");
+        let checkbox = hovered
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(mark)
+                    if (mark.rect.width() - icon_width).abs() < 0.1
+                        && (mark.rect.center().y - label.center().y).abs() < 1.0
+                        && row.contains(mark.rect.center())
+                        && mark.rect.right() < label.left() =>
+                {
+                    Some(mark.rect)
+                }
+                _ => None,
+            })
+            .expect("checkbox indicator");
+        let inset = checkbox.left() - row.left() + margin;
+        assert!((inset - padding - margin).abs() < 0.1);
+        assert!((label.left() - checkbox.right() - inset).abs() < 0.1);
+        super::instrument_catalog::click(&mut app, &ctx, edge, false);
+        frame(&mut app, &ctx, vec![]);
+        assert_eq!(
+            app.lane_bounds[&track].top(),
+            track_top - beat_editor::SUBTRACK_LANE_HEIGHT
+        );
         assert!(!app.dirty);
     }
 }

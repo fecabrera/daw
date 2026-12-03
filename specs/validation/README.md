@@ -16,6 +16,41 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Menu checkbox inset, 2026-12-03
+
+The Arrangement header test now compares the gap from checkbox to label with
+the inset from popup border to checkbox. It verifies the 4-point menu margin
+plus the 4-point row padding and still checks the full-width hover and click
+area. The Beat Stops and trigger-pitch menu tests passed in the same focused
+run. This supersedes the earlier 4-point gap expectation below.
+
+Debug and release workspace tests each passed 3,958 tests and doctests,
+with 25 ignored and 22 native Audio Unit registration and host call tests
+excluded. Both used
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
+## Beat Stops and Arrangement checkbox rows, 2026-12-03
+
+The Beat Stops test covers a long label widening the submenu, hovering and
+clicking at the far edge of a shorter row, and changing two stop targets
+without reopening the menu. The Arrangement header menu test checks the
+4-point checkbox gap and left padding, the full-width highlight, and the
+lane visibility change from clicking in the right padding. The existing
+Beat trigger-pitch menu test passed with the styled Stops submenu.
+
+Debug and release workspace tests each passed 3,958 tests and doctests,
+with 25 ignored and 22 native Audio Unit registration and host call tests
+excluded. Both used
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
 ## Shared menu row width, 2026-12-03
 
 The Add Effects and Mixer Change Return regressions passed with the shared

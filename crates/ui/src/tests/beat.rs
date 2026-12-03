@@ -3044,6 +3044,76 @@ fn trigger_pitch_menu_aligns_note_value_and_commits_only_valid_notes() {
 }
 
 #[test]
+fn stops_menu_highlights_the_full_row_and_keeps_multiple_toggles_open() {
+    let (mut app, ctx, track, row, _) = setup();
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let names = ["Snare", "A long hi-hat name that widens the Stops submenu"];
+    let siblings = names.map(|name| {
+        let subtrack = BeatSubtrack::new(name.into());
+        let id = subtrack.id;
+        app.edit(Edit::Beat {
+            track_id: track,
+            edit: BeatEdit::Add {
+                subtrack: Box::new(subtrack),
+                index: 1,
+            },
+        });
+        id
+    });
+    frame(&mut app, &ctx, vec![]);
+    let at = app.beat_ui.header_panels[&row].center();
+    for pressed in [true, false] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    let size = Vec2::new(1280.0, 800.0);
+    let text_rect = |shapes: &[egui::epaint::ClippedShape], label: &str| {
+        shapes
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing menu label {label}"))
+    };
+    let parent = frame_shapes(&mut app, &ctx, vec![], size);
+    let stops = text_rect(&parent, "Stops").center();
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(stops)]);
+    let submenu = frame_shapes(&mut app, &ctx, vec![], size);
+    let short = text_rect(&submenu, names[0]);
+    let long = text_rect(&submenu, names[1]);
+    let edge = Pos2::new(long.right() + 1.0, short.center().y);
+    assert!(edge.x - short.left() > menus::MIN_WIDTH);
+    let hovered = frame_shapes(&mut app, &ctx, vec![egui::Event::PointerMoved(edge)], size);
+    assert!(
+        hovered
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Rect(row)
+        if row.fill == daw_unit_ui::theme::TOOLBAR_HOVER_FILL && row.rect.contains(edge)))
+    );
+    click(&mut app, &ctx, edge);
+    let after = frame_shapes(&mut app, &ctx, vec![], size);
+    let long = text_rect(&after, names[1]).center();
+    click(&mut app, &ctx, long);
+    let targets = &app.session.project.beat(track).unwrap().subtracks[0].stops;
+    assert!(siblings.iter().all(|id| targets.contains(id)));
+}
+
+#[test]
 fn subtrack_context_menu_opens_across_headers_without_changing_controls() {
     for view in [ViewMode::Edit, ViewMode::Instrument] {
         {

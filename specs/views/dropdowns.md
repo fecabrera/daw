@@ -78,6 +78,12 @@ Custom icon-button action dropdowns use `Dropdown::show_from_button`. Retain the
 
 The shared layout uses the caller's width as a minimum on egui's sizing pass. On visible passes, it also uses the measured content width so shorter rows share the highlight and hit area of longer rows. Every popup using the shared layout inherits this behavior.
 
+Beat Stops and Arrangement lane visibility use the shared menu checkbox row.
+Match the checkbox-to-label gap to the inset from the inside of the popup
+border to the checkbox. The 4-point popup margin and 4-point row padding
+make this gap 8 points. Keep the full-width hover and click area. Keep Beat
+Stops open while toggling multiple targets.
+
 ## Windows and Linux application menu
 
 The burger menu and its File, Edit, Clip, Track, Effects, Transport, and View submenus reuse `menus::popup_style` and `menus::layout`. Use the same regular text, full-row rounded highlights, minimum popup width, padding, item gaps, and Lucide ChevronRight arrows as dropdown menus. Action groups use `menus::separator` without added divider padding. View choices use `menus::checked_button`, which retains the active-view checkmark inside a shared selectable button row. Preserve existing menu order, shortcuts, checked views, enabled guards, submenu navigation, dismissal, and release-only actions. Keep toolbar controls and native macOS menus unchanged.

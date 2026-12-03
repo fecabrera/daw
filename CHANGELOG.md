@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Use full-width hover highlights in Beat Stops and Arrangement lanes, and match the checkbox-to-label gap to the popup inset.
 - Fill shared popup menus with full-width rows when a long label widens them, including Add Effects and Change Return.
 - Keep controls and clips at normal brightness while a drag is pending.
   Start dimming after the pointer crosses the drag threshold and clear it on release or cancellation.

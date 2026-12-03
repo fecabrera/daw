@@ -256,8 +256,8 @@ impl DawUi {
     }
 
     pub(super) fn arrangement_view_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button("Arrangement lanes", |ui| {
-            ui.checkbox(&mut self.arrangement.collapsed, "Collapse lanes");
+        menus::submenu(ui, "Arrangement lanes", |ui| {
+            menus::checkbox(ui, &mut self.arrangement.collapsed, "Collapse lanes");
             self.arrangement_visibility_menu(ui);
         });
     }
@@ -269,7 +269,7 @@ impl DawUi {
                 .iter_mut()
                 .zip(["Markers", "Tempo", "Signature"])
         {
-            ui.checkbox(visible, label);
+            menus::checkbox(ui, visible, label);
         }
     }
     pub(super) fn arrangement_has_focus(&self, ctx: &egui::Context) -> bool {
@@ -419,7 +419,7 @@ impl DawUi {
             h.widget_info(|| {
                 egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
             });
-            h.context_menu(|ui| self.arrangement_visibility_menu(ui));
+            menus::ContextMenu::new(&h).show(|ui| self.arrangement_visibility_menu(ui));
             let mut add_ui = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt(("arrangement-add", index))
