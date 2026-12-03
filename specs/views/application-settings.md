@@ -58,7 +58,7 @@ progress and on validation errors. Align Deny at the left and Accept at the
 right. Place Cancel immediately to the left of Accept when both are present.
 Show only the actions the dialog offers. Fill Accept with the shared accent
 color, including Close on an acknowledgement dialog. Use dark text on
-SoundDesk Lime and white text on the other accents.
+SoundDesk Lime and Amber, and white text on the other accents.
 Cancel and Deny use neutral buttons. Use the right edge for a progress dialog
 that only offers Cancel. Place Open last saved in the secondary position in
 the recovery footer.

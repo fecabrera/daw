@@ -1133,6 +1133,7 @@ fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project(
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for accent in [
             settings::AccentColor::SoundDeskLime,
+            settings::AccentColor::Amber,
             settings::AccentColor::DeepOrange,
             settings::AccentColor::Yellow,
         ] {
@@ -1204,7 +1205,10 @@ fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project(
                 vec![egui::Event::PointerGone],
                 Vec2::new(1280.0, 800.0),
             );
-            let selected_text = if accent == settings::AccentColor::SoundDeskLime {
+            let selected_text = if matches!(
+                accent,
+                settings::AccentColor::SoundDeskLime | settings::AccentColor::Amber
+            ) {
                 egui::Color32::BLACK
             } else {
                 egui::Color32::WHITE

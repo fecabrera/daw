@@ -29,6 +29,11 @@ profiles, and the full UI suites each passed 1,168 tests with three ignored.
 Formatting and strict Clippy passed. The local macOS app was rebuilt and its
 signature verified. Native visual inspection remains unverified.
 
+The Amber follow-up checks dark text on Amber dialog buttons and selected
+catalog rows. Debug and release workspace runs each passed 3,951 tests and
+doctests, ignored 25, and excluded 22 native Audio Unit registration tests.
+Formatting, strict Clippy, and macOS bundle signature verification passed.
+
 ## macOS menu shortcut hints, 2026-12-03
 
 Core Text reported the same installed SF font for standard UI and menu items.

@@ -5,8 +5,10 @@ pub(super) use material::GREY_200;
 
 /// Fill and foreground for controls that use the full accent color.
 pub(super) fn accent_button_colors(ctx: &Context) -> (Color32, Color32) {
+    use crate::settings::AccentColor::{Amber, SoundDeskLime};
+
     let fill = accent(ctx);
-    let foreground = if fill == crate::settings::AccentColor::SoundDeskLime.color() {
+    let foreground = if [SoundDeskLime.color(), Amber.color()].contains(&fill) {
         Color32::BLACK
     } else {
         Color32::WHITE
