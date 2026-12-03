@@ -798,6 +798,88 @@ mod plugin_tests {
             role,
         }
     }
+
+    #[test]
+    fn add_effects_submenu_fills_short_rows_to_the_width_of_the_longest_label() {
+        use egui::{Event, Pos2, RawInput, Rect, Shape, Vec2};
+
+        let mut catalog = Catalog::default();
+        let short = descriptor(PluginFormat::Vst3, HostedRole::Effect, "Chorus", 1);
+        let long = descriptor(
+            PluginFormat::Vst3,
+            HostedRole::Effect,
+            "Long effect name that exceeds the minimum submenu width",
+            2,
+        );
+        catalog.set_external(vec![short.clone(), long.clone()]);
+        let ctx = crate::tests::context();
+        ctx.all_styles_mut(|style| style.animation_time = 0.0);
+        let mut installed = None;
+        let mut draw = |events| {
+            let mut output = ctx.run_ui(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    let button = ui.button("Add effects");
+                    crate::menus::Dropdown::show_from_button(&button, |ui| {
+                        if let Some(Item::External(identity)) = catalog.add_menu(ui, |_| true) {
+                            installed = Some(identity);
+                        }
+                    });
+                },
+            );
+            output.textures_delta.clear();
+            output.shapes
+        };
+        let text = |shapes: &[egui::epaint::ClippedShape], label: &str| {
+            shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Text(text) if text.galley.text() == label => {
+                        Some(Rect::from_min_size(text.pos, text.galley.size()))
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("missing menu label {label}"))
+        };
+        let add_at = text(&draw(vec![]), "Add effects").center();
+        draw(vec![
+            Event::PointerMoved(add_at),
+            crate::tests::button(add_at, true),
+        ]);
+        draw(vec![crate::tests::button(add_at, false)]);
+        let folder_at = text(&draw(vec![]), "VST3").center();
+        draw(vec![Event::PointerMoved(folder_at)]);
+        let opened = draw(vec![]);
+        let short_row = text(&opened, &short.name);
+        let long_row = text(&opened, &long.name);
+        let edge = Pos2::new(long_row.right() + 1.0, short_row.center().y);
+        assert!(edge.x - short_row.left() > crate::menus::MIN_WIDTH);
+        draw(vec![Event::PointerMoved(edge)]);
+        let hovered = draw(vec![]);
+        assert!(
+            hovered
+                .iter()
+                .any(|shape| matches!(&shape.shape, Shape::Rect(row)
+            if row.fill == daw_unit_ui::theme::TOOLBAR_HOVER_FILL && row.rect.contains(edge))),
+            "short label {short_row:?}, long label {long_row:?}, pointer {edge:?}, rows at pointer y: {:?}",
+            hovered
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    Shape::Rect(row) if row.rect.y_range().contains(edge.y) =>
+                        Some((row.rect, row.fill)),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        );
+        draw(vec![crate::tests::button(edge, true)]);
+        draw(vec![crate::tests::button(edge, false)]);
+        assert_eq!(installed, Some(short.identity));
+    }
+
     #[test]
     fn catalogs_group_each_format_and_filter_roles_without_changing_the_project() {
         let mut app = crate::DawUi::default();

@@ -16,6 +16,21 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Add Effects submenu width, 2026-12-03
+
+The egui regression opens a VST3 submenu with one short and one long effect
+name. It verifies that the short row highlights and selects its effect
+beyond the 140-point minimum, in the space that the long name adds.
+`cargo test -p daw-ui --locked --offline add_effects_submenu_fills_short`
+passed. The debug and release workspace suites each passed 3,956 tests and
+doctests, with 25 ignored and 22 native Audio Unit registration and host
+call tests excluded. Both used
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
 ## Drag dimming, 2026-12-03
 
 The shared pointer test checks a stationary press, motion at the exact

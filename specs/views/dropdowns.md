@@ -76,6 +76,8 @@ Custom icon-button action dropdowns use `Dropdown::show_from_button`. Retain the
 
 `menus::popup_style`, its Small-text variant `menus::small_popup_style`, and `menus::layout` also serve nested submenus. Scope these changes to popup contents; do not change button padding or text globally.
 
+Measure application submenus from the minimum content width on egui's sizing pass. Use the measured content width on the visible pass so shorter rows share the highlight and hit area of longer rows.
+
 ## Windows and Linux application menu
 
 The burger menu and its File, Edit, Clip, Track, Effects, Transport, and View submenus reuse `menus::popup_style` and `menus::layout`. Use the same regular text, full-row rounded highlights, minimum popup width, padding, item gaps, and Lucide ChevronRight arrows as dropdown menus. Action groups use `menus::separator` without added divider padding. View choices use `menus::checked_button`, which retains the active-view checkmark inside a shared selectable button row. Preserve existing menu order, shortcuts, checked views, enabled guards, submenu navigation, dismissal, and release-only actions. Keep toolbar controls and native macOS menus unchanged.
