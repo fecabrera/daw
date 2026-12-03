@@ -118,6 +118,12 @@ Press M to toggle Mute and S to toggle Solo on each selected track. These shortc
 
 When beat subtracks are selected in an expanded beat track, M/S toggles each selected subtrack instead of the parent. The group change uses one undo step. Click the beat parent header to return M/S control to the whole track. Mixer uses the same subtrack scope when a beat child strip is selected; selecting its parent returns to whole-track scope.
 
+Right-click a beat subtrack header in the Timeline to rename, duplicate, or
+delete that subtrack. Duplicate adds a row below it with the same instrument,
+effects, mix, and Stops settings. The new subtrack starts with no beat steps.
+Use Command/Ctrl+R to rename one selected subtrack and Command/Ctrl+D to
+duplicate the selected subtracks.
+
 Rename (Command/Ctrl+R), Group (Command/Ctrl+G), and Ungroup (Command/Ctrl+Shift+G) also work when another pane or non-text control has focus in Timeline. Text entry, active drags, dialogs and blocking jobs retain their guards. Selection requirements still apply.
 
 Press Escape to clear selected clips or a selected clip time range first. Tracks and Master stay selected. If no clips or clip time range are selected, Escape clears track or Master selection. Text entry, open menus and active gestures take precedence. Holding Escape does not advance through these steps.

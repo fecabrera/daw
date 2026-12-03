@@ -153,9 +153,15 @@ impl DawUi {
         let subtrack_action = match action {
             TrackAction::Rename => {
                 mixer_subtrack
-                    || (self.view_mode == ViewMode::Instrument
+                    || (matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument)
                         && self.selected_beat_subtrack_count() == 1
-                        && self.selected_beat_subtrack().is_some())
+                        && self.selected_beat_subtrack().is_some()
+                        && !self.beat_subtrack_rename_active())
+            }
+            TrackAction::Duplicate => {
+                self.view_mode == ViewMode::Timeline
+                    && self.selected_beat_subtrack().is_some()
+                    && !self.beat_subtrack_rename_active()
             }
             TrackAction::Delete => {
                 self.beat_subtrack_delete_parent().is_some() && !self.beat_subtrack_rename_active()
@@ -237,7 +243,10 @@ impl DawUi {
         if !self.track_action_enabled(action, ctx)
             || (matches!(
                 action,
-                TrackAction::Mute | TrackAction::Solo | TrackAction::Delete
+                TrackAction::Mute
+                    | TrackAction::Solo
+                    | TrackAction::Delete
+                    | TrackAction::Duplicate
             ) && ctx.input(|input| input.pointer.any_down()))
         {
             return;
@@ -273,7 +282,7 @@ impl DawUi {
             return;
         }
         if action == TrackAction::Rename {
-            if self.view_mode == ViewMode::Instrument
+            if matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument)
                 && let Some((_, row)) = self.selected_beat_subtrack()
             {
                 self.begin_beat_rename(row.id, row.name.clone());
@@ -299,7 +308,13 @@ impl DawUi {
             return;
         }
         if action == TrackAction::Duplicate {
-            self.duplicate_selected_tracks();
+            if self.view_mode == ViewMode::Timeline
+                && let Some((parent, _)) = self.selected_beat_subtrack()
+            {
+                self.duplicate_beat_subtracks(parent, None);
+            } else {
+                self.duplicate_selected_tracks();
+            }
             return;
         }
         if matches!(
@@ -364,10 +379,7 @@ impl DawUi {
             if action.starts_menu_group() {
                 crate::menus::separator(ui);
             }
-            let mut button = crate::menus::action_button(self.track_action_label(action));
-            if let Some(shortcut) = action.shortcut() {
-                button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
-            }
+            let button = action.menu_button(ui.ctx(), self.track_action_label(action));
             let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 self.perform_track_action(action, ui.ctx());
@@ -454,6 +466,16 @@ impl DawUi {
     }
 
     pub fn track_action_label(&self, action: TrackAction) -> &'static str {
+        if self.view_mode == ViewMode::Timeline && self.selected_beat_subtrack().is_some() {
+            match action {
+                TrackAction::Rename => return "Rename subtrack",
+                TrackAction::Duplicate if self.selected_beat_subtrack_count() > 1 => {
+                    return "Duplicate selected subtracks";
+                }
+                TrackAction::Duplicate => return "Duplicate subtrack",
+                _ => {}
+            }
+        }
         if action == TrackAction::Delete && self.beat_subtrack_delete_parent().is_some() {
             return if self.selected_beat_subtrack_count() > 1 {
                 "Delete selected subtracks"
@@ -692,10 +714,7 @@ impl DawUi {
             if index > 0 && action.starts_menu_group() {
                 crate::menus::separator(ui);
             }
-            let mut button = crate::menus::action_button(self.track_action_label(action));
-            if let Some(shortcut) = action.shortcut() {
-                button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
-            }
+            let button = action.menu_button(ui.ctx(), self.track_action_label(action));
             let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 ui.close();

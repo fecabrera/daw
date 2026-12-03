@@ -931,7 +931,7 @@ fn layer_tabs_reorder_and_receive_effects_on_release() {
 }
 
 #[test]
-fn layer_tab_context_menu_edits_the_clicked_layer_and_ignores_duplicate_shortcut() {
+fn layer_tab_context_menu_edits_the_clicked_layer_and_duplicate_shortcut_targets_track() {
     let mut app = DawUi::default();
     let track = app.session.project.add_midi_track().unwrap();
     let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
@@ -1027,7 +1027,7 @@ fn layer_tab_context_menu_edits_the_clicked_layer_and_ignores_duplicate_shortcut
                 },
             ],
         );
-        assert_eq!(app.session.project.tracks.len(), 1);
+        assert_eq!(app.session.project.tracks.len(), 2);
         let layers = &app
             .session
             .project
@@ -1035,7 +1035,6 @@ fn layer_tab_context_menu_edits_the_clicked_layer_and_ignores_duplicate_shortcut
             .unwrap()
             .layers;
         assert_eq!(layers.len(), 2);
-        assert_eq!(app.instrument_ui.layer_page, Some(first));
     }
 }
 

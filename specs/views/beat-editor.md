@@ -508,6 +508,19 @@ track and navigate the shared beat owner; Shift toggles child membership. Escape
 clears visible child selection before arrangement selection. Double-clicking the
 name uses the shared rename draft and transaction.
 
+Right-click a Timeline child header to open Rename, Duplicate, and Delete
+for that child. Use the shared rename draft and the beat edit transaction.
+Insert a duplicate immediately after its source. Copy its settings and
+outgoing Stops, and give the duplicate and its components fresh identities.
+Keep stored beat patterns intact for all three commands.
+Reuse the Track shortcuts for Rename, Duplicate, and Delete. Command/Ctrl+R
+renames one selected subtrack. Command/Ctrl+D duplicates the selected Timeline
+or Beat Editor subtracks in one edit. The Beat Editor header menu groups Rename
+and Duplicate first, Trigger pitch and Stops together, and Delete last. The
+Duplicate menu action copies the clicked subtrack. Show the shared shortcut
+hints on Rename, Duplicate, and Delete in both menus. In the Beat Editor,
+retain group deletion when the clicked row is selected.
+
 In Timeline, route M/S and the matching Track menu actions to the selected
 subtrack buses when their expanded beat parent is the only selected project
 track. Toggle each selected bus independently through one Edit::Batch of

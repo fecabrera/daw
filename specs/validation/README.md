@@ -16,6 +16,51 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Beat subtrack context menus, 2026-12-03
+
+The egui tests verify the short Timeline labels, the Beat Editor action
+order, and the shared shortcut hints in both menus. They also verify
+that Duplicate in the Beat Editor copies the clicked subtrack into the
+next row and preserves the stored beat pattern.
+
+Debug and release workspace suites each passed 3,960 tests and doctests,
+with 25 ignored and 22 native Audio Unit tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native menu interaction remains unverified.
+
+## Beat subtrack shortcuts, 2026-12-03
+
+The input tests verify Track Rename and Duplicate on selected subtracks
+in both Timeline panes. Duplicate stays disabled during text entry. The
+Beat Editor menu test verifies the order and shared Rename and Delete hints.
+
+Debug and release workspace suites each passed 3,960 tests and doctests,
+with 25 ignored and 22 native Audio Unit tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native menu interaction remains unverified.
+
+## Timeline beat subtrack menu, 2026-12-03
+
+The egui regression opens the menu from a Timeline beat subtrack header
+and checks Rename, Duplicate, Delete, and Undo. It verifies the duplicate's
+position, independent instrument identity, mix and Stops settings, and
+preservation of the stored beat pattern.
+
+Debug and release workspace tests each passed 3,959 tests and doctests,
+with 25 ignored and 22 native Audio Unit registration and host call tests
+excluded. Both used
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
 ## Menu checkbox inset, 2026-12-03
 
 The Arrangement header test now compares the gap from checkbox to label with

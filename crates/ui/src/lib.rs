@@ -615,8 +615,7 @@ impl TrackAction {
             | Self::AddBeat
             | Self::AddGroup
             | Self::AddReturn
-            | Self::AddSubtrack
-            | Self::Duplicate => {
+            | Self::AddSubtrack => {
                 return None;
             }
             Self::Bounce => (
@@ -631,6 +630,7 @@ impl TrackAction {
             Self::Mute => (egui::Modifiers::NONE, egui::Key::M),
             Self::Solo => (egui::Modifiers::NONE, egui::Key::S),
             Self::Rename => (egui::Modifiers::COMMAND, egui::Key::R),
+            Self::Duplicate => (egui::Modifiers::COMMAND, egui::Key::D),
             Self::Delete => (egui::Modifiers::COMMAND, egui::Key::Delete),
         };
         Some(egui::KeyboardShortcut::new(modifiers, key))
@@ -648,6 +648,14 @@ impl TrackAction {
                 }
             }
         })
+    }
+
+    fn menu_button(self, ctx: &egui::Context, label: &str) -> egui::Button<'static> {
+        let button = menus::action_button(label);
+        match self.shortcut() {
+            Some(shortcut) => button.shortcut_text(toolbars::menu_shortcut_text(ctx, &shortcut)),
+            None => button,
+        }
     }
 }
 

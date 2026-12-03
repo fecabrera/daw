@@ -36,6 +36,10 @@ the same shared eight-point step as the painted hierarchy.
 
 Delete and Duplicate use subtree roots to avoid editing selected descendants twice. Duplicate follows existing empty-track-copy behavior: clips are empty, track/effect/sampler identities are fresh, internal parent IDs are remapped, and instrument-local and route identities retain their existing owner scope. Ungroup promotes direct children to the removed bus's parent and discards only the bus settings and chain.
 
+Command+D on macOS and Ctrl+D on Windows and Linux run the guarded Track
+Duplicate action. In Timeline, a beat subtrack selection duplicates those
+subtracks through a single beat edit.
+
 Command+Delete on macOS and Ctrl+Delete or Ctrl+Backspace on Windows/Linux run
 the guarded Track menu Delete action. A beat subtrack selection in the Timeline,
 Beat Editor, Instrument or Mixer targets those subtracks in one beat edit.

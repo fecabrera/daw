@@ -443,6 +443,24 @@ impl DawUi {
             self.edit_beat(parent, BeatEdit::Remove { ids });
         }
     }
+
+    pub(super) fn duplicate_beat_subtracks(&mut self, parent: Id, clicked: Option<Id>) {
+        let Some(beat) = self.session.project.beat(parent) else {
+            return;
+        };
+        let edits = beat
+            .subtracks
+            .iter()
+            .filter(|row| {
+                clicked.map_or_else(|| self.beat_subtrack_selected(row.id), |id| id == row.id)
+            })
+            .map(|row| BeatEdit::Duplicate {
+                id: row.id,
+                new_id: Id::new_v4(),
+            })
+            .collect();
+        self.edit_beat(parent, BeatEdit::Batch(edits));
+    }
     pub(super) fn beat_subtrack_selected(&self, id: Id) -> bool {
         self.beat_ui.selected.contains(&id)
     }
@@ -653,19 +671,18 @@ impl DawUi {
                 context_click.then_some(egui::SetOpenCommand::Bool(true))
             })
             .show(|ui| {
-                if ui.add(menus::action_button("Rename")).clicked() {
-                    self.beat_ui.rename = Some((row.id, row.name.clone(), true));
+                if ui
+                    .add(TrackAction::Rename.menu_button(ui.ctx(), "Rename"))
+                    .clicked()
+                {
+                    self.begin_beat_rename(row.id, row.name.clone());
                     ui.close();
                 }
                 if ui
-                    .add(menus::action_button("Delete selected subtracks"))
+                    .add(TrackAction::Duplicate.menu_button(ui.ctx(), "Duplicate"))
                     .clicked()
                 {
-                    if self.beat_subtrack_selected(row.id) {
-                        self.delete_selected_beat_subtracks(track);
-                    } else {
-                        self.edit_beat(track, BeatEdit::Remove { ids: vec![row.id] });
-                    }
+                    self.duplicate_beat_subtracks(track, Some(row.id));
                     ui.close();
                 }
                 menus::separator(ui);
@@ -722,6 +739,18 @@ impl DawUi {
                         }
                     },
                 );
+                menus::separator(ui);
+                if ui
+                    .add(TrackAction::Delete.menu_button(ui.ctx(), "Delete"))
+                    .clicked()
+                {
+                    if self.beat_subtrack_selected(row.id) {
+                        self.delete_selected_beat_subtracks(track);
+                    } else {
+                        self.edit_beat(track, BeatEdit::Remove { ids: vec![row.id] });
+                    }
+                    ui.close();
+                }
             });
     }
     pub(super) fn finish_beat_rows(

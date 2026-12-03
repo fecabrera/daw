@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add Rename, Duplicate, and Delete to Timeline beat subtrack menus.
+
 ### Changed
 
+- Share Rename and Duplicate shortcuts between tracks and Timeline beat subtracks. Reorder the Beat Editor subtrack menu and show its Rename and Delete shortcuts.
+- Shorten the Timeline subtrack menu labels and add Duplicate to the Beat Editor subtrack menu.
 - Use the accented button colors for selected Settings and catalog rows.
   Use dark text with the Amber accent on these rows and dialog buttons.
 - Use the macOS system font and a subtler text color for menu shortcut hints.

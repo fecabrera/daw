@@ -488,14 +488,9 @@ pub(crate) fn duplicate_track_settings(track: &Track, id: Id) -> Track {
         beat.id = Id::new_v4();
         let mut remap = HashMap::new();
         for row in &mut beat.subtracks {
-            let old = row.id;
-            row.id = Id::new_v4();
-            remap.insert(old, row.id);
-            let legacy_count = row.instrument.main.effects.len();
-            row.instrument.main.effects.append(&mut row.effects);
-            row.instrument = row.instrument.duplicate();
-            row.effects = row.instrument.main.effects.split_off(legacy_count);
-            row.instrument.main.prune_component_order();
+            let new_id = Id::new_v4();
+            remap.insert(row.id, new_id);
+            *row = row.duplicate(new_id);
         }
         for row in &mut beat.subtracks {
             for stop in &mut row.stops {

@@ -60,12 +60,12 @@ Space works from any SoundDesk view when playback controls are available. Use
 | Merge compatible selected clips | Cmd+J | Ctrl+J |
 | Bounce selected whole clips | Cmd+B | Ctrl+B |
 | Bounce selected tracks | Cmd+Shift+B | Ctrl+Shift+B |
-| Rename the selected track or regular instrument layer | Cmd+R | Ctrl+R |
+| Rename the selected track or beat subtrack | Cmd+R | Ctrl+R |
 | Group selected tracks | Cmd+G | Ctrl+G |
 | Ungroup the selected group | Cmd+Shift+G | Ctrl+Shift+G |
 | Delete selected tracks in Timeline or Mixer | Cmd+Delete | Ctrl+Delete or Ctrl+Backspace |
 | Delete selected beat subtracks in Timeline, Beat Editor, or Mixer | Cmd+Delete | Ctrl+Delete or Ctrl+Backspace |
-| Duplicate the selected layer in Instrument | Cmd+D | Ctrl+D |
+| Duplicate selected tracks or Timeline beat subtracks | Cmd+D | Ctrl+D |
 | Delete selected regular layers in Instrument | Cmd+Delete | Ctrl+Delete or Ctrl+Backspace |
 | Toggle Mute | M | M |
 | Toggle Solo | S | S |

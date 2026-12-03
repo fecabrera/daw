@@ -1177,7 +1177,11 @@ fn both_track_menus_duplicate_settings_without_clips_and_select_the_copies() {
                 "Duplicate track"
             };
             assert_eq!(app.track_action_label(TrackAction::Duplicate), label);
-            assert!(TrackAction::Duplicate.shortcut().is_none());
+            let shortcut = TrackAction::Duplicate.shortcut().unwrap();
+            let hint = toolbars::format_menu_shortcut(&ctx, &shortcut);
+            assert!(shapes.iter().any(|shape| matches!(
+                &shape.shape, egui::Shape::Text(text) if text.galley.text() == hint
+            )));
             let point = shapes
                 .iter()
                 .find_map(|shape| match &shape.shape {

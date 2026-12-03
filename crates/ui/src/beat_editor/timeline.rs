@@ -308,6 +308,9 @@ impl DawUi {
                     crate::mix_controls::MixValues::new(gain, pan, muted, soloed).beat_edit(row.id),
                 );
             }
+            if self.view_mode == ViewMode::Timeline {
+                self.timeline_beat_subtrack_menu(ui, parent, &row, panel, enabled);
+            }
             panels::GroupPanel::row_dividers(
                 ui,
                 bounds,
@@ -323,5 +326,57 @@ impl DawUi {
             ui.allocate_space(bounds.size());
         }
         panels
+    }
+
+    fn timeline_beat_subtrack_menu(
+        &mut self,
+        ui: &egui::Ui,
+        parent: Id,
+        row: &BeatRow,
+        panel: Rect,
+        row_enabled: bool,
+    ) {
+        let response = ui.interact(
+            panel,
+            ui.id().with(("timeline-beat-context", row.id)),
+            Sense::hover(),
+        );
+        let enabled = row_enabled && self.edit_shortcuts_available(ui.ctx());
+        let context_click = enabled
+            && ui.rect_contains_pointer(panel)
+            && ui.input(|input| input.pointer.secondary_clicked());
+        if context_click && !self.timeline_beat_child_selected(row.id) {
+            self.navigate_beat_owner(parent, Some(row.id), false);
+        }
+        menus::ContextMenu::new(&response)
+            .open_memory(if enabled {
+                context_click.then_some(egui::SetOpenCommand::Bool(true))
+            } else {
+                Some(egui::SetOpenCommand::Bool(false))
+            })
+            .show(|ui| {
+                if ui
+                    .add(TrackAction::Rename.menu_button(ui.ctx(), "Rename"))
+                    .clicked()
+                {
+                    self.begin_beat_rename(row.id, row.name.clone());
+                    ui.close();
+                }
+                if ui
+                    .add(TrackAction::Duplicate.menu_button(ui.ctx(), "Duplicate"))
+                    .clicked()
+                {
+                    self.duplicate_beat_subtracks(parent, Some(row.id));
+                    ui.close();
+                }
+                menus::separator(ui);
+                if ui
+                    .add(TrackAction::Delete.menu_button(ui.ctx(), "Delete"))
+                    .clicked()
+                {
+                    self.edit_beat(parent, BeatEdit::Remove { ids: vec![row.id] });
+                    ui.close();
+                }
+            });
     }
 }

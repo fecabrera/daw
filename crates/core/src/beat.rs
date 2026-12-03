@@ -225,6 +225,18 @@ impl BeatSubtrack {
         }
     }
 
+    pub(crate) fn duplicate(&self, id: Id) -> Self {
+        let mut copy = self.clone();
+        copy.id = id;
+        // Remap routes across both effect lists before restoring their ownership.
+        let legacy_count = copy.instrument.main.effects.len();
+        copy.instrument.main.effects.append(&mut copy.effects);
+        copy.instrument = copy.instrument.duplicate();
+        copy.effects = copy.instrument.main.effects.split_off(legacy_count);
+        copy.instrument.main.prune_component_order();
+        copy
+    }
+
     pub fn heap_bytes(&self) -> u64 {
         self.name.capacity() as u64
             + daw_unit_core::memory::effect_settings_bytes(&self.effects)
@@ -271,6 +283,10 @@ pub enum BeatEdit {
     Add {
         subtrack: Box<BeatSubtrack>,
         index: usize,
+    },
+    Duplicate {
+        id: Id,
+        new_id: Id,
     },
     Remove {
         ids: Vec<Id>,
@@ -512,6 +528,15 @@ impl BeatInstrument {
                     return Err(Error("Beat insertion index is out of range".into()));
                 }
                 self.subtracks.insert(index, *subtrack);
+            }
+            BeatEdit::Duplicate { id, new_id } => {
+                let index = self
+                    .subtracks
+                    .iter()
+                    .position(|row| row.id == id)
+                    .ok_or_else(|| Error("Beat subtrack not found".into()))?;
+                let copy = self.subtracks[index].duplicate(new_id);
+                self.subtracks.insert(index + 1, copy);
             }
             BeatEdit::Remove { ids } => {
                 let selected = self.checked_ids(&ids)?;

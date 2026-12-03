@@ -2995,10 +2995,22 @@ fn trigger_pitch_menu_aligns_note_value_and_commits_only_valid_notes() {
                 .unwrap_or_else(|| panic!("Missing menu text: {label}"))
         };
         let rename = text("Rename");
-        let delete = text("Delete selected subtracks");
+        let duplicate = text("Duplicate");
+        let delete = text("Delete");
         let label = text("Trigger pitch");
         let note = text("C4");
         let stops = text("Stops");
+        assert!(rename.bottom() < duplicate.top());
+        assert!(duplicate.bottom() < label.top() && stops.bottom() < delete.top());
+        for action in [
+            TrackAction::Rename,
+            TrackAction::Duplicate,
+            TrackAction::Delete,
+        ] {
+            let shortcut = action.shortcut().unwrap();
+            let hint = toolbars::format_menu_shortcut(&ctx, &shortcut);
+            text(&hint);
+        }
         let [pitch_row, input] = app.beat_ui.trigger_pitch_bounds.unwrap();
         assert!((label.left() - rename.left()).abs() < 0.1);
         assert!((label.left() - delete.left()).abs() < 0.1);
@@ -3810,7 +3822,7 @@ fn timeline_beat_child_controls_edit_only_the_shared_subtrack_bus() {
         app.track_action_label(TrackAction::Delete),
         "Delete subtrack"
     );
-    assert!(!app.track_action_enabled(TrackAction::Duplicate, &ctx));
+    assert!(app.track_action_enabled(TrackAction::Duplicate, &ctx));
     assert!(app.timeline_beat_child_selected(child));
     assert_eq!(app.instrument_ui.track, Some(child));
     assert_eq!(
@@ -4037,6 +4049,164 @@ fn timeline_subtrack_shortcut_fixture() -> (DawUi, egui::Context, Id, [Id; 3]) {
     shift_frame(&mut app, &ctx, vec![], false);
     assert!(app.beat_subtrack_selected(first) && app.beat_subtrack_selected(ids[1]));
     (app, ctx, parent, ids.try_into().unwrap())
+}
+
+#[test]
+fn track_rename_and_duplicate_shortcuts_target_timeline_beat_subtracks() {
+    let shortcut = |app: &mut DawUi, ctx: &egui::Context, key| {
+        for pressed in [true, false] {
+            frame(
+                app,
+                ctx,
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed,
+                    repeat: false,
+                    modifiers: egui::Modifiers::COMMAND,
+                }],
+            );
+        }
+    };
+    for editor in [false, true] {
+        let (mut app, ctx, parent, row, _) = setup();
+        app.set_view_mode(ViewMode::Timeline, &ctx);
+        app.set_timeline_editor_visible(editor);
+        frame(&mut app, &ctx, vec![]);
+        let point = if editor {
+            app.beat_ui.headers[&row].center()
+        } else {
+            let toggle = app.timeline_beats.disclosure[&parent].center();
+            click(&mut app, &ctx, toggle);
+            app.timeline_beats.rows[&row].1.min + Vec2::new(30.0, 12.0)
+        };
+        click(&mut app, &ctx, point);
+        shortcut(&mut app, &ctx, egui::Key::R);
+        assert!(app.beat_renaming(row));
+        shortcut(&mut app, &ctx, egui::Key::D);
+        assert_eq!(app.session.project.beat(parent).unwrap().subtracks.len(), 1);
+        super::instrument_catalog::key(&mut app, &ctx, egui::Key::Escape, false, false);
+        shortcut(&mut app, &ctx, egui::Key::D);
+        let beat = app.session.project.beat(parent).unwrap();
+        assert_eq!(beat.subtracks.len(), 2);
+        assert_eq!(beat.subtracks[0].id, row);
+        assert_eq!(beat.subtracks[1].name, beat.subtracks[0].name);
+        assert_eq!(app.session.project.tracks.len(), 1);
+    }
+}
+
+#[test]
+fn beat_subtrack_context_menus_edit_the_clicked_row() {
+    let (mut app, ctx, parent, [first, row, last]) = timeline_subtrack_shortcut_fixture();
+    let clip_id = app.session.project.tracks[0].clips[0].id;
+    let mut pattern = BeatPattern::default();
+    pattern.steps.push(daw_core::BeatStep {
+        id: Id::new_v4(),
+        subtrack_id: row,
+        start_tick: 0,
+        velocity: 100,
+    });
+    app.edit(Edit::ReplaceBeatPattern { clip_id, pattern });
+    app.edit(Edit::Beat {
+        track_id: parent,
+        edit: BeatEdit::SetStops {
+            id: row,
+            targets: vec![last],
+        },
+    });
+    frame(&mut app, &ctx, vec![]);
+    let assets = app.session.project.assets.clone();
+    let open = |app: &mut DawUi, id: Id, label: &str| {
+        let pos = app.beat_ui.headers[&id].center();
+        for pressed in [true, false] {
+            frame(
+                app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Secondary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+        }
+        let shapes = frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let text_center = |label: &str| {
+            shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(Rect::from_min_size(text.pos, text.galley.size()).center())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing menu text {label}"))
+        };
+        for action in [
+            TrackAction::Rename,
+            TrackAction::Duplicate,
+            TrackAction::Delete,
+        ] {
+            let hint = toolbars::format_menu_shortcut(&ctx, &action.shortcut().unwrap());
+            text_center(&hint);
+        }
+        text_center(label)
+    };
+    let point = open(&mut app, row, "Rename");
+    click(&mut app, &ctx, point);
+    assert!(app.beat_renaming(row));
+    frame(&mut app, &ctx, vec![egui::Event::Text("Snare".into())]);
+    super::instrument_catalog::key(&mut app, &ctx, egui::Key::Enter, false, false);
+    assert_eq!(
+        app.session.project.beat_subtrack(row).unwrap().1.name,
+        "Snare"
+    );
+
+    let point = open(&mut app, row, "Duplicate");
+    click(&mut app, &ctx, point);
+    let rows = &app.session.project.beat(parent).unwrap().subtracks;
+    let copy = rows[2].id;
+    assert_ne!(copy, row);
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        [first, row, copy, last]
+    );
+    assert_eq!(rows[2].name, rows[1].name);
+    assert_eq!(rows[2].muted, rows[1].muted);
+    assert_eq!(rows[2].soloed, rows[1].soloed);
+    assert_eq!(rows[2].stops, [last]);
+    assert_ne!(rows[2].instrument.main.id, rows[1].instrument.main.id);
+
+    let point = open(&mut app, copy, "Delete");
+    click(&mut app, &ctx, point);
+    let rows = &app.session.project.beat(parent).unwrap().subtracks;
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        [first, row, last]
+    );
+    assert_eq!(app.session.project.assets, assets);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert!(app.session.project.beat_subtrack(copy).is_some());
+
+    let disclosure = app.timeline_beats.disclosure[&parent].center();
+    click(&mut app, &ctx, disclosure);
+    app.set_timeline_editor_visible(true);
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.timeline_beats.rows.is_empty());
+    let point = open(&mut app, row, "Duplicate");
+    click(&mut app, &ctx, point);
+    let rows = &app.session.project.beat(parent).unwrap().subtracks;
+    let editor_copy = rows[2].id;
+    assert_ne!(editor_copy, row);
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        [first, row, editor_copy, copy, last]
+    );
+    assert_eq!(rows[2].name, rows[1].name);
+    assert_eq!(app.session.project.assets, assets);
 }
 
 #[test]
