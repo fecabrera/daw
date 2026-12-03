@@ -3138,9 +3138,11 @@ impl DawUi {
                 button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
             }
             let response = ui.add_enabled(self.file_action_enabled(action), button);
+            let tooltip =
+                toolbars::action_tooltip_text(ui.ctx(), action.label(), action.shortcut());
             let response = response
-                .on_hover_text(self.file_action_tooltip(action, ui.ctx()))
-                .on_disabled_hover_text(self.file_action_tooltip(action, ui.ctx()));
+                .on_hover_text(tooltip.clone())
+                .on_disabled_hover_text(tooltip);
             if response.clicked() {
                 ui.close();
                 self.perform_file_action(action);

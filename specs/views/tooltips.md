@@ -12,7 +12,7 @@ Classify a surface by its behavior, including callers of shared helpers.
 | Type | Required content | Example |
 | --- | --- | --- |
 | Editable parameter: knob, slider, fader, dropdown, numeric input, checkbox or saved choice | Parameter and current formatted value, or just the value when its identity is clear. Retain units and useful source/band identity. | `Gain: −3.0 dB`; `Trigger: Gate`; `Mixed` |
-| Action: button, power, audition, add/remove, disclosure, navigation or reset command | Action name, plus the actual applicable shortcut in parentheses when available. | `Play (Space)`; `Show Timeline (⌘1)`; `Show modulation: Frequency` |
+| Action: button, power, audition, add/remove, disclosure, navigation or reset command | Action name followed by a space and the applicable shortcut, when available. | `Play Space`; `Show Timeline ⌘1`; `Show modulation: Frequency` |
 | Read-only measurement: meter, plot or monitor | Short identity and actual current/held values with units. | `L: −6.0 dBFS · Peak: −2.0 dBFS` |
 | Named object or elided identity | Full current name or path. | Complete source path or track name |
 | Status or unavailable surface | Short current status or reason. | `Analyzing transients`; `Requires a regular layer` |
@@ -55,9 +55,11 @@ parameter. Icon-only controls retain an accessible name.
 
 ## Shared implementation and lifecycle
 
-`unit-ui::tooltips` owns small parameter/action text builders. DAW action owners
-format shortcuts through `toolbars::action_tooltip` and
-`format_menu_shortcut`. Native adapters use the same action metadata.
+`unit-ui::tooltips` owns small parameter/action text builders. Use
+`toolbars::action_tooltip_text` for egui action tooltips. On macOS, the
+shortcut reuses `menu_shortcut_text`. Keep the label in the normal tooltip
+style. Native adapters use the same action
+metadata and the plain string from `toolbars::action_tooltip`.
 `menus::Dropdown` exposes its selected caption as a value tooltip. Shared bodies
 remain the single rendering path for built-in and standalone effects.
 

@@ -397,7 +397,7 @@ pub(super) fn toggle_with_surface_tooltip(
     ui: &mut Ui,
     icon: Lucide,
     name: &str,
-    tooltip: &str,
+    tooltip: impl Into<egui::WidgetText>,
     selected: bool,
     size: Vec2,
     active_colors: (Color32, Color32),
@@ -454,7 +454,7 @@ pub(super) fn toggle_image_with_surface_tooltip(
 fn toggle_painted_with_surface_tooltip(
     ui: &mut Ui,
     name: &str,
-    tooltip: &str,
+    tooltip: impl Into<egui::WidgetText>,
     selected: bool,
     size: Vec2,
     active_colors: (Color32, Color32),

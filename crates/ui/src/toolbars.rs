@@ -5,31 +5,51 @@ pub const CONTROL_HEIGHT: f32 = 22.0;
 pub(super) const SLIDER_RAIL_HEIGHT: f32 = 4.0;
 pub const HEIGHT: f32 = CONTROL_HEIGHT + 2.0 * theme::TOOLBAR_PADDING as f32;
 
-/// Menu shortcuts use Command's symbol on macOS even when other modifier glyphs are absent.
+/// Format macOS shortcut hints in native modifier order.
 pub fn format_menu_shortcut(ctx: &egui::Context, shortcut: &egui::KeyboardShortcut) -> String {
-    if ctx.os().is_mac() {
-        shortcut.format(
-            &egui::ModifierNames {
-                is_short: true,
-                mac_cmd: "⌘",
-                ctrl: "Ctrl+",
-                shift: "Shift+",
-                alt: "Alt+",
-                mac_alt: "Option+",
-                concat: "",
-            },
-            true,
-        )
-    } else {
-        ctx.format_shortcut(shortcut)
+    if !ctx.os().is_mac() {
+        return ctx.format_shortcut(shortcut);
     }
+    let modifiers = shortcut.modifiers;
+    let symbols = egui::ModifierNames::SYMBOLS;
+    let mut text = String::new();
+    for (pressed, symbol) in [
+        (modifiers.ctrl, symbols.ctrl),
+        (modifiers.alt, symbols.mac_alt),
+        (modifiers.shift, symbols.shift),
+        (modifiers.mac_cmd || modifiers.command, symbols.mac_cmd),
+    ] {
+        if pressed {
+            text.push_str(symbol);
+        }
+    }
+    use egui::Key;
+    text.push_str(match shortcut.logical_key {
+        // SoundDesk treats both egui keys as the Mac key labeled Delete.
+        Key::Delete | Key::Backspace => "⌫",
+        Key::Escape => "⎋",
+        Key::Enter => "⏎",
+        Key::Tab => "⇥",
+        Key::ArrowLeft => "←",
+        Key::ArrowRight => "→",
+        Key::ArrowUp => "↑",
+        Key::ArrowDown => "↓",
+        Key::Home => "↖",
+        Key::End => "↘",
+        Key::PageUp => "⇞",
+        Key::PageDown => "⇟",
+        key => key.symbol_or_name(),
+    });
+    text
 }
 
-/// Keep shortcut letters in Outfit and size Command's fallback glyph to match them.
+/// Style the shortcut column separately from the action label on macOS.
 pub fn menu_shortcut_text(ctx: &egui::Context, shortcut: &egui::KeyboardShortcut) -> RichText {
     let text = RichText::new(format_menu_shortcut(ctx, shortcut));
     if ctx.os().is_mac() {
+        let palette = theme::palette(ctx);
         text.family(fonts::menu_shortcut_family())
+            .color(theme::blend(palette.panel, palette.secondary, 88))
     } else {
         text
     }
@@ -205,7 +225,7 @@ pub(super) fn track_size(ui: &mut Ui, size: &mut f32) -> egui::Response {
     response
 }
 
-/// Text only: callers retain ownership of action dispatch and keyboard bindings.
+/// Plain text for native tooltip APIs.
 pub fn action_tooltip(
     ctx: &egui::Context,
     name: &str,
@@ -213,4 +233,29 @@ pub fn action_tooltip(
 ) -> String {
     let formatted = shortcut.map(|shortcut| format_menu_shortcut(ctx, &shortcut));
     daw_unit_ui::tooltips::action(name, formatted.as_deref())
+}
+
+/// Keep the action name in the tooltip font and reuse the menu hint for its shortcut.
+pub(super) fn action_tooltip_text(
+    ctx: &egui::Context,
+    name: &str,
+    shortcut: Option<egui::KeyboardShortcut>,
+) -> egui::WidgetText {
+    let Some(shortcut) = shortcut.filter(|_| ctx.os().is_mac()) else {
+        return action_tooltip(ctx, name, shortcut).into();
+    };
+    let style = ctx.global_style();
+    let mut job = egui::text::LayoutJob::default();
+    for part in [
+        RichText::new(format!("{name} ")),
+        menu_shortcut_text(ctx, &shortcut),
+    ] {
+        part.append_to(
+            &mut job,
+            &style,
+            egui::FontSelection::Default,
+            egui::Align::Center,
+        );
+    }
+    job.into()
 }

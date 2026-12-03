@@ -287,16 +287,22 @@ pub(super) fn show(
 ) -> Buttons {
     let size = Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE);
     let foreground = egui::Color32::WHITE;
+    let play_label = if playing { "Pause" } else { "Play" };
+    let play_tooltip = crate::toolbars::action_tooltip_text(
+        ui.ctx(),
+        play_label,
+        Some(egui::KeyboardShortcut::new(
+            egui::Modifiers::NONE,
+            egui::Key::Space,
+        )),
+    );
     let play = ui
         .add_enabled_ui(can_play, |ui| {
             icons::toggle_with_surface_tooltip(
                 ui,
                 icons::Lucide::Play,
-                if playing { "Pause" } else { "Play" },
-                &daw_unit_ui::tooltips::action(
-                    if playing { "Pause" } else { "Play" },
-                    Some("Space"),
-                ),
+                play_label,
+                play_tooltip,
                 playing,
                 size,
                 (PLAY_FILL, foreground),

@@ -12,6 +12,9 @@ plugin editors use the same formats.
 | Status | A short status or reason |
 | Graph handle | Its current values |
 
+Tooltips show the action name followed by the shortcut, as in `Show Timeline ⌘1`.
+On macOS, the shortcut uses the same symbols, font, and color as menu shortcuts.
+
 Knob tooltips stay visible during a drag and follow the value. Release ends the
 drag tooltip. Use the relevant control guide for gestures, limits and defaults.
 

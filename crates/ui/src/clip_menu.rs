@@ -273,13 +273,13 @@ impl DawUi {
                 }
                 let response =
                     ui.add_enabled(self.clip_menu_enabled_for(action, target, ui.ctx()), button);
-                let tooltip = toolbars::action_tooltip(
+                let tooltip = toolbars::action_tooltip_text(
                     ui.ctx(),
                     self.clip_menu_label_for(action, target),
                     action.shortcut(),
                 );
                 let response = response
-                    .on_hover_text(&tooltip)
+                    .on_hover_text(tooltip.clone())
                     .on_disabled_hover_text(tooltip);
                 if response.clicked() {
                     self.perform_clip_menu_action_for(action, target, ui.ctx());

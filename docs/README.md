@@ -11,6 +11,10 @@ On macOS, choose **SoundDesk > About SoundDesk** to see the app version,
 copyright, and license. The app bundle includes the full license and
 third-party notices.
 
+On macOS, menu shortcut hints use the system font and a subtler color than
+the action labels. Symbols appear together, as in `⇧⌘B` for Shift-Command-B
+and `⌘⌫` for Command-Delete.
+
 Open a layer submenu to choose its modulation sources.
 
 On Windows and Linux, open the application menu for File, Edit, Clip, Track,

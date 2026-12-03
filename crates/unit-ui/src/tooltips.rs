@@ -10,7 +10,7 @@ pub fn parameter(name: &str, value: impl std::fmt::Display) -> String {
 /// An action and its already platform-formatted, registered shortcut.
 pub fn action(name: &str, shortcut: Option<&str>) -> String {
     match shortcut.filter(|s| !s.is_empty()) {
-        Some(shortcut) => format!("{name} ({shortcut})"),
+        Some(shortcut) => format!("{name} {shortcut}"),
         None => name.to_owned(),
     }
 }
@@ -82,7 +82,7 @@ mod tests {
         }]);
         assert!(events.iter().any(|e| matches!(e,egui::output::OutputEvent::ValueChanged(info) if info.label.as_deref()==Some("Gain"))));
         assert!(value > -3.0);
-        assert_eq!(action("Play", Some("Space")), "Play (Space)");
+        assert_eq!(action("Play", Some("Space")), "Play Space");
         assert_eq!(parameter("", "−∞ dB"), "−∞ dB");
     }
 }

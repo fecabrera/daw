@@ -15,6 +15,37 @@ pub fn numeric(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("Numeric".into()))
 }
 
+#[cfg(target_os = "macos")]
+fn macos_menu_fonts() -> &'static [(&'static str, std::sync::Arc<FontData>)] {
+    use std::sync::{Arc, OnceLock};
+
+    static FONTS: OnceLock<Vec<(&str, Arc<FontData>)>> = OnceLock::new();
+    FONTS.get_or_init(|| {
+        // Read the installed system face at runtime. Older macOS releases hide its file.
+        let system = [
+            "/System/Library/Fonts/SFNS.ttf",
+            "/System/Library/Fonts/.SFNS.ttf",
+        ]
+        .into_iter()
+        .find_map(|path| std::fs::read(path).ok())
+        .map(FontData::from_owned);
+        // Core Text uses the Lucida Grande UI face for Tab and Page Up/Down.
+        let menu_symbols = std::fs::read("/System/Library/Fonts/LucidaGrande.ttc")
+            .ok()
+            .map(|bytes| FontData {
+                index: 2,
+                ..FontData::from_owned(bytes)
+            });
+        [
+            ("macOS System", system),
+            ("macOS Menu Symbols", menu_symbols),
+        ]
+        .into_iter()
+        .filter_map(|(name, data)| data.map(|data| (name, data.into())))
+        .collect()
+    })
+}
+
 /// Set the shared UI font. Keep egui's fallbacks for symbols absent from Outfit.
 pub fn configure(ctx: &Context) {
     let mut fonts = FontDefinitions::default();
@@ -58,8 +89,7 @@ pub fn configure(ctx: &Context) {
     fonts
         .families
         .insert(FontFamily::Name("Outfit Semibold".into()), semibold_family);
-    // Outfit has no Command glyph. Give menu shortcuts their own smaller fallback,
-    // while leaving letters and symbols elsewhere in the UI unchanged.
+    // Keep a sized Command fallback for contexts that cannot load the system face.
     let mut command_font = (*fonts.font_data["emoji-icon-font"]).clone();
     command_font.tweak.scale = 0.72;
     fonts
@@ -70,6 +100,11 @@ pub fn configure(ctx: &Context) {
         if font == "emoji-icon-font" {
             *font = "Menu Command".into();
         }
+    }
+    #[cfg(target_os = "macos")]
+    for &(name, ref font) in macos_menu_fonts().iter().rev() {
+        fonts.font_data.insert(name.into(), font.clone());
+        shortcut_family.insert(0, name.into());
     }
     fonts
         .families
@@ -139,7 +174,8 @@ mod tests {
     }
 
     #[test]
-    fn menu_command_matches_letter_height_and_alignment_without_changing_letters() {
+    #[cfg(not(target_os = "macos"))]
+    fn menu_fallback_command_matches_outfit_letters() {
         for pixels_per_point in [1.0, 1.5, 2.0] {
             let ctx = Context::default();
             configure(&ctx);
@@ -189,5 +225,36 @@ mod tests {
             });
             output.textures_delta.clear();
         }
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn menu_hints_draw_text_and_command_with_the_system_font() {
+        let ctx = Context::default();
+        configure(&ctx);
+        let mut output = ctx.run_ui(Default::default(), |ui| {
+            ctx.fonts(|fonts| {
+                let families = &fonts.definitions().families;
+                assert_eq!(families[&menu_shortcut_family()][0], "macOS System");
+                assert_eq!(families[&menu_shortcut_family()][1], "macOS Menu Symbols");
+                assert_eq!(families[&FontFamily::Proportional][0], "Outfit");
+            });
+            let symbols = "⌃⌥⇧⌘⌫⎋⏎⇥←→↑↓↖↘⇞⇟A";
+            let font = FontId::new(13.0, menu_shortcut_family());
+            ctx.fonts_mut(|fonts| assert!(fonts.has_glyphs(&font, symbols)));
+            let hint = ui
+                .painter()
+                .layout_no_wrap(symbols.into(), font, egui::Color32::WHITE);
+            for glyph in &hint.rows[0].glyphs {
+                assert!(glyph.uv_rect.size.x > 0.0);
+                if !"⇥⇞⇟".contains(glyph.chr) {
+                    assert_eq!(
+                        glyph.font_face_ascent,
+                        hint.rows[0].glyphs[0].font_face_ascent
+                    );
+                }
+            }
+        });
+        output.textures_delta.clear();
     }
 }

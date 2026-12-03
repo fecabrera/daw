@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use the macOS system font and a subtler text color for menu shortcut hints.
+  Show shortcuts with native symbols such as `⇧⌘B` and `⌘⌫`, and reuse the
+  same styling for shortcuts in tooltips. Show tooltip shortcuts without
+  parentheses, as in `Show Timeline ⌘1`.
+
 ### Fixed
 
 - Restored Timeline drag gestures for trimming, looping, and stretching beat

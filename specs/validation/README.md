@@ -16,6 +16,43 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## macOS menu shortcut hints, 2026-12-03
+
+Core Text reported the same installed SF font for standard UI and menu items.
+The font test verified that macOS shortcut letters and the Command symbol
+render from the same face. The menu test passed for seven menu surfaces in
+Dark, Light, and Mist with macOS, Windows, and Linux formatting. It checked
+the shortcut color and font in the rendered text. Debug and release workspace
+runs each passed 3,949 tests and doctests, ignored 25, and excluded 22 native
+Audio Unit registration tests. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+Formatting and strict workspace Clippy passed. `sh tools/package_macos.sh
+debug --local` rebuilt the app and macOS signature verification passed.
+A manual visual check of the running desktop app remains open.
+
+The shortcut symbol follow-up verified `⇧⌘B`-style combinations without
+separators, including `⌘⌫` in the Track menu and context menu. It checked
+modifier order, navigation glyphs, and the literal Plus key. The font test
+verified display coverage for the mapped symbols, including the installed
+Lucida Grande UI fallback for Tab and Page Up/Down. Debug and release workspace
+runs each passed 3,950 tests and doctests, ignored 25, and excluded the same
+22 native registration tests. Formatting, strict Clippy, and the local macOS
+bundle signature check passed again.
+
+The tooltip regression test hovered the Timeline view button and checked
+the rendered `Show Timeline (⌘1)` tooltip. Only the shortcut uses the menu
+hint font and color. The action name and parentheses retain the normal
+tooltip font. Debug and release workspace runs each passed 3,951 tests and
+doctests, ignored 25, and excluded the same 22 native registration tests.
+Formatting, strict Clippy, and the local macOS bundle signature check passed.
+
+The tooltip spacing follow-up checks that the Timeline button renders
+`Show Timeline ⌘1` with the shared macOS hint style and no parentheses. The
+plain-text tooltip test checks `Play Space`. Both passed. Debug and release
+workspace runs each passed 3,951 tests and doctests, ignored 25, and excluded
+22 native registration tests. Formatting, strict Clippy, and the rebuilt
+macOS bundle signature check passed.
+
 ## Unselected MIDI track zoom, 2026-12-03
 
 The Timeline piano roll regression test passed with a clip deselected from
