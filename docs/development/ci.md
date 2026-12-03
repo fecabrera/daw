@@ -38,7 +38,7 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Create a draft release
 
-Open **Actions > Draft release > Run workflow**. Enter the numeric run ID
+Open **Actions > [Draft release](../../.github/workflows/draft-release.yml) > Run workflow**. Enter the numeric run ID
 from a completed, successful **Test and build** run in the same repository.
 Select a push or manual build whose three desktop downloads are still available.
 
@@ -51,15 +51,20 @@ it with `v` to form the release tag. Older builds without `APP_VERSION` remain
 available for download during artifact retention. To draft a release, select
 a build from a commit that includes the version file.
 
-The workflow verifies the SHA-256 digest of each desktop artifact. The
-draft attaches the Windows x64 ZIP, macOS arm64 DMG, and Linux x64 tarball
-from the selected run. Older runs can supply the Linux ZIP. The workflow
-also attaches `SoundDesk-v<VERSION>-source.tar.gz` containing the tracked
-source from the build commit. The desktop packages carry the corresponding
+The workflow verifies the SHA-256 digest of each desktop artifact and uploads
+these three files, with `vX.X.X` replaced by the release tag.
+
+- `SoundDesk-vX.X.X-windows-x86_64.zip`
+- `SoundDesk-vX.X.X-linux-x86_64.tar.gz`
+- `SoundDesk-vX.X.X-macos-arm64.dmg`
+
+The selected build must provide a Linux tarball. If the run only provides
+a Linux ZIP, select a newer build. The desktop packages carry the corresponding
 source and relinking materials described above.
 
 The draft links back to its build. A maintainer reviews and publishes it
-under **Releases**.
+under **Releases**. GitHub adds **Source code (zip)** and **Source code (tar.gz)**
+from the release tag.
 [Standalone plugin previews](plugins.md#ci-builds) use
 their separate build workflow.
 

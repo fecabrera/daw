@@ -35,8 +35,10 @@ again before publishing. Preserve app identities, source receipts and tracked-so
 The [manual draft workflow](../../.github/workflows/draft-release.yml)
 verifies the selected run and reads `APP_VERSION` from its commit as data.
 A successful build with all three available, verified artifacts can create
-a draft with tag `v<version>`. Attach the Linux tarball or the ZIP from an
-older run. Attach a tracked-source tarball from the build commit.
+a draft with tag `v<version>`. Include the tag in each desktop asset name.
+Require a Windows x86-64 ZIP, Linux x86-64 tarball and macOS arm64 DMG.
+Upload the three desktop packages. GitHub generates the source ZIP and tarball
+from the release tag, which must identify the selected build's commit.
 A conflicting tag, an existing release or a
 missing or invalid version stops the operation. The workflow leaves
 publication to the maintainer. Preview builds at the same version remain

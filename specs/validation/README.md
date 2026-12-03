@@ -9,19 +9,33 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
-| Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Draft release asset names and source archives, 2026-12-02
+
+Workflow YAML and Bash syntax checks passed. Sixteen mocked cases verified
+the five upload arguments, desktop artifact digests, both source downloads
+from the selected commit, and draft creation only after validation. Failure
+cases covered ZIP-only Linux runs and failed or corrupt source downloads.
+Hosted asset uploads and GitHub's stored filenames remain unverified.
+
+A follow-up removed the two custom source uploads. Twelve mocked cases passed.
+They verified that the workflow attaches only the three versioned desktop
+packages and targets the selected build's commit. GitHub generates both
+source archives from the release tag. No hosted release was created for this check.
+
 ## Standalone draft release and Linux tarball, 2026-12-02
 
 The manual Draft release workflow reads assets from the selected successful
 build. It attaches a tracked-source tarball from that build's commit.
-New Linux desktop builds produce `.tar.gz`; earlier builds can still supply
-a Linux ZIP.
+New Linux desktop builds produced `.tar.gz` and the workflow accepted older
+Linux ZIPs at the time of this check. The asset naming update above requires
+a Linux tarball.
 
 The POSIX packaging fixtures passed, including the Linux executable mode,
 source receipt and previous-package preservation checks. All six source
