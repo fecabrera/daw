@@ -591,8 +591,8 @@ impl TrackAction {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Group => "Group selected tracks",
-            Self::Ungroup => "Ungroup tracks",
+            Self::Group => "Group",
+            Self::Ungroup => "Ungroup",
             Self::Add => "Add audio track",
             Self::AddMidi => "Add MIDI track",
             Self::AddBeat => "Add beat track",
@@ -601,10 +601,10 @@ impl TrackAction {
             Self::AddSubtrack => "Add subtrack",
             Self::Mute => "Mute",
             Self::Solo => "Solo",
-            Self::Rename => "Rename track",
-            Self::Duplicate => "Duplicate track",
-            Self::Bounce => "Bounce tracks",
-            Self::Delete => "Delete track",
+            Self::Rename => "Rename",
+            Self::Duplicate => "Duplicate",
+            Self::Bounce => "Bounce",
+            Self::Delete => "Delete",
         }
     }
 
@@ -4707,7 +4707,7 @@ impl DawUi {
                         icons::panel_button(
                             ui,
                             icons::Lucide::CopyPlus,
-                            self.track_action_label(TrackAction::Duplicate),
+                            self.duplicate_track_tooltip(),
                             true,
                             theme::palette(ui.ctx()).text,
                         )

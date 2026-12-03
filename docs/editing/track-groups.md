@@ -9,7 +9,7 @@ Choose **Add group** from the Track menubar, the Tracks Plus menu or its blank-s
 To group existing tracks:
 
 1. Select track headers. Shift-click or Command/Ctrl-click toggles selection.
-2. Choose **Track > Group selected tracks**, press Command+G on macOS or Ctrl+G on Windows/Linux, or use the track context menu.
+2. Choose **Track > Group**, press Command+G on macOS or Ctrl+G on Windows/Linux, or use the track context menu.
 3. Use the borderless arrow beside the group name to hide or show its children in Timeline, Instrument, and Mixer. Hidden tracks continue to play.
 
 In Timeline, child track panels sit inside their group with a left margin that increases for the first three nesting levels. The group panel encloses all visible children. Selection uses background highlights without an outline. Their right edges line up, and the last child shares the group's bottom border. Nested groups use the same layout.
@@ -54,7 +54,7 @@ Group Mute silences the normal group output while group and child sends keep run
 
 ## Ungroup, duplicate, and delete
 
-Select one group and choose **Ungroup tracks**, or press Command+Shift+G on macOS or Ctrl+Shift+G on Windows/Linux, to remove its bus and keep its children. The children move to the group's parent. The removed group's gain, pan, Mute, Solo, and effects stop affecting the sound.
+Select one group and choose **Ungroup**, or press Command+Shift+G on macOS or Ctrl+Shift+G on Windows/Linux, to remove its bus and keep its children. The children move to the group's parent. The removed group's gain, pan, Mute, Solo, and effects stop affecting the sound.
 
 Duplicate copies the group structure, instruments, and settings into new tracks. As with ordinary track duplication, the copied tracks start without clips. Delete removes the group and its complete subtree. Selecting both a group and a child does not duplicate or delete the child twice.
 
@@ -65,10 +65,13 @@ These edits support [undo and redo](undo-redo.md). Group membership, settings, e
 The Track menu separates its actions into six groups:
 
 - Add audio track, Add MIDI track, Add beat track.
-- Add group, Add subtrack.
-- Rename track, Duplicate track.
-- Group selected tracks, Ungroup tracks.
+- Add group, Add Return, Add subtrack.
+- Rename, Duplicate, Bounce.
+- Group, Ungroup.
 - Mute, Solo.
-- Delete track.
+- Delete.
 
-In Timeline and Mixer, right-click a track for three groups: Rename/Duplicate, Group/Ungroup, then Delete. A separator marks each group. These commands use the existing track selection and shortcuts. Beat-track menus also offer **Add subtrack** for the beat you right-clicked.
+In Timeline and Mixer, right-click a track to open its context menu. It groups
+Rename, Duplicate, and Bounce first, then Group and Ungroup, then Delete.
+These commands use the existing track selection and shortcuts. Beat-track
+menus also offer **Add subtrack** for the beat you right-clicked.

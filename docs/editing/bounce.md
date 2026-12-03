@@ -21,7 +21,7 @@ The clip starts at the first selected clip. Unselected clips stay enabled.
 ## Bounce selected tracks
 
 1. Select one or more Audio, MIDI, Beat parent or Group tracks.
-2. Choose **Track > Bounce tracks**, use the track context menu, or press
+2. Choose **Track > Bounce**, use the track context menu, or press
    Shift+Command+B on macOS or Shift+Ctrl+B on Windows/Linux.
 3. Wait for the Bounce progress dialog.
 

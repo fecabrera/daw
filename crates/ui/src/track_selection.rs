@@ -379,7 +379,7 @@ impl DawUi {
             if action.starts_menu_group() {
                 crate::menus::separator(ui);
             }
-            let button = action.menu_button(ui.ctx(), self.track_action_label(action));
+            let button = action.menu_button(ui.ctx(), action.label());
             let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 self.perform_track_action(action, ui.ctx());
@@ -465,40 +465,26 @@ impl DawUi {
         }
     }
 
-    pub fn track_action_label(&self, action: TrackAction) -> &'static str {
+    pub(super) fn duplicate_track_tooltip(&self) -> &'static str {
         if self.view_mode == ViewMode::Timeline && self.selected_beat_subtrack().is_some() {
-            match action {
-                TrackAction::Rename => return "Rename subtrack",
-                TrackAction::Duplicate if self.selected_beat_subtrack_count() > 1 => {
-                    return "Duplicate selected subtracks";
-                }
-                TrackAction::Duplicate => return "Duplicate subtrack",
-                _ => {}
-            }
-        }
-        if action == TrackAction::Delete && self.beat_subtrack_delete_parent().is_some() {
             return if self.selected_beat_subtrack_count() > 1 {
-                "Delete selected subtracks"
+                "Duplicate selected subtracks"
             } else {
-                "Delete subtrack"
+                "Duplicate subtrack"
             };
         }
-        if matches!(action, TrackAction::Delete | TrackAction::Duplicate)
-            && self
-                .session
-                .project
-                .tracks
-                .iter()
-                .filter(|track| self.track_selected(track.id))
-                .count()
-                > 1
+        if self
+            .session
+            .project
+            .tracks
+            .iter()
+            .filter(|track| self.track_selected(track.id))
+            .count()
+            > 1
         {
-            match action {
-                TrackAction::Duplicate => "Duplicate selected tracks",
-                _ => "Delete selected tracks",
-            }
+            "Duplicate selected tracks"
         } else {
-            action.label()
+            "Duplicate track"
         }
     }
 
@@ -714,7 +700,7 @@ impl DawUi {
             if index > 0 && action.starts_menu_group() {
                 crate::menus::separator(ui);
             }
-            let button = action.menu_button(ui.ctx(), self.track_action_label(action));
+            let button = action.menu_button(ui.ctx(), action.label());
             let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 ui.close();

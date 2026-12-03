@@ -1869,7 +1869,6 @@ fn instrument_track_rename_shortcut_uses_native_and_keyboard_dispatch() {
         let (mut app, ctx, layers) = layer_header_fixture();
         app.instrument_ui.select_layer(layers[1].id);
         let original = app.session.project.clone();
-        assert_eq!(app.track_action_label(TrackAction::Rename), "Rename track");
         if native {
             app.perform_track_action(TrackAction::Rename, &ctx);
         } else {
@@ -1899,7 +1898,6 @@ fn instrument_command_delete_targets_track_with_selected_layers() {
     for native in [false, true] {
         let (mut app, ctx, layers) = layer_header_fixture();
         app.instrument_ui.select_layer(layers[1].id);
-        assert_eq!(app.track_action_label(TrackAction::Delete), "Delete track");
         let before = app.session.project.clone();
         if native {
             app.perform_track_action(TrackAction::Delete, &ctx);

@@ -837,9 +837,6 @@ impl NativeMenu {
                     &ui.clip_menu_action_tooltip(*action, ctx),
                 )));
             }
-            if let MenuAction::Track(action) = action {
-                item.setTitle(&NSString::from_str(ui.track_action_label(*action)));
-            }
             if let MenuAction::Transport(action, _) = action {
                 item.setTitle(&NSString::from_str(ui.transport_action_label(*action)));
                 item.setState(if ui.transport_action_selected(*action) {

@@ -347,7 +347,7 @@ fn send_context_menu_changes_the_tap_without_opening_the_track_menu() {
     assert!(
         !shapes
             .iter()
-            .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Rename track"))
+            .any(|s| matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Rename"))
     );
     frame(
         &mut app,

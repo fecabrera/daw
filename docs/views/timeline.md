@@ -110,7 +110,7 @@ Use the **Track height** slider between Fit all clips and horizontal zoom to cho
 The Tracks header’s Add track (Plus) button opens a dropdown with **Add audio track**, **Add MIDI track**, and **Add beat track**. Choose an item to create and select a new empty track. Opening or dismissing the menu does not add a track.
 
 Use **Track > Add Return** to add a [Return bus](../editing/track-sends.md).
-Use **Track > Bounce tracks** to [render selected tracks](../editing/bounce.md).
+Use **Track > Bounce** to [render selected tracks](../editing/bounce.md).
 
 The Add track and Duplicate track buttons stay available when another pane or non-text control has focus. Duplicate still requires a selected track. Text entry, jobs, dialogs, active gestures, and loss of window focus retain their guards.
 
@@ -513,7 +513,7 @@ its visibility while you switch views during the app session.
 
 ## Track groups
 
-Select track headers and choose **Track > Group selected tracks** to create a shared processing bus. Group and Master labels align left. Use the borderless group arrow to hide or show children. Drag tracks into a group, or move the complete group from its name or blank header area. See [Track groups](../editing/track-groups.md) for routing, shared effects, and Ungroup.
+Select track headers and choose **Track > Group** to create a shared processing bus. Group and Master labels align left. Use the borderless group arrow to hide or show children. Drag tracks into a group, or move the complete group from its name or blank header area. See [Track groups](../editing/track-groups.md) for routing, shared effects, and Ungroup.
 
 ## Add effects
 

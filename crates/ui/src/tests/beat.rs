@@ -3818,10 +3818,6 @@ fn timeline_beat_child_controls_edit_only_the_shared_subtrack_bus() {
     assert!(!app.track_selected(parent));
     assert!(app.selected_tracks.is_empty());
     assert!(app.track_action_enabled(TrackAction::Delete, &ctx));
-    assert_eq!(
-        app.track_action_label(TrackAction::Delete),
-        "Delete subtrack"
-    );
     assert!(app.track_action_enabled(TrackAction::Duplicate, &ctx));
     assert!(app.timeline_beat_child_selected(child));
     assert_eq!(app.instrument_ui.track, Some(child));
@@ -3905,10 +3901,7 @@ fn command_delete_removes_selected_subtracks_from_timeline_and_beat_editor() {
         assert!(app.beat_subtrack_selected(first) && app.beat_subtrack_selected(third_id));
         assert!(!app.track_selected(parent));
         assert_eq!(app.selected_clip, Some(clip));
-        assert_eq!(
-            app.track_action_label(TrackAction::Delete),
-            "Delete selected subtracks"
-        );
+        assert!(app.track_action_enabled(TrackAction::Delete, &ctx));
         let before = app.session.project.clone();
         frame(
             &mut app,

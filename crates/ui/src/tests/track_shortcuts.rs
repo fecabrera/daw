@@ -737,20 +737,33 @@ fn both_track_menus_open_rename_on_release_and_show_its_shortcut() {
             } else {
                 menu_frame(&mut app, &ctx, vec![], true).shapes
             };
+            for (action, label) in [
+                (TrackAction::Rename, "Rename"),
+                (TrackAction::Duplicate, "Duplicate"),
+                (TrackAction::Bounce, "Bounce"),
+                (TrackAction::Group, "Group"),
+                (TrackAction::Ungroup, "Ungroup"),
+                (TrackAction::Delete, "Delete"),
+            ] {
+                let shortcut = toolbars::format_menu_shortcut(&ctx, &action.shortcut().unwrap());
+                for expected in [label, shortcut.as_str()] {
+                    assert!(
+                        shapes.iter().any(|shape| matches!(&shape.shape,
+                            egui::Shape::Text(text) if text.galley.text() == expected
+                        )),
+                        "Missing Track menu text {expected}"
+                    );
+                }
+            }
             let point = shapes
                 .iter()
                 .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == "Rename track" => {
+                    egui::Shape::Text(text) if text.galley.text() == "Rename" => {
                         Some(text.pos + text.galley.size() * 0.5)
                     }
                     _ => None,
                 })
                 .unwrap();
-            let shortcut =
-                toolbars::format_menu_shortcut(&ctx, &TrackAction::Rename.shortcut().unwrap());
-            assert!(shapes.iter().any(|shape| matches!(&shape.shape,
-                egui::Shape::Text(text) if text.galley.text() == shortcut
-            )));
             let press = vec![egui::Event::PointerMoved(point), button(point, true)];
             if contextual {
                 frame(&mut app, &ctx, press);
@@ -828,14 +841,8 @@ fn add_track_menu_item_is_first_and_works_without_a_selection() {
         .iter()
         .filter_map(|shape| match &shape.shape {
             egui::Shape::Text(text)
-                if [
-                    "Add audio track",
-                    "Mute",
-                    "Solo",
-                    "Duplicate track",
-                    "Delete track",
-                ]
-                .contains(&text.galley.text()) =>
+                if ["Add audio track", "Mute", "Solo", "Duplicate", "Delete"]
+                    .contains(&text.galley.text()) =>
             {
                 Some((
                     text.galley.text().to_owned(),
@@ -850,13 +857,7 @@ fn add_track_menu_item_is_first_and_works_without_a_selection() {
             .iter()
             .map(|(text, _)| text.as_str())
             .collect::<Vec<_>>(),
-        [
-            "Add audio track",
-            "Duplicate track",
-            "Mute",
-            "Solo",
-            "Delete track"
-        ]
+        ["Add audio track", "Duplicate", "Mute", "Solo", "Delete"]
     );
     assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::LineSegment { points, .. }
@@ -937,15 +938,10 @@ fn track_context_menu_preserves_groups_and_deletes_only_the_target_selection_on_
         assert_eq!(app.selected_tracks, expected);
         assert_eq!(format!("{:?}", app.session.project), before);
         assert!(!app.dirty && !app.sync_needed);
-        let label = if group {
-            "Delete selected tracks"
-        } else {
-            "Delete track"
-        };
         let point = shapes
             .iter()
             .find_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if text.galley.text() == label => {
+                egui::Shape::Text(text) if text.galley.text() == "Delete" => {
                     Some(text.pos + text.galley.size() * 0.5)
                 }
                 _ => None,
@@ -1096,12 +1092,6 @@ fn track_menu_deletes_single_or_multiple_tracks_through_the_shared_action() {
                 egui::Key::Delete,
             ))
         );
-        let label = if group {
-            "Delete selected tracks"
-        } else {
-            "Delete track"
-        };
-        assert_eq!(app.track_action_label(TrackAction::Delete), label);
         let text_point = |label: &str| {
             output
                 .shapes
@@ -1114,7 +1104,7 @@ fn track_menu_deletes_single_or_multiple_tracks_through_the_shared_action() {
                 })
                 .expect("track menu label")
         };
-        let point = text_point(label);
+        let point = text_point("Delete");
         let solo = text_point("Solo");
         assert!(point.y > solo.y);
         assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
@@ -1176,7 +1166,7 @@ fn both_track_menus_duplicate_settings_without_clips_and_select_the_copies() {
             } else {
                 "Duplicate track"
             };
-            assert_eq!(app.track_action_label(TrackAction::Duplicate), label);
+            assert_eq!(app.duplicate_track_tooltip(), label);
             let shortcut = TrackAction::Duplicate.shortcut().unwrap();
             let hint = toolbars::format_menu_shortcut(&ctx, &shortcut);
             assert!(shapes.iter().any(|shape| matches!(
@@ -1185,7 +1175,7 @@ fn both_track_menus_duplicate_settings_without_clips_and_select_the_copies() {
             let point = shapes
                 .iter()
                 .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == label => {
+                    egui::Shape::Text(text) if text.galley.text() == "Duplicate" => {
                         Some(text.pos + text.galley.size() * 0.5)
                     }
                     _ => None,

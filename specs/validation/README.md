@@ -16,6 +16,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Short Track menu labels, 2026-12-03
+
+The Track menu tests verify the six short labels and their shortcut hints
+in the Track menu and the Timeline and Mixer context menus. Single and
+multiple selections retain the same actions.
+
+Debug and release workspace suites each passed 3,960 tests and doctests,
+with 25 ignored and 22 native Audio Unit tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native menu interaction remains unverified.
+
 ## Beat subtrack context menus, 2026-12-03
 
 The egui tests verify the short Timeline labels, the Beat Editor action
