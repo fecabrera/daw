@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Fill the Add Effects submenu with full-width rows when a long effect name expands it.
+- Fill shared popup menus with full-width rows when a long label widens them, including Add Effects and Change Return.
 - Keep controls and clips at normal brightness while a drag is pending.
   Start dimming after the pointer crosses the drag threshold and clear it on release or cancellation.
   This applies to chord clicks, clip edges, the editor divider, and other drag controls.

@@ -76,7 +76,7 @@ Custom icon-button action dropdowns use `Dropdown::show_from_button`. Retain the
 
 `menus::popup_style`, its Small-text variant `menus::small_popup_style`, and `menus::layout` also serve nested submenus. Scope these changes to popup contents; do not change button padding or text globally.
 
-Measure application submenus from the minimum content width on egui's sizing pass. Use the measured content width on the visible pass so shorter rows share the highlight and hit area of longer rows.
+The shared layout uses the caller's width as a minimum on egui's sizing pass. On visible passes, it also uses the measured content width so shorter rows share the highlight and hit area of longer rows. Every popup using the shared layout inherits this behavior.
 
 ## Windows and Linux application menu
 

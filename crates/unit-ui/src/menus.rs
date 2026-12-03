@@ -117,9 +117,17 @@ pub fn checked_button(
     row.response
 }
 
-/// Fill every popup row, retaining enough width for regular text and long labels.
-pub fn layout<R>(ui: &mut Ui, width: f32, content: impl FnOnce(&mut Ui) -> R) -> R {
-    ui.set_width(width.max(MIN_WIDTH));
+/// Fill every popup row to the measured content width, subject to a minimum.
+pub fn layout<R>(ui: &mut Ui, min_width: f32, content: impl FnOnce(&mut Ui) -> R) -> R {
+    let min_width = min_width.max(MIN_WIDTH);
+    // The first pass has only an estimated width. On visible passes, use the
+    // measured width so earlier rows fill space added by later, wider items.
+    let width = if ui.is_sizing_pass() {
+        min_width
+    } else {
+        min_width.max(ui.available_width())
+    };
+    ui.set_width(width);
     ui.with_layout(
         egui::Layout::top_down(egui::Align::Min).with_cross_justify(true),
         content,

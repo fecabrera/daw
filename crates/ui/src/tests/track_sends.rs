@@ -227,6 +227,83 @@ fn return_bank_drag_is_release_only_and_cancellation_keeps_routes() {
 }
 
 #[test]
+fn change_return_submenu_fills_short_rows_to_the_measured_width() {
+    let (mut app, source) = fixture();
+    let ctx = context();
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    app.view_mode = ViewMode::Mixer;
+    let initial = app.session.project.add_return_track().unwrap();
+    let short = app.session.project.add_return_track().unwrap();
+    let long = app.session.project.add_return_track().unwrap();
+    let name = "Long Return destination that widens the mixer send menu";
+    app.session
+        .project
+        .tracks
+        .iter_mut()
+        .find(|track| track.id == long)
+        .unwrap()
+        .name = name.into();
+    app.edit(Edit::SetTrackSends {
+        track_id: source,
+        sends: vec![TrackSend::new(initial)],
+    });
+    let size = Vec2::new(1280.0, 800.0);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let source_rect = app.mixer_bounds[&source];
+    let at = shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text.galley.text() == "Return 1" && source_rect.contains(text.pos) =>
+            {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+        .expect("send destination label");
+    let secondary = |pressed| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Secondary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(at), secondary(true)],
+    );
+    frame(&mut app, &ctx, vec![secondary(false)]);
+    let menu = frame_shapes(&mut app, &ctx, vec![], size);
+    let folder = label(&menu, "Change Return");
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(folder)]);
+    let submenu = frame_shapes(&mut app, &ctx, vec![], size);
+    let row_text = |label: &str| {
+        submenu
+            .iter()
+            .rev()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing submenu label {label}"))
+    };
+    let short_label = row_text("Return 2");
+    let edge = Pos2::new(row_text(name).right() + 1.0, short_label.center().y);
+    assert!(edge.x - short_label.left() > crate::menus::MIN_WIDTH);
+    super::instrument_catalog::click(&mut app, &ctx, edge, false);
+    let source = app
+        .session
+        .project
+        .tracks
+        .iter()
+        .find(|track| track.id == source)
+        .unwrap();
+    assert_eq!(source.sends[0].return_id, short);
+}
+
+#[test]
 fn send_context_menu_changes_the_tap_without_opening_the_track_menu() {
     let (mut app, source) = fixture();
     let ctx = context();

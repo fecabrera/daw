@@ -16,6 +16,23 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Shared menu row width, 2026-12-03
+
+The Add Effects and Mixer Change Return regressions passed with the shared
+popup layout. Both open a submenu containing a long label and select a
+shorter item from the extra width. The Add Effects test also verifies the
+hover highlight. The independent menu audit inspected direct egui and native
+menu paths separately.
+
+Debug and release workspace tests each passed 3,957 tests and doctests,
+with 25 ignored and 22 native Audio Unit registration and host call tests
+excluded. Both used
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
 ## Add Effects submenu width, 2026-12-03
 
 The egui regression opens a VST3 submenu with one short and one long effect

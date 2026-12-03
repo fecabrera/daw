@@ -26,13 +26,5 @@ fn styled_submenu(
             .image_tint_follows_text_color(true),
     )
     .config(egui::containers::menu::MenuConfig::new().style(style))
-    .ui(ui, |ui| {
-        // Measure from the minimum, then fill the width egui measured for the popup.
-        let width = if ui.is_sizing_pass() {
-            MIN_WIDTH
-        } else {
-            ui.available_width()
-        };
-        layout(ui, width, content)
-    });
+    .ui(ui, |ui| layout(ui, MIN_WIDTH, content));
 }
