@@ -228,13 +228,8 @@ pub(super) fn footer<T: Copy>(ui: &mut egui::Ui, actions: &[FooterAction<'_, T>]
 }
 
 fn accent_button(ctx: &Context, label: &str) -> egui::Button<'static> {
-    let accent = crate::theme::accent(ctx);
-    let text = if accent == crate::settings::AccentColor::SoundDeskLime.color() {
-        egui::Color32::BLACK
-    } else {
-        egui::Color32::WHITE
-    };
-    egui::Button::new(RichText::new(label).color(text)).fill(accent)
+    let (fill, text) = crate::theme::accent_button_colors(ctx);
+    egui::Button::new(RichText::new(label).color(text)).fill(fill)
 }
 
 /// Return the fitted height of the content and footer, including their padding.

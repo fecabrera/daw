@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use the accented button colors for selected Settings and catalog rows.
 - Use the macOS system font and a subtler text color for menu shortcut hints.
   Show shortcuts with native symbols such as `⇧⌘B` and `⌘⌫`, and reuse the
   same styling for shortcuts in tooltips. Show tooltip shortcuts without

@@ -16,6 +16,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Accented catalog selection, 2026-12-03
+
+The Settings test checks the selected page and Close button against the
+same full accent fill across all stock themes. The catalog tests verify
+selection fill, black text on SoundDesk Lime, white text on Deep Orange
+and Yellow, and unchanged row geometry and hover behavior. The initial debug
+and release workspace runs failed only the Settings color assertion, which
+sampled the dialog during its opening fade. Disabling animation in the test
+fixture resolved the failure. The corrected test passed in both workspace
+profiles, and the full UI suites each passed 1,168 tests with three ignored.
+Formatting and strict Clippy passed. The local macOS app was rebuilt and its
+signature verified. Native visual inspection remains unverified.
+
 ## macOS menu shortcut hints, 2026-12-03
 
 Core Text reported the same installed SF font for standard UI and menu items.

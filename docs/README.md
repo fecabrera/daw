@@ -27,6 +27,9 @@ Right-click an item to open its available actions. Context menus for clips, trac
 
 ## Control appearance
 
+The selected page in Settings and selected entries in Chords, Effects, and
+Components use the same accent colors as dialog buttons such as **Close**.
+
 Hover over a control to highlight it and see available details. Active
 view and toolbar buttons keep their selected appearance while you hover
 or press them. See [Tooltips and Details](views/tooltips.md) for values,

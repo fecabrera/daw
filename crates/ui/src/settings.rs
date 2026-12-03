@@ -1340,6 +1340,7 @@ mod tests {
                 ..Default::default()
             };
             crate::theme::apply(&ctx, settings.clone());
+            ctx.all_styles_mut(|style| style.animation_time = 0.0);
             let before = settings.clone();
             for (group, field) in [
                 (Group::Appearance, "Theme"),
@@ -1358,6 +1359,21 @@ mod tests {
                     click(&ctx, &mut settings, group.label());
                 }
                 let shapes = frame(&ctx, &mut settings, vec![]).1;
+                let accent = settings.accent.color();
+                for label in [group.label(), "Close"] {
+                    let center = shapes
+                        .iter()
+                        .find_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text) if text.galley.text() == label => {
+                                Some(text.visual_bounding_rect().center())
+                            }
+                            _ => None,
+                        })
+                        .unwrap();
+                    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+                        egui::Shape::Rect(rect) if rect.fill == accent && rect.rect.contains(center)
+                    )), "{label} uses the full accent fill");
+                }
                 let text = |label: &str| {
                     shapes.iter().any(
                         |s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == label),

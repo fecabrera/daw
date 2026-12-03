@@ -1132,6 +1132,7 @@ fn eq_settings(app: &DawUi) -> &daw_core::EqSettings {
 fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for accent in [
+            settings::AccentColor::SoundDeskLime,
             settings::AccentColor::DeepOrange,
             settings::AccentColor::Yellow,
         ] {
@@ -1185,7 +1186,7 @@ fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project(
                         .iter()
                         .all(|section| section.format.font_id.size == 11.0)
                 );
-                let fill = theme::toggle_colors(&ctx, true).0;
+                let fill = accent.color();
                 assert_eq!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == entry && rect.fill == fill)), selected);
             };
             check(&shapes, app.effects_bounds.entry, palette.secondary, false);
@@ -1203,7 +1204,12 @@ fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project(
                 vec![egui::Event::PointerGone],
                 Vec2::new(1280.0, 800.0),
             );
-            check(&shapes, app.effects_bounds.entry, palette.text, true);
+            let selected_text = if accent == settings::AccentColor::SoundDeskLime {
+                egui::Color32::BLACK
+            } else {
+                egui::Color32::WHITE
+            };
+            check(&shapes, app.effects_bounds.entry, selected_text, true);
             assert_eq!(
                 app.effects_catalog.selection,
                 HashSet::from([daw_core::EQ_TYPE_ID])

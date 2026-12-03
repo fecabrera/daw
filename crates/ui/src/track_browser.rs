@@ -325,7 +325,7 @@ impl DawUi {
             name,
             0.0,
             if selected {
-                theme::toggle_colors(ui.ctx(), true).0
+                theme::accent_button_colors(ui.ctx()).0
             } else {
                 theme::palette(ui.ctx()).panel
             },

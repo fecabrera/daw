@@ -4,7 +4,8 @@
 
 The shared Settings surface has a left sidebar and a right content panel. List
 Appearance, Playback, Time stretch, MIDI, Recording, Stem Separation and
-Plugins in that order. Highlight the active group with the shared catalog selection style.
+Plugins in that order. Highlight the active group with the shared catalog selection
+style using the same accent fill and foreground as Close.
 Show only that group's controls and advice in the content panel.
 
 Appearance is initially active. Remember navigation in transient application UI

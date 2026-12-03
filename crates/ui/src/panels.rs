@@ -197,7 +197,7 @@ impl ControlPanel {
         .inner
     }
 
-    /// Catalog entries share dropdown spacing, small text, and the view controls' selected fill.
+    /// Catalog entries share dropdown spacing, small text, and the accented button palette.
     pub(super) fn catalog_item(
         &self,
         ui: &mut Ui,
@@ -396,18 +396,16 @@ impl ControlPanel {
                 name,
             )
         });
-        let color = if selected || response.hovered() || response.has_focus() {
+        let color = if selected {
+            let (fill, text) = crate::theme::accent_button_colors(ui.ctx());
+            ui.painter()
+                .rect_filled(rect, crate::menus::ITEM_CORNER_RADIUS, fill);
+            text
+        } else if response.hovered() || response.has_focus() {
             palette.text
         } else {
             palette.secondary
         };
-        if selected {
-            ui.painter().rect_filled(
-                rect,
-                crate::menus::ITEM_CORNER_RADIUS,
-                crate::theme::toggle_colors(ui.ctx(), true).0,
-            );
-        }
         let content_clip = ui.clip_rect();
         ui.set_clip_rect(hit.intersect(content_clip));
         let icon_size = crate::icons::TOOLBAR_ICON_SIZE;
@@ -964,7 +962,9 @@ mod catalog_style_tests {
                 assert_eq!(pair[1].top() - pair[0].bottom(), 4.0);
                 assert_eq!(pair[0].width(), pair[1].width());
             }
-            assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == rows[1] && r.fill == crate::theme::toggle_colors(&ctx, true).0 && r.corner_radius == egui::CornerRadius::same(5))));
+            let accent = crate::settings::AccentColor::SoundDeskLime.color();
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == rows[1] && r.fill == accent && r.corner_radius == egui::CornerRadius::same(5))));
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Selected" && t.override_text_color == Some(Color32::BLACK))));
             let label = output
                 .shapes
                 .iter()
