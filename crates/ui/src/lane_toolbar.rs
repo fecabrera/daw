@@ -15,7 +15,7 @@ pub(super) fn show(
     ui: &mut Ui,
     bounds: Rect,
     compact: &mut bool,
-    enabled: bool,
+    guard: (bool, bool),
     artwork: [icons::Lucide; 2],
     names: [&str; 2],
 ) -> Response {
@@ -45,31 +45,30 @@ pub(super) fn show(
             .max_rect(bounds.shrink(inset)),
     );
     rail.set_clip_rect(bounds.intersect(ui.clip_rect()));
-    compact_button(&mut rail, compact, enabled, artwork, names)
+    compact_button(&mut rail, compact, guard, artwork, names)
 }
 
 /// Toggle the saved lane presentation on release.
 fn compact_button(
     ui: &mut Ui,
     compact: &mut bool,
-    enabled: bool,
+    guard: (bool, bool),
     artwork: [icons::Lucide; 2],
     names: [&str; 2],
 ) -> Response {
     let index = usize::from(!*compact);
     let icon = artwork[index];
     let name = names[index];
-    let response = ui
-        .add_enabled_ui(enabled, |ui| {
-            icons::borderless_toggle(
-                ui,
-                icon,
-                name,
-                false,
-                Vec2::splat(icons::TOOLBAR_BUTTON_SIZE),
-            )
-        })
-        .inner;
+    let response = crate::drag::guarded(ui, guard.0, guard.1, |ui| {
+        icons::borderless_toggle(
+            ui,
+            icon,
+            name,
+            false,
+            Vec2::splat(icons::TOOLBAR_BUTTON_SIZE),
+        )
+    })
+    .inner;
     if (response.is_pointer_button_down_on() || response.clicked())
         && ui.rect_contains_pointer(response.rect)
     {

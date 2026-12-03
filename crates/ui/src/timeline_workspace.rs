@@ -169,7 +169,6 @@ impl EditorPane {
                 Vec2::new(bounds.width(), EDITOR_RESIZE_HIT_HEIGHT.min(height)),
             )
         };
-        let mut blocked = self.resizing();
         let (focused, escape) =
             ui.input(|input| (input.focused, input.key_pressed(egui::Key::Escape)));
         let can_resize =
@@ -193,7 +192,6 @@ impl EditorPane {
                     visible_height: height,
                     origin_y: origin.y,
                 });
-                blocked = true;
             }
             if let Some(resize) = &self.resize {
                 if let Some(pointer) = response.interact_pointer_pos() {
@@ -212,7 +210,7 @@ impl EditorPane {
         {
             self.divider_bounds = divider(height);
         }
-        (height, blocked, can_resize)
+        (height, self.resizing(), can_resize)
     }
 }
 
@@ -297,7 +295,7 @@ impl DawUi {
         );
         pane.set_clip_rect(bounds.intersect(ui.clip_rect()));
         pane.spacing_mut().item_spacing = Vec2::ZERO;
-        pane.add_enabled_ui(!resize, |ui| {
+        drag::guarded(&mut pane, !resize, !self.drag_feedback.active(), |ui| {
             if ui.is_enabled()
                 && self.timeline_editor.focus_requested == Some(TimelineFocus::Editor)
             {
@@ -342,7 +340,7 @@ impl DawUi {
             rail,
             self.clip_settings_visible,
             self.track_mixer_visible,
-            allowed,
+            (allowed, self.effects_keep_brightness(ui.ctx())),
         );
         self.return_master_buttons(ui, rail);
         if toggle.clicked() {
@@ -389,7 +387,8 @@ impl DawUi {
             );
             inspector.set_clip_rect(settings.intersect(ui.clip_rect()));
             let panel = panels::ControlPanel::begin(&inspector, settings);
-            self.clip_settings_panel(&mut inspector, &panel, settings, allowed);
+            let bright = self.effects_keep_brightness(inspector.ctx());
+            self.clip_settings_panel(&mut inspector, &panel, settings, (allowed, bright));
             panel.finish_left(&inspector);
             #[cfg(test)]
             {
@@ -415,8 +414,10 @@ impl DawUi {
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         inspector.set_clip_rect(bounds.intersect(ui.clip_rect()));
-        self.unit_header_press_style(&mut inspector);
-        inspector.add_enabled_ui(enabled, |ui| self.track_mixer_strips(ui));
+        let bright = self.effects_keep_brightness(inspector.ctx());
+        drag::guarded(&mut inspector, enabled, bright, |ui| {
+            self.track_mixer_strips(ui)
+        });
         ui.painter().vline(
             bounds.left() + 0.5,
             bounds.y_range(),

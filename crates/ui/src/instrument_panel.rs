@@ -234,7 +234,11 @@ impl DawUi {
             self.instrument_subview,
             InstrumentSubview::Sources | InstrumentSubview::Effects
         )
-        .then_some(("Add layer", enabled));
+        .then_some((
+            "Add layer",
+            enabled,
+            enabled && !self.drag_feedback.active(),
+        ));
         self.instrument_lanes_header(ui, panel, "Layers", add)
     }
     pub(super) fn instrument_lanes_header(
@@ -242,17 +246,20 @@ impl DawUi {
         ui: &mut egui::Ui,
         panel: &panels::ControlPanel,
         title: &str,
-        add: Option<(&str, bool)>,
+        add: Option<(&str, bool, bool)>,
     ) -> egui::InnerResponse<Option<egui::Response>> {
         let header = panel.header(ui, title, |ui| {
-            add.map(|(tooltip, enabled)| {
-                icons::panel_button(
-                    ui,
-                    icons::Lucide::Plus,
-                    tooltip,
-                    enabled && !self.component_drag_active(),
-                    theme::palette(ui.ctx()).text,
-                )
+            add.map(|(tooltip, enabled, bright)| {
+                drag::guarded(ui, enabled && !self.component_drag_active(), bright, |ui| {
+                    icons::panel_button(
+                        ui,
+                        icons::Lucide::Plus,
+                        tooltip,
+                        true,
+                        theme::palette(ui.ctx()).text,
+                    )
+                })
+                .inner
             })
         });
         #[cfg(test)]
@@ -540,8 +547,10 @@ impl DawUi {
                                         let collapse_bounds = if full_width_rows { Rect::NOTHING } else {
                                             let collapse = lane_toolbar::show(
                                             ui, toolbar, &mut layer.collapsed,
-                                            !self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
-                                                && self.editing_enabled() && ui.input(|input| input.focused),
+                                            (!self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
+                            && self.editing_enabled() && ui.input(|input| input.focused),
+                            !self.drag_feedback.active() && !self.instrument_ui.editing_name()
+                            && self.edit_environment_available() && ui.input(|input| input.focused)),
                                             [icons::Lucide::ArrowDownFromLine, icons::Lucide::ArrowUpFromLine],
                                             ["Expand layer", "Collapse layer"],
                                             );
@@ -1126,25 +1135,18 @@ impl DawUi {
                                     (layer.id, header)
                                 })
                                 .collect::<Vec<_>>();
-                            let add = ui
-                                .scope(|ui| {
-                                    self.unit_header_press_style(ui);
-                                    ui.add_enabled_ui(
-                                        enabled
-                                            && !self.instrument_ui.dragging()
-                                            && !self.effect_drag_active(),
-                                        |ui| {
-                                            panels::unit_add_strip(
-                                                ui,
-                                                MIX_CONTROL_HEIGHT,
-                                                "Add layer",
-                                            )
-                                            .inner
-                                        },
-                                    )
-                                    .inner
-                                })
-                                .inner;
+                            let add = drag::guarded(
+                                ui,
+                                enabled
+                                    && !self.instrument_ui.dragging()
+                                    && !self.effect_drag_active(),
+                                self.effects_keep_brightness(ui.ctx()),
+                                |ui| {
+                                    panels::unit_add_strip(ui, MIX_CONTROL_HEIGHT, "Add layer")
+                                        .inner
+                                },
+                            )
+                            .inner;
                             add_layer = add.clicked();
                             ui.add_space(edge);
                             let body_end =

@@ -73,6 +73,14 @@ impl DawUi {
             && !self.timeline_editor.resizing()
     }
 
+    pub(super) fn view_panel_bright(&self, panel: ViewPanel, ctx: &egui::Context) -> bool {
+        #[cfg(test)]
+        if panel == ViewPanel::Tracks && !self.compact_tracks_available() {
+            return false;
+        }
+        panel.available_in(self.view_mode) && self.effects_keep_brightness(ctx)
+    }
+
     pub fn view_panel_selected(&self, panel: ViewPanel) -> bool {
         panel.available_in(self.view_mode)
             && match panel {
@@ -246,7 +254,7 @@ impl DawUi {
                 icon,
                 name,
                 selected,
-                enabled,
+                (enabled, self.effects_keep_brightness(ui.ctx())),
             );
             #[cfg(test)]
             match panel {

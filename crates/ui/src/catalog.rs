@@ -50,6 +50,7 @@ pub(super) enum Action {
 
 pub(super) struct Interaction {
     pub rows_enabled: bool,
+    pub keep_brightness: bool,
     pub keyboard_enabled: bool,
     pub clear_on_empty: bool,
     pub empty_enabled: bool,
@@ -373,13 +374,18 @@ impl Catalog {
                                 },
                                 |ui| match row {
                                     Row::Folder(index) => {
-                                        ui.add_enabled_ui(interaction.clear_on_empty, |ui| {
-                                            panel.catalog_folder(
-                                                ui,
-                                                self.folders[index].name,
-                                                self.folders[index].open,
-                                            )
-                                        })
+                                        crate::drag::guarded(
+                                            ui,
+                                            interaction.clear_on_empty,
+                                            interaction.keep_brightness,
+                                            |ui| {
+                                                panel.catalog_folder(
+                                                    ui,
+                                                    self.folders[index].name,
+                                                    self.folders[index].open,
+                                                )
+                                            },
+                                        )
                                         .inner
                                     }
                                     Row::Entry(index) => {
@@ -395,8 +401,11 @@ impl Catalog {
                                                     == Some(&entry.identity),
                                             )
                                         };
-                                        ui.add_enabled_ui(
-                                            interaction.rows_enabled && self.entry_enabled(index),
+                                        let supported = self.entry_enabled(index);
+                                        crate::drag::guarded(
+                                            ui,
+                                            interaction.rows_enabled && supported,
+                                            interaction.keep_brightness && supported,
                                             |ui| {
                                                 panel
                                                     .catalog_item(

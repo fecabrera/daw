@@ -234,7 +234,12 @@ impl State {
         }
         ctx.request_repaint();
     }
-    pub fn toolbar(&mut self, ui: &mut egui::Ui, details_enabled: bool) -> Option<String> {
+    pub fn toolbar(
+        &mut self,
+        ui: &mut egui::Ui,
+        details_enabled: bool,
+        details_bright: bool,
+    ) -> Option<String> {
         let mut details = None;
         let response = ui
             .checkbox(
@@ -271,8 +276,11 @@ impl State {
             {
                 ui.small("Some sources unavailable")
                     .on_hover_text("Transient analysis failed");
-                if crate::diagnostic_details::button(ui, details_enabled, "Show transient details")
-                    .clicked()
+                if crate::drag::guarded(ui, details_enabled, details_bright, |ui| {
+                    crate::diagnostic_details::button(ui, true, "Show transient details")
+                })
+                .inner
+                .clicked()
                 {
                     details = Some(error.clone());
                 }
@@ -466,7 +474,7 @@ mod tests {
                     events,
                     ..Default::default()
                 },
-                |ui| selected = state.toolbar(ui, true),
+                |ui| selected = state.toolbar(ui, true, true),
             );
             out.textures_delta.clear();
             out.shapes

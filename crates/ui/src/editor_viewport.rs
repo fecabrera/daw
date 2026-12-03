@@ -261,15 +261,23 @@ impl DawUi {
         let toolbar = rows::fixed(ui, toolbars::HEIGHT, |ui| {
             toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
                 let zoom_enabled = self.editing_enabled() && !self.midi_editor.dragging();
-                let time_zoom_enabled = zoom_enabled
-                    && (midi
-                        || clip.is_some()
-                        || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty()));
+                let time_available = midi
+                    || clip.is_some()
+                    || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty());
+                let time_zoom_enabled = zoom_enabled && time_available;
+                let zoom_bright = self.edit_environment_available() && !self.drag_feedback.active();
+                let time_zoom_bright = zoom_bright && time_available;
                 if track.kind == daw_core::TrackKind::Audio {
                     let details_enabled = self.edit_shortcuts_available(ui.ctx())
                         && !ui.ctx().text_edit_focused()
                         && self.track_name_edit.is_none();
-                    if let Some(message) = self.editor_transients.toolbar(ui, details_enabled) {
+                    let details_bright = self.edit_shortcuts_bright(ui.ctx())
+                        && !ui.ctx().text_edit_focused()
+                        && self.track_name_edit.is_none();
+                    if let Some(message) =
+                        self.editor_transients
+                            .toolbar(ui, details_enabled, details_bright)
+                    {
                         self.diagnostic_details =
                             Some(crate::diagnostic_details::Report::Transients(message));
                     }
@@ -288,16 +296,15 @@ impl DawUi {
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let mut zoom = self.view_zoom();
-                    let response = ui
-                        .add_enabled_ui(time_zoom_enabled, |ui| {
-                            toolbars::horizontal_zoom(
-                                ui,
-                                &mut zoom,
-                                self.midi_editor.content.minimum_zoom
-                                    ..=self.midi_editor.content.maximum_zoom,
-                            )
-                        })
-                        .inner;
+                    let response = drag::guarded(ui, time_zoom_enabled, time_zoom_bright, |ui| {
+                        toolbars::horizontal_zoom(
+                            ui,
+                            &mut zoom,
+                            self.midi_editor.content.minimum_zoom
+                                ..=self.midi_editor.content.maximum_zoom,
+                        )
+                    })
+                    .inner;
                     #[cfg(test)]
                     {
                         self.midi_editor.content.zoom_bounds = response.rect;
@@ -306,19 +313,22 @@ impl DawUi {
                         self.set_view_zoom(zoom);
                     }
                     if midi {
-                        let _response = ui
-                            .add_enabled_ui(zoom_enabled, |ui| {
-                                toolbars::vertical_zoom(ui, &mut self.midi_editor.pitch_zoom)
-                            })
-                            .inner;
+                        let _response = drag::guarded(ui, zoom_enabled, zoom_bright, |ui| {
+                            toolbars::vertical_zoom(ui, &mut self.midi_editor.pitch_zoom)
+                        })
+                        .inner;
                         #[cfg(test)]
                         {
                             self.midi_editor.pitch_zoom_bounds = _response.rect;
                         }
                     }
-                    let fit = ui
-                        .add_enabled_ui(time_zoom_enabled && clip.is_some(), icons::fit_clip_button)
-                        .inner;
+                    let fit = drag::guarded(
+                        ui,
+                        time_zoom_enabled && clip.is_some(),
+                        time_zoom_bright && clip.is_some(),
+                        icons::fit_clip_button,
+                    )
+                    .inner;
                     #[cfg(test)]
                     {
                         self.midi_editor.content.fit_bounds = fit.rect;
@@ -329,7 +339,7 @@ impl DawUi {
                         self.midi_editor.content.scroll = self.midi_editor.content.start;
                     }
                     if track.kind == daw_core::TrackKind::Beat {
-                        ui.add_enabled_ui(time_zoom_enabled, |ui| {
+                        drag::guarded(ui, time_zoom_enabled, time_zoom_bright, |ui| {
                             crate::transport_controls::readout_separator(ui);
                             self.beat_step_mode_buttons(ui);
                         });
@@ -380,8 +390,10 @@ impl DawUi {
                     .max_rect(Rect::from_center_size(gutter.center(), Vec2::splat(16.0)))
                     .layout(egui::Layout::top_down(egui::Align::Min)),
             );
-            button_ui.add_enabled_ui(
+            drag::guarded(
+                &mut button_ui,
                 self.editing_enabled() && !self.midi_editor.dragging(),
+                self.edit_environment_available() && !self.drag_feedback.active(),
                 |ui| {
                     let response = icons::circular_button(
                         ui,

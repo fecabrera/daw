@@ -1146,21 +1146,22 @@ impl DawUi {
                                 height - 4.0,
                                 levels,
                                 |header| {
-                                    header
-                                        .add_enabled_ui(
-                                            !self.beat_dragging()
-                                                && self.edit_environment_available(),
-                                            |ui| {
-                                                mix_controls::named_row(
-                                                    ui,
-                                                    (&mut bus.gain_db, &mut bus.pan),
-                                                    &mut muted,
-                                                    &mut soloed,
-                                                    |ui| self.beat_name(ui, track.id, row),
-                                                )
-                                            },
-                                        )
-                                        .inner
+                                    drag::guarded(
+                                        header,
+                                        !self.beat_dragging() && self.edit_environment_available(),
+                                        self.edit_environment_available()
+                                            && !self.drag_feedback.active(),
+                                        |ui| {
+                                            mix_controls::named_row(
+                                                ui,
+                                                (&mut bus.gain_db, &mut bus.pan),
+                                                &mut muted,
+                                                &mut soloed,
+                                                |ui| self.beat_name(ui, track.id, row),
+                                            )
+                                        },
+                                    )
+                                    .inner
                                 },
                             );
                         meters::reset_on_click(
@@ -1236,17 +1237,18 @@ impl DawUi {
                             ),
                             Vec2::new(SUBTRACK_AUDITION_WIDTH + 2.0 * STEP_INSETS.x, height),
                         );
-                        let preview = ui
-                            .add_enabled_ui(self.editing_enabled(), |ui| {
-                                beat_step_button(
-                                    ui,
-                                    beat_step_button_rect(preview_cell),
-                                    false,
-                                    Sense::click(),
-                                )
-                            })
-                            .inner
-                            .on_hover_text(format!("Audition {}", row.name));
+                        let bright =
+                            !self.drag_feedback.active() && self.edit_environment_available();
+                        let preview = drag::guarded(ui, self.editing_enabled(), bright, |ui| {
+                            beat_step_button(
+                                ui,
+                                beat_step_button_rect(preview_cell),
+                                false,
+                                Sense::click(),
+                            )
+                        })
+                        .inner
+                        .on_hover_text(format!("Audition {}", row.name));
                         preview.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::WidgetType::Button,

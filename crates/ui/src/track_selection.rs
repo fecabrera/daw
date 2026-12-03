@@ -110,6 +110,16 @@ impl DawUi {
     }
 
     pub fn track_action_enabled(&self, action: TrackAction, ctx: &egui::Context) -> bool {
+        self.track_action_available(action, ctx, true)
+    }
+
+    fn track_action_available(
+        &self,
+        action: TrackAction,
+        ctx: &egui::Context,
+        check_drag: bool,
+    ) -> bool {
+        let no_egui_drag = !check_drag || ctx.dragged_id().is_none();
         // Non-text controls can retain keyboard focus outside the Tracks pane.
         let input_available = match action {
             TrackAction::Rename | TrackAction::Group | TrackAction::Ungroup
@@ -118,7 +128,7 @@ impl DawUi {
                     ViewMode::Timeline | ViewMode::Mixer | ViewMode::Instrument
                 ) =>
             {
-                !ctx.text_edit_focused() && ctx.dragged_id().is_none()
+                !ctx.text_edit_focused() && no_egui_drag
             }
             TrackAction::Bounce
             | TrackAction::Add
@@ -128,9 +138,9 @@ impl DawUi {
             | TrackAction::AddReturn
             | TrackAction::AddSubtrack
             | TrackAction::Duplicate
-            | TrackAction::Delete => !ctx.text_edit_focused() && ctx.dragged_id().is_none(),
+            | TrackAction::Delete => !ctx.text_edit_focused() && no_egui_drag,
             TrackAction::Mute | TrackAction::Solo if self.view_mode == ViewMode::Mixer => {
-                !ctx.text_edit_focused() && ctx.dragged_id().is_none()
+                !ctx.text_edit_focused() && no_egui_drag
             }
             TrackAction::Mute | TrackAction::Solo
                 if matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument) =>
@@ -159,7 +169,8 @@ impl DawUi {
             }
             _ => false,
         };
-        (action != TrackAction::Bounce || self.bounce_request_enabled(daw_core::BounceMode::Tracks))
+        (action != TrackAction::Bounce
+            || self.bounce_request_available(daw_core::BounceMode::Tracks, check_drag))
             && (action != TrackAction::Group
                 || !self
                     .session
@@ -179,8 +190,8 @@ impl DawUi {
                     self.track_selected(track.id) && track.kind == daw_core::TrackKind::Midi
                 }))
             && input_available
-            && self.selection_shortcut_environment_available(ctx)
-            && !self.instrument_ui.has_layer_gesture()
+            && self.selection_shortcut_environment_allowed(ctx, check_drag)
+            && (!check_drag || !self.instrument_ui.has_layer_gesture())
             && (action != TrackAction::Rename
                 || subtrack_action
                 || self
@@ -206,6 +217,18 @@ impl DawUi {
                     .tracks
                     .iter()
                     .any(|track| self.track_selected(track.id)))
+    }
+
+    pub(super) fn track_action_ui<R>(
+        &self,
+        ui: &mut egui::Ui,
+        action: TrackAction,
+        show: impl FnOnce(&mut egui::Ui) -> R,
+    ) -> R {
+        let enabled = self.track_action_enabled(action, ui.ctx());
+        let bright =
+            !self.drag_feedback.active() && self.track_action_available(action, ui.ctx(), false);
+        crate::drag::guarded(ui, enabled, bright, show).inner
     }
 
     pub fn perform_track_action(&mut self, action: TrackAction, ctx: &egui::Context) {
@@ -345,7 +368,7 @@ impl DawUi {
             if let Some(shortcut) = action.shortcut() {
                 button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
             }
-            let response = ui.add_enabled(self.track_action_enabled(action, ui.ctx()), button);
+            let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 self.perform_track_action(action, ui.ctx());
                 ui.close();
@@ -536,11 +559,10 @@ impl DawUi {
             if action.starts_menu_group() {
                 menus::separator(ui);
             }
-            if ui
-                .add_enabled(
-                    self.track_action_enabled(action, ui.ctx()),
-                    menus::action_button(action.label()),
-                )
+            if self
+                .track_action_ui(ui, action, |ui| {
+                    ui.add(menus::action_button(action.label()))
+                })
                 .clicked()
             {
                 ui.close();
@@ -557,11 +579,10 @@ impl DawUi {
         if self.selected_beat_parent().is_some() {
             menus::separator(ui);
             let action = TrackAction::AddSubtrack;
-            if ui
-                .add_enabled(
-                    self.track_action_enabled(action, ui.ctx()),
-                    menus::action_button(action.label()),
-                )
+            if self
+                .track_action_ui(ui, action, |ui| {
+                    ui.add(menus::action_button(action.label()))
+                })
                 .clicked()
             {
                 ui.close();
@@ -572,13 +593,15 @@ impl DawUi {
     }
 
     pub(super) fn add_track_dropdown(&mut self, ui: &mut egui::Ui) {
-        let response = icons::panel_button(
-            ui,
-            icons::Lucide::Plus,
-            "Add track",
-            self.track_action_enabled(TrackAction::Add, ui.ctx()),
-            theme::palette(ui.ctx()).text,
-        );
+        let response = self.track_action_ui(ui, TrackAction::Add, |ui| {
+            icons::panel_button(
+                ui,
+                icons::Lucide::Plus,
+                "Add track",
+                true,
+                theme::palette(ui.ctx()).text,
+            )
+        });
         let action = menus::Dropdown::show_from_button(&response, |ui| self.add_track_menu(ui))
             .and_then(|response| response.inner);
         if let Some(action) = action {
@@ -673,7 +696,7 @@ impl DawUi {
             if let Some(shortcut) = action.shortcut() {
                 button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
             }
-            let response = ui.add_enabled(self.track_action_enabled(action, ui.ctx()), button);
+            let response = self.track_action_ui(ui, action, |ui| ui.add(button));
             if response.clicked() {
                 ui.close();
                 return Some(action);

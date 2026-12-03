@@ -43,9 +43,15 @@ impl DawUi {
     }
 
     pub fn select_all_enabled(&self, ctx: &egui::Context) -> bool {
-        self.selection_escape_available(ctx)
-            && !ctx.text_edit_focused()
-            && !ctx.input(|input| input.pointer.any_down())
+        self.select_all_available(ctx, true)
+    }
+
+    pub(super) fn select_all_available(&self, ctx: &egui::Context, check_drag: bool) -> bool {
+        (if check_drag {
+            self.selection_escape_available(ctx) && !ctx.input(|input| input.pointer.any_down())
+        } else {
+            self.selection_shortcut_environment_allowed(ctx, false)
+        }) && !ctx.text_edit_focused()
             && (self.focused_effect_chain(ctx).is_some()
                 || self.timeline_clips_focused
                 || self.focused_midi_note_track().is_some())
@@ -99,14 +105,23 @@ impl DawUi {
     }
 
     pub(super) fn selection_shortcut_environment_available(&self, ctx: &egui::Context) -> bool {
-        self.edit_shortcuts_available(ctx)
+        self.selection_shortcut_environment_allowed(ctx, true)
+    }
+
+    pub(super) fn selection_shortcut_environment_allowed(
+        &self,
+        ctx: &egui::Context,
+        check_drag: bool,
+    ) -> bool {
+        self.edit_shortcuts_allowed(ctx, check_drag)
             && self.track_name_edit.is_none()
             && self.tempo_edit.is_none()
-            && !self.time_signature_control.active()
-            && self.time_drag.is_none()
-            && self.musical_drag.is_none()
-            && self.selection_drag.iter().all(Option::is_none)
-            && self.file_hover.is_none()
+            && (!check_drag
+                || (!self.time_signature_control.active()
+                    && self.time_drag.is_none()
+                    && self.musical_drag.is_none()
+                    && self.selection_drag.iter().all(Option::is_none)))
+            && (self.file_hover.is_none() || !check_drag && !self.file_hover_visible)
     }
 
     pub(super) fn selection_escape_available(&self, ctx: &egui::Context) -> bool {

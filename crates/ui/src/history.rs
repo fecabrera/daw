@@ -58,18 +58,28 @@ impl DawUi {
         }
     }
     pub fn history_action_enabled(&self, action: HistoryAction, ctx: &egui::Context) -> bool {
-        self.editing_enabled()
-            && self.track_drag.is_none()
-            && self.loop_drag.is_none()
-            && self.marquee.is_none()
-            && self.portion_drag.is_none()
+        self.history_action_available(action, ctx, true)
+    }
+
+    fn history_action_available(
+        &self,
+        action: HistoryAction,
+        ctx: &egui::Context,
+        check_drag: bool,
+    ) -> bool {
+        self.editing_available(false, check_drag)
+            && (!check_drag
+                || (self.track_drag.is_none()
+                    && self.loop_drag.is_none()
+                    && self.marquee.is_none()
+                    && self.portion_drag.is_none()
+                    && !self.time_signature_control.active()
+                    && self.time_drag.is_none()
+                    && self.musical_drag.is_none()
+                    && self.selection_drag.iter().all(Option::is_none)))
             && self.track_name_edit.is_none()
             && self.tempo_edit.is_none()
-            && !self.time_signature_control.active()
-            && self.time_drag.is_none()
-            && self.musical_drag.is_none()
-            && self.selection_drag.iter().all(Option::is_none)
-            && self.file_hover.is_none()
+            && (self.file_hover.is_none() || !check_drag && !self.file_hover_visible)
             && !self.instrument_ui.editing_name()
             && !ctx.text_edit_focused()
             && ctx.input(|i| i.focused)
@@ -155,8 +165,11 @@ impl DawUi {
         for action in HistoryAction::ALL {
             let button = egui::Button::new(action.label())
                 .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &action.shortcut()));
-            if ui
-                .add_enabled(self.history_action_enabled(action, ui.ctx()), button)
+            let enabled = self.history_action_enabled(action, ui.ctx());
+            let bright = !self.drag_feedback.active()
+                && self.history_action_available(action, ui.ctx(), false);
+            if drag::guarded(ui, enabled, bright, |ui| ui.add(button))
+                .inner
                 .clicked()
             {
                 self.perform_history_action(action, ui.ctx());

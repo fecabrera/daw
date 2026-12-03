@@ -202,9 +202,11 @@ impl DawUi {
     pub(super) fn track_size_slider(&mut self, ui: &mut egui::Ui) {
         let enabled = self.edit_shortcuts_available(ui.ctx()) && self.track_name_edit.is_none();
         let mut size = self.timeline_track_size;
-        let response = ui
-            .add_enabled_ui(enabled, |ui| toolbars::track_size(ui, &mut size))
-            .inner;
+        let bright = self.edit_shortcuts_bright(ui.ctx()) && self.track_name_edit.is_none();
+        let response = drag::guarded(ui, enabled, bright, |ui| {
+            toolbars::track_size(ui, &mut size)
+        })
+        .inner;
         #[cfg(test)]
         {
             self.track_size_bounds = response.rect;
@@ -217,11 +219,11 @@ impl DawUi {
 
     pub(super) fn track_rows_button(&mut self, ui: &mut egui::Ui) {
         let enabled = self.edit_shortcuts_available(ui.ctx()) && self.track_name_edit.is_none();
-        let response = ui
-            .add_enabled_ui(enabled, |ui| {
-                icons::track_rows_button(ui, self.track_rows_collapsed())
-            })
-            .inner;
+        let bright = self.edit_shortcuts_bright(ui.ctx()) && self.track_name_edit.is_none();
+        let response = drag::guarded(ui, enabled, bright, |ui| {
+            icons::track_rows_button(ui, self.track_rows_collapsed())
+        })
+        .inner;
         #[cfg(test)]
         {
             self.track_rows_bounds = response.rect;

@@ -1113,12 +1113,14 @@ impl DawUi {
         menus::separator(ui);
         ui.label("Velocity");
         let mut velocity = note.velocity;
-        if ui
-            .add_enabled(
-                !self.midi_editor.dragging(),
-                egui::DragValue::new(&mut velocity).range(1..=127),
-            )
-            .changed()
+        if drag::guarded(
+            ui,
+            !self.midi_editor.dragging(),
+            !self.drag_feedback.active(),
+            |ui| ui.add(egui::DragValue::new(&mut velocity).range(1..=127)),
+        )
+        .inner
+        .changed()
         {
             let mut next = pattern.clone();
             next.notes

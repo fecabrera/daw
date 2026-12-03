@@ -165,7 +165,11 @@ impl DawUi {
                     start_frame: start,
                     end_frame: end,
                 };
-                self.paint_portion(ui, Some(live.clone()));
+                if self.drag_feedback.active() {
+                    self.paint_portion(ui, Some(live.clone()));
+                } else {
+                    self.paint_portion(ui, self.portion.clone());
+                }
                 if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
                     self.portion = Some(live);
                     self.selected_clip = None;
@@ -188,8 +192,12 @@ impl DawUi {
         let live = drag
             .selection
             .shifted(frame_delta, track_delta, &self.session.project);
-        self.paint_portion(ui, Some(live));
-        if !previews.is_empty() {
+        if self.drag_feedback.active() {
+            self.paint_portion(ui, Some(live));
+        } else {
+            self.paint_portion(ui, self.portion.clone());
+        }
+        if self.drag_feedback.active() && !previews.is_empty() {
             let display = if frame_delta == 0 && track_delta == 0 {
                 previews.clone()
             } else {

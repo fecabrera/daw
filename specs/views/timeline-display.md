@@ -18,6 +18,21 @@ arrangement lanes, track lanes, and horizontal scrollbar at the far edge of
 the gap. Keep the Master header at the width of the track header column.
 Horizontal separators below the ruler and between rows span the gap.
 
+## Drag feedback
+
+Track the primary pointer in input event order. Once motion crosses the drag
+threshold, retain that visual state until release or cancellation, even if the
+pointer returns to the start. Keep input ownership and release processing
+independent so click actions, live adjustments and drop transactions keep their
+existing behavior.
+
+Use the visual state for drag-related disabled styling, moving range previews
+and Timeline clip source and ghost opacity. During a pending press, preserve
+normal brightness for controls blocked only by the gesture. A separate reason
+for disabling a control keeps its normal disabled appearance. Remove drag
+opacity before painting the release or cancellation frame. External file
+previews use the platform hover events and clear on drop.
+
 ## Toolbar and sizes
 
 Timeline offers a continuous Track height slider from 1 to 3 with 0.01 steps.

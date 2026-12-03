@@ -1,5 +1,12 @@
 # UI conventions
 
+## Drag feedback
+
+- Apply drag-related dimming only when the drag becomes active, after the pointer
+  crosses the gesture's drag threshold. Keep normal brightness during a click
+  or while a press waits for movement, even if the press reserves the pointer.
+  Restore normal brightness when the drag ends or is cancelled.
+
 ## Shared controls and catalogs
 
 - Follow the [canonical tooltip presentation contract](../../../specs/views/tooltips.md) for all app and plugin-editor tooltips and Details reports.

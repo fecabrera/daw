@@ -16,6 +16,34 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Drag dimming, 2026-12-03
+
+The shared pointer test checks a stationary press, motion at the exact
+threshold, crossing and returning in one frame, release followed by a new
+press, and Escape. The paint guard test checks that a bright pending scope
+still blocks input and preserves dimming from a separate disabled scope.
+The Timeline divider test checks stationary brightness, fine resizing below
+the threshold, active dimming, and restored brightness on release.
+
+The first release run exposed two Instrument failures. A toolbar-wide
+input guard blocked active layer reorder and drops on numbered layer tabs.
+Applying the guard at each button kept the drop surface enabled. Both
+Instrument tests passed on the corrected release binary.
+
+Corrected debug and release workspace runs each passed 3,955 tests and
+doctests, with 25 ignored and 22 native Audio Unit registration and host
+call tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+
+A native macOS smoke check on the rebuilt app opened an untitled project
+and selected C major after a stationary press. It confirmed selection after
+release. The paint checks use automated egui frames. Native menu tracking
+during a held gesture, OS file hover cancellation, and native plugin host
+and other platform gesture checks remain unverified.
+
 ## Chord click flicker, 2026-12-03
 
 An egui pointer test reproduced a dimmed Timeline track label when pressing

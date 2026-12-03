@@ -34,12 +34,17 @@ impl DawUi {
         }
     }
     pub(super) fn bounce_targets_enabled(&self, mode: BounceMode, ids: Vec<Id>) -> bool {
-        self.editing_enabled()
+        self.bounce_targets_available(mode, ids, true)
+    }
+
+    fn bounce_targets_available(&self, mode: BounceMode, ids: Vec<Id>, check_drag: bool) -> bool {
+        self.editing_available(false, check_drag)
             && self.media_ready()
             && self.regular_save.is_none()
-            && self.file_hover.is_none()
-            && !self.compact_tracks_gesture_active()
-            && !self.instrument_ui.has_layer_gesture()
+            && (self.file_hover.is_none() || !check_drag && !self.file_hover_visible)
+            && (!check_drag
+                || (!self.compact_tracks_gesture_active()
+                    && !self.instrument_ui.has_layer_gesture()))
             && (mode != BounceMode::Clips
                 || (self.portion.is_none() && self.view_mode.has_clip_lanes()))
             && self
@@ -49,7 +54,10 @@ impl DawUi {
                 .is_ok()
     }
     pub(super) fn bounce_request_enabled(&self, mode: BounceMode) -> bool {
-        self.bounce_targets_enabled(mode, self.bounce_request(mode, None).ids)
+        self.bounce_request_available(mode, true)
+    }
+    pub(super) fn bounce_request_available(&self, mode: BounceMode, check_drag: bool) -> bool {
+        self.bounce_targets_available(mode, self.bounce_request(mode, None).ids, check_drag)
     }
     pub(super) fn start_bounce(
         &mut self,

@@ -263,7 +263,12 @@ impl DawUi {
                 rack.add_space(
                     (send_rect.height() - send_controls_height(track.sends.len())).max(0.0),
                 );
-                rack.add_enabled_ui(self.editing_enabled(), |ui| self.send_rack(ui, track));
+                crate::drag::guarded(
+                    &mut rack,
+                    self.editing_enabled(),
+                    self.edit_environment_available() && !self.drag_feedback.active(),
+                    |ui| self.send_rack(ui, track),
+                );
                 ui.painter()
                     .hline(rect.x_range(), rack_rect.bottom(), border);
             }

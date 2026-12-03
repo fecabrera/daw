@@ -400,6 +400,7 @@ impl DawUi {
             ("Instrument components", "components"),
             catalog::Interaction {
                 rows_enabled: pointer_enabled,
+                keep_brightness: self.effects_keep_brightness(ui.ctx()),
                 keyboard_enabled: enabled
                     && self.component_drag.is_none()
                     && !ui.input(|input| input.pointer.primary_down()),

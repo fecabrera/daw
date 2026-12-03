@@ -58,7 +58,11 @@ impl DawUi {
                     ui,
                     &panel,
                     "Beat subtracks",
-                    Some(("Add beat subtrack", self.editing_enabled())),
+                    Some((
+                        "Add beat subtrack",
+                        self.editing_enabled(),
+                        self.edit_environment_available() && !self.drag_feedback.active(),
+                    )),
                 );
                 if header.inner.as_ref().is_some_and(egui::Response::clicked) {
                     self.add_beat_subtrack(track);
@@ -88,13 +92,14 @@ impl DawUi {
         }
         if audio && (overview || !self.clip_settings_visible) {
             let allowed = ui.is_enabled() && self.editing_enabled();
+            let bright = self.edit_environment_available() && !self.drag_feedback.active();
             let options_bounds = Rect::from_min_max(title.response.rect.min, rect.max);
             egui::ScrollArea::vertical()
                 .id_salt("editor-clip-options-scroll")
                 .auto_shrink([false, false])
                 .show(&mut child, |ui| {
                     let track = (!overview).then_some(self.selected_track).flatten();
-                    self.clip_settings_body(ui, &panel, options_bounds, allowed, track)
+                    self.clip_settings_body(ui, &panel, options_bounds, (allowed, bright), track)
                 });
         } else if !audio && !beat {
             if overview || !self.clip_settings_visible {
@@ -107,8 +112,10 @@ impl DawUi {
                     panel.padded_body(ui, |ui| {
                         ui.add_space(8.0);
                         ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
-                        ui.add_enabled_ui(
+                        drag::guarded(
+                            ui,
                             midi && !self.midi_editor.editing_note() && !self.midi.busy(),
+                            midi && !self.midi.busy() && !self.drag_feedback.active(),
                             |ui| {
                                 panel.field_row(
                                     ui,
@@ -263,47 +270,47 @@ impl DawUi {
                 let velocity = i16::from(note.velocity);
                 (minimum.min(velocity), maximum.max(velocity))
             });
-        let response = ui
-            .add_enabled_ui(
-                note.is_some() && self.editing_enabled_with_midi_selection(true),
-                |ui| {
-                    panel
-                        .field_row(
-                            ui,
-                            45.0,
-                            |ui| {
-                                ui.label("Velocity");
-                            },
-                            |ui| {
-                                ui.scope(|ui| {
-                                    let font = egui::TextStyle::Small.resolve(ui.style());
-                                    ui.style_mut()
-                                        .text_styles
-                                        .insert(egui::TextStyle::Body, font);
-                                    ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
-                                    ui.spacing_mut().interact_size = Vec2::new(32.0, 14.0);
-                                    ui.spacing_mut().slider_rail_height =
-                                        toolbars::SLIDER_RAIL_HEIGHT;
-                                    // Reserve the value input and its standard gap so the
-                                    // complete control stays inside the panel's right inset.
-                                    ui.spacing_mut().slider_width = (ui.available_width()
-                                        - ui.spacing().interact_size.x
-                                        - ui.spacing().item_spacing.x)
-                                        .max(1.0);
-                                    ui.add(
-                                        egui::Slider::new(&mut velocity, 1..=127)
-                                            .trailing_fill(false)
-                                            .handle_shape(egui::style::HandleShape::Circle),
-                                    )
-                                    .on_hover_text(format!("Velocity: {velocity}"))
-                                })
-                                .inner
-                            },
-                        )
-                        .inner
-                },
-            )
-            .inner;
+        let response = drag::guarded(
+            ui,
+            note.is_some() && self.editing_enabled_with_midi_selection(true),
+            note.is_some() && self.edit_environment_available() && !self.drag_feedback.active(),
+            |ui| {
+                panel
+                    .field_row(
+                        ui,
+                        45.0,
+                        |ui| {
+                            ui.label("Velocity");
+                        },
+                        |ui| {
+                            ui.scope(|ui| {
+                                let font = egui::TextStyle::Small.resolve(ui.style());
+                                ui.style_mut()
+                                    .text_styles
+                                    .insert(egui::TextStyle::Body, font);
+                                ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
+                                ui.spacing_mut().interact_size = Vec2::new(32.0, 14.0);
+                                ui.spacing_mut().slider_rail_height = toolbars::SLIDER_RAIL_HEIGHT;
+                                // Reserve the value input and its standard gap so the
+                                // complete control stays inside the panel's right inset.
+                                ui.spacing_mut().slider_width = (ui.available_width()
+                                    - ui.spacing().interact_size.x
+                                    - ui.spacing().item_spacing.x)
+                                    .max(1.0);
+                                ui.add(
+                                    egui::Slider::new(&mut velocity, 1..=127)
+                                        .trailing_fill(false)
+                                        .handle_shape(egui::style::HandleShape::Circle),
+                                )
+                                .on_hover_text(format!("Velocity: {velocity}"))
+                            })
+                            .inner
+                        },
+                    )
+                    .inner
+            },
+        )
+        .inner;
         #[cfg(test)]
         {
             self.midi_editor.velocity_bounds = response.rect;
@@ -381,9 +388,11 @@ impl DawUi {
                 });
                 if let Some(mut track) = track {
                     let mut arm = self.midi_arm(&track);
-                    let (controls, buttons) = header_rows
-                        .mix
-                        .add_enabled_ui(!self.midi_editor.editing_note(), |ui| {
+                    let (controls, buttons) = drag::guarded(
+                        &mut header_rows.mix,
+                        !self.midi_editor.editing_note(),
+                        !self.drag_feedback.active(),
+                        |ui| {
                             mix_controls::track_header_row(
                                 ui,
                                 (&mut track.gain_db, &mut track.pan),
@@ -393,8 +402,9 @@ impl DawUi {
                                 false,
                                 arm.as_mut(),
                             )
-                        })
-                        .inner;
+                        },
+                    )
+                    .inner;
                     self.apply_midi_arm(track.id, arm);
                     #[cfg(test)]
                     {

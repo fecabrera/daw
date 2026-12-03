@@ -89,7 +89,9 @@ impl DawUi {
         }
         let bounds = ui.max_rect();
         ui.spacing_mut().item_spacing.y = 0.0;
-        self.unit_header_press_style(ui);
+        let bright = has_instrument
+            && !self.instrument_ui.editing_name()
+            && self.view_panel_bright(ViewPanel::TrackMixer, ui.ctx());
         toolbars::Toolbar::row(ui, |ui| {
             if has_instrument {
                 let layers_width =
@@ -99,7 +101,7 @@ impl DawUi {
                         ui,
                         &layers,
                         current,
-                        enabled,
+                        (enabled, bright),
                         layers_width,
                         if show_add { add_width } else { 0.0 },
                     );
@@ -107,7 +109,7 @@ impl DawUi {
             }
             let group = Self::modulation_tabs(
                 ui,
-                enabled,
+                (enabled, bright),
                 has_instrument.then_some(self.instrument_subview),
             );
             for (index, response) in group.inner.into_iter().enumerate() {
@@ -133,14 +135,14 @@ impl DawUi {
                 .invisible()
                 .sizing_pass(),
         );
-        let modulation = Self::modulation_tabs(&mut measure, false, None);
-        let add = rows::input_group(&mut measure, |ui| Self::layer_add_tab(ui, false));
+        let modulation = Self::modulation_tabs(&mut measure, (false, false), None);
+        let add = rows::input_group(&mut measure, |ui| Self::layer_add_tab(ui, (false, false)));
         (modulation.response.rect.width(), add.response.rect.width())
     }
 
     fn modulation_tabs(
         ui: &mut egui::Ui,
-        enabled: bool,
+        guard: (bool, bool),
         active: Option<InstrumentSubview>,
     ) -> egui::InnerResponse<[egui::Response; InstrumentSubview::PROVIDERS.len()]> {
         let labels = ["LFOs", "Envelopes"];
@@ -149,7 +151,7 @@ impl DawUi {
                 Self::instrument_tab(
                     ui,
                     labels[index],
-                    enabled,
+                    guard,
                     active == Some(InstrumentSubview::PROVIDERS[index]),
                     index,
                     labels.len(),
@@ -167,7 +169,7 @@ impl DawUi {
         ui: &mut egui::Ui,
         layers: &[Id],
         current: Option<Id>,
-        enabled: bool,
+        guard: (bool, bool),
         width: f32,
         add_width: f32,
     ) {
@@ -186,11 +188,11 @@ impl DawUi {
                     .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
                     .auto_shrink([true, true])
                     .show(ui, |ui| {
-                        self.instrument_layer_tabs(ui, layers, current, enabled, show_add);
+                        self.instrument_layer_tabs(ui, layers, current, guard, show_add);
                     });
             }
             show_add.then(|| {
-                let plus = Self::layer_add_tab(ui, enabled);
+                let plus = Self::layer_add_tab(ui, guard);
                 #[cfg(test)]
                 {
                     self.instrument_catalog_bounds.layer_add_tab = plus.rect;
@@ -214,20 +216,18 @@ impl DawUi {
         }
     }
 
-    fn layer_add_tab(ui: &mut egui::Ui, enabled: bool) -> egui::Response {
-        let plus = ui
-            .scope(|ui| {
-                rows::input_group_edge(ui, true);
-                let icon = icons::Lucide::Plus.size(icons::TOOLBAR_ICON_SIZE).image();
-                ui.add_enabled(
-                    enabled,
-                    egui::Button::image(icon)
-                        .image_tint_follows_text_color(true)
-                        .min_size(Vec2::splat(toolbars::CONTROL_HEIGHT)),
-                )
-                .on_hover_text("Add layer")
-            })
-            .inner;
+    fn layer_add_tab(ui: &mut egui::Ui, guard: (bool, bool)) -> egui::Response {
+        let plus = drag::guarded(ui, guard.0, guard.1, |ui| {
+            rows::input_group_edge(ui, true);
+            let icon = icons::Lucide::Plus.size(icons::TOOLBAR_ICON_SIZE).image();
+            ui.add(
+                egui::Button::image(icon)
+                    .image_tint_follows_text_color(true)
+                    .min_size(Vec2::splat(toolbars::CONTROL_HEIGHT)),
+            )
+            .on_hover_text("Add layer")
+        })
+        .inner;
         plus.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, plus.enabled(), "Add layer")
         });
@@ -239,7 +239,7 @@ impl DawUi {
         ui: &mut egui::Ui,
         layers: &[Id],
         current: Option<Id>,
-        enabled: bool,
+        guard: (bool, bool),
         show_add: bool,
     ) {
         let group = ui.horizontal(|ui| {
@@ -249,7 +249,7 @@ impl DawUi {
                     Self::instrument_tab(
                         ui,
                         "All",
-                        enabled,
+                        guard,
                         self.instrument_subview == InstrumentSubview::All,
                         0,
                         count,
@@ -273,7 +273,7 @@ impl DawUi {
                             Self::instrument_tab(
                                 ui,
                                 &label,
-                                enabled,
+                                guard,
                                 matches!(
                                     self.instrument_subview,
                                     InstrumentSubview::Layer | InstrumentSubview::Sources
@@ -287,7 +287,7 @@ impl DawUi {
                     self.instrument_catalog_bounds
                         .layer_tabs
                         .insert(*layer, result.rect);
-                    if enabled && self.instrument_subview == InstrumentSubview::Layer {
+                    if guard.0 && self.instrument_subview == InstrumentSubview::Layer {
                         self.start_layer_drag(ui, &result, *layer);
                     }
                     if result.clicked() {
@@ -317,7 +317,7 @@ impl DawUi {
                         self.selected_effects.clear();
                         ui.ctx().request_repaint();
                     }
-                    if let Some(action) = self.layer_tab_menu(&result, *layer, enabled) {
+                    if let Some(action) = self.layer_tab_menu(&result, *layer, guard.0) {
                         self.perform_layer_tab_action(*layer, action);
                     }
                     result
@@ -465,15 +465,14 @@ impl DawUi {
     fn instrument_tab(
         ui: &mut egui::Ui,
         label: &str,
-        enabled: bool,
+        guard: (bool, bool),
         selected: bool,
         index: usize,
         count: usize,
     ) -> egui::Response {
-        ui.scope(|ui| {
+        drag::guarded(ui, guard.0, guard.1, |ui| {
             rows::input_group_corners(ui, index == 0, index + 1 == count);
-            ui.add_enabled(
-                enabled,
+            ui.add(
                 egui::Button::new(label)
                     .wrap_mode(egui::TextWrapMode::Extend)
                     .sense(Sense::click_and_drag())
@@ -560,7 +559,6 @@ impl DawUi {
                 .max_rect(rail),
         );
         toolbar.set_clip_rect(rail.intersect(ui.clip_rect()));
-        self.unit_header_press_style(&mut toolbar);
         let panel = ViewPanel::TrackMixer;
         let response = timeline_toolbar::toggle_at(
             &mut toolbar,
@@ -569,7 +567,10 @@ impl DawUi {
             icons::Lucide::SlidersVertical,
             "Show track mixer",
             self.view_panel_selected(panel),
-            self.view_panel_enabled(panel, ui.ctx()),
+            (
+                self.view_panel_enabled(panel, ui.ctx()),
+                self.effects_keep_brightness(ui.ctx()),
+            ),
         );
         if response.clicked() {
             self.toggle_view_panel(panel, ui.ctx());

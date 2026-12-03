@@ -48,7 +48,7 @@ pub(super) fn show(
     catalogs: Catalogs,
     lane_visible: bool,
     editor_visible: Option<bool>,
-    enabled: bool,
+    guard: (bool, bool),
 ) -> Buttons {
     let palette = theme::palette(ui.ctx());
     ui.painter().rect_filled(bounds, 0.0, palette.panel);
@@ -90,7 +90,7 @@ pub(super) fn show(
                 icons::Lucide::ListTree,
                 "Show project tracks",
                 selected,
-                enabled,
+                guard,
             )
         }),
         components: catalogs.components.map(|selected| {
@@ -101,7 +101,7 @@ pub(super) fn show(
                 icons::Lucide::KeyboardMusic,
                 "Show instrument components catalog",
                 selected,
-                enabled,
+                guard,
             )
         }),
         library: toggle_at(
@@ -111,7 +111,7 @@ pub(super) fn show(
             icons::Lucide::Library,
             "Show effects catalog",
             catalogs.effects,
-            enabled,
+            guard,
         ),
         chords: catalogs.chords.map(|selected| {
             toggle_at(
@@ -129,7 +129,7 @@ pub(super) fn show(
                 icons::Lucide::Piano,
                 "Show chords catalog",
                 selected,
-                enabled,
+                guard,
             )
         }),
         lane: toggle_at(
@@ -139,7 +139,7 @@ pub(super) fn show(
             icons::Lucide::GalleryHorizontal,
             "Show effects lane",
             lane_visible,
-            enabled,
+            guard,
         ),
         editor: editor_visible.map(|selected| {
             toggle_at(
@@ -149,7 +149,7 @@ pub(super) fn show(
                 icons::Lucide::PanelBottom,
                 "Show Timeline editor",
                 selected,
-                enabled,
+                guard,
             )
         }),
     }
@@ -161,7 +161,7 @@ pub(super) fn right_panels(
     bounds: Rect,
     selected: bool,
     mixer_selected: bool,
-    enabled: bool,
+    guard: (bool, bool),
 ) -> (egui::Response, egui::Response) {
     paint_right_rail(ui, bounds);
     let inset = (WIDTH - BUTTON_SIZE) * 0.5;
@@ -178,7 +178,7 @@ pub(super) fn right_panels(
         icons::Lucide::FileHeadphone,
         "Show clip settings",
         selected,
-        enabled,
+        guard,
     );
     let mixer = toggle_at(
         &mut rail,
@@ -187,7 +187,7 @@ pub(super) fn right_panels(
         icons::Lucide::SlidersVertical,
         "Show track mixer",
         mixer_selected,
-        enabled,
+        guard,
     );
     (clip, mixer)
 }
@@ -199,7 +199,7 @@ pub(super) fn toggle_at(
     icon: icons::Lucide,
     name: &str,
     selected: bool,
-    enabled: bool,
+    guard: (bool, bool),
 ) -> egui::Response {
     let mut button = ui.new_child(
         egui::UiBuilder::new()
@@ -208,9 +208,8 @@ pub(super) fn toggle_at(
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     button.set_clip_rect(ui.clip_rect());
-    button
-        .add_enabled_ui(enabled, |ui| {
-            icons::borderless_toggle(ui, icon, name, selected, Vec2::splat(BUTTON_SIZE))
-        })
-        .inner
+    crate::drag::guarded(&mut button, guard.0, guard.1, |ui| {
+        icons::borderless_toggle(ui, icon, name, selected, Vec2::splat(BUTTON_SIZE))
+    })
+    .inner
 }

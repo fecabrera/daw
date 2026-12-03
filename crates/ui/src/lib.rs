@@ -940,6 +940,8 @@ pub struct DawUi {
     exciter_audition: exciter_panel::Audition,
     component_drag: Option<instrument_component_drag::ComponentDrag>,
     strip_dragging: bool,
+    drag_feedback: drag::Feedback,
+    file_hover_visible: bool,
     #[cfg(test)]
     instrument_catalog_bounds: instrument_catalog::Bounds,
     master_selected: bool,
@@ -1115,6 +1117,8 @@ impl Default for DawUi {
             exciter_audition: Default::default(),
             component_drag: None,
             strip_dragging: false,
+            drag_feedback: Default::default(),
+            file_hover_visible: false,
             #[cfg(test)]
             instrument_catalog_bounds: Default::default(),
             timeline_catalog_visible: true,
@@ -1323,11 +1327,16 @@ impl DawUi {
     }
 
     pub fn settings_enabled(&self) -> bool {
-        self.file_action_enabled(FileAction::Import)
-            && self.drag.is_none()
-            && self.track_drag.is_none()
-            && self.loop_drag.is_none()
-            && self.marquee.is_none()
+        self.settings_available(true)
+    }
+
+    fn settings_available(&self, check_drag: bool) -> bool {
+        self.file_action_available(FileAction::Import, check_drag)
+            && (!check_drag
+                || (self.drag.is_none()
+                    && self.track_drag.is_none()
+                    && self.loop_drag.is_none()
+                    && self.marquee.is_none()))
     }
 
     pub fn open_settings(&mut self) {
@@ -1339,15 +1348,20 @@ impl DawUi {
         }
     }
     pub fn project_settings_enabled(&self) -> bool {
-        self.settings_enabled()
+        self.project_settings_available(true)
+    }
+
+    fn project_settings_available(&self, check_drag: bool) -> bool {
+        self.settings_available(check_drag)
             && self.media_ready()
             && self.track_name_edit.is_none()
             && !self.instrument_ui.editing_name()
             && self.tempo_edit.is_none()
-            && !self.time_signature_control.active()
-            && self.time_drag.is_none()
-            && self.musical_drag.is_none()
-            && self.selection_drag.iter().all(Option::is_none)
+            && (!check_drag
+                || (!self.time_signature_control.active()
+                    && self.time_drag.is_none()
+                    && self.musical_drag.is_none()
+                    && self.selection_drag.iter().all(Option::is_none)))
     }
 
     pub fn open_project_settings(&mut self) {
@@ -1686,6 +1700,7 @@ impl DawUi {
     fn update_file_hover(&mut self, ctx: &egui::Context) {
         self.file_drop_target = None;
         self.beat_sample_drop = None;
+        self.file_hover_visible = ctx.input(|i| i.raw.dropped_files.is_empty());
         let path = if self.file_action_enabled(FileAction::Import) {
             ctx.input(|input| {
                 input
@@ -2360,8 +2375,12 @@ impl DawUi {
         }
     }
     fn clip_actions_available(&self, ctx: &egui::Context) -> bool {
+        self.clip_actions_allowed(ctx, true)
+    }
+
+    fn clip_actions_allowed(&self, ctx: &egui::Context, check_drag: bool) -> bool {
         self.view_mode != ViewMode::Instrument
-            && self.edit_shortcuts_available(ctx)
+            && self.edit_shortcuts_allowed(ctx, check_drag)
             && !self.arrangement_has_focus(ctx)
             && !ctx.egui_wants_keyboard_input()
     }
@@ -2375,20 +2394,38 @@ impl DawUi {
     }
 
     fn edit_shortcuts_available(&self, ctx: &egui::Context) -> bool {
-        self.editing_enabled()
-            && !self.timeline_editor.resizing()
-            && !self.compact_tracks_gesture_active()
+        self.edit_shortcuts_allowed(ctx, true)
+    }
+
+    fn edit_shortcuts_bright(&self, ctx: &egui::Context) -> bool {
+        !self.drag_feedback.active() && self.edit_shortcuts_allowed(ctx, false)
+    }
+
+    fn edit_shortcuts_allowed(&self, ctx: &egui::Context, check_drag: bool) -> bool {
+        self.editing_available(false, check_drag)
             && !self.instrument_ui.editing_name()
             && ctx.input(|input| input.focused)
-            && self.drag.is_none()
-            && self.track_drag.is_none()
-            && self.loop_drag.is_none()
-            && self.marquee.is_none()
-            && self.portion_drag.is_none()
+            && (!check_drag
+                || (!self.timeline_editor.resizing()
+                    && !self.compact_tracks_gesture_active()
+                    && self.drag.is_none()
+                    && self.track_drag.is_none()
+                    && self.loop_drag.is_none()
+                    && self.marquee.is_none()
+                    && self.portion_drag.is_none()))
     }
 
     pub fn clip_action_enabled(&self, action: ClipAction, ctx: &egui::Context) -> bool {
-        self.clip_actions_available(ctx)
+        self.clip_action_available(action, ctx, true)
+    }
+
+    fn clip_action_available(
+        &self,
+        action: ClipAction,
+        ctx: &egui::Context,
+        check_drag: bool,
+    ) -> bool {
+        self.clip_actions_allowed(ctx, check_drag)
             && match action {
                 ClipAction::Bounce => {
                     self.selection_shortcut_environment_available(ctx)
@@ -2581,6 +2618,7 @@ impl DawUi {
         }
     }
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.drag_feedback.update(ui.ctx());
         self.source_tempo.begin_frame();
         if self.view_mode != ViewMode::Timeline {
             self.timeline_clips_focused = false;
@@ -2832,13 +2870,15 @@ impl DawUi {
                     "Estimated audio memory: {:.1} MiB",
                     daw_media::audio_memory_bytes() as f64 / (1024.0 * 1024.0)
                 ));
-                if diagnostic_details::button(
+                let details_available =
+                    !ui.ctx().text_edit_focused() && self.track_name_edit.is_none();
+                if drag::guarded(
                     ui,
-                    self.edit_shortcuts_available(ui.ctx())
-                        && !ui.ctx().text_edit_focused()
-                        && self.track_name_edit.is_none(),
-                    "Show memory details",
+                    details_available && self.edit_shortcuts_available(ui.ctx()),
+                    details_available && self.edit_shortcuts_bright(ui.ctx()),
+                    |ui| diagnostic_details::button(ui, true, "Show memory details"),
                 )
+                .inner
                 .clicked()
                 {
                     self.diagnostic_details = Some(diagnostic_details::Report::Memory);
@@ -3106,12 +3146,12 @@ impl DawUi {
         {
             if action == FileAction::CollectSources {
                 menus::separator(ui);
-                if ui
-                    .add_enabled(
-                        self.project_settings_enabled(),
-                        egui::Button::new("Project Settings…"),
-                    )
-                    .clicked()
+                let bright = !self.drag_feedback.active() && self.project_settings_available(false);
+                if drag::guarded(ui, self.project_settings_enabled(), bright, |ui| {
+                    ui.button("Project Settings…")
+                })
+                .inner
+                .clicked()
                 {
                     ui.close();
                     self.open_project_settings();
@@ -3122,7 +3162,11 @@ impl DawUi {
                 let button = egui::Button::new("Settings…").shortcut_text(
                     toolbars::menu_shortcut_text(ui.ctx(), &Self::settings_shortcut()),
                 );
-                if ui.add_enabled(self.settings_enabled(), button).clicked() {
+                let bright = !self.drag_feedback.active() && self.settings_available(false);
+                if drag::guarded(ui, self.settings_enabled(), bright, |ui| ui.add(button))
+                    .inner
+                    .clicked()
+                {
                     ui.close();
                     self.open_settings();
                 }
@@ -3137,7 +3181,11 @@ impl DawUi {
             if let Some(shortcut) = action.shortcut() {
                 button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
             }
-            let response = ui.add_enabled(self.file_action_enabled(action), button);
+            let bright = !self.drag_feedback.active() && self.file_action_available(action, false);
+            let response = drag::guarded(ui, self.file_action_enabled(action), bright, |ui| {
+                ui.add(button)
+            })
+            .inner;
             let tooltip =
                 toolbars::action_tooltip_text(ui.ctx(), action.label(), action.shortcut());
             let response = response
@@ -3156,8 +3204,11 @@ impl DawUi {
         for action in ClipboardAction::ALL {
             let button = egui::Button::new(action.label())
                 .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &action.shortcut()));
-            if ui
-                .add_enabled(self.clipboard_action_enabled(action, ui.ctx()), button)
+            let enabled = self.clipboard_action_enabled(action, ui.ctx());
+            let bright = !self.drag_feedback.active()
+                && self.clipboard_action_available(action, ui.ctx(), false);
+            if drag::guarded(ui, enabled, bright, |ui| ui.add(button))
+                .inner
                 .clicked()
             {
                 self.perform_clipboard_action(action, ui.ctx());
@@ -3167,9 +3218,12 @@ impl DawUi {
         menus::separator(ui);
         let select_all = menus::action_button("Select All")
             .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &SELECT_ALL_SHORTCUT));
-        if ui
-            .add_enabled(self.select_all_enabled(ui.ctx()), select_all)
-            .clicked()
+        let bright = !self.drag_feedback.active() && self.select_all_available(ui.ctx(), false);
+        if drag::guarded(ui, self.select_all_enabled(ui.ctx()), bright, |ui| {
+            ui.add(select_all)
+        })
+        .inner
+        .clicked()
         {
             self.perform_select_all(ui.ctx());
             ui.close();
@@ -3194,6 +3248,10 @@ impl DawUi {
     }
 
     pub fn file_action_enabled(&self, action: FileAction) -> bool {
+        self.file_action_available(action, true)
+    }
+
+    fn file_action_available(&self, action: FileAction, check_drag: bool) -> bool {
         if self.midi.audio_take
             && self.midi.busy()
             && matches!(
@@ -3213,12 +3271,14 @@ impl DawUi {
                     action,
                     FileAction::Import | FileAction::SaveAs | FileAction::CollectSources
                 ) && (action != FileAction::Save || self.session.folder.is_some()))
-            && (self.editing_enabled() || self.midi.busy() && action == FileAction::Save)
+            && (self.editing_available(false, check_drag)
+                || self.midi.busy() && action == FileAction::Save)
             && (action != FileAction::Export || self.session.project.end() > 0)
             && (action != FileAction::CollectSources || self.collection_enabled())
     }
 
-    // A stationary header press blocks actions, but should not dim unrelated controls.
+    // The test-only compact Tracks browser uses the older header layout.
+    #[cfg(test)]
     fn unit_header_press_style(&self, ui: &mut egui::Ui) {
         let effect_press = self.effects_drag.as_ref().is_some_and(|drag| !drag.active);
         let component_press = self.component_drag.as_ref().is_some_and(|drag| {
@@ -3268,17 +3328,22 @@ impl DawUi {
     // Selection does not mutate a pattern. Its inspector can stay enabled
     // without allowing edits during note moves, drawing, or other gestures.
     fn editing_enabled_with_midi_selection(&self, allow_selection: bool) -> bool {
-        !self.beat_dragging()
-            && !self.unit_drag_active()
-            && !self.has_library_drag()
-            && !self.chord_drag_active()
-            && self.drag.is_none()
-            && !(if allow_selection {
-                self.midi_editor.editing_note()
-            } else {
-                self.midi_editor.dragging()
-            })
-            && self.edit_environment_available()
+        self.editing_available(allow_selection, true)
+    }
+
+    fn editing_available(&self, allow_selection: bool, check_drag: bool) -> bool {
+        self.edit_environment_available()
+            && (!check_drag
+                || (!self.beat_dragging()
+                    && !self.unit_drag_active()
+                    && !self.has_library_drag()
+                    && !self.chord_drag_active()
+                    && self.drag.is_none()
+                    && !(if allow_selection {
+                        self.midi_editor.editing_note()
+                    } else {
+                        self.midi_editor.dragging()
+                    })))
     }
 
     // Active gestures must check the environment without rejecting their own drag.
@@ -3823,17 +3888,22 @@ impl DawUi {
                         self.track_size_slider(ui);
                         ui.separator();
                     }
-                    let enabled = horizontal_enabled
+                    let available = horizontal_enabled
                         && self.fit_all_range().is_some()
+                        && ui.input(|input| input.focused);
+                    let enabled = available
                         && self.editing_enabled()
                         && self.track_drag.is_none()
                         && self.loop_drag.is_none()
                         && self.marquee.is_none()
-                        && self.portion_drag.is_none()
-                        && ui.input(|input| input.focused);
-                    let fit = ui
-                        .add_enabled_ui(enabled, |ui| icons::fit_width_button(ui, "Fit all clips"))
-                        .inner;
+                        && self.portion_drag.is_none();
+                    let bright = available
+                        && self.edit_environment_available()
+                        && !self.drag_feedback.active();
+                    let fit = drag::guarded(ui, enabled, bright, |ui| {
+                        icons::fit_width_button(ui, "Fit all clips")
+                    })
+                    .inner;
                     #[cfg(test)]
                     {
                         self.fit_all_bounds = fit.rect;
@@ -3884,7 +3954,7 @@ impl DawUi {
             },
             self.effects_lane_visible(),
             (self.view_mode == ViewMode::Timeline).then_some(self.timeline_editor_visible()),
-            enabled,
+            (enabled, self.effects_keep_brightness(ui.ctx())),
         );
         for (panel, clicked) in [
             #[cfg(test)]
@@ -4336,17 +4406,19 @@ impl DawUi {
                 .selected_clip
                 .filter(|id| self.selected_clips.contains(id))
                 .or_else(|| self.selected_clips.iter().copied().next());
-            ui.painter_at(viewport).rect_filled(
-                rect,
-                0.0,
-                theme::accent(ui.ctx()).gamma_multiply(0.15),
-            );
-            ui.painter_at(viewport).rect_stroke(
-                rect,
-                0.0,
-                Stroke::new(1.0, theme::accent(ui.ctx())),
-                StrokeKind::Inside,
-            );
+            if self.drag_feedback.active() {
+                ui.painter_at(viewport).rect_filled(
+                    rect,
+                    0.0,
+                    theme::accent(ui.ctx()).gamma_multiply(0.15),
+                );
+                ui.painter_at(viewport).rect_stroke(
+                    rect,
+                    0.0,
+                    Stroke::new(1.0, theme::accent(ui.ctx())),
+                    StrokeKind::Inside,
+                );
+            }
             if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
                 self.marquee = None;
             }
@@ -4621,16 +4693,18 @@ impl DawUi {
     ) -> Rect {
         control_panel
             .header_row(ui, |ui| {
-                self.unit_header_press_style(ui);
                 self.add_track_dropdown(ui);
-                if icons::panel_button(
-                    ui,
-                    icons::Lucide::CopyPlus,
-                    self.track_action_label(TrackAction::Duplicate),
-                    self.track_action_enabled(TrackAction::Duplicate, ui.ctx()),
-                    theme::palette(ui.ctx()).text,
-                )
-                .clicked()
+                if self
+                    .track_action_ui(ui, TrackAction::Duplicate, |ui| {
+                        icons::panel_button(
+                            ui,
+                            icons::Lucide::CopyPlus,
+                            self.track_action_label(TrackAction::Duplicate),
+                            true,
+                            theme::palette(ui.ctx()).text,
+                        )
+                    })
+                    .clicked()
                 {
                     self.perform_track_action(TrackAction::Duplicate, ui.ctx());
                 }
@@ -4784,22 +4858,27 @@ impl DawUi {
                     && self.view_mode == ViewMode::Mixer
                     && track.kind == daw_core::TrackKind::Beat)
             {
-                if icons::disclosure_button(
-                    ui,
-                    !track.group_collapsed,
-                    match (
-                        track.kind == daw_core::TrackKind::Beat,
-                        track.group_collapsed,
-                    ) {
-                        (true, true) => "Expand beat subtracks",
-                        (true, false) => "Collapse beat subtracks",
-                        (false, true) => "Expand group",
-                        (false, false) => "Collapse group",
-                    },
-                    self.editing_enabled(),
-                    tint,
-                    icon_width,
-                )
+                let enabled = self.editing_enabled();
+                let bright = self.edit_environment_available() && !self.drag_feedback.active();
+                if drag::guarded(ui, enabled, bright, |ui| {
+                    icons::disclosure_button(
+                        ui,
+                        !track.group_collapsed,
+                        match (
+                            track.kind == daw_core::TrackKind::Beat,
+                            track.group_collapsed,
+                        ) {
+                            (true, true) => "Expand beat subtracks",
+                            (true, false) => "Collapse beat subtracks",
+                            (false, true) => "Expand group",
+                            (false, false) => "Collapse group",
+                        },
+                        true,
+                        tint,
+                        icon_width,
+                    )
+                })
+                .inner
                 .clicked()
                 {
                     self.edit(Edit::SetGroupCollapsed {
@@ -6145,6 +6224,10 @@ impl DawUi {
             Some(Err(_)) => false,
             None => true,
         };
+        if !self.file_hover_visible {
+            self.file_drop_target = Some(target);
+            return;
+        }
         self.mask_neighbor_previews(ui, viewport, &neighbors);
         self.paint_preview_clips(ui, viewport, &neighbors);
         let block = self.clip_block(target.lane, &clip, target.start);
@@ -6242,6 +6325,9 @@ impl DawUi {
         };
         if self.beat_sample_drop.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Copy);
+            return;
+        }
+        if !self.drag_feedback.active() {
             return;
         }
         let preview_project = self.clip_trim_preview_project(ui);
@@ -6529,12 +6615,14 @@ impl DawUi {
             }
             let selected = self.clip_selected(clip.id);
             let mut clip_painter = painter.clone();
-            if self.drag.as_ref().is_some_and(|drag| {
-                !matches!(drag.mode, ClipDragMode::Body | ClipDragMode::Fade { .. })
-                    && !drag.duplicate
-                    && (drag.clip.id == clip.id
-                        || drag.clips.iter().any(|entry| entry.clip.id == clip.id))
-            }) {
+            if self.drag_feedback.active()
+                && self.drag.as_ref().is_some_and(|drag| {
+                    !matches!(drag.mode, ClipDragMode::Body | ClipDragMode::Fade { .. })
+                        && !drag.duplicate
+                        && (drag.clip.id == clip.id
+                            || drag.clips.iter().any(|entry| entry.clip.id == clip.id))
+                })
+            {
                 clip_painter.multiply_opacity(0.35);
             }
             self.paint_clip(

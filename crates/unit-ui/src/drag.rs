@@ -29,6 +29,106 @@ pub fn crossed_threshold(ui: &Ui, origin: Pos2) -> bool {
         .is_some_and(|pointer| pointer.distance(origin) > threshold)
 }
 
+/// Visual state for the current primary pointer sequence. Ownership and release
+/// processing stay with each gesture.
+#[derive(Default)]
+pub struct Feedback {
+    origin: Option<Pos2>,
+    crossed: bool,
+    held: bool,
+}
+
+impl Feedback {
+    pub fn update(&mut self, ctx: &Context) {
+        use egui::{Event, Key, PointerButton};
+
+        let threshold = ctx.options(|options| options.input_options.max_click_dist);
+        ctx.input(|input| {
+            let mut released = false;
+            for event in &input.events {
+                match event {
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: true,
+                        ..
+                    } => {
+                        self.origin = Some(*pos);
+                        self.crossed = false;
+                    }
+                    Event::PointerButton {
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        ..
+                    } => {
+                        self.origin = None;
+                        self.crossed = false;
+                        released = true;
+                    }
+                    Event::PointerMoved(pos) => {
+                        self.crossed |= self
+                            .origin
+                            .is_some_and(|origin| pos.distance(origin) > threshold);
+                    }
+                    _ => {}
+                }
+            }
+            if !input.focused || !input.pointer.primary_down() || input.key_pressed(Key::Escape) {
+                *self = Self::default();
+            }
+            self.held = self.origin.is_some() && !released;
+        });
+    }
+
+    pub fn active(&self) -> bool {
+        self.held && self.crossed
+    }
+}
+
+/// Reserve input without dimming this scope when the gesture alone blocks it.
+/// Descendants keep their ordinary disabled style and inherited opacity.
+fn disable_without_dimming(ui: &mut Ui) {
+    let opacity = ui.opacity();
+    ui.disable();
+    ui.set_opacity(opacity);
+}
+
+const FULL_BRIGHTNESS: &str = "drag-reservation-brightness";
+
+/// For widgets that explicitly choose a disabled foreground in addition to
+/// painter opacity. An independent disabled scope can still dim the widget.
+pub fn paints_enabled(ui: &Ui) -> bool {
+    ui.is_enabled()
+        || ui
+            .stack()
+            .iter()
+            .any(|scope| scope.tags().get_downcast::<f32>(FULL_BRIGHTNESS) == Some(&ui.opacity()))
+}
+
+pub fn guarded<R>(
+    ui: &mut Ui,
+    enabled: bool,
+    bright: bool,
+    show: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let mut builder = egui::UiBuilder::new();
+    if !enabled && bright && ui.is_enabled() {
+        builder = builder.ui_stack_info(
+            egui::UiStackInfo::default().with_tag_value(FULL_BRIGHTNESS, ui.opacity()),
+        );
+    }
+    ui.scope_builder(builder, |ui| {
+        if !enabled {
+            if bright {
+                disable_without_dimming(ui);
+            } else {
+                ui.disable();
+            }
+        }
+        show(ui)
+    })
+}
+
 pub fn restore_focus(ctx: &Context, focus: egui::Id) {
     ctx.memory_mut(|memory| memory.request_focus(focus));
 }
@@ -199,6 +299,80 @@ pub fn insertion_line(ui: &Ui, slots: &[egui::Rect], slot: usize, viewport: egui
 #[cfg(test)]
 mod direction_tests {
     use super::*;
+
+    #[test]
+    fn feedback_uses_ordered_motion_and_ends_on_release_or_cancel() {
+        use egui::{Event, Key, Modifiers, PointerButton};
+
+        let ctx = Context::default();
+        let mut feedback = Feedback::default();
+        let origin = Pos2::new(20.0, 20.0);
+        let threshold = ctx.options(|o| o.input_options.max_click_dist);
+        let at_threshold = origin + Vec2::X * threshold;
+        let over_threshold = at_threshold + Vec2::X * 2.0;
+        let button = |pos, pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        let mut frame = |events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| feedback.update(ui.ctx()),
+            );
+            output.textures_delta.clear();
+            feedback.active()
+        };
+
+        assert!(!frame(vec![button(origin, true)]));
+        assert!(!frame(vec![]));
+        assert!(!frame(vec![Event::PointerMoved(at_threshold)]));
+        assert!(frame(vec![
+            Event::PointerMoved(over_threshold),
+            Event::PointerMoved(origin),
+        ]));
+        assert!(frame(vec![]));
+        assert!(!frame(vec![button(origin, false), button(origin, true)]));
+        assert!(frame(vec![Event::PointerMoved(over_threshold)]));
+        assert!(!frame(vec![Event::Key {
+            key: Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }]));
+        assert!(!frame(vec![Event::PointerMoved(over_threshold)]));
+    }
+
+    #[test]
+    fn bright_reserved_scope_keeps_widgets_disabled_and_preserves_independent_dimming() {
+        let ctx = Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.visuals_mut().disabled_alpha = 0.5;
+            guarded(ui, false, true, |ui| {
+                assert!(!ui.button("Reserved").enabled());
+                assert!(paints_enabled(ui));
+                assert_eq!(ui.opacity(), 1.0);
+                guarded(ui, false, false, |ui| {
+                    assert!(!paints_enabled(ui));
+                    assert_eq!(ui.opacity(), 0.5);
+                    assert!(!ui.button("Unavailable").enabled());
+                });
+            });
+            guarded(ui, false, false, |ui| {
+                guarded(ui, false, true, |ui| {
+                    assert!(!paints_enabled(ui));
+                    assert_eq!(ui.opacity(), 0.5);
+                });
+            });
+        });
+        output.textures_delta.clear();
+    }
+
     #[test]
     fn initial_direction_ignores_jitter_and_switches_only_after_tolerance() {
         let mut drag = AxisLock::new(Pos2::ZERO, true);

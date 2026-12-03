@@ -479,7 +479,7 @@ fn toggle_painted_with_surface_tooltip(
         ui.painter().rect_filled(surface, radius, hover_fill);
         color = hover_foreground;
     }
-    if !ui.is_enabled() {
+    if !crate::drag::paints_enabled(ui) {
         color = palette.secondary;
     }
     paint(
@@ -537,7 +537,7 @@ pub(super) fn unit_header_action(
     let color = crate::theme::palette(ui.ctx()).secondary;
     paint_dot_toggle(ui, &response, crate::panels::UNIT_POWER_SIZE, true, color);
     let mut foreground = crate::theme::contrast_color(color);
-    if !ui.is_enabled() {
+    if !crate::drag::paints_enabled(ui) {
         foreground = foreground.gamma_multiply(0.5);
     }
     icon.size(8.0)
@@ -567,7 +567,7 @@ fn draw_circular_button(
     rect: egui::Rect,
     response: Response,
 ) -> Response {
-    let on = selected == Some(true) && ui.is_enabled();
+    let on = selected == Some(true) && crate::drag::paints_enabled(ui);
     let (mut fill, color) = if matches!(icon, Lucide::Power) {
         crate::theme::unit_power_colors(ui.ctx(), on)
     } else if on {

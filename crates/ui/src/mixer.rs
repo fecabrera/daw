@@ -135,13 +135,18 @@ impl DawUi {
     }
 
     pub fn view_switch_enabled(&self) -> bool {
-        self.settings_enabled()
-            && !self.timeline_editor.resizing()
-            && !self.midi_editor.dragging()
-            && self.portion_drag.is_none()
-            && self.time_drag.is_none()
-            && self.musical_drag.is_none()
-            && self.selection_drag.iter().all(Option::is_none)
+        self.view_switch_available(true)
+    }
+
+    fn view_switch_available(&self, check_drag: bool) -> bool {
+        self.settings_available(check_drag)
+            && (!check_drag
+                || (!self.timeline_editor.resizing()
+                    && !self.midi_editor.dragging()
+                    && self.portion_drag.is_none()
+                    && self.time_drag.is_none()
+                    && self.musical_drag.is_none()
+                    && self.selection_drag.iter().all(Option::is_none)))
     }
 
     pub fn set_view_mode(&mut self, mode: ViewMode, ctx: &egui::Context) {
@@ -180,18 +185,19 @@ impl DawUi {
     }
 
     pub(super) fn view_menu(&mut self, ui: &mut egui::Ui) {
+        let enabled = self.view_switch_enabled();
+        let bright = !self.drag_feedback.active() && self.view_switch_available(false);
         for mode in ViewMode::ALL {
-            if ui
-                .add_enabled_ui(self.view_switch_enabled(), |ui| {
-                    crate::menus::checked_button(
-                        ui,
-                        self.view_mode == mode,
-                        mode.label(),
-                        toolbars::menu_shortcut_text(ui.ctx(), &mode.shortcut()),
-                    )
-                })
-                .inner
-                .clicked()
+            if drag::guarded(ui, enabled, bright, |ui| {
+                crate::menus::checked_button(
+                    ui,
+                    self.view_mode == mode,
+                    mode.label(),
+                    toolbars::menu_shortcut_text(ui.ctx(), &mode.shortcut()),
+                )
+            })
+            .inner
+            .clicked()
             {
                 self.set_view_mode(mode, ui.ctx());
                 ui.close();
@@ -205,12 +211,12 @@ impl DawUi {
             }
             let selected = self.view_panel_selected(panel);
             let enabled = self.view_panel_enabled(panel, ui.ctx());
-            if ui
-                .add_enabled_ui(enabled, |ui| {
-                    menus::checked_button(ui, selected, panel.label(), "")
-                })
-                .inner
-                .clicked()
+            let bright = self.view_panel_bright(panel, ui.ctx());
+            if drag::guarded(ui, enabled, bright, |ui| {
+                menus::checked_button(ui, selected, panel.label(), "")
+            })
+            .inner
+            .clicked()
             {
                 self.toggle_view_panel(panel, ui.ctx());
                 ui.close();
@@ -219,16 +225,15 @@ impl DawUi {
         menus::separator(ui);
         self.arrangement_view_menu(ui);
         let fullscreen = ui.input(|input| input.viewport().fullscreen.unwrap_or(false));
-        if ui
-            .add_enabled(
-                self.view_switch_enabled(),
-                egui::Button::new(if fullscreen {
-                    "Exit Full Screen"
-                } else {
-                    "Enter Full Screen"
-                }),
-            )
-            .clicked()
+        if drag::guarded(ui, enabled, bright, |ui| {
+            ui.button(if fullscreen {
+                "Exit Full Screen"
+            } else {
+                "Enter Full Screen"
+            })
+        })
+        .inner
+        .clicked()
         {
             ui.ctx()
                 .send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fullscreen));
@@ -238,8 +243,8 @@ impl DawUi {
 
     pub(super) fn view_controls(&mut self, ui: &mut egui::Ui) {
         let enabled = self.view_switch_enabled();
-        ui.scope(|ui| {
-            self.unit_header_press_style(ui);
+        let bright = !self.drag_feedback.active() && self.view_switch_available(false);
+        drag::guarded(ui, enabled, bright, |ui| {
             // Menu bars change padding; use the same control style in every titlebar layout.
             let style = ui.ctx().global_style();
             ui.spacing_mut().button_padding = style.spacing.button_padding;
@@ -267,8 +272,7 @@ impl DawUi {
                 let background = ui.painter().add(egui::Shape::Noop);
                 let hover = ui.painter().add(egui::Shape::Noop);
                 let response = ui
-                    .add_enabled(
-                        enabled,
+                    .add(
                         egui::Button::new(egui::RichText::new(label).font(crate::fonts::semibold(
                             egui::TextStyle::Button.resolve(&style).size,
                         )))

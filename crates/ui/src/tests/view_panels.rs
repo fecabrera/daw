@@ -617,6 +617,68 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
 }
 
 #[test]
+fn editor_divider_reserves_input_without_dimming_until_motion_and_clears_on_release() {
+    let (mut app, audio) = fixture();
+    let ctx = context();
+    app.session.project.tracks[0].name = "Resize test track".into();
+    let clip = app.session.project.tracks[0].clips[0].id;
+    app.select_clip(clip, audio, false);
+    frame(&mut app, &ctx, vec![]);
+    app.toggle_view_panel(ViewPanel::EditorPane, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let start = app.timeline_editor.divider_bounds.center();
+    let size = Vec2::new(1280.0, 800.0);
+    let appearance = |shapes: Vec<egui::epaint::ClippedShape>| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Resize test track" => Some((
+                    text.override_text_color.unwrap_or(text.fallback_color),
+                    text.opacity_factor,
+                )),
+                _ => None,
+            })
+            .expect("Timeline track label")
+    };
+    let idle = appearance(frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start)],
+        size,
+    ));
+    let pressed = appearance(frame_shapes(
+        &mut app,
+        &ctx,
+        vec![button(start, true)],
+        size,
+    ));
+    assert!(app.timeline_editor.resizing());
+    assert!(!app.view_switch_enabled());
+    assert_eq!(pressed, idle);
+    let small_move = start - Vec2::Y;
+    let fine = appearance(frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(small_move)],
+        size,
+    ));
+    assert_eq!(fine, idle);
+    assert!(app.timeline_editor.divider_bounds.center().y < start.y);
+    let end = start - Vec2::Y * 40.0;
+    let active = appearance(frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(end)],
+        size,
+    ));
+    assert_ne!(active, idle);
+    let released = appearance(frame_shapes(&mut app, &ctx, vec![button(end, false)], size));
+    assert_eq!(released, idle);
+    assert!(!app.timeline_editor.resizing());
+    assert!(app.view_switch_enabled());
+}
+
+#[test]
 fn midi_editor_resize_handle_shows_the_cursor_at_the_visible_edge() {
     let (mut app, track, clip, _) = super::midi::fixture();
     let ctx = context();

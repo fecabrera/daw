@@ -108,7 +108,7 @@ impl super::DawUi {
         ui: &mut Ui,
         panel: &panels::ControlPanel,
         bounds: Rect,
-        enabled: bool,
+        guard: (bool, bool),
     ) {
         let header = panel.header(ui, "Clip settings", |_| {});
         panels::ControlPanel::row_dividers(ui, header.response.rect, false, true);
@@ -116,7 +116,7 @@ impl super::DawUi {
             .id_salt("timeline-clip-settings-scroll")
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                self.clip_settings_body(ui, panel, bounds, enabled, None)
+                self.clip_settings_body(ui, panel, bounds, guard, None)
             });
     }
 
@@ -279,7 +279,7 @@ impl super::DawUi {
         ui: &mut Ui,
         panel: &panels::ControlPanel,
         bounds: Rect,
-        enabled: bool,
+        (enabled, bright): (bool, bool),
         track: Option<Id>,
     ) {
         #[cfg(test)]
@@ -415,7 +415,7 @@ impl super::DawUi {
                     )
                     .size()
                     .x;
-                ui.add_enabled_ui(enabled, |ui| {
+                crate::drag::guarded(ui, enabled, bright, |ui| {
                     let name = panel
                         .field_row(
                             ui,

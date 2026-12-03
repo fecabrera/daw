@@ -129,6 +129,7 @@ impl DawUi {
         let allowed = self.effects_editing_enabled(ui) && !self.component_drag_active();
         let old_root = self.chords.root;
         self.chords.catalog.filter_folder(old_root);
+        let keep_brightness = self.effects_keep_brightness(ui.ctx());
         let root = &mut self.chords.root;
         let output = self.chords.catalog.show_with_header(
             ui,
@@ -137,25 +138,25 @@ impl DawUi {
             ("Chords", "chords"),
             catalog::Interaction {
                 rows_enabled: allowed,
+                keep_brightness,
                 keyboard_enabled: allowed && !ui.input(|i| i.pointer.primary_down()),
                 clear_on_empty: allowed,
                 empty_enabled: allowed,
             },
             |ui| {
-                let response = ui
-                    .add_enabled_ui(allowed, |ui| {
-                        crate::menus::Dropdown::from_id_salt("chord-root-filter")
-                            .selected_text(root.map_or("All notes", |index| CHORD_ROOTS[index]))
-                            .width(92.0)
-                            .show_ui(ui, |ui| {
-                                ui.selectable_value(root, None, "All notes");
-                                for (index, name) in CHORD_ROOTS.iter().enumerate() {
-                                    ui.selectable_value(root, Some(index), *name);
-                                }
-                            })
-                            .response
-                    })
-                    .inner;
+                let response = drag::guarded(ui, allowed, keep_brightness, |ui| {
+                    crate::menus::Dropdown::from_id_salt("chord-root-filter")
+                        .selected_text(root.map_or("All notes", |index| CHORD_ROOTS[index]))
+                        .width(92.0)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(root, None, "All notes");
+                            for (index, name) in CHORD_ROOTS.iter().enumerate() {
+                                ui.selectable_value(root, Some(index), *name);
+                            }
+                        })
+                        .response
+                })
+                .inner;
                 #[cfg(test)]
                 {
                     self.chords.bounds.filter = response.rect;
@@ -325,7 +326,9 @@ impl DawUi {
             if let Some(candidate) = &drag.candidate {
                 let incoming: HashSet<_> = candidate.clips.iter().copied().collect();
                 let mut previews = self.placement_neighbors(&candidate.project, &incoming);
-                self.mask_neighbor_previews(ui, self.timeline_bounds, &previews);
+                if self.drag_feedback.active() {
+                    self.mask_neighbor_previews(ui, self.timeline_bounds, &previews);
+                }
                 for (index, track) in candidate.project.tracks.iter().enumerate() {
                     previews.extend(track.clips.iter().filter(|c| incoming.contains(&c.id)).map(
                         |c| ClipPreview {
@@ -337,12 +340,14 @@ impl DawUi {
                         },
                     ));
                 }
-                self.paint_preview_clips_from_project(
-                    ui,
-                    self.timeline_bounds,
-                    &previews,
-                    Some(&candidate.project),
-                );
+                if self.drag_feedback.active() {
+                    self.paint_preview_clips_from_project(
+                        ui,
+                        self.timeline_bounds,
+                        &previews,
+                        Some(&candidate.project),
+                    );
+                }
                 #[cfg(test)]
                 {
                     self.chords.bounds.preview = previews

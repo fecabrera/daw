@@ -123,8 +123,10 @@ impl DawUi {
                     let toolbar = lane_toolbar::bounds(rect);
                     let collapse = lane_toolbar::show(
                         ui, toolbar, &mut bus.collapsed,
-                        !self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
+                        (!self.instrument_ui.has_layer_gesture() && !self.instrument_ui.editing_name()
                             && self.editing_enabled() && ui.input(|input| input.focused),
+                            !self.drag_feedback.active() && !self.instrument_ui.editing_name()
+                            && self.edit_environment_available() && ui.input(|input| input.focused)),
                         [icons::Lucide::ArrowDownFromLine, icons::Lucide::ArrowUpFromLine],
                         ["Expand modulation lane", "Collapse modulation lane"],
                     );

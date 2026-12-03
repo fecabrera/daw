@@ -336,23 +336,32 @@ impl DawUi {
     }
 
     pub(super) fn effects_editing_available(&self, ctx: &egui::Context) -> bool {
+        self.effects_editing_allowed(ctx, true)
+    }
+
+    fn effects_editing_allowed(&self, ctx: &egui::Context, check_drag: bool) -> bool {
         self.edit_environment_available()
-            && !self.chord_drag_active()
-            && self.drag.is_none()
-            && self.track_drag.is_none()
-            && !self.midi_editor.dragging()
-            && !self.instrument_ui.dragging()
             && ctx.input(|input| input.focused)
             && !self.instrument_ui.editing_name()
             && self.track_name_edit.is_none()
             && self.tempo_edit.is_none()
-            && !self.time_signature_control.active()
-            && self.time_drag.is_none()
-            && self.musical_drag.is_none()
-            && self.loop_drag.is_none()
-            && self.marquee.is_none()
-            && self.selection_drag.iter().all(Option::is_none)
-            && self.file_hover.is_none()
+            && (!check_drag
+                || (!self.chord_drag_active()
+                    && self.drag.is_none()
+                    && self.track_drag.is_none()
+                    && !self.midi_editor.dragging()
+                    && !self.instrument_ui.dragging()
+                    && !self.time_signature_control.active()
+                    && self.time_drag.is_none()
+                    && self.musical_drag.is_none()
+                    && self.loop_drag.is_none()
+                    && self.marquee.is_none()
+                    && self.selection_drag.iter().all(Option::is_none)))
+            && (self.file_hover.is_none() || !check_drag && !self.file_hover_visible)
+    }
+
+    pub(super) fn effects_keep_brightness(&self, ctx: &egui::Context) -> bool {
+        !self.drag_feedback.active() && self.effects_editing_allowed(ctx, false)
     }
 
     pub(super) fn effects_workspace(&mut self, ui: &mut egui::Ui) {
@@ -498,6 +507,8 @@ impl DawUi {
                                 catalog_rect,
                                 ("Effects", "effects"),
                                 catalog::Interaction {
+                                    keep_brightness: self.effects_keep_brightness(ui.ctx())
+                                        && selected.is_some(),
                                     rows_enabled: allowed
                                         && self.effects_target().is_some()
                                         && self
@@ -653,11 +664,13 @@ impl DawUi {
                             .layout(egui::Layout::top_down(egui::Align::Min)),
                     );
                     content_ui.set_clip_rect(content_bounds.intersect(ui.clip_rect()));
-                    content_ui.add_enabled_ui(
+                    drag::guarded(
+                        &mut content_ui,
                         !editor_resize
                             && ((self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
                                 && !self.chord_drag_active())
                                 || self.view_mode == ViewMode::Instrument),
+                        !self.drag_feedback.active(),
                         |ui| match self.view_mode {
                             ViewMode::Instrument => {
                                 self.timeline_bounds = Rect::NOTHING;
@@ -748,9 +761,12 @@ impl DawUi {
                 ui,
                 toolbar,
                 &mut compact,
-                allowed
-                    && self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
-                    && selected.is_some(),
+                (
+                    allowed
+                        && self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
+                        && selected.is_some(),
+                    self.effects_keep_brightness(ui.ctx()) && selected.is_some(),
+                ),
                 [
                     icons::Lucide::ArrowUpFromLine,
                     icons::Lucide::ArrowDownFromLine,
@@ -887,34 +903,34 @@ impl DawUi {
             self.effects_lane_focus.set(&lane, strip, true);
             self.effects_lane_focus.set_keyboard_target(keyboard_id);
         }
-        let scrolled = lane
-            .add_enabled_ui(allowed, |ui| {
-                egui::ScrollArea::horizontal()
-                    .id_salt("effect-chain")
-                    .auto_shrink([false, false])
-                    .scroll_source(egui::scroll_area::ScrollSource {
-                        drag: egui::scroll_area::DragScroll::Never,
-                        ..Default::default()
-                    })
-                    .show(ui, |ui| {
-                        self.scroll_effect_drag(ui);
-                        crate::strip_reorder::scroll(ui);
-                        let (painted, removed) = self.effect_units(
-                            ui,
-                            effects,
-                            UnitLane {
-                                compact,
-                                height: strip.height(),
-                                target,
-                                allowed,
-                                sources: &modulation_sources,
-                            },
-                        );
-                        slots = painted;
-                        remove = removed;
-                    })
-            })
-            .inner;
+        let bright = self.effects_keep_brightness(lane.ctx());
+        let scrolled = drag::guarded(&mut lane, allowed, bright, |ui| {
+            egui::ScrollArea::horizontal()
+                .id_salt("effect-chain")
+                .auto_shrink([false, false])
+                .scroll_source(egui::scroll_area::ScrollSource {
+                    drag: egui::scroll_area::DragScroll::Never,
+                    ..Default::default()
+                })
+                .show(ui, |ui| {
+                    self.scroll_effect_drag(ui);
+                    crate::strip_reorder::scroll(ui);
+                    let (painted, removed) = self.effect_units(
+                        ui,
+                        effects,
+                        UnitLane {
+                            compact,
+                            height: strip.height(),
+                            target,
+                            allowed,
+                            sources: &modulation_sources,
+                        },
+                    );
+                    slots = painted;
+                    remove = removed;
+                })
+        })
+        .inner;
         #[cfg(test)]
         {
             self.effects_bounds.chain = slots.clone();
@@ -1091,14 +1107,20 @@ impl DawUi {
         allowed: bool,
     ) -> Option<EffectsMenuAction> {
         let mut action = None;
-        ui.add_enabled_ui(allowed && target.is_some(), |ui| {
-            menus::submenu(ui, "Add", |ui| {
-                action = self
-                    .effects_catalog
-                    .add_menu(ui, |id| self.can_install_external_effect(id))
-                    .map(Into::into);
-            });
-        });
+        let bright = self.view_panel_bright(ViewPanel::EffectsLane, ui.ctx());
+        drag::guarded(
+            ui,
+            allowed && target.is_some(),
+            bright && target.is_some(),
+            |ui| {
+                menus::submenu(ui, "Add", |ui| {
+                    action = self
+                        .effects_catalog
+                        .add_menu(ui, |id| self.can_install_external_effect(id))
+                        .map(Into::into);
+                });
+            },
+        );
         menus::separator(ui);
         for item in EffectsMenuAction::COMMANDS {
             if item == EffectsMenuAction::ToggleLane {
@@ -1107,12 +1129,14 @@ impl DawUi {
                 }
                 menus::separator(ui);
             }
-            if ui
-                .add_enabled(
-                    allowed && self.effects_menu_action_applies(&item, target, effects),
-                    menus::action_button(item.label(self.effects_lane_visible())),
-                )
-                .clicked()
+            let applies = self.effects_menu_action_applies(&item, target, effects);
+            if drag::guarded(ui, allowed && applies, bright && applies, |ui| {
+                ui.add(menus::action_button(
+                    item.label(self.effects_lane_visible()),
+                ))
+            })
+            .inner
+            .clicked()
             {
                 action = Some(item);
             }
@@ -1973,18 +1997,21 @@ impl DawUi {
                                 &header.clone().on_hover_cursor(egui::CursorIcon::Grab),
                             )
                             .show(|ui| {
-                                ui.add_enabled_ui(self.effects_drag.is_none() && supported, |ui| {
-                                    menu.show(ui)
-                                });
+                                let bright = self.effects_keep_brightness(ui.ctx());
+                                drag::guarded(
+                                    ui,
+                                    self.effects_drag.is_none() && supported,
+                                    bright && supported,
+                                    |ui| menu.show(ui),
+                                );
                                 if menu.action().is_some() {
                                     crate::unit_power::schedule_focus(ui, &header);
                                 }
-                                if ui
-                                    .add_enabled(
-                                        self.effects_drag.is_none(),
-                                        egui::Button::new("Remove effect"),
-                                    )
-                                    .clicked()
+                                if drag::guarded(ui, self.effects_drag.is_none(), bright, |ui| {
+                                    ui.button("Remove effect")
+                                })
+                                .inner
+                                .clicked()
                                 {
                                     remove = Some(effect.id);
                                     ui.close();

@@ -82,16 +82,28 @@ impl DawUi {
     }
 
     pub fn clipboard_action_enabled(&self, action: ClipboardAction, ctx: &egui::Context) -> bool {
-        self.clipboard_commands_available(ctx)
+        self.clipboard_action_available(action, ctx, true)
+    }
+
+    pub(super) fn clipboard_action_available(
+        &self,
+        action: ClipboardAction,
+        ctx: &egui::Context,
+        check_drag: bool,
+    ) -> bool {
+        self.clip_actions_allowed(ctx, check_drag)
+            && !ctx.text_edit_focused()
             && if let Some(track) = self.focused_midi_note_track() {
                 self.note_clipboard_action_enabled(action, track)
             } else {
                 match action {
                     ClipboardAction::Cut if self.portion.is_some() => self.portion_has_content(),
                     ClipboardAction::Cut | ClipboardAction::Copy => {
-                        self.clip_action_enabled(ClipAction::Copy, ctx)
+                        self.clip_action_available(ClipAction::Copy, ctx, check_drag)
                     }
-                    ClipboardAction::Paste => self.clip_action_enabled(ClipAction::Paste, ctx),
+                    ClipboardAction::Paste => {
+                        self.clip_action_available(ClipAction::Paste, ctx, check_drag)
+                    }
                     ClipboardAction::PasteReplace => false,
                 }
             }
