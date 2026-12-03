@@ -35,6 +35,9 @@ The Timeline arrangement and lower editor have independent horizontal viewports.
 
 Zoom out in either audio or MIDI content to see other clips on that track. MIDI note selection and group edits across clips keep the working viewport. Single-click a clip in the arrangement to select it and scroll the lower pane to its start while keeping the current zoom. Double-click it to open the pane and fit the clip. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. The lower band positions the playhead. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
 
+You can pinch, scroll, and use the horizontal zoom slider in the piano roll
+with only the MIDI track selected. **Fit clip** requires a selected clip.
+
 ## Create and edit a pattern
 
 1. Add a MIDI track from the Track menu. Its first layer starts with a

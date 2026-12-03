@@ -1014,6 +1014,75 @@ fn lower_ruler_loop_cancel_and_guards_preserve_the_project_and_viewports() {
 }
 
 #[test]
+fn piano_roll_horizontal_navigation_does_not_require_a_selected_clip() {
+    for (fitted, empty) in [(true, false), (false, false), (false, true)] {
+        let (mut app, ctx, track, first, _) = fixture(true);
+        app.set_view_mode(ViewMode::Timeline, &ctx);
+        app.set_timeline_editor_visible(true);
+        app.midi_editor.content = Default::default();
+        if empty {
+            app.session.project.tracks[0].clips.clear();
+        } else {
+            app.session.project.tracks[0].clips[1].start_frame = 120 * 48_000;
+        }
+        if fitted {
+            app.select_clip(first, track, false);
+        } else {
+            app.selected_clip = None;
+            app.selected_clips.clear();
+        }
+        frame(&mut app, &ctx, vec![]);
+        let content = &app.midi_editor.content;
+        let original = (content.zoom, content.scroll);
+        let before = app.session.project.clone();
+        let arrangement = (app.zoom, app.scroll);
+        if fitted {
+            assert!(content.fitted);
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+            );
+        }
+        let fit = app.midi_editor.content.fit_bounds.center();
+        click(&mut app, &ctx, fit);
+        let content = &app.midi_editor.content;
+        assert_eq!((content.zoom, content.scroll), original);
+        assert_eq!(content.end, if empty { 90.0 } else { 150.5 });
+        assert!(!content.fitted);
+
+        let point = content.bounds.center();
+        let offset = f64::from(point.x - content.ruler.left());
+        let anchor = content.scroll + offset / f64::from(content.zoom);
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), egui::Event::Zoom(2.0)],
+        );
+        let content = &app.midi_editor.content;
+        assert_eq!(content.zoom, original.0 * 2.0);
+        assert!((content.scroll + offset / f64::from(content.zoom) - anchor).abs() < 0.001);
+        let slider = content.zoom_bounds.left_center() + Vec2::new(2.0, 0.0);
+        click(&mut app, &ctx, slider);
+        let slider_zoom = app.midi_editor.content.zoom;
+        assert!(slider_zoom < original.0 * 2.0);
+        frame(&mut app, &ctx, vec![]);
+        assert_eq!(app.midi_editor.content.zoom, slider_zoom);
+        assert_eq!((app.zoom, app.scroll), arrangement);
+        assert_eq!(app.selected_track, Some(track));
+        assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
+        assert_eq!(app.session.project, before);
+        assert!(!app.dirty);
+    }
+}
+
+#[test]
 fn editor_escape_clears_midi_and_audio_clip_groups_and_retains_track() {
     for midi in [false, true] {
         let (mut app, ctx, track, first, second) = fixture(midi);

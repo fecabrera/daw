@@ -126,25 +126,17 @@ impl EditorViewport {
         width: f32,
         sample_rate_hz: u32,
         track_end: u64,
-        preserve_unselected: bool,
     ) {
+        self.end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
+        let track_zoom = (f64::from(width.max(1.0)) / self.end) as f32;
         let Some(clip) = clip else {
-            // A lower-editor edit can remove its primary clip. Keep a manually
-            // retained view through empty selection; an explicit fit restores fitted mode.
-            if preserve_unselected || self.retain_on_selection || !self.fitted {
-                self.clip = None;
-                self.fitted = false;
-                self.retain_on_selection = false;
-                if preserve_unselected {
-                    // Audio track clips remain navigable without a primary selection.
-                    self.end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
-                    self.minimum_zoom = (f64::from(width.max(1.0)) / self.end) as f32;
-                    self.maximum_zoom = self.maximum_zoom.max(self.zoom);
-                    self.clamp_to_content(width);
-                }
-            } else {
-                *self = Self::default();
-            }
+            // Keep the current view and allow navigation across the whole track.
+            self.clip = None;
+            self.fitted = false;
+            self.retain_on_selection = false;
+            self.minimum_zoom = track_zoom;
+            self.maximum_zoom = self.maximum_zoom.max(self.zoom).max(track_zoom);
+            self.clamp_to_content(width);
             return;
         };
         let start = clip.start_frame as f64 / f64::from(sample_rate_hz);
@@ -155,11 +147,8 @@ impl EditorViewport {
         self.retain_on_selection = false;
         self.clip = Some(clip.id);
         self.start = start;
-        self.end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
         self.fit_zoom = (f64::from(width.max(1.0)) / duration) as f32;
-        self.minimum_zoom = self
-            .fit_zoom
-            .min((f64::from(width.max(1.0)) / self.end) as f32);
+        self.minimum_zoom = self.fit_zoom.min(track_zoom);
         if self.fitted {
             self.zoom = self.fit_zoom;
             self.scroll = self.start;
@@ -267,14 +256,14 @@ impl DawUi {
                 width,
                 self.session.project.sample_rate_hz,
                 track.clips.iter().map(Clip::end).max().unwrap_or(0),
-                !midi,
             );
         }
         let toolbar = rows::fixed(ui, toolbars::HEIGHT, |ui| {
             toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
                 let zoom_enabled = self.editing_enabled() && !self.midi_editor.dragging();
                 let time_zoom_enabled = zoom_enabled
-                    && (clip.is_some()
+                    && (midi
+                        || clip.is_some()
                         || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty()));
                 if track.kind == daw_core::TrackKind::Audio {
                     let details_enabled = self.edit_shortcuts_available(ui.ctx())
