@@ -3271,7 +3271,7 @@ impl DawUi {
         !self.beat_dragging()
             && !self.unit_drag_active()
             && !self.has_library_drag()
-            && self.chords.drag.is_none()
+            && !self.chord_drag_active()
             && self.drag.is_none()
             && !(if allow_selection {
                 self.midi_editor.editing_note()

@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the Timeline and view buttons from dimming when you click a chord.
 - Restored Timeline drag gestures for trimming, looping, and stretching beat
   clips after editing a step in the Beat Editor.
 - Enabled horizontal pinch zoom and the zoom slider in the piano roll without

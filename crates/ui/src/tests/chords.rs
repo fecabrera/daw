@@ -84,6 +84,46 @@ fn chord_browser_filters_notes_keeps_selection_and_browsing_out_of_project_histo
     assert!(!app.dirty);
 }
 #[test]
+fn chord_click_keeps_the_workspace_enabled_until_a_drag_starts() {
+    let (mut app, ctx, midi, _) = setup();
+    app.session.project.tracks[0].name = "Chord test track".into();
+    app.select_track(midi, false);
+    let point = entry(&app, 0);
+    let track_label_appearance = |shapes: &[egui::epaint::ClippedShape]| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Chord test track" => Some((
+                    text.override_text_color.unwrap_or(text.fallback_color),
+                    text.opacity_factor,
+                )),
+                _ => None,
+            })
+            .expect("Timeline track label")
+    };
+    let size = Vec2::new(1280., 800.);
+    let idle = frame_shapes(&mut app, &ctx, vec![egui::Event::PointerMoved(point)], size);
+    let pressed = frame_shapes(&mut app, &ctx, vec![button(point, true)], size);
+    assert!(app.chords.drag.is_some());
+    assert_eq!(
+        track_label_appearance(&pressed),
+        track_label_appearance(&idle)
+    );
+    assert!(app.view_switch_enabled());
+    frame(&mut app, &ctx, vec![button(point, false)]);
+    assert_eq!(app.chords.catalog.selected_types(), ["C major"]);
+    assert_eq!(app.chords.audition.requests.len(), 1);
+    assert!(app.view_switch_enabled());
+
+    let target = app.lane_bounds[&midi].center();
+    begin(&mut app, &ctx, 1, target);
+    assert!(!app.view_switch_enabled());
+    assert!(!app.chords.bounds.preview.is_empty());
+    release(&mut app, &ctx, target);
+    assert!(app.view_switch_enabled());
+}
+
+#[test]
 fn chord_drop_previews_notes_and_overwrites_only_on_release_with_undo_redo() {
     let (mut app, ctx, midi, _) = setup();
     app.session

@@ -116,6 +116,10 @@ impl Default for Bounds {
 }
 
 impl DawUi {
+    pub(super) fn chord_drag_active(&self) -> bool {
+        self.chords.drag.as_ref().is_some_and(|drag| drag.active)
+    }
+
     pub(super) fn chords_catalog_panel(
         &mut self,
         ui: &mut egui::Ui,

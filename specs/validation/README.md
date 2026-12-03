@@ -16,6 +16,21 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Chord click flicker, 2026-12-03
+
+An egui pointer test reproduced a dimmed Timeline track label when pressing
+a chord row. It now checks that a press keeps the label appearance and view
+controls enabled. Releasing selects and auditions the chord. Dragging past
+the threshold restores the input guard and shows the clip preview. All 13
+tests matched by `cargo test -p daw-ui --locked --offline chords` passed.
+The debug and release workspace runs each passed 3,952 tests and doctests,
+ignored 25, and excluded 22 native Audio Unit registration tests. Both ran
+with `--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace Clippy,
+and the rebuilt local macOS app's signature verification passed. Native
+macOS visual inspection remains unverified.
+
 ## Accented catalog selection, 2026-12-03
 
 The Settings test checks the selected page and Close button against the

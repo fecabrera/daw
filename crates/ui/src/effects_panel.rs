@@ -337,7 +337,7 @@ impl DawUi {
 
     pub(super) fn effects_editing_available(&self, ctx: &egui::Context) -> bool {
         self.edit_environment_available()
-            && self.chords.drag.as_ref().is_none_or(|drag| !drag.active)
+            && !self.chord_drag_active()
             && self.drag.is_none()
             && self.track_drag.is_none()
             && !self.midi_editor.dragging()
@@ -656,7 +656,7 @@ impl DawUi {
                     content_ui.add_enabled_ui(
                         !editor_resize
                             && ((self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
-                                && self.chords.drag.is_none())
+                                && !self.chord_drag_active())
                                 || self.view_mode == ViewMode::Instrument),
                         |ui| match self.view_mode {
                             ViewMode::Instrument => {
