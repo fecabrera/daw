@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
-
-- Run the Test and build and Build plugins workflows automatically on pushes to `main` and pull requests that target `main`. Both workflows remain available for manual runs.
-
 ## [0.1.1] - 2026-12-04
 
 ### Added
