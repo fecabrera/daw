@@ -22,7 +22,15 @@ The unit sanitizes nonfinite inputs and uses bounded float64 nonlinear processin
 
 All continuous base controls, Power and quality transitions use 5 ms ramps. Frequency ramps operate in log frequency. Shared routes use `RoutedDestination` and `ModulationSmoother`. Branch targets reuse typed Frequency (octaves) and Gain (dB) destinations with UUID targets; global destinations are Wet Input, Drive, Push, Limit Level, Level and Dry/Wet. Final bounds live in portable DSP. No custom route resolver is used.
 
-Both preallocated quality paths remain warm to permit sample-timed standalone automation without resetting filter or FIR history. Normal therefore does not provide the CPU saving of suspending HQ processing. No conversion, allocation, lock, file I/O or owner retirement runs in sample processing or parameter retargeting. Preparation and route changes occur before publication; compatible updates transfer history and route ramps.
+Both preallocated quality paths remain warm to permit sample-timed standalone automation without resetting filter or FIR history. Normal therefore does not provide the CPU saving of suspending HQ processing. No allocation, lock, file I/O or owner retirement runs in sample processing or parameter retargeting. Preparation and route changes occur before publication; compatible updates transfer history and route ramps.
+
+Share the linear gain and Push threshold conversions between the two paths.
+Recalculate each conversion when its effective control changes after modulation
+and smoothing. Refresh the branch frequency when the smoothed inputs or branch
+position change. Each stereo filter shares coefficients and keeps independent
+channel history. The FIRs use mirrored history to retain tap order across a ring
+wrap. Interpolation skips the inserted zeros, and decimation stores both phases
+and convolves only the retained phase.
 
 ## Independent FIR and provenance
 

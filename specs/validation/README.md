@@ -18622,3 +18622,33 @@ alternating order. These are engine compute measurements.
   tests passed on macOS. The test runs skipped native Audio Unit registration.
   Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
   passed strict signature verification.
+
+## Harmonic Lift playback headroom — 2026-12-04
+
+- A native release probe reproduced audible crackles on the reported project
+  through the built-in speakers at 48 kHz, float32 and 512 frames. A separate
+  sample profile found time in Harmonic Lift's kernel and FIR stages on the
+  audio thread. Removing the six instances from a temporary render plan gave
+  zero device overload notifications in a 32-second diagnostic run.
+- Three alternating 96-second before and after runs used the full graph with
+  Balanced seek cache. Core Audio overload notifications fell from 106, 31
+  and 34 to two in each corrected run. Application callbacks over budget
+  fell from 11, 7 and 6 to 2, 2 and 1. The listener heard fewer crackles, and
+  occasional pops remained. A single 48-second Light cache control reported
+  zero overloads. No stream errors or observed source holds occurred.
+- The device-free project render matched sample-bit digests through two
+  wraps and kept 593 frames of graph latency. Its 512-frame p95 improved
+  from 9.51 ms to 8.76 ms and its p99 from 9.92 ms to 9.12 ms. Six-rate unit
+  traces matched audio and monitored meter digests during quality, bypass,
+  parameter, inheritance and reset transitions. Unit latency stayed at 49
+  frames. The FIR regression also checks bit parity through ring wraps and
+  reset.
+- Formatting, strict workspace Clippy, the CLI smoke suite, and both debug
+  and release workspace tests passed. The workspace tests skipped native
+  Audio Unit registration. The local macOS release bundle passed strict
+  signature verification.
+- The native probe used the production output path without a desktop
+  window. Release used LTO off and 16 codegen units. The original project
+  and four referenced sources matched their original hashes. The tests do
+  not establish zero audible dropouts at the original settings. Windows and
+  Linux device checks remain open.
