@@ -33,6 +33,26 @@
 - When a change affects a user-visible workflow, public command, supported platform or format, or delivery artifact, check its owning guide and specification, summary and index links, and acceptance evidence. Compare changing values with the source definitions. Identify the tested platform or revision when linking results.
 - Keep versions tied to Cargo manifests/lockfile and the toolchain file; avoid copying changing test counts or versions into the repository instructions. Update the applicable instruction files when structure or workflow changes.
 
+## Pull request descriptions
+
+Use the same Plain Language rules as the docs and specifications. Write short,
+direct sentences in active voice. Use one term for each concept. Avoid jargon
+and define unfamiliar terms when you need them. Describe only the work in the
+pull request and the results you verified.
+
+1. Start with a short paragraph that explains why the change is needed. For an
+   improvement, state the issue. For a new feature, state the requirement and
+   why it was needed. For a bug fix, state the issue and its root cause. Briefly
+   summarize what changed and identify any breaking changes.
+2. Follow with a short technical paragraph. Explain how you implemented the
+   change and name the affected areas. Include the details reviewers need to
+   understand the change.
+3. Add an optional **Results** section after the two paragraphs. Use a bullet
+   for each measured outcome or completed check. Include relevant limits.
+
+Use the [GitHub pull request template](../../../.github/pull_request_template.md)
+for this structure.
+
 ## Changelog checks
 
 Use the changelog rule in [AGENTS.md](../../../AGENTS.md) to decide what
