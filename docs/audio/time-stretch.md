@@ -35,7 +35,7 @@ Audio clips support constant transpose in Clip settings. Live pitch automation i
 
 ### Apply an engine to the current project
 
-Open File > Project Settings and choose Time stretch engine.
+Open **File > Project > Settings** and choose Time stretch engine.
 
 | Engine | Use |
 | --- | --- |

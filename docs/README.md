@@ -138,7 +138,7 @@ instrument workspace.
 ### Manage projects and playback
 
 - [Projects, settings, and export](projects/README.md).
-- [Save and Save As](projects/README.md#save-and-open), [Collect project sources](projects/README.md#collect-project-sources), and [Export](projects/README.md#export).
+- [Save and Save As](projects/README.md#save-and-open), [Collect sources](projects/README.md#collect-project-sources), [Clean up sources](projects/README.md#clean-up-sources), and [Export](projects/README.md#export).
 - [Command-line interface](cli/README.md): inspect tracks, collect sources, recover a saved project, manage plugins, and export.
 - [Application Settings](projects/README.md#application-settings): Appearance, Playback, Time stretch, MIDI, Recording, Stem Separation, and Plugins.
 - [Audio devices](projects/README.md#audio-devices): output/input selection and output sample rate, bit depth, and buffer size.

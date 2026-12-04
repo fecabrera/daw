@@ -334,6 +334,10 @@ impl DawUi {
                 })));
         }
     }
+    pub(super) fn hosted_operation_pending(&self) -> bool {
+        self.hosting.barrier.is_some() || self.hosting.installation.is_some()
+    }
+
     pub(super) fn defer_hosted(&mut self, action: Deferred) -> bool {
         if self.hosting.resuming || self.hosting.client.is_none() {
             return false;
@@ -396,6 +400,12 @@ impl DawUi {
                 self.request_plugin_capture(before.id);
             }
             return Ok(false);
+        }
+        // Cleanup captured the previous history and prepared source owners.
+        if let Some(cleanup) = &self.source_cleanup {
+            cleanup
+                .cancel
+                .store(true, std::sync::atomic::Ordering::Relaxed);
         }
         self.sync_needed = true;
         if let Some(history) = &mut self.history {

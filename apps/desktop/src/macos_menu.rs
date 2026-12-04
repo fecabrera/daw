@@ -439,6 +439,9 @@ impl NativeMenu {
             }
             items.push((MenuAction::Settings, item));
         }
+        let project_title = NSString::from_str(FileAction::PROJECT_MENU);
+        let project_menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &project_title);
+        project_menu.setAutoenablesItems(false);
         for (index, action) in FileAction::ALL
             .into_iter()
             .enumerate()
@@ -446,18 +449,24 @@ impl NativeMenu {
         {
             if action == FileAction::CollectSources {
                 file_menu.addItem(&NSMenuItem::separatorItem(mtm));
+                let parent = NSMenuItem::new(mtm);
+                parent.setTitle(&project_title);
+                parent.setSubmenu(Some(&project_menu));
+                parent.setEnabled(true);
+                file_menu.addItem(&parent);
                 // SAFETY: The selector is defined above, with an NSMenuItem argument.
                 let item = unsafe {
                     NSMenuItem::initWithTitle_action_keyEquivalent(
                         NSMenuItem::alloc(mtm),
-                        ns_string!("Project Settings…"),
+                        &NSString::from_str(FileAction::PROJECT_SETTINGS),
                         Some(sel!(performProjectSettingsAction:)),
                         ns_string!(""),
                     )
                 };
                 // SAFETY: NativeMenu retains the target and detaches it before dropping.
                 unsafe { item.setTarget(Some(&target)) };
-                file_menu.addItem(&item);
+                project_menu.addItem(&item);
+                project_menu.addItem(&NSMenuItem::separatorItem(mtm));
                 items.push((MenuAction::ProjectSettings, item));
             }
             if matches!(
@@ -487,7 +496,11 @@ impl NativeMenu {
             item.setTag(index as isize);
             // SAFETY: NativeMenu retains the target, and detaches it before dropping.
             unsafe { item.setTarget(Some(&target)) };
-            file_menu.addItem(&item);
+            if FileAction::PROJECT_SOURCE_ACTIONS.contains(&action) {
+                project_menu.addItem(&item);
+            } else {
+                file_menu.addItem(&item);
+            }
             items.push((MenuAction::File(action), item));
         }
         let file_item = NSMenuItem::new(mtm);

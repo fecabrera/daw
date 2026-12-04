@@ -112,7 +112,7 @@ impl DawUi {
         self.session = session;
         self.dirty =
             !history.is_saved() || self.navigation_revision != self.saved_navigation_revision;
-        self.change_revision = self.change_revision.wrapping_add(1);
+        self.advance_change_revision();
         self.sync_needed = !settings_changed;
         self.inputs.clear();
         self.master_gain_input = faders::format_gain(self.session.project.master.gain_db);

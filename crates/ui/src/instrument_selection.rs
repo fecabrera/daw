@@ -86,7 +86,7 @@ impl DawUi {
                 );
             }
         }
-        if !self.collection_preserves_selection()
+        if !self.source_operation_preserves_selection()
             && !(available && crate::unit_power::keeps_selection(ui))
             && self
                 .instrument_ui

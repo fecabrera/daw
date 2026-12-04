@@ -77,6 +77,15 @@ fn reserve_directory(parent: &Path, name: &str) -> Result<PathBuf> {
     Err(error("No unused stem folder name available"))
 }
 impl Session {
+    pub(crate) fn is_temporary_stem(&self, asset: &daw_core::Asset) -> bool {
+        !self.temporary_stems.is_empty()
+            && self.source_path_unchecked(asset).is_ok_and(|path| {
+                self.temporary_stems
+                    .iter()
+                    .any(|directory| path.starts_with(&directory.0))
+            })
+    }
+
     /// Release only storage no longer referenced by this session. Other worker
     /// and history snapshots retain their own shared owners until retargeted.
     pub(crate) fn retain_temporary_stems(&mut self) {

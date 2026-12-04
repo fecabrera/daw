@@ -397,43 +397,83 @@ fn committed_disk_after_lifecycle_change_keeps_active_state_and_reports_recovery
             .is_empty()
     );
 }
+fn open_project_menu(app: &mut DawUi, ctx: &egui::Context) -> Vec<egui::epaint::ClippedShape> {
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    let shapes = frame(app, ctx, vec![]);
+    click(app, ctx, text_point(&shapes, "File"));
+    let shapes = frame(app, ctx, vec![]);
+    let project = text_point(&shapes, "Project");
+    assert!(text_point(&shapes, "Export…").y < project.y);
+    assert!(project.y < text_point(&shapes, "Close project").y);
+    frame(app, ctx, vec![egui::Event::PointerMoved(project)]);
+    let shapes = frame(app, ctx, vec![]);
+    let settings = text_point(&shapes, "Settings");
+    let collect = text_point(&shapes, "Collect sources");
+    let cleanup = text_point(&shapes, "Clean up sources");
+    assert!(settings.y < collect.y && collect.y < cleanup.y);
+    shapes
+}
+
 #[test]
-fn application_menu_groups_collection_with_project_settings_and_dispatches_immediately() {
+fn application_menu_dispatches_collection_immediately() {
     let f = Fixture::new();
     let mut app = f.app();
     let ctx = context();
-    let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.file_menu(ui));
-    out.textures_delta.clear();
-    assert_eq!(
-        FileAction::CollectSources.label(),
-        "Collect project sources"
-    );
-    let settings = text_point(&out.shapes, "Project Settings…");
-    let collect = text_point(&out.shapes, FileAction::CollectSources.label());
-    let export = text_point(&out.shapes, FileAction::Export.label());
-    assert!(export.y < settings.y && settings.y < collect.y);
-    for pressed in [true, false] {
-        let mut out = ctx.run_ui(
-            egui::RawInput {
-                events: vec![
-                    egui::Event::PointerMoved(collect),
-                    egui::Event::PointerButton {
-                        pos: collect,
-                        button: egui::PointerButton::Primary,
-                        pressed,
-                        modifiers: Default::default(),
-                    },
-                ],
-                ..Default::default()
-            },
-            |ui| app.file_menu(ui),
-        );
-        out.textures_delta.clear();
-    }
+    let shapes = open_project_menu(&mut app, &ctx);
+    click(&mut app, &ctx, text_point(&shapes, "Collect sources"));
     assert!(app.job.is_some());
     wait(&mut app);
     assert!(app.session.project.assets[0].source.is_included_recording());
 }
+
+#[test]
+fn application_menu_cleans_sources_without_a_prompt_and_save_persists_the_removal() {
+    let f = Fixture::new();
+    let mut app = f.app();
+    let existing = app.session.project.assets[0].id;
+    let mut unused = app.session.project.assets[0].clone();
+    unused.id = Id::new_v4();
+    app.session.project.assets.push(unused);
+    app.mark_dirty();
+    let ctx = context();
+    let shapes = open_project_menu(&mut app, &ctx);
+    click(&mut app, &ctx, text_point(&shapes, "Clean up sources"));
+    assert!(app.job.is_some());
+    assert!(app.project_prompt_kind().is_none());
+    wait(&mut app);
+    assert!(app.project_prompt_kind().is_none());
+    assert_eq!(app.session.project.assets.len(), 1);
+    assert_eq!(app.session.project.assets[0].id, existing);
+    assert!(!app.dirty);
+    assert_eq!(
+        app.source_operation_message.as_deref(),
+        Some("Removed 1 unused source.")
+    );
+
+    // The project can also start from a saved unused entry.
+    let mut unused = app.session.project.assets[0].clone();
+    unused.id = Id::new_v4();
+    app.session.project.assets.push(unused);
+    let folder = app.session.folder.clone().unwrap();
+    app.session.save(&folder).unwrap();
+    app.history = None;
+    app.ensure_history();
+    app.perform_file_action(FileAction::CleanUpSources);
+    wait(&mut app);
+    assert!(app.dirty);
+    assert_eq!(Session::open(&folder).unwrap().project.assets.len(), 2);
+    app.save(false);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while app.regular_save.is_some() {
+        app.poll();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(!app.dirty);
+    assert_eq!(Session::open(&folder).unwrap().project.assets.len(), 1);
+    assert!(f.0.join("source.wav").exists());
+}
+
 #[test]
 fn running_collection_blocks_edits_and_close_without_showing_a_dialog() {
     let f = Fixture::new();
@@ -735,4 +775,65 @@ fn collection_saves_live_display_for_copy_and_zero_copy_without_history_edits() 
             app.collection_status = None;
         }
     }
+}
+
+#[test]
+fn source_cleanup_acknowledges_cancel_and_reports_only_worker_failures_in_a_dialog() {
+    let f = Fixture::new();
+    let mut app = f.app();
+    let existing = app.session.project.assets[0].id;
+    let mut unused = app.session.project.assets[0].clone();
+    unused.id = Id::new_v4();
+    app.session.project.assets.push(unused);
+    app.mark_dirty();
+
+    app.perform_file_action(FileAction::CleanUpSources);
+    assert!(!app.file_action_enabled(FileAction::CloseProject));
+    app.settings_cancel
+        .as_ref()
+        .unwrap()
+        .store(true, Ordering::Relaxed);
+    assert!(app.job.is_some());
+    wait(&mut app);
+    assert_eq!(app.session.project.assets.len(), 2);
+    assert!(app.project_prompt_kind().is_none());
+    assert_eq!(
+        app.source_operation_message.as_deref(),
+        Some("Source cleanup cancelled")
+    );
+
+    app.perform_file_action(FileAction::CleanUpSources);
+    let (sender, receiver) = mpsc::channel();
+    app.job = Some(receiver);
+    drop(sender);
+    app.poll();
+    assert_eq!(app.session.project.assets.len(), 2);
+    assert_eq!(
+        app.project_prompt_kind(),
+        Some(crate::project_prompt::ProjectPromptKind::Error)
+    );
+    assert!(
+        app.error
+            .as_deref()
+            .unwrap()
+            .contains("Source cleanup failed")
+    );
+    assert!(app.source_cleanup.is_none());
+
+    app.error = None;
+    app.perform_file_action(FileAction::CleanUpSources);
+    wait(&mut app);
+    assert_eq!(app.session.project.assets[0].id, existing);
+    assert_eq!(app.session.project.assets.len(), 1);
+    assert!(app.project_prompt_kind().is_none());
+
+    let revision = app.change_revision;
+    app.perform_file_action(FileAction::CleanUpSources);
+    wait(&mut app);
+    assert_eq!(app.change_revision, revision);
+    assert_eq!(
+        app.source_operation_message.as_deref(),
+        Some("No unused project sources")
+    );
+    assert!(app.project_prompt_kind().is_none());
 }

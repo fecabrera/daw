@@ -1,6 +1,7 @@
 //! Check protected file paths and identities before staging and before publication.
 use crate::{Result, Session, error, file_publish, source_collection::owned_fs::Identity};
 use std::{
+    collections::HashSet,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -44,6 +45,15 @@ fn file_identity(path: &Path) -> Result<Option<Identity>> {
 
 impl Session {
     pub(crate) fn check_export_destination(&self, target: &Path, overwrite: bool) -> Result<()> {
+        self.check_export_destination_with_sources(target, overwrite, &[])
+    }
+
+    pub(crate) fn check_export_destination_with_sources(
+        &self,
+        target: &Path,
+        overwrite: bool,
+        retained: &[PathBuf],
+    ) -> Result<()> {
         let target_id = match fs::symlink_metadata(target) {
             Ok(metadata) if metadata.is_file() && !file_publish::is_reparse(&metadata) => {
                 if !overwrite {
@@ -93,13 +103,22 @@ impl Session {
                 }
             }
         }
+        let mut protected_sources = HashSet::new();
         for asset in self
             .project
             .assets
             .iter()
             .filter(|asset| asset.is_file_audio())
         {
-            protect(&self.source_path(asset)?, "a source audio file")?;
+            let path = self.source_path(asset)?;
+            if protected_sources.insert(path.clone()) {
+                protect(&path, "a source audio file")?;
+            }
+        }
+        for path in retained {
+            if !protected_sources.contains(path) {
+                protect(path, "a source audio file")?;
+            }
         }
         Ok(())
     }

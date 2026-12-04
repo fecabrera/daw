@@ -44,6 +44,11 @@ pub struct SessionHistory {
     memory: HistoryMemory,
 }
 
+pub(crate) struct PreparedHistoryCurrent {
+    snapshot: Snapshot,
+    memory: HistoryMemory,
+}
+
 impl SessionHistory {
     /// Bind a captured state to every still-matching owner, including an open
     /// control gesture. Older parameter/preset revisions retain their own blobs.
@@ -88,6 +93,34 @@ impl SessionHistory {
                     .enumerate()
                     .map(|(i, s)| (SourceScope::Redo(i), &s.session)),
             )
+    }
+
+    /// Capture paths without touching the filesystem. Export resolves aliases
+    /// on the worker before staging and again before replacement.
+    pub fn export_source_paths(&self, live: &Session) -> Result<Vec<std::path::PathBuf>> {
+        let mut paths = std::collections::BTreeSet::new();
+        for (_, owner) in self.collection_roots() {
+            for asset in owner
+                .project
+                .assets
+                .iter()
+                .filter(|asset| asset.is_file_audio())
+            {
+                paths.insert(owner.source_path_unchecked(asset)?);
+            }
+        }
+        if let Some(saved) = &self.saved {
+            // The checkpoint describes the manifest in the current save folder.
+            // It must not resolve an included path to a live staged recording.
+            let owner = Session {
+                folder: live.folder.clone(),
+                ..Session::default()
+            };
+            for asset in saved.assets.iter().filter(|asset| asset.is_file_audio()) {
+                paths.insert(owner.source_path_unchecked(asset)?);
+            }
+        }
+        Ok(paths.into_iter().collect())
     }
 
     pub(crate) fn saved_collection_metadata(&self) -> Option<&Project> {
@@ -179,6 +212,21 @@ impl SessionHistory {
         if let Some(next) = self.pending.take() {
             self.commit(next);
         }
+    }
+
+    pub(crate) fn prepare_current(mut self, session: &Session) -> Result<PreparedHistoryCurrent> {
+        self.current = snapshot(session)?;
+        let memory = self.calculate_memory();
+        Ok(PreparedHistoryCurrent {
+            snapshot: self.current,
+            memory,
+        })
+    }
+
+    pub(crate) fn swap_current(&mut self, prepared: &mut PreparedHistoryCurrent) {
+        debug_assert!(self.pending.is_none());
+        std::mem::swap(&mut self.current, &mut prepared.snapshot);
+        std::mem::swap(&mut self.memory, &mut prepared.memory);
     }
 
     /// Call only after a successful edit or prepared worker publication.
