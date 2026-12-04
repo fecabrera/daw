@@ -16,6 +16,7 @@ Read the instruction files that apply to your task before starting work.
 
 - Use ASD-STE100 principles and Plain Language. Write short, direct sentences in active voice. Use one term for each concept and define unfamiliar terms.
 - Be concise and pragmatic. Avoid praise, filler, promotional language, and suggestions unrelated to the task. Do not claim formal ASD-STE100 compliance.
+- Follow the [pull request description standard](docs/development/repository-instructions/documentation-and-dependency-licenses.md#pull-request-descriptions) when drafting a pull request.
 - If the request is unclear, confirm the intended behavior before making changes. Resolve routine implementation details within the agreed scope.
 - Inspect the code and working tree before editing. Preserve unrelated changes and user data. Keep each change focused; avoid unrelated refactoring or dependency upgrades.
 - Record every repository change in [CHANGELOG.md](CHANGELOG.md) under **Unreleased**. Use the [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/) categories and group related changes in one entry. Omit documentation-only changes, app version bumps, skill changes, and changes to `AGENTS.md`.
