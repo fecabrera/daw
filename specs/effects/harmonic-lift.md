@@ -2,9 +2,9 @@
 
 ## Scope and ownership
 
-Harmonic Lift is a native harmonic enhancer and linked stereo maximizer. It includes built-in track, group, layer and master placement, plus standalone CLAP/VST3 products. It uses project processing rates from 44.1 to 192 kHz. The user controls are in the [guide](../../docs/effects/harmonic-lift.md).
+Harmonic Lift is a native harmonic enhancer and linked stereo maximizer. It includes built-in track, group, layer and master placement. The standalone previews include CLAP and VST3, plus AUv2 on Apple Silicon Macs. It uses processing rates from 44.1 to 192 kHz. The user controls are in the [guide](../../docs/effects/harmonic-lift.md).
 
-`unit-core::HarmonicLiftSettings` owns version 1 settings under `daw.harmonic-lift`, including six stable branch UUIDs. `harmonic-lift` owns portable stereo DSP. `filter::svf` owns shared trapezoidal SVF primitives with private FunDSP coefficients. `engine` constructs the unit for live and offline rendering. `unit-ui::harmonic_lift` owns the headerless body; `ui` adds the shell, transactions and targeted modulation. The new plugin and editor crates reuse the existing bounded state, format adapters, gestures and meter transport. No new external dependency is added.
+`unit-core::HarmonicLiftSettings` owns version 1 settings under `daw.harmonic-lift`, including six stable branch UUIDs. `dsp-support` owns the DSP building blocks. Its `filters::svf` module provides shared trapezoidal state-variable filters with private FunDSP coefficients. The portable `harmonic-lift` unit composes those blocks and owns its signal order, bypass, monitoring and lifecycle. `engine` constructs the unit for live and offline rendering. `unit-ui::harmonic_lift` owns the headerless controls. `ui` adds the shell, transactions and targeted modulation. The plugin and editor crates reuse the shared state, format adapters, gestures and meter transport.
 
 The six branch roles are fixed. Copies receive new branch and route identities, and remap targeted routes. Unknown future settings versions remain missing, bypassed units with their payload intact.
 
@@ -69,7 +69,7 @@ compact/collapsed views without moving controls or changing unit dimensions.
 
 `plugins/harmonic-lift/unit.toml` is the checked manifest and identity source. Automation IDs 100–125 cover Bypass, Wet Input, Quality, six ordered Power/Frequency/Gain triplets, Drive, Push, Limit Level, Level and Dry/Wet. Deterministic local branch IDs bind these fixed roles. Binary state uses `DAWHARML`, envelope version 1, settings version 1, and 26 bounded float64 values. It contains no DAW routes, paths, project IDs or DSP history.
 
-Both formats report 49 frames latency at every rate and a conservative four-second tail. They reuse the shared native editor/window and narrow format sources via concrete dependency aliases. The packager discovers the manifest, and CI builds the product on macOS, Windows and Linux. Native host attachment and SDK validator acceptance remain separate platform checks.
+All three formats use the same processor, with 49 frames of latency at every rate and a conservative four-second tail. CLAP and VST3 report latency and tail in frames. AUv2 reports both in seconds and converts the latency using the current sample rate. The formats reuse the shared editor and format adapters. CI builds CLAP and VST3 on macOS, Windows and Linux, and AUv2 on Apple Silicon macOS. Native host attachment and SDK validator acceptance remain separate platform checks.
 
 Meter transport retains the existing 13-value common prefix and appends six
 current/held branch pairs at indices `13 + 2*i` and `14 + 2*i`, for 25 values.

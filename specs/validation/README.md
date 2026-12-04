@@ -18631,6 +18631,13 @@ alternating order. These are engine compute measurements.
 
 ## Harmonic Lift playback headroom — 2026-12-04
 
+### Playback and signal checks
+
+The baseline DSP was `560dbe9f07c1a8f2d89f74044fd62c3275ca0bbe`. The optimized
+DSP was committed as `326a7a0963c943558f3319c7b396f927a6cde46b`. The local
+probe builds used Rust 1.97.0 on macOS arm64 with LTO off and 16 codegen units.
+The native runs used the production output path without a desktop window.
+
 - A native release probe reproduced audible crackles on the reported project
   through the built-in speakers at 48 kHz, float32 and 512 frames. A separate
   sample profile found time in Harmonic Lift's kernel and FIR stages on the
@@ -18649,12 +18656,43 @@ alternating order. These are engine compute measurements.
   parameter, inheritance and reset transitions. Unit latency stayed at 49
   frames. The FIR regression also checks bit parity through ring wraps and
   reset.
-- Formatting, strict workspace Clippy, the CLI smoke suite, and both debug
-  and release workspace tests passed. The workspace tests skipped native
-  Audio Unit registration. The local macOS release bundle passed strict
-  signature verification.
-- The native probe used the production output path without a desktop
-  window. Release used LTO off and 16 codegen units. The original project
-  and four referenced sources matched their original hashes. The tests do
-  not establish zero audible dropouts at the original settings. Windows and
-  Linux device checks remain open.
+- The local `native-playback-probe` ran each full-graph trial for 96 seconds
+  and the Light seek-cache trial for 48 seconds. The local `engine-parity`
+  probe compared digests with 512-frame blocks through two transport wraps.
+  The local `lift-parity` probe used the same generated stereo input and
+  transition sequence in both builds at each of the six supported rates.
+  The original project and four referenced sources matched their original
+  hashes. Occasional pops remained. Windows and Linux device checks remain open.
+
+To repeat the portable checks with tracked synthetic fixtures, use the
+[FIR reference test](../../crates/dsp-support/src/kaiser_oversampling.rs),
+[unit audio tests](../../crates/harmonic-lift/tests/audio.rs), and
+[engine integration tests](../../crates/engine/tests/harmonic_lift.rs).
+These cover oversampling sample parity, quality transitions and latency at
+the supported rates, and agreement between live playback, export, and seek.
+
+```sh
+cargo test --locked --offline -p daw-dsp-support oversampling_matches_wrapped_convolution_through_reset
+cargo test --locked --offline -p daw-harmonic-lift --test audio
+cargo test --locked --offline -p daw-engine --test harmonic_lift
+```
+
+### Workspace checks
+
+The debug workspace run passed with this command.
+
+```sh
+cargo test --locked --offline --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+The release workspace run passed with this command.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  cargo test --locked --offline --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs used a local cache for the pinned ONNX Runtime library. The filter
+excluded native Audio Unit registration. Formatting, strict workspace
+Clippy, and the CLI smoke suite passed. The local macOS release bundle
+passed strict signature verification.

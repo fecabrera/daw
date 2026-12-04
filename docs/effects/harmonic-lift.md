@@ -1,6 +1,6 @@
 # Harmonic Lift
 
-Harmonic Lift adds harmonics in six overlapping frequency regions, then applies global drive and linked stereo maximization. Add it from **Effects → Distortion → Harmonic Lift**. It is also available as a [CLAP or VST3 preview](plugins.md).
+Harmonic Lift adds harmonics in six overlapping frequency regions, then applies global drive and linked stereo maximization. Add it from **Effects → Distortion → Harmonic Lift**. The standalone previews include CLAP and VST3, plus AUv2 on Apple Silicon Macs. See [plugin installation](plugins.md#install-or-replace-a-plugin).
 
 Use **Harmonic Lift** for broad harmonic reinforcement, density and dynamics shaping in one unit.
 
