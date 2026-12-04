@@ -2,7 +2,9 @@
 
 [Development guides](README.md)
 
-The [Test and build workflow](../../.github/workflows/build-and-test.yml) runs on pushes, pull requests, and manual dispatches. It calls the [platform workflow](../../.github/workflows/platform.yml) separately for Windows, macOS, and Linux. Each platform has separate `test` and `build` jobs. Tests run formatting, strict workspace/all-target Clippy, workspace tests, and the headless CLI smoke checks with the pinned Rust toolchain and locked dependencies. Build starts after that platform's tests pass, builds and packages release binaries on a fresh worker, and uploads artifacts retained for 14 days. A failure on one platform does not block or cancel another platform's build. Both jobs use the same [native build setup action](../../.github/actions/setup-build/action.yml).
+The [Test and build workflow](../../.github/workflows/build-and-test.yml) and [Build plugins workflow](../../.github/workflows/plugins.yml) run automatically on pushes to `main` and pull requests that target `main`. You can also run either workflow manually from GitHub Actions.
+
+**Test and build** calls the [platform workflow](../../.github/workflows/platform.yml) separately for Windows, macOS, and Linux. Each platform has separate `test` and `build` jobs. Tests run formatting, strict workspace/all-target Clippy, workspace tests, and the headless CLI smoke checks with the pinned Rust toolchain and locked dependencies. Build starts after that platform's tests pass, builds and packages release binaries on a fresh worker, and uploads artifacts retained for 14 days. A failure on one platform does not block or cancel another platform's build. Both jobs use the same [native build setup action](../../.github/actions/setup-build/action.yml).
 
 ## Test and build jobs
 

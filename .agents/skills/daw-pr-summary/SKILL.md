@@ -1,6 +1,6 @@
 ---
 name: daw-pr-summary
-description: Summarize a DAW pull request by comparing its description, specification and user-guide changes, and actual implementation. Report supported changes and inconsistencies in a local Markdown report.
+description: Summarize a DAW pull request by comparing its description, changelog, specifications, user guides, and implementation. Report supported changes and inconsistencies in a local Markdown report.
 ---
 
 # DAW PR summary
@@ -25,7 +25,7 @@ Do not claim formal ASD-STE100 compliance.
   If an input is unavailable, state what cannot be compared; do not infer it
   from commit titles or an earlier review.
 
-## Compare the three accounts
+## Compare the description, documentation, and implementation
 
 Inspect changed files and enough surrounding implementation to determine the
 resulting behavior. Use pinned file contents and links, not working-tree line
@@ -44,14 +44,21 @@ instructions.
 4. Check the other direction: identify material code or documentation changes
    absent from the description. Do not require a PR description to list every
    helper, regression test or internal fix.
+5. Apply the repository's [changelog checks](../../../docs/development/repository-instructions/documentation-and-dependency-licenses.md#changelog-checks).
+   Compare the pinned changelog at the base and head with the actual changes
+   and the frozen PR description. Include changelog coverage in the evidence
+   map. Report missing entries, inaccurate or misplaced entries, and missing
+   material changes in the description under **Inconsistencies**. Cite the
+   applicable rule, the pinned change, and the entry or the section where it
+   belongs. Record unavailable inputs as verification limits.
 
 Keep a short evidence map: claim or change, description evidence,
-docs/specs evidence, implementation evidence, and conclusion. Use it to separate
-confirmed contradictions, material omissions and unsupported claims from
-uncertainty. Cite both sides of an inconsistency with paths and line links where
-possible. State the practical difference and a concrete correction. A summary is
-not a full defect, security or performance audit; do not add PASS/FAIL ratings or
-imply independent multi-agent review.
+docs/specs evidence, changelog evidence, implementation evidence, and
+conclusion. Use it to separate confirmed contradictions, material omissions
+and unsupported claims from uncertainty. Cite both sides of an inconsistency
+with paths and line links where possible. State the practical difference and a
+concrete correction. A summary is not a full defect, security or performance
+audit; do not add PASS/FAIL ratings or imply independent multi-agent review.
 
 Attribute reported validation to its source and revision. Do not present old
 counts as current test results, or call a dated record inconsistent merely

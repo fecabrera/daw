@@ -53,6 +53,32 @@ pull request and the results you verified.
 Use the [GitHub pull request template](../../../.github/pull_request_template.md)
 for this structure.
 
+## Changelog checks
+
+Use the changelog rule in [AGENTS.md](../../../AGENTS.md) to decide what
+belongs in [CHANGELOG.md](../../../CHANGELOG.md). Apply the rule to each change
+in a mixed diff. Documentation-only changes, CI-only changes, app version
+bumps, skill changes, and changes to `AGENTS.md` are exempt. Flag new entries
+that cover only exempt changes.
+
+In a comparison, inventory the changes from the pinned base and head before
+reading the changelog for coverage. Map each change that requires an entry to
+an accurate **Unreleased** entry under the applicable category. One entry can
+cover related changes. Check the head even when `CHANGELOG.md` is absent from
+the diff. Check new claims about the comparison against the implementation.
+Check corrections to earlier entries against their release evidence. When a
+release locks notes, verify that existing entries move intact into the release
+section. Flag unexplained removals or changes to prior entries.
+
+For a PR, check that its description accounts for material changes that
+require changelog entries. A short summary can group related changes without
+repeating the release notes. Record missing changelog coverage and missing
+PR description coverage with the evidence for each.
+
+In a standalone snapshot review, check changelog structure and verify claims
+where evidence exists. A missing entry for a newly introduced change requires
+comparison evidence.
+
 ## Dependency notices
 
 - The SoundDesk workspace defaults to GPL-3.0-or-later. Keep the explicit BSD-2-Clause grants in the standalone `audio-analysis`, `dsp-support/analysis-kernels`, `timestretch` and `timestretch-cli` manifests and their package license files. See the root `NOTICE` for scope and retain original copyright and third-party notices. Include the license and matching corresponding source with distributed SoundDesk and plugin binaries.

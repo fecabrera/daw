@@ -32,6 +32,14 @@ Use the protocol's coverage plan to trace concrete in-scope features and boundar
 | Coverage | Inventory all new, changed, and affected features, including existing consumers of new shared code. Does each have the required specs, user guidance, and meaningful validation evidence? Follow links outside the diff. A missing topic matters only when it leaves a concrete requirement or user task uncovered. |
 | Style | Follow AGENTS.md: concise active voice, one term per concept, no filler or formal STE compliance claim. Keep README high-level, user tasks in docs, implementation/contracts/results in specs, and platform setup in README. Check links and commands. Do not treat every stylistic preference as a blocking issue. |
 
+Apply the repository's [changelog checks](../../../../docs/development/repository-instructions/documentation-and-dependency-licenses.md#changelog-checks)
+in every review mode. Record the comparison or standalone inspection in
+`docs.coverage`, including why any changes are exempt. Report verified
+changelog or PR description gaps as Documentation findings under `coverage`.
+Cite the rule, pinned change and relevant entry or section. If required
+evidence is unavailable, record a coverage limit. Use the existing severity
+criteria and verdict thresholds.
+
 ## Code Quality
 
 In comparison mode, apply this category only when source, scripts, tests or behavior-affecting configuration changes. In standalone mode, apply it when these inputs exist in the pinned tree. Otherwise mark all four Code Quality criteria SKIPPED, report no code findings, and omit code audits/source-test execution. Documentation review may still inspect source to verify claims. SKIPPED contributes neither PASS nor FAIL.
