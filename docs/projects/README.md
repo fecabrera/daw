@@ -100,6 +100,8 @@ that contains [merged audio](../views/timeline.md#merge-audio-clips).
 
 ## Clean up sources
 
+If you opened a [recovered project](recovery.md#recover-or-discard-a-project), use **Save As** before running cleanup.
+
 Choose **File > Project > Clean up sources** to remove unused source entries from the open project. The command starts immediately. The status bar shows progress and the result. Use **Cancel** in the status bar while cleanup runs. A dialog opens only if an error occurs.
 
 Cleanup keeps sources used by clips, instruments, and the clip clipboard. It also keeps rendered source families needed for playback and sources with temporary owners. Undo and Redo can still restore an earlier source entry. Audio playback can continue during cleanup.
