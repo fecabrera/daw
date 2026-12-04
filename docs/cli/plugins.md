@@ -14,6 +14,8 @@ daw-cli plugin.catalog.scan --mode rescan
 daw-cli plugin.catalog.scan --mode rebuild
 ```
 
+### Search locations and cache
+
 The command searches the platform's user and system plugin folders, plus
 CLAP_PATH. Default installations need no path configuration. It keeps a local
 catalog, lists failed modules as unavailable and keeps shadowed duplicate entries.

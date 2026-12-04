@@ -19,11 +19,15 @@ list. The selected value includes the strip name, for example **Osc 2 · Gain**.
 
 ## Choose sources and amounts
 
+### Find a compatible source
+
 The Source dropdown starts with None, followed by a divider. Select LFO or Envelope to choose a provider from its instrument-wide lane. Regular layer and Output submenus contain their Macros. Groups with no compatible sources are hidden. The selected value includes the group name so repeated component names remain clear. Source and Destination selectors fill the space inside their strip.
 
 Envelope, LFO and Macro sources stay within one MIDI instrument. Output sources can reach compatible layer, layer-effect, and track-effect parameters. Audio tracks and the project Master do not have instrument providers, but their effects can receive audio sidechains from tracks, groups and Returns. These appear after a second divider in Source.
 
 Per note Envelopes control individual voices. Shared Retrigger/Legato Envelopes, LFOs, and Macros can feed shared destinations such as layer and track effects. Incompatible sources are unavailable in the picker. Self-connections and feedback loops are not allowed.
+
+### Set the amount and direction
 
 Positive Amount moves with the source; negative Amount reverses its direction. A unipolar source runs from zero to positive values. A bipolar LFO moves above and below zero. Several connections can affect one parameter, within its available range. At Amplitude, continuous sources such as LFO and Macro change level without controlling note release.
 

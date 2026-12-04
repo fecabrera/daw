@@ -4,6 +4,8 @@ Split an audio clip into four stems (Drums, Bass, Other, and Vocals) or six stem
 
 ## Set up models
 
+### Choose and validate a model
+
 1. Open Settings and find **Stem Separation**.
 2. On Apple Silicon macOS, choose a **CoreML model**, a **CPU model**, or both. Windows and Linux use a **CPU model**.
 3. Wait for validation to finish. Separation becomes available when at least one supported model passes.
@@ -13,6 +15,8 @@ Select either a four-stem or six-stem model in each existing model picker. The C
 Selection loads the model and runs a short stereo test. A failed check rejects the new path and retains a different, previously accepted model. If the failed path was already selected, it is cleared. Cancel also retains the previous model and waits for the current native operation to return. Saved paths are checked again when the app starts; failed checks remove the invalid selection. Model validation does not change the project.
 
 After validation, small text below each selected model shows its stem count, stem names, stereo/44.1 kHz audio format, and file size in MB. File size refers to the selected ONNX file, not runtime memory use. These details come from the successful validation and supported model format; they are checked again at startup. Clearing a model removes its details. A failed or cancelled replacement retains the previous model’s details.
+
+### Backend selection and memory
 
 With both models validated, macOS uses CoreML first and keeps CPU as fallback. The CoreML model determines the normal stem count. Clear its selection to run the CPU model directly. A CoreML model works without a separate CPU model. If CoreML fails and no CPU model is selected, separation reports the error and leaves the arrangement unchanged. CoreML can use both the CPU and GPU. Stem separation is unavailable on Intel macOS; the rest of the app remains available, and separation controls are disabled.
 

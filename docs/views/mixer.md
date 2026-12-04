@@ -4,6 +4,8 @@ Mixer controls track levels and the final project output. It uses the same track
 
 ## Track controls
 
+### Identify tracks and recording controls
+
 Audio and MIDI tracks have an **R** button in its own group after M/S on the same row. A selected Audio track is ready to [record](../editing/audio-recording.md) when no track is armed. Enable R to keep an Audio track armed after you select another track. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
 
 Selected tracks use a highlighted strip background without a selection outline.
@@ -14,9 +16,13 @@ Nested tracks have a colored gutter above their headers. Each gutter connects to
 
 Each non-Master strip shows its output destination just below its header, with a right-arrow icon and a bordered label with rounded corners. Its horizontal and vertical spacing matches the send controls. A track or nested group shows its immediate parent group’s name. Root tracks, root groups and Returns show **Master**. The same labels appear in Timeline’s Track mixer. These labels are read-only.
 
+### Set gain and pan
+
 Output controls have equal visible vertical gaps and outer padding. They stay aligned across tracks, Returns and Master. Gain uses a vertical fader on tracks, groups and Master. Drag it from exact silence (−∞) to +12 dB. Hold Shift for finer adjustment, or double-click the fader to reset it to 0 dB. Pan uses a knob on tracks and groups to position mono audio or balance stereo audio. Stereo Sampler, Noise, unison and stereo instrument buses retain unity per channel at centered track balance. Plain mono oscillator instruments retain equal-power pan. Master has no Pan knob.
 
 Use numeric fields for precise values. Press Enter or leave the field to apply a valid value; Escape cancels the draft. Gain accepts a finite dB value or `−∞` for exact silence. Track and group numeric gain can exceed the fader's travel range; Master input clamps to silence through +12 dB. Very low finite values keep a numeric readout. Pan accepts −1 (left) through +1 (right), with 0 at center.
+
+### Mute, solo, and use track shortcuts
 
 Mute and Solo use one joined, borderless **M / S** button group with rounded outer corners, semibold labels and a thin separator. The buttons share this style with track and layer headers. Each button toggles independently. An active button uses the selected unit header’s fill and the current accent color for its label.
 
@@ -25,6 +31,8 @@ Mute silences a track’s direct output; its sends remain active. Solo plays the
 Press Escape to deselect tracks, groups and Master. Active edits and drags cancel first. Clip selection in other views stays unchanged.
 
 Track shortcuts work from other Mixer panes and non-text controls: Mute (M), Solo (S), Rename (Command/Ctrl+R), Group (Command/Ctrl+G), and Ungroup (Command/Ctrl+Shift+G). Text entry, active gestures, dialogs and blocking jobs retain their guards. Selection requirements still apply.
+
+### Read and reset track meters
 
 Meters rise immediately with new peaks and fall gradually with a 300 ms release,
 so dynamic passages remain readable. This applies to track, group, Return,

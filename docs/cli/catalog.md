@@ -5,6 +5,8 @@ Place `--project FOLDER` and optional `--json` before the dotted command.
 the project rate. Use `COMMAND --help` to see required arguments and choices.
 For a repeated option, pass multiple values after the flag or repeat the flag.
 
+## Command groups
+
 ### Files, projects, and plugin catalogs
 
 | Dotted path | Options after path | Purpose |
@@ -182,6 +184,8 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
 
 ## Saved owners and controls
 
+### Instrument and effect owners
+
 - Instrument owners are `track:TRACK_UUID` or `subtrack:SUBTRACK_UUID`.
   Use `instrument.layer.list` to find a layer. Component listings show the
   stable IDs of oscillator strips, envelopes, LFOs and sample sources.
@@ -189,6 +193,9 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
 - Effect owners are `master`, `track:TRACK_UUID`, `subtrack:SUBTRACK_UUID`,
   or `layer:OWNER_UUID:LAYER_UUID` for a regular layer. Hosted instrument
   sources use `source:OWNER_UUID:LAYER_UUID`.
+
+### Find built-in keys and set control values
+
 - Use `effect.catalog.list` and `midi.chord.list` for built-in keys.
   `midi.chord.add` uses the full MIDI note number for the root.
   `midi.options.set --channel` accepts `all` or `1` through `16`. Monitor
@@ -200,9 +207,15 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
   Each unit checks its numeric bounds and enum choices during the edit.
 - On the Oscillator unit, set `glide_time_ms` to a whole millisecond from
   0 to 1,000. Zero turns Glide off.
+
+### Modulation connections
+
 - Modulation sources use `LAYER_UUID:PROVIDER_UUID`. Destinations use
   `UNIT_UUID:PARAMETER[:TARGET_UUID]`, with the target ID for a band or other
   repeated control. Amounts use the destination's own units and bounds.
+
+### Hosted plugin keys and inputs
+
 - Use the `key` reported by `daw-cli --json plugin.catalog.list` to install
   an available plugin. In JSON, CLAP keys start with `clap:` and VST3 keys with
   `vst3:`. Hosted parameter keys are the saved binding UUID or the native
@@ -212,6 +225,8 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
 
 ## Publication and media
 
+### Copy, restore, and relink projects
+
 - `project.copy` and `project.recovery.restore` require an absent destination
   with an existing parent and create a new project ID. Owned media moves into
   the copy's storage. External media remains referenced. Recovery lists the
@@ -219,6 +234,9 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
   generation while copying it and leaves it available for future recovery.
 - Relink compares encoded source bytes before updating the reference. It
   requires the original file to be readable and the replacement to match it.
+
+### Export ranges and stems
+
 - Range export writes `[start, end)` after rendering the preceding audio to
   reconstruct processing state. It infers the same codec defaults as mix
   export and ends exactly at the requested frame.
@@ -228,6 +246,9 @@ from 0 to 1. Scripts that used `level_db` must convert to a ratio with
   the project rate. Stems exclude downstream ancestor, Return, and Master
   processing. Files use track IDs as names. The destination directory must
   be absent. The CLI publishes it in one step after completing every file.
+
+### Separate stems with a local model
+
 - Separation uses the installed backend and a local model directory. Supply
   at most one compatible ONNX and one compatible CoreML model. The command
   validates the model through the shared separation backend before processing.

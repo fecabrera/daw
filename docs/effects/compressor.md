@@ -30,6 +30,8 @@ Dry/Wet blends original and compressed audio. Level adjusts the complete blend. 
 
 ## Live curve
 
+### Read the curve and input history
+
 The **Curve** graph shows input level horizontally and compressed output level
 vertically, in dBFS, before Dry/Wet and Level. It follows Threshold, Ratio, Knee and Curve.
 The small accent dot follows the detected input on this curve. The vertical gain-reduction
@@ -46,6 +48,8 @@ and work as before.
 The history follows processed audio, including while the graph is hidden. Pause
 holds it. A processor reset clears it; SoundDesk resets it on seek or Stop. Turning
 the unit off clears and hides the history. It is temporary and is not saved.
+
+### Adjust threshold and ratio
 
 The round handle sits at the knee midpoint. With a hard knee it sits at the
 corner; vertical dragging changes Ratio while the handle stays at that corner.

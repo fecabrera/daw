@@ -8,6 +8,8 @@ Use **Multiband Compressor** to control dynamics in separate frequency ranges, w
 
 ## Response graph and crossovers
 
+### Adjust crossover frequencies
+
 **Split** sets the boundaries between ranges. The lowest range extends to DC;
 the highest extends to Nyquist. Boundaries cannot cross in SoundDesk. Scroll the
 Split strip vertically when it contains more controls than fit.
@@ -24,6 +26,8 @@ dragging through background audio preparation and can follow with a delay in
 large projects. Standalone plugins use normal host parameter gestures. You can
 also change the boundaries with **Split**.
 
+### Adjust band thresholds
+
 Each band has a horizontal **Threshold** line across its frequency range. Drag
 it up to raise the threshold or down to lower it, within −60 to 0 dBFS. The
 matching Threshold knob follows the draft value. Each line has an unnumbered
@@ -31,6 +35,9 @@ round handle. Select a handle or line to highlight that band in the accent color
 the other threshold lines stay gray. Shift, cancellation and Undo
 work as for crossover lines. A threshold line shows the configured compression
 threshold; the spectrum shows processed output.
+
+### Read the live output spectrum
+
 The graph uses the same resolution and smooth motion as Multiband EQ. It appears
 after about 0.1 seconds of processed audio and updates about every 22 ms. At
 48 kHz, analysis bins are about 11.72 Hz apart, so close bass tones can merge.

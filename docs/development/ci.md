@@ -38,6 +38,8 @@ fixtures, but excludes untracked user data and build caches.
 
 ## Create a draft release
 
+### Select a build and start the workflow
+
 Open **Actions > [Draft release](../../.github/workflows/draft-release.yml) > Run workflow**. Enter the numeric run ID
 from a completed, successful **Test and build** run in the same repository.
 Select a push or manual build whose three desktop downloads are still available.
@@ -51,6 +53,8 @@ it with `v` to form the release tag. Older builds without `APP_VERSION` remain
 available for download during artifact retention. To draft a release, select
 a build from a commit that includes the version file.
 
+### Check package names and available artifacts
+
 The workflow verifies the SHA-256 digest of each desktop artifact and uploads
 these three files, with `vX.X.X` replaced by the release tag.
 
@@ -61,6 +65,8 @@ these three files, with `vX.X.X` replaced by the release tag.
 The selected build must provide a Linux tarball. If the run only provides
 a Linux ZIP, select a newer build. The desktop packages carry the corresponding
 source and relinking materials described above.
+
+### Review and publish the draft
 
 The draft links back to its build. A maintainer reviews and publishes it
 under **Releases**. GitHub adds **Source code (zip)** and **Source code (tar.gz)**

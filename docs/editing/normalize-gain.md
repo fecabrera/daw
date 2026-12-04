@@ -4,6 +4,8 @@ Normalize audio clips to a chosen peak or loudness level. Normalization changes
 clip Gain before track effects. It does not change the source file, track Gain,
 Master Gain, clip timing, or mute state.
 
+## Set the measurement and target
+
 1. Select one or more audio clips in Timeline.
 2. Right-click a selected clip and choose **Normalize**. You can also use the
    **Clip** menu. Right-clicking an unselected clip targets only that clip.
@@ -21,6 +23,8 @@ Master Gain, clip timing, or mute state.
 5. Click the highlighted **Normalize** button. The options dialog closes. The
    status bar shows progress and **Cancel**. No completion dialog opens. An
    error opens the standard error dialog.
+
+## Interpret the result
 
 Each clip reaches the chosen target independently. Both channels receive the
 same gain change. The measurement uses only the clip’s arranged source section,

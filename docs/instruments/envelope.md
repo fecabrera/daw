@@ -4,6 +4,8 @@ An Envelope changes a control value over a note's life. Select the instrument-wi
 
 ## Stages and timing
 
+### Edit the shape and stage times
+
 Attack raises the value, Decay moves it toward Sustain, Sustain holds it while the note continues, and Release lowers it after note-off. Curve selectors change the stage shapes.
 
 The first strip, **Shape**, shows the envelope contour at both row heights.
@@ -27,12 +29,16 @@ The larger handle at the start of Sustain follows the first drag direction.
 Move at least 12 points across the other axis to switch between Decay time and
 Sustain level.
 
+### Read playback markers
+
 During playback or live MIDI input, a dot shows the actual stage progress and level.
 For Per note mode, the dot shows one active voice. The dot disappears when
 the Envelope is idle or off. While playback is paused or stopped, the dot
 shows live MIDI input. A short Release can finish between display updates.
 Note timing previews use a one-second reference
 note. The Sustain width is a guide for the held stage.
+
+### Choose Time or Note timing
 
 Time timing sets Attack and Decay in milliseconds. Note timing sets them as percentages of the triggering note's complete duration. Release remains in milliseconds. A 100% note-relative Attack rises across the full note duration; 0% Decay reaches Sustain immediately after Attack.
 

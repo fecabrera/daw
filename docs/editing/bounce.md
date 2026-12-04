@@ -34,6 +34,8 @@ a notice.
 
 ## Result and progress
 
+### Created tracks and original tracks
+
 Each new track appears after its source, with the same parent and color. A Group
 bounce appears below the entire Group. Its name starts with the source name
 followed by **Bounce**. Source clips remain in place and become disabled,
@@ -53,6 +55,8 @@ and Master continue to process the project live. The selected Group's own sends
 are copied as editable sends. Active descendant sends are captured at their
 current levels and continue feeding their live Returns through the bounced clip.
 
+### Monitor or cancel the bounce
+
 The progress dialog shows preparation, rendering and publication. **Cancel**
 stops work before publication. Editing remains disabled until generated files
 have been cleaned up. Success and cancellation close the dialog automatically.
@@ -61,6 +65,8 @@ Warnings appear as notices. Errors keep the dialog open with details and a
 Cancel is no longer available once the complete result is being published.
 
 ## Sound and practical limits
+
+### Rendered sound and tail length
 
 - Bounce includes releases and effect tails, with at most 10 seconds after the
   last requested clip. Sources or effects without a finite tail bound use that
@@ -74,6 +80,9 @@ Cancel is no longer available once the complete result is being published.
 - Output uses stereo float32 WAV at the project sample rate. It retains levels
   above 0 dBFS without a warning; it does not normalize or dither. Playback and
   integer exports can still clip at these levels.
+
+### Captured sends and sidechains
+
 - Pre-fader sends and existing audio sidechains retain captured audio from their
   original signal stages. Do not remove the original track if other tracks still
   use its identity as a sidechain source. Deleting it makes those connections
@@ -89,6 +98,9 @@ Cancel is no longer available once the complete result is being published.
 - Bouncing only part of a track can change interactions in shared nonlinear
   effects. Selected and remaining clips then excite separate processors. Use a
   full track bounce when that interaction matters.
+
+### Saved audio and preparation failures
+
 - Source recordings remain unchanged. Save or Save As retains the generated
   audio, including files needed by Undo and Redo. Older application versions that
   lack rendered-source support cannot open these projects.

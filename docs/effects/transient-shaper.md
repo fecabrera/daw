@@ -2,6 +2,8 @@
 
 Add **Transient Shaper** from **Dynamics** in the Effects browser. Use it to change the punch and decay of drums, plucks, and other sounds with a distinct onset.
 
+## Controls and gain preview
+
 | Control | What it does |
 | --- | --- |
 | Attack | Boosts or cuts the start of a hit. The range is −12 to +12 dB. |
@@ -13,6 +15,8 @@ Add **Transient Shaper** from **Dynamics** in the Effects browser. Use it to cha
 | Clip Mode | **None** leaves the shaped signal unclipped. **Soft** rounds peaks, **Hard** limits peaks to full scale, and **Tube** rounds positive and negative peaks differently. Clipping occurs before Level and Dry/Wet. |
 
 Attack, Pump, and Sustain start at 0 dB. Clip Mode starts at **None**. The **Gain preview** shows the effect of the shape and speed settings on example hits. The output meter shows the processed signal.
+
+## Modulation and standalone plugin
 
 Open the standard [modulation panel](../modulation/README.md) to assign a source, destination, and amount. For example, assign an audio sidechain from a kick track to Pump to vary the amount of attenuation. The Transient Shaper still detects hits from its own audio input.
 

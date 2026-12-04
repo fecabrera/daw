@@ -9,11 +9,15 @@ An instrument creates audio from MIDI notes. Effects change audio from an instru
 
 ## Project tracks
 
+### Select tracks and subtracks
+
 The track column in Instrument uses the full Timeline track headers. Select a track or beat subtrack there to open its instrument or effects. Groups and beat subtracks appear indented. The track column stays available when you open either catalog.
 
 Click a group chevron to expand or collapse it. Click the name to select the group. Timeline and Instrument use the same disclosure state.
 
 Click an audio, MIDI or beat track in **Tracks** to select it without leaving Instrument. MIDI tracks show their instrument layers. Audio tracks, groups, and beat parents use the Effects Lane at the bottom. The existing clip selection stays in place. Expand a beat parent in Tracks and select a subtrack to open its [Layers page](beat-editor.md#instrument-layers-and-output) and its Effects Lane.
+
+### Mix and organize tracks
 
 Use **M**, **S**, gain, and pan to adjust each track. Use the header Plus menu, or right-click blank space in Tracks, to add audio, MIDI or beat tracks or an empty group without changing view. With a beat selected, the Plus menu also offers **Add subtrack**. Right-click a beat parent and choose **Add subtrack** to add directly to that beat. The Track menubar also includes **Add group** and **Add subtrack**; Add subtrack requires a selected beat.
 
@@ -24,6 +28,8 @@ Track rows offer the same context menu in Timeline and Instrument. Right-click a
 Double-click a track or group name, or right-click its row and choose **Rename**. The whole name starts selected. Press Enter to save; Escape or moving focus elsewhere cancels.
 
 Drag a track's name or icon to reorder it. Drop in the middle of a group to add it; drop near a row edge to reorder. Drop at the left edge to move to an outer group, or below the last row to return to Master. A group moves with its children. Subtracks can move only within their original beat track. Release to apply; Escape, focus loss or an outside drop cancels. Controls keep their own gestures.
+
+### Adjust the track column and show Track Mixer
 
 Scroll the track column when the list does not fit. Timeline and Instrument
 share the vertical scroll position. Master stays at the bottom.
@@ -59,11 +65,15 @@ Use Up/Down to move through visible folders and components. On a folder, Enter h
 
 ## Layers
 
+### Choose a layer and its components
+
 With an audio track, group, Master, or no track selected, the instrument workspace shows **Select an instrument track**. Select a MIDI track or beat subtrack to show its layer tabs. Select a MIDI track or beat subtrack to edit its instrument layers.
 
 A new MIDI track starts with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
 
 The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add Macros in **All**, sources and processors on a numbered tab, and LFOs or envelopes on their matching tabs.
+
+### Select layers and use their menus
 
 Layer strips in **All** use the width, padding, and title size of effect unit strips. Click a layer tab to select it. Shift-click layer tabs to change the selection. The [LFO and Envelope lanes](../instruments/modulation-lanes.md) have their own tabs. Each modulation lane accepts only its own provider type and has no audio mix controls. Click a Macro unit to select it.
 
@@ -72,6 +82,8 @@ Right-click a layer tab for **Duplicate**, **Mute**, **Solo**, or **Delete**. Th
 In **All**, right-click a layer header for **Duplicate layer** and **Delete layer**. Duplicate inserts a copy immediately after that layer. Delete is disabled for the last layer.
 
 Track shortcuts apply to the selected tracks. M toggles track mute and S toggles track solo. Use the layer mix buttons or context menus for layer actions. Use Timeline for clip shortcuts. Escape clears layer selection after text editing or an active gesture ends.
+
+### Move or copy layers
 
 Drag a selected layer tab or layer header to move the selected layers together. They keep their existing order, even if you selected them in a different order. Dragging an unselected layer moves only that layer. Hold Option on macOS or Ctrl on Windows/Linux to duplicate the group at the insertion line. The modifier held at release chooses move or copy. Escape or dropping outside the layer area cancels the drag and keeps the layer selection. Output and the two modulation lanes cannot be moved or duplicated.
 
@@ -105,6 +117,8 @@ This changes monitoring only.
 
 ## Effects
 
+### Browse the Effects catalog
+
 The Effects catalog has the same seven folders in every view:
 
 | Folder | Effects |
@@ -119,15 +133,21 @@ The Effects catalog has the same seven folders in every view:
 
 Folders start collapsed. Click a folder to hide or show its effects. Use Up/Down to move through visible rows. Enter toggles a focused folder; Left closes it and Right opens it. Left on an effect closes its folder. Closing a folder deselects its hidden effects. Each catalog retains its own folder choices while the application is open.
 
+### Add, move, or copy effects
+
 Select the destination track, beat subtrack, or Master before adding an effect. Double-click an effect to add it. Shift-click selects effects across open folders; Enter on an effect adds the selection in folder order. Drag selected effects into the lane to choose their insertion point, then release to add them. The insertion preview appears after the preceding unit’s output meter. Escape or an invalid drop cancels. Scroll when the catalog does not fit.
 
 Open a layer tab, then add effects from the Effects catalog or the Effects row’s context menu. Drag effects to set their order. Drop effects on another layer tab to append them to that layer, or drop them in the bottom Effects Lane to move them to the whole instrument. Hold Option on macOS or Ctrl on Windows/Linux to duplicate them. Selected effects transfer together. Click the bottom Effects lane to target track effects.
+
+### Choose where effects process audio
 
 Layer effects process that layer’s notes before its gain and pan. This lets you distort one layer while keeping another layer clean. The bottom Effects Lane processes the combined instrument after the [instrument Output bus](../instruments/main.md). For a beat subtrack, select the subtrack to open its own Effects Lane.
 
 When you open an older project, its Output effects move to the start of the corresponding track or subtrack Effects Lane, in their original order.
 
 Effects run in their left-to-right order. Master effects process the combined track mix.
+
+### Use effect power and meters
 
 The header power control turns a unit on or off. Right-click a header for **Enable** or **Disable** as the first menu item. On a selected unit, this action applies to all selected units in its lane. Double-click its header to collapse or expand it. Off units keep their settings and remain editable. See [moving and copying units](../editing/units.md) and [modulation](../modulation/README.md).
 

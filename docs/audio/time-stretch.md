@@ -33,6 +33,8 @@ Audio clips support constant transpose in Clip settings. Live pitch automation i
 
 ## Choose an engine
 
+### Apply an engine to the current project
+
 Open File > Project Settings and choose Time stretch engine.
 
 | Engine | Use |
@@ -42,6 +44,8 @@ Open File > Project Settings and choose Time stretch engine.
 
 Apply prepares the audio before changing the project. A successful engine change stops playback; press Play to audition it. Cancel or a preparation error retains the old engine and playback. If a saved engine is unavailable, the application reports an error instead of silently substituting another one.
 
+### Integrated engine revisions
+
 Integrated revision 8 improves how the engine stretches gradual pitch
 changes and sustained sounds. It also preserves the timing of gradual fade-ins.
 Long stretches can still change the texture of low notes and layered loops.
@@ -49,6 +53,8 @@ Long stretches can still change the texture of low notes and layered loops.
 Projects saved with Integrated revisions 2 through 7 rebuild their prepared audio
 when opened. The **Time stretch upgrade** dialog appears after preparation.
 The sound can change. Use **Save** to store revision 8.
+
+### Set the default for new projects
 
 Set **Settings > Time stretch > Default engine** to choose the engine
 for new projects. Rubber Band is the initial default. Changing this preference

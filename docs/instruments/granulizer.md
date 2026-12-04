@@ -15,6 +15,8 @@ Loading and region preparation run in the background. Failed or cancelled work r
 
 ## Controls
 
+### Grain, scan, and output controls
+
 | Strip | Control | Range and behavior | Default |
 | --- | --- | --- | --- |
 | Grain | Size | 10–500 ms per grain | 80 ms |
@@ -32,11 +34,15 @@ The gap after the unit holds its [stereo output meter and held-peak indicators](
 
 Negative Speed changes the order of grain positions. Audio inside each grain still plays forward. Window, grain size, pitch, and random pan changes apply when new grains start. Existing grains finish with their original controls. Overlap compensation limits increases in level when more grains overlap; it does not act as a limiter.
 
+### Root note, trigger, and looping
+
 Below the waveform:
 
 - **Root note** sets the original MIDI pitch across the full C−1–G9 range.
 - **Gate** follows the MIDI note and the layer's Amplitude release. **One-shot** emits grains for the selected region's original duration, even after note-off, then lets those grains finish. Speed and MIDI pitch do not change that emission duration.
 - **Loop** wraps the scan and grain reads within the selected region. When disabled, the scan stops at an edge and grains fade out. Freeze continues at its position. Gate is the default trigger, and Loop starts enabled.
+
+### Envelope and modulation
 
 Use the existing **Amplitude** component for the note envelope and layer effects for further processing. The unit has no internal LFO. Connect Envelope, LFO, or Macro to Gain or any continuous granular control through the standard modulation connections. Window, Loop, Trigger, and root note remain discrete controls.
 

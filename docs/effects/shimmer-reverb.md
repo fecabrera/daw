@@ -30,6 +30,8 @@ vowel color.
 | Damping | Low Damp 0%; High Damp 0%; Warm Off |
 | Out | Level 0 dB; Dry/Wet 50%; output level and held peak |
 
+### Adjust size, damping and motion
+
 Size changes delay lengths and feedback together. It is not a decay-time
 readout. Rate, Depth, Position, Amount, Size and both damping controls range from
 0% to 100%. Low Damp reduces low-frequency energy inside the tail. High Damp
@@ -40,12 +42,16 @@ Rapid knob, modulation or tempo changes keep the latest requested value while
 the current fade finishes. The tail remains active. Motion still adds its
 intentional movement to the tail.
 
+### Set pre-delay in time or sync mode
+
 In Time mode, Pre-delay ranges from 0 to 1000 ms. In Sync mode, select a musical
 division from 1/64 to dotted 1/2; T means triplet and D means dotted. The retained
 initial division is dotted 1/16. Sync follows project tempo, or host tempo in a
 plugin, and limits the actual delay to eight seconds at slow tempos. Switching
 modes retains both choices. Plugins use 120 BPM until a valid host tempo arrives,
 then retain the last valid tempo when timing is absent.
+
+### Tune the shimmer voices
 
 Pitch spans −12 to +12 semitones. Choices near zero are −1, −0.75, −0.5, −0.25,
 0, +0.25, +0.5, +0.75 and +1. Other choices use whole semitones. Each voice feeds

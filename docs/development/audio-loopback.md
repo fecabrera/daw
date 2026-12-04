@@ -1,11 +1,15 @@
 # Test audio recording alignment
 
+## Run the simulated test
+
 The simulated loopback uses the output rate converter, a modeled input clock
 and known impulses. It runs without audio hardware.
 
 ```sh
 cargo test --locked -p daw-output simulated_loopback
 ```
+
+## Run the native test
 
 For the native test, connect a line-level output to a suitable line input or
 use a dedicated virtual loopback device. Select a pair that routes the first

@@ -18,6 +18,8 @@ cargo run -p daw-desktop
 
 ## Build and run the app bundle
 
+### Create and open a local bundle
+
 Create a local app bundle from the current files without committing:
 
 ```sh
@@ -30,6 +32,8 @@ folder with File > Open. Omitting the profile selects `debug`; `--local` may
 appear before or after the profile. Both bundles are ad-hoc signed after assembly.
 A failed build, signing step or bundle assembly leaves the previous app and
 source receipts in place.
+
+### Bundle notices and icon appearance
 
 Local bundles include icons and license notices, plus `LOCAL-BUILD.txt` in
 `Contents/Resources`. They omit the corresponding-source archive and manifest

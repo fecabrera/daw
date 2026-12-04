@@ -8,6 +8,8 @@ The registered effect products have separate CLAP/VST3 and macOS AUv2 developmen
 
 ## Build and package locally
 
+### Choose a native target and build
+
 Use the [native platform prerequisites](README.md) and Python 3.11 or later. Use a unit slug from the [plugin list](../../docs/effects/plugins.md) for `<unit>`, and select `<target>` below:
 
 | Platform | Target |
@@ -27,6 +29,8 @@ python3 tools/package_plugins.py --release --units <unit> --api clap,vst3 --targ
 python3 tools/package_plugins.py --units all --api vst3 --target <target>
 ```
 
+### Select products, formats and profile
+
 `--units` accepts one slug, a comma-separated list such as `saturator,bitcrusher`,
 or `all`. `--api` accepts `clap`, `vst3`, `auv2`, a comma-separated list, or `all`. Omission and
 `all` select CLAP/VST3/AUv2 on macOS and CLAP/VST3 on Windows/Linux. Explicit
@@ -38,6 +42,8 @@ Omit `--release` for debug, or add it for an optimized release build. Debug bund
 binary, ZIP and checksum names append `-debug` before the extension. For example,
 `Drive-debug.clap` is inside `Drive-0.1.0-macos-arm64-clap-debug.zip`. Release names
 retain their existing form. Both modes retain the same public plugin identities.
+
+### Find ZIPs and checksums
 
 ZIPs, checksums, licenses and installation instructions go to
 `target/plugin-artifacts`. Use `--output-dir` to change that location and
@@ -67,6 +73,8 @@ These are development previews. macOS bundles are ad-hoc signed, without notariz
 
 ## AUv2 source builds
 
+### Build and package AUv2
+
 Use the pinned Rust toolchain and the approved Apple SDK/libclang/CLTools
 installation recorded in [the generation contract](../../specs/architecture/auv2-plugin-builds.md#local-binding-generation).
 The initial installation is CLTools 27.2 with SDK 27.2 and Apple clang 21.
@@ -85,11 +93,15 @@ The output contains `.component` bundles in ZIPs. Debug uses names such as
 one at a time. Package staging/signing/publication failures preserve existing
 archives. This rollback does not guarantee recovery after a power loss.
 
+### Verify the SDK inventory
+
 To verify another SDK, run `DAW_AUV2_VERIFY_SDK=1 cargo test -p daw-plugin-auv2`.
 This produces a candidate inventory in Cargo's build output. It does not approve
 the candidate or permit packaging. Review it against the architecture and
 [acceptance gates](../../specs/acceptance/auv2-plugin-builds.md) before updating
 `approved.json`. Never commit generated Apple declarations or SDK files.
+
+### Validate native components
 
 Native API tests register components only in each test process and do not install
 them. For strict Apple validation, install the selected profile in a disposable

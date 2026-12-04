@@ -7,6 +7,8 @@ Go to [Save or Save As](#save-and-open), [Collect project sources](#collect-proj
 
 ## Save and open
 
+### Choose a folder and name
+
 For First Save and Save As, enter a project name and click **Save** to choose a parent folder. Click **Cancel** to dismiss the naming dialog. The Save Project and Unsaved Changes windows use the system title bar. Close either window to cancel the prompt. First Save and Save As create a new named project folder. Regular Save uses the current location. It writes the project state from when you pressed Save in the background. The workspace stays visible and editable, and the status bar shows Saving project. Changes made during the write remain marked as unsaved; save again to include them. File menu actions are unavailable until the write finishes. Save As keeps external recordings as references and copies already-included recordings into the new project. It also copies project-owned sources retained only by Undo/Redo. Generated [stems](../audio/stem-separation.md) are copied into the new project folder, including temporary stems created before the first save.
 
 Use a portable project folder name. Windows device names such as `COM¹` and
@@ -15,16 +17,24 @@ does not rename imported recordings.
 
 Saving through a project-folder alias retains external source locations. External references use relative paths when safe and absolute paths when needed. Save keeps an external reference absolute if making it relative would require parent-folder traversal. Existing relative references remain readable.
 
+### Leave a project with unsaved changes
+
 When leaving a modified project, choose the highlighted **Save** button, **Discard**, or **Cancel**. A cancelled or failed operation retains the current project. Missing recordings remain visible and play as silence. Files that became shorter supply silence for unavailable sections.
+
+### Resolve save failures
 
 If Save As fails because an included recording or generated stem is missing, restore that file and retry the same project name and location. A failed Save As removes its empty new project folders and retains unrelated contents.
 
 Saving fails if a directory occupies the `project.json` destination. The directory and its contents remain intact. Move that directory out of the project folder or choose another save location, then retry.
 
+### Find recovery and recording settings
+
 See [Autosave and recovery](recovery.md) for private checkpoints and interrupted
 recording takes. Choose the input and channel under **Settings > MIDI**.
 Set recording offset and count-in under **Settings > Recording**. The Numbers
 transport button toggles that count-in preference.
+
+### Compare how save commands handle media
 
 | Command | Project location | Media outcome |
 | --- | --- | --- |
@@ -34,17 +44,25 @@ transport button toggles that count-in preference.
 
 ## Background audio preparation
 
+### Open a project and monitor preparation
+
 Opening a project shows the editor after its saved data is checked. Audio loads and prepares in the background. Waveforms appear as original audio becomes available. Play stays unavailable until the required audio is ready; opening does not start playback automatically.
 
 The status bar shows preparation progress, Cancel, and Retry. You can browse the project and edit MIDI while preparation runs. Cancel pauses audio preparation and keeps your edits. A preparation error leaves the project visible so you can retry, save, or undo edits. Missing recordings retain their usual warnings and silent playback.
 
+### Edit, save or export during preparation
+
 MIDI edits that need new sample pitches stay visible while existing playback uses the previous prepared version. The updated version takes over when its audio is ready. Ordinary Save includes the visible MIDI edits without waiting for audio. First Save, Save As, importing, project processing settings, and source collection require completed audio preparation. Export prepares the exact state captured when you request it.
+
+### Audio caches and import limits
 
 The app saves disposable audio caches outside project folders. These speed up reopening and repeated pitch edits. They do not replace recordings and are not included by Collect project sources. Moving or deleting the cache causes recalculation. Keep the original or collected recordings available. A first uncached pitch can still take time, especially with a long Sampler region.
 
 Sample-rate conversion rejects extreme floating-point sample magnitudes above 1e12 (240 dBFS). Ordinary audio headroom is preserved. An import error retains the current project and playback.
 
 ## Collect project sources
+
+### Start collection
 
 Collect sources before sharing or moving a project:
 
@@ -53,6 +71,8 @@ Collect sources before sharing or moving a project:
 3. Watch the status bar for checking, copying and saving progress. Collection starts immediately and also saves current changes, without a confirmation prompt.
 4. Wait for **Project sources collected and saved** in the status bar. Any warnings appear there too. A dialog opens only if an error occurs. Restore missing or changed originals before retrying.
 
+### Check what collection copies
+
 Collection copies complete original WAV, MP3, AAC and Opus files without trimming, resampling or re-encoding. It includes unused assets, Sampler/Granulizer inputs and sources retained by the active Undo/Redo history. Original files stay unchanged. Undo/Redo history itself is not stored in the project.
 
 Temporary copies need additional space; free space is not measured. When no new copies are needed, collection still saves the project.
@@ -60,6 +80,8 @@ Temporary copies need additional space; free space is not measured. When no new 
 Editing and file actions remain blocked while collection runs. They become available again automatically after completion or cancellation. Playback can continue from prepared audio. Use **Cancel** in the status bar to stop collection before saving. After saving succeeds, cancellation does not undo collection; the status bar shows completion and any warnings. Errors stay in a dialog until you close it.
 
 Use an app version with source-collection support for collected projects. Saving with older versions can lose the information about included media and leave Save As dependent on the old folder.
+
+### Move the folder or recover from failure
 
 Move the whole project folder, including `assets/` and `stems/`, rather than only `project.json`. Later imports stay external until you collect again. Regular Save does not collect them automatically. Save As copies media already included in the project and protects sources retained only by the active Undo/Redo history.
 
@@ -198,9 +220,13 @@ Open application Settings and choose **MIDI > Split MIDI notes**. Split into two
 
 ## Memory and large projects
 
+### Inspect audio preparation memory
+
 Audio preparation uses a shared 2 GiB budget for decoded samples and working buffers. Long files, high processing rates, and stretched copies need more space. If preparation exceeds the budget, shorten the source, use a lower processing rate, or close an unused project and try again. A failed import or settings change retains the current project and playback. This budget is not a limit on track count or total application memory.
 
 Choose **Details** beside the processing-rate and buffer-size label in the status bar to inspect memory estimates and budgets. Undo history and seek checkpoints have separate limits. When audio memory is nearly full, starting a background operation can remove older undo/redo steps without a notification. The current project stays intact.
+
+### Handle playback limits and repeated imports
 
 Playback preparation also limits retained processing state to an estimated 512 MiB. If it reports that this limit is exceeded, current playback continues. Reduce instrument voices or effects, or retry after pending work finishes. These estimates exclude some system, graphics and temporary memory.
 
@@ -209,6 +235,8 @@ Repeated imports of the same unchanged file can share audio storage. They remain
 ## Export
 
 ### Choose a range and format
+
+#### Set the start and end
 
 In **Export audio**, drag the bar or beat digits in **Start** and **End** to
 adjust the range. The dialog starts with the enabled loop, otherwise the active
@@ -220,6 +248,8 @@ it. WAV offers 44.1, 48, 88.2, 96, 176.4, and 192 kHz. MP3 and AAC offer
 44.1 and 48 kHz. Changing formats keeps a compatible rate you selected and
 otherwise uses the new format's default. The export status reports the file's
 channel layout and sample rate.
+
+#### Choose a codec and quality
 
 WAV supports PCM16, PCM24, and float32, with PCM24 as the default.
 MP3 supports 128, 192, 256, and 320 kbps, with 192 kbps as the default.

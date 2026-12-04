@@ -135,6 +135,8 @@ cargo deny --locked --workspace check licenses
 
 ## Corresponding source in desktop packages
 
+### Prepare and build the source archive
+
 Distribution packaging requires Python 3, Git, Cargo and a clean committed tracked tree.
 For a development package from uncommitted files, add `--local` to the platform
 packager. Local mode includes icons and license notices but omits the
@@ -149,6 +151,8 @@ full receipt for the final signed executable. Keep that companion directory when
 redistributing the package. The manifest records the exact commit, profile and
 source/binary hashes.
 CI uploads these materials within the same desktop download.
+
+### Archive contents and relinking
 
 The source archive contains the committed application, local vendor patches,
 Cargo.lock and versioned registry/Git dependencies from `cargo vendor --locked`.

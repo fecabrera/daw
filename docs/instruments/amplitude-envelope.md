@@ -11,6 +11,8 @@ its connections. Standalone Envelopes stay in the instrument. Installing a
 hosted instrument removes the Amplitude Envelope card and keeps its settings
 for reinstallation after you remove the hosted instrument.
 
+## Shape notes and releases
+
 Use **Shape** or the Attack, Decay, Sustain, and Release controls to edit the
 contour. **Time** sets Attack and Decay in milliseconds. **Note** sets them as
 fractions of the triggering note's duration. Live notes with unknown duration
@@ -22,6 +24,8 @@ A sample can run out before the release finishes.
 The defaults are a 5 ms attack, 100 ms decay, 80% sustain, and 200 ms release.
 Use the layer Gain to adjust overall loudness. The contour shapes audio
 before layer effects. The output meter shows the level after the contour.
+
+## Modulate or bypass the envelope
 
 Open the modulation dot to connect existing modulation sources to the
 envelope controls. Use the standalone [Envelope](envelope.md) to send a

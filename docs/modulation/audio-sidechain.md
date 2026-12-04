@@ -20,6 +20,8 @@ usual units and range. Double-click it to reset to zero; hold Shift for fine con
 
 ## Detector
 
+### Choose a signal tap and detector
+
 Pre-fader measures the source after its effects, before its fader, pan, mute and
 solo gate. Muting a kick can therefore leave its sidechain active. Post-fader
 also follows that source's gain, pan, mute and solo gate. For groups and Returns,
@@ -30,6 +32,8 @@ common signal; Side measures the difference. Opposite-polarity channels can
 cancel in Mid. Use the **Detection mode** knob to select Peak or RMS. Peak follows
 instantaneous peaks; RMS follows average energy. Double-click the knob to reset
 to Peak.
+
+### Filter the detector signal
 
 The Detector strip stacks Tap, Channel and Detection mode. The separate Filter
 strip stacks High-pass and Low-pass, from 20 Hz to 20 kHz. Use its Filter power
@@ -59,6 +63,8 @@ Mapping and Response labels aligned along the bottom. They appear only for
 audio sources. Envelope, LFO and Macro connections keep their existing controls.
 The Source menu places None first, modulation sources next, and Tracks, Groups
 and Returns last, with a divider between each section.
+
+### Read the response graph
 
 The Response graph uses an inset plot, subtle grid and a gray mapping curve.
 Its horizontal scale follows Lower and Upper in dBFS; its vertical scale runs

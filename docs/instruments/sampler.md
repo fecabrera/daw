@@ -4,10 +4,14 @@ Sampler plays a selected audio region for each MIDI note. It is a source compone
 
 ## Load a sample
 
+### Choose or replace sample audio
+
 1. In Instrument, select a regular layer and add Sampler from Sources in the component catalog. This replaces its existing source. A layer can contain Sampler, Oscillator, or Granulizer. Adding Oscillator to an existing Oscillator adds another strip.
 2. Drop one WAV, MP3, AAC-LC, or Opus file onto a regular MIDI or beat-subtrack layer to add or replace its source with Sampler. Dropping directly onto an existing Sampler or Granulizer loads its sample and retains that unit’s controls and connections. On Sampler, you can also select **Choose sample…** in its header menu. Supported formats and limits match [clip import](../views/timeline.md#supported-imports).
 3. To use a Timeline audio clip, drag it over the Instrument view button, then drop it onto a Sampler or Granulizer. This also works inside a beat subtrack. The Timeline clip stays in place. Its visible trim, repeats, and stretch are retained; track gain, pan, and effects are not captured.
 4. Play MIDI notes to audition the sample.
+
+### Edit the sample region
 
 The sample name appears in the preview's clip header. Drag the selection-bar edges to resize the playback region, its body to move it, or outside it to select another region. Shift bypasses snapping. Release applies the selection; Escape or focus loss cancels. This does not edit the recording or project loop selection.
 
@@ -35,9 +39,13 @@ Root note and sharp share one input group. Duration value and mode share another
 
 ## Play different pitches
 
+### Set root note and duration
+
 Set Root note to the note heard in the original sample. For example, with C4 as the root, C4 plays the original pitch, C5 plays one octave higher, and C3 plays one octave lower. Root note does not detect or correct the recording's tuning.
 
 Every MIDI note from C−1 to G9 plays relative to the root. Pitch changes retain the selected duration in Off, Time, and Bars modes. One-shot and Gate keep their normal release behavior.
+
+### Prepare and preview pitch changes
 
 Sampler uses the Time stretch engine selected in Project Settings: Rubber Band or Integrated (experimental). Adding a chord or changing MIDI pitches applies the edit immediately. If a pitch needs preparation, the status bar shows progress while editing stays available. Existing playback uses the previous prepared version until the new audio is ready. A new Play request stays unavailable during preparation.
 

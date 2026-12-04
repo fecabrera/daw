@@ -24,6 +24,8 @@ tracks. They stay visible while tracks scroll vertically. Markers show section
 names; signatures use the same blocks. Tempo uses BPM points and a step line.
 The playhead line runs from the ruler across the arrangement lanes and tracks.
 
+### Add markers, tempo points, and signatures
+
 Use the **+** button on each lane header to add a section, tempo point or
 signature block at the playhead. A new tempo or signature uses the value active
 there. If a tempo or signature change already exists at that position, it is
@@ -34,6 +36,8 @@ The opposite edge stays fixed. Drag the body to move the complete section.
 Section resizing changes only its range; clips stay in place. Double-click
 its label to rename it in place. Press Enter to apply; Escape or clicking away
 cancels. Double-click a signature event to edit its value.
+
+### Edit tempo points
 
 Double-click empty Tempo lane space to create a point immediately at the tempo
 active there. Click a point to select it, then press Delete to remove it. Drag up
@@ -47,6 +51,8 @@ Values preview during the gesture
 and apply on release; Escape or focus loss cancels. A vertical drag can finish
 outside the short row. The origin point can change BPM but stays at zero and
 cannot be deleted. Use a point's **Edit…** context action for numeric entry.
+
+### Select and resize sections and signatures
 
 Section and signature labels use the unit-header text style. Click to select
 one block; Shift-click toggles blocks in the selection. Selected labels become
@@ -70,10 +76,15 @@ standard small-text size.
 Release applies the edit. Shift bypasses snapping. Escape, focus loss or release
 outside the lane cancels. The tempo and signature at the song origin can change
 but cannot move or be deleted. Coincident markers are listed in the context menu.
+
+### Show or hide arrangement lanes
+
 Use the arrangement button at the right of the track toolbar to collapse or
 restore the lanes. They start collapsed and use no row. Save or Save As stores
 the expanded or collapsed state with the project. Right-click a lane header or
 use **View > Arrangement lanes** to choose which lanes to show.
+
+### Timing map playback and compatibility
 
 Tempo changes preserve musical positions for sections, clips and loop endpoints.
 Audio clip lengths stay fixed. MIDI notes follow the tempo map, including held
@@ -88,7 +99,11 @@ versions can ignore these events and play the project with a constant tempo.
 
 ## Track controls and display
 
+### Arm audio and MIDI tracks
+
 Audio and MIDI tracks have an **R** button in its own group after M/S on the same row. A selected Audio track is ready to [record](../editing/audio-recording.md) when no track is armed. Enable R to keep an Audio track armed after you select another track. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
+
+### Identify and arrange track headers
 
 Timeline arranges audio and MIDI clips on tracks. Use the editor pane for MIDI notes, Instrument for MIDI sounds, and Mixer for track levels. Its horizontal scrollbar floats over the content, like the effects lane’s scrollbar; hover near the bottom of the timeline to reveal and expand it.
 
@@ -99,13 +114,21 @@ Audio track headers show a waveform icon; MIDI track headers show a keyboard ico
 Add and Duplicate sit on the left of the track toolbar. The arrangement toggle
 sits on the right. These buttons share the rounded, borderless M/S style.
 
+### Show and select beat subtracks
+
 Click the arrow beside a beat track to show or hide its subtracks. They start collapsed. Subtracks appear inside the parent, with the same indentation and selection style as track groups. Each row has Mute, Solo, Pan, Gain and level meters shared with the beat editor and Instrument. Subtrack names use the same hoverable name buttons as other tracks. A single click selects; double-click the name to rename it. Click a subtrack header to select it; Shift-click selects several. Escape clears subtrack selection. The child timeline lanes stay empty; arrange clips on the parent and edit beat hits in the lower editor pane. The project saves each beat folder’s open/closed state. Expanding or collapsing it supports Undo/Redo, like track groups.
+
+### Mute, solo, and reset level peaks
 
 **M** and **S** share one joined button group with a divider. They remain independent: either or both can be enabled. The same group appears in Instrument, the beat editor, the Tracks panel, and Mixer.
 
 Each L/R meter bar has a held-peak marker. Click either bar or the gap between them to reset both held peaks and the clipping warning. This applies to tracks, groups, Returns and Master. Held levels are shared with Mixer.
 
+### Change track height and layout
+
 Use the **Track height** slider between Fit all clips and horizontal zoom to choose a size from **1** to **3**, including decimals. A divider separates these sliders from the buttons. Size 2 is the default. The slider sticks slightly near whole numbers. Arrow keys allow fine adjustments away from them. Height scales continuously; the controls use the selected value rounded down for their layout. For example, 1.5 uses the one-row layout, and 2.5 uses two rows. Size 3 adds a middle row containing the track’s send-level knobs, with the name above and M/S, Pan and Gain below. Each row uses the same vertical slot height. Headers keep the same spacing whether they appear first, in the middle, or last. Scroll the sends row horizontally when its knobs do not fit. The row remains empty for tracks without sends. The expand/collapse button switches between sizes 1 and 2. Master stays on one row. Save the project to retain Timeline track size, horizontal zoom, and horizontal/vertical scroll positions. Changing these display settings does not change audio or add an Undo step.
+
+### Add, duplicate, or bounce tracks
 
 The Tracks header’s Add track (Plus) button opens a dropdown with **Add audio track**, **Add MIDI track**, and **Add beat track**. Choose an item to create and select a new empty track. Opening or dismissing the menu does not add a track.
 
@@ -113,6 +136,8 @@ Use **Track > Add Return** to add a [Return bus](../editing/track-sends.md).
 Use **Track > Bounce** to [render selected tracks](../editing/bounce.md).
 
 The Add track and Duplicate track buttons stay available when another pane or non-text control has focus. Duplicate still requires a selected track. Text entry, jobs, dialogs, active gestures, and loss of window focus retain their guards.
+
+### Use shortcuts on tracks and subtracks
 
 Press M to toggle Mute and S to toggle Solo on each selected track. These shortcuts work from any focused pane or control in Timeline, except while you enter text. Dialogs, blocking jobs and active drags still disable them. Release a dragged control before using M/S. Holding a key does not toggle repeatedly.
 
@@ -147,10 +172,14 @@ Each view retains its own upper left toolbar panel choice for the app session. O
 
 ## Import and arrange
 
+### Import and move clips
+
 1. Add an audio or MIDI track from the Track menu or the Tracks header.
 2. Use Clip > Import clip for WAV, MP3, AAC, or Opus audio, or drop a supported audio file on an audio track. Dropping into empty Timeline space creates a new audio track.
 3. Drag a clip header to move it. Hold Option on macOS or Ctrl on Windows/Linux to copy it.
 4. Release to apply the change. Escape or focus loss cancels an active gesture.
+
+### Placement and track type limits
 
 Moves and copies take priority over destination clips. Covered neighbors are trimmed, split, or removed. The preview shows those changes before release. Shift bypasses grid snapping.
 
@@ -184,12 +213,16 @@ than the original uncompressed recording.
 
 ## Add chords
 
+### Place a chord by dragging
+
 1. Open **Chords** with the piano button in the left toolbar.
 2. Expand a note folder, or choose a root note in the header to show only that note’s chords. **All notes** restores all 12 roots. Sharp names also cover their flat equivalents.
 3. Drag a chord onto a MIDI track. Drop below the tracks to create a new MIDI track. A drop on a track header starts at frame zero.
 4. Follow the preview of the chord’s name, notes, and one-bar bounds. Covered clips preview their remaining ranges. Release to apply the placement. Hold Shift to bypass grid snapping; Escape or loss of window focus cancels.
 
 Each chord is one 4/4 bar at the project tempo. Its notes sound together for the full bar, with roots from C4 through B4 and velocity 100. The catalog includes major, minor, diminished, augmented, sus2, sus4, major sixth, minor sixth, dominant seventh, major seventh, minor seventh, and half-diminished seventh chords. Double-click the resulting clip to edit its notes in the lower pane.
+
+### Audition and insert from the catalog
 
 Select a MIDI track, then click a chord or select it with Up/Down to hear it through that track’s instrument and effects. A new selection replaces the previous preview. The preview lasts one bar, up to eight seconds, with up to one second for release and effect tails. Track, group, and Master mix controls apply; other tracks’ Solo settings do not block the preview. Empty instruments and muted tracks remain silent. Audition does not insert notes, move the playhead, or change the project. Stop or Escape cancels it; changing tracks, leaving Chords, or losing window focus also stops it. Sample-based instruments may need a short preparation delay.
 
@@ -283,6 +316,8 @@ Choose **Reverse** from the **Clip** menu or an audio clip's context menu. It pl
 
 ## Select and edit clips
 
+### Select clips
+
 Touching clips have a small visual gap. At a crossfade, the gap follows the owning clip’s fade endpoint. Audio, MIDI and beat clips have no selection border. Selected clips use a lighter shade of their color family in the header. Headers have rounded top corners and square bottom corners. The same style applies in the track overview and audio editor.
 
 The musical grid uses a subtle overlay in active audio, MIDI and beat clip
@@ -292,6 +327,8 @@ These overlay lines use the dark palette's colors in every theme so they remain
 visible against colored clips.
 
 Click a clip to select it. Shift-click toggles group membership. Drag a rectangle in empty space to select intersecting clips; Shift-drag toggles them against the starting selection.
+
+### Select and edit a time range
 
 Hold Command on macOS, or Ctrl on Windows and Linux, and drag across the
 arrangement to select a time range in every track lane the drag crosses.
@@ -310,6 +347,8 @@ The pointer shows a forbidden symbol over incompatible targets. Releasing there 
 On macOS, hold Command over a clip edge to see the time range crosshair
 before you drag, including at the start of a track.
 
+### Trim, repeat, or stretch clips
+
 Drag a waveform edge to trim. Drag a header edge to repeat the current range. Hold the copy/stretch modifier while dragging an edge to [stretch duration](../audio/time-stretch.md). Group edits preserve relative timing and apply together. Drag the dividing line between touching waveforms to move their shared boundary while keeping their outer endpoints fixed.
 
 MIDI trims retain hidden notes and complete note lengths. Drag an edge back to
@@ -317,21 +356,31 @@ restore them; expansion beyond the source adds empty space. Saving and reopening
 retain those hidden notes. **Merge** consolidates only the visible range when
 you want a new pattern without the hidden content.
 
+### Copy, paste and select all clips
+
 Copy with Command+C on macOS or Ctrl+C on Windows/Linux. Paste with Command+V or Ctrl+V at the playhead on the selected track. Copies keep their source content, trim, repeats, stretch, and color override.
 
 Click the Timeline clip area to focus it. Press Command+A on macOS or Ctrl+A
 on Windows/Linux to select every clip, including clips outside the visible
 area.
 
+### Split at the playhead
+
 Choose **Clip > Split** or press Command+T on macOS or Ctrl+T on Windows/Linux to split selected clips at the playhead. It is disabled when no clip is selected, when the playhead is not inside a selected clip, and in Mixer and Instrument. If several clips are selected, every selected clip that crosses the playhead is split together. The original clip ends at the playhead and a new clip starts there. Audio keeps its recording, trim, loop, and stretch. Right-click a clip and choose **Split** to split that clip, or the whole selection when the clicked clip is selected.
 
 MIDI notes that cross the playhead follow Settings > MIDI > Split MIDI notes. Split into two is the default: the note becomes two notes. Preserve first keeps the part before the playhead on the original clip and does not continue it. The choice is saved on this computer, not in the project. Undo restores both pieces in one step. If a looping MIDI clip needs note rewriting, one split operation can unfold up to 4,096 note occurrences across the selection. A larger operation reports an error and leaves the project unchanged. Shorten the looping clips before retrying. Splitting between notes does not have this limit.
 
+### Place clips on new tracks
+
 Duplicating into new track space creates fresh track defaults. Group paste also creates fresh tracks when needed and preserves gaps between tracks. A new MIDI track starts with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Existing destination tracks keep their settings. Moving MIDI clips to new track space retains their instrument.
+
+### Disable and enable clips
 
 Right-click a disabled clip and choose **Enable clip** to restore it. **Disable clip** silences only that clip. Its header and content become neutral grey, and its translucent body lets the grid show through in Timeline and its editor pane. These actions support Undo and Redo.
 
 ## Merge audio clips
+
+### Merge a selection or consolidate one clip
 
 Select audio clips on one track and choose **Merge** from the **Clip** menu or a
 selected clip's context menu. Press **Command+J** on macOS or **Ctrl+J** on Windows
@@ -349,6 +398,8 @@ Undo restores the original clips in one step. You can also consolidate one
 trimmed or looped audio clip. Merging an unchanged complete result again makes
 no edit.
 
+### Preparation and source limits
+
 Preparation runs in the background. Failure or cancellation keeps the original
 arrangement. The merged clip still needs its original recordings. Use
 [Collect sources](../projects/README.md#collect-project-sources) before moving the project
@@ -359,17 +410,23 @@ long silent gaps also count toward the limit.
 
 ## Merge MIDI clips
 
+### Merge several MIDI clips
+
 Select two or more MIDI clips on the same track. They can touch or have gaps. Choose **Merge**
 from the **Clip** menu or a selected clip's context menu. You can also press
 **Command+J** on macOS or **Ctrl+J** on Windows and Linux. The result spans the first selected clip's start to the last selected
 clip's end. Gaps remain silent; later notes keep their timeline positions.
 Select any intervening clips too: Merge cannot cover an unselected clip.
 
+### Rebuild one trimmed or looped MIDI clip
+
 You can also select one MIDI clip, including a looped or trimmed clip, and use
 **Merge**. This rebuilds only its visible notes in one unlooped pattern. Notes
 outside the trimmed range stay in the original source. The clip keeps its start,
 length, name and color; its source offset resets to zero. Undo restores the trim
 and loop.
+
+### MIDI merge requirements and limits
 
 The clips must have matching gain, transpose, enabled state and channel settings.
 Merge creates one clip with the first clip's name and color. It keeps the visible
@@ -386,6 +443,8 @@ Beat patterns also support **Merge** with the same command and shortcut. See
 
 ## Fades and crossfades
 
+### Use eligible fade and crossfade handles
+
 Hold Option on macOS or Ctrl on Windows/Linux before dragging an edge to
 stretch. While held, fade and crossfade handles and midpoint controls are hidden
 and disabled in Timeline and its editor pane. A fade drag already in progress keeps its
@@ -400,6 +459,8 @@ can loop. A looped clip continues its repeat range and phase through the blend,
 including its usual loop-seam fades. A non-looped clip needs unused source audio
 beyond the edge that extends into its neighbor. Gaps, muted clips and unavailable
 source audio prevent a blend.
+
+### Adjust curves with the pointer
 
 A circle on each curve controls its shape. Drag it horizontally to change its
 position within the fade, or vertically to change its level. Neither changes
@@ -424,6 +485,8 @@ without a usable adjacent source cannot crossfade. MIDI and beat clips are skipp
 The whole group previews before release and commits as one Undo step. Header looping, waveform trimming and
 shared-boundary trimming keep their existing gestures outside the fade handles.
 
+### Set fades in Clip settings
+
 For selected audio clips, a divider separates the fade controls from the
 other clip settings, and another divider precedes **Fade out**. Both use muted subheaders, with labels
 on the left and values on the right. Each section contains Mode (Fade/Crossfade),
@@ -441,6 +504,8 @@ keeps the automatic 5 ms anti-click fade. A crossfade replaces the corresponding
 neighbor boundary fade. If editing removes an eligible join, its crossfade
 becomes inactive and the automatic boundary fade applies.
 
+### Save and reuse fades
+
 Older saved control points outside these ranges are clamped when the project
 opens. Fades save with the project, support Undo/Redo, and sound the same in playback
 and export. Copies retain their settings; trims and splits retain settings with
@@ -450,6 +515,8 @@ the saved durations. Loop seams retain their automatic anti-click fades.
 ## Clip settings
 
 In Timeline, use the headphone-file button in the right toolbar to open Clip settings beside it. The panel can stay open with the Effects or Chords catalog on the left. Closing it gives its space back to the timeline. The inspector rail stops above the lower pane when it is open. Leaving Timeline closes this panel and discards any unconfirmed text. Close the right inspector to use the same audio controls under **Clip options** in the [Timeline editor](editor.md).
+
+### Set channels and polarity
 
 Audio clips also have **Channels** and **Polarity** rows after Transpose, before
 the fade sections. The joined **L** and **R** buttons independently enable the
@@ -465,6 +532,8 @@ an off or mixed toggle enables it for all; clicking an on toggle disables it for
 all. MIDI and beat clips are skipped. Changes support Undo/Redo and save with the
 project. The waveform continues to show the source audio.
 
+### Edit name, gain, and transpose
+
 Select a clip to edit its name, gain, and transpose. The source row shows the audio file name, or MIDI pattern for a MIDI clip. These rows use the smaller catalog text, and the values are aligned to the left. The source is dimmed because it cannot be edited. A long name is shortened with an ellipsis; hover the source to see the full path. Gain is shown in dB, from silence (−∞ dB) to +60 dB, for example 0.0 dB. Transpose is shown in semitones, from −48 to +48, for example 0 semitones.
 
 Drag gain up or down in steps of 0.1 dB. Drag transpose up or down in steps of 1 semitone. Hold Shift while dragging for a finer adjustment: 0.01 dB, or 0.1 semitone. A sideways drag does not change the value. Dragging up from silence starts at −60 dB.
@@ -474,6 +543,8 @@ Double-click the name, gain, or transpose to type a value, as with the tempo lab
 Gain changes the clip's level before the track level. Transpose shifts MIDI notes while they play and leaves the written pattern unchanged. A note that would fall below MIDI note 0 or above 127 plays at that nearest note. Audio transpose changes playback pitch while keeping the clip duration and original recording unchanged. It uses the project's selected [stretch engine](../audio/time-stretch.md#choose-an-engine). For audio, dragging previews the value and releasing starts preparation; Escape cancels the drag. Playback continues with the previous audio until preparation succeeds. Cancel or failure keeps the previous value and audio.
 
 If the selection contains audio, Transpose is unavailable while project audio is preparing or paused. After a preparation error, use Retry and wait for completion before transposing audio. Name, Gain and MIDI-only Transpose remain available.
+
+### Adjust a selection of clips
 
 When several clips are selected, Name and Source are disabled and show “Multiple clips selected”, even when they match. Gain stays editable. Transpose follows the audio-readiness guard above. Each shows the shared value, or “Multiple values” if the selected clips differ. Dragging applies the same change to each clip, preserving their differences across tracks. For example, raising clips at 0 dB and −6 dB by 1 dB gives 1 dB and −5 dB. Movement stops for the whole group when any clip reaches a limit. Typed values set the same value on every selected clip. Undo restores the whole group in one step.
 

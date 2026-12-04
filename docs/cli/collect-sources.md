@@ -18,9 +18,13 @@ daw-cli --project "My project" project.source.collect
 
 `--dry-run` checks sources and reports files to copy, files already included and additional bytes. It does not copy files or save changes. Allow extra space for temporary files; the command does not measure available disk space. A successful check does not guarantee that a later collection will succeed.
 
+### What collection copies
+
 Collection copies complete original media without trimming or re-encoding. It includes unused saved assets and Sampler/Granulizer inputs. Originals stay unchanged. Embedded MIDI stays in the project. Desktop Undo/Redo history is unavailable to this command; use desktop collection before closing the app if those sources must travel too.
 
 After success, move the whole project folder, including `assets/` and `stems/`. Later imports stay external until another collection. Running collection again copies only media that still needs inclusion and saves the project even when no new files are needed.
+
+### Read the result and handle failures
 
 Results appear on standard output. Warnings and source problems appear on standard error with affected paths and assets. Exit codes are:
 

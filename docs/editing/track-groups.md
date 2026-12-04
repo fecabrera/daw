@@ -4,6 +4,8 @@ A track group is a stereo processing bus. Its children send their output to the 
 
 ## Create and arrange a group
 
+### Create an empty group or group existing tracks
+
 Choose **Add group** from the Track menubar, the Tracks Plus menu or its blank-space context menu to create an empty group. Existing tracks keep their positions and group membership. The new group becomes selected. Right-click a group to add an audio, MIDI or beat track or a nested empty group inside it. The Tracks panel expands the parent to show its new child.
 
 To group existing tracks:
@@ -21,6 +23,8 @@ Icons, disclosure arrows and controls sit to the right of the color strip.
 
 The new group starts at 0 dB, with pan centered and Mute and Solo off. It starts without effects. Children keep their clips, instruments, effects, levels, and identities. Grouping tracks that are apart brings them together in their existing order.
 
+### Move tracks and nested groups
+
 In Timeline or in Instrument’s **Tracks** panel, drag an audio, MIDI or beat track's icon, name, or blank header area into the middle of a group row to add it to that group. This also works when the group is collapsed. Drag a group to move its complete subtree. Drop near a row edge to reorder. Use the left side of the track header when dropping at an edge to move to an outer group, or drop after the last row to return to Master. The insertion line shows the destination. Release to apply; Escape, focus loss, or dropping outside the track area cancels. A group cannot be moved into itself or one of its children.
 
 A beat parent joins a project track group as one track. Its [subtracks](../views/beat-editor.md#instrument-layers-and-output) remain inside that
@@ -29,6 +33,8 @@ beat instrument; they are separate from project track groups.
 Dragging a selected project track moves all selected tracks in project order. Selected groups include their complete subtrees; selected descendants move once. Drop in the middle of an existing group row to add the selection to that group, including collapsed groups. Edge drops reorder the selection. The move commits as one undoable transaction on release.
 
 ## Mix and process
+
+### Controls and signal flow
 
 Select the group to use the existing gain, pan, Mute, Solo, meters, and effects lane. Add, reorder, copy, collapse, bypass, and remove group effects as with track effects. Group pan balances the stereo sum.
 
@@ -42,9 +48,13 @@ Child source → child effects → child gain/pan
 
 Group effects process the combined child sound. For example, one group compressor reacts to the combined level. Meters show each track or group's output after its own gain and pan. Muting a group silences its output; its child processing and meters continue.
 
+### Solo and playback alignment
+
 Solo selects siblings at each level. A soloed child opens the path through its parent groups and excludes other branches. Soloing a beat subtrack opens the same path through its beat parent. Soloing a group includes its children, subject to their own Mute and Solo controls. Solo takes precedence over Mute on the same track or group.
 
 Effects with latency remain aligned across children, nested groups, other tracks, and Master. Playback and export use the same routing. Changing group membership during playback can require background preparation before the change becomes audible.
+
+### Source limits and sends
 
 A group cannot contain clips or an instrument. Add sources to its child tracks. Dragging clips onto a group bus shows an invalid-action cursor. Releasing there cancels the entire move or copy without an error dialog. Audio file drags also show the invalid-action cursor over the group row or its header. Dropping there does not import the file or show an error dialog. Continue dragging to a child track for clips, or a child audio track for audio files.
 

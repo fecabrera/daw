@@ -59,9 +59,13 @@ A regular layer can have one source type: Oscillator, Sampler, Granulizer, or No
 
 ## Reorder sources, connections, and effects
 
+### Move or copy sources and connections
+
 Drag unused space inside an oscillator strip to change its source order. Drag unused space in a modulation strip to reorder its connections. Parameters and connections stay attached to their source as displayed numbers change.
 
 Hold Option on macOS or Ctrl on Windows/Linux while dragging a modulation strip to copy it within the same unit. The insertion line and copy cursor preview the drop. Release with the modifier held to place the copy. It keeps the source, destination, amount, and power settings.
+
+### Move or copy effects
 
 Drag effect headers to reorder selected effects in chain order. Modifier dragging copies the selected effects and keeps the originals. Effect copies retain their settings and source assignments.
 
@@ -72,6 +76,8 @@ Drag an installed effect header to another regular layer, Output, or the track e
 Effects process in their serial chain order. Moving control components across effects changes their display position, not source processing, the fixed Amplitude stage, or modulation timing.
 
 ## Effect changes during playback
+
+### Adjust controls and prepare changes
 
 Ordinary effect controls retain the current filter, delay and modulation history.
 Moving compatible effects also retains their state. For example, a reverb can
@@ -85,6 +91,8 @@ prepared. Controls on compatible units that remain installed can still update
 during preparation. Timing or routing changes can take longer. A preparation
 failure keeps the active playback and shows an error. The edited settings
 remain available for correction or Undo.
+
+### Change the effect chain in Fast or Exact mode
 
 In **Fast** Seek mode, you can add, remove, move, reorder or duplicate built-in
 and external effects during playback. Held notes and existing effect tails

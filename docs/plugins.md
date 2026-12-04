@@ -2,9 +2,13 @@
 
 ## Install and scan plugins
 
+### Choose compatible plugin files
+
 The desktop searches standard user and system plugin folders at startup. CLAP_PATH
 adds CLAP search folders. Install plugins for the same processor architecture as
 SoundDesk. See [Compatibility and limits](#compatibility-and-limits) for supported setups.
+
+### Set search folders and rescan
 
 Open **App Settings > Plugins** to inspect default folders, add or remove extra
 VST3/CLAP folders, scan, rescan, retry failures or cancel a scan. Folder choices

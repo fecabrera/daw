@@ -6,14 +6,27 @@
 
 ## Documentation placement and organization
 
+### Choose the destination and audience
+
 - Keep README focused on the project: its purpose, current features, limitations, planned work, and documentation/license links. Keep Windows, macOS, and Linux prerequisites, build steps, packaging, plugin builds, CI downloads, and build troubleshooting in `docs/development/`, with a short link from README. Put contribution rules, architecture guidance, and validation workflows in `AGENTS.md` and its linked instruction files. Put user instructions in `docs/` and implementation requirements and acceptance criteria in `specs/`; update the appropriate files when behavior or architecture changes.
 - Keep README's **Current features** section at a high level. Summarize user-facing capabilities and list all available instrument components and effects. Link to detailed documentation instead of describing individual controls, gestures, shortcuts, parameter ranges, UI dimensions/colors, or implementation rules.
 - Keep README's **Status and planned work** section at a high level. Summarize the current state, important limitations, and planned capabilities. Put task-oriented interaction guidance in `docs/`. Put exact UI layout rules and internal architecture in `specs/`.
 - Treat `docs/` outside `docs/development/` as user-facing documentation only. Keep practical build, setup, packaging, and CI guides for developers in `docs/development/`; contributor rules stay in `AGENTS.md` and its linked instruction files and implementation contracts stay in `specs/`. Explain how to complete tasks, use controls, interpret results, and handle practical limits or failures. Include defaults, units, and ranges when they help a user operate the application. Describe current behavior in the present tense and clearly label planned features.
 - Put implementation material exclusively in `specs/`: crate/module ownership, APIs and symbols, algorithms, schemas and migrations, stable IDs, callback/threading rules, exact widget geometry or paint rules, dependency research, implementation plans, acceptance matrices, commands/results from development checks, and validation history. Keep contributor instructions in `AGENTS.md` and its linked instruction files. A parameter range or audible limitation belongs in a user guide; the code and test contract that enforces it belongs in a specification.
 - For user-visible changes, update the relevant user guide and implementation specification separately. Write each for its audience; do not copy implementation paragraphs into `docs/` or append dated engineering change logs there. For internal-only changes, update only the relevant specification and validation record. User guides do not need changes merely because an internal API changed.
+
+### Organize topics and subsections
+
 - Organize both trees by topic. Put effect-unit guides/specifications in `docs/effects/` and `specs/effects/`, view guides/contracts in `docs/views/` and `specs/views/`, and instrument components in each tree’s `instruments/` folder. Use `modulation/`, `editing/`, and `audio/` for those topics. Put project/save/export guides in `docs/projects/`; keep global architecture in `specs/architecture/`, acceptance plans in `specs/acceptance/`, and executed-check history in `specs/validation/`. Keep topic documents out of the tree roots; reserve roots for indexes and high-level overviews. Reuse existing topic folders before creating another category.
 - When a document covers several topics, give each topic a section with a descriptive heading. Keep related instructions, explanations, and limits together. In user guides, order sections by the reader's workflow where it applies.
+- Split a section into subsections when it covers distinct tasks, controls, or
+  groups of limits that readers may need to find separately. Use descriptive
+  headings one level below the parent heading. Keep a short, focused section
+  or a single continuous procedure together. When adding subsections to an
+  existing document, preserve its meaning, procedure order, and linked headings.
+
+### Check links, commands and evidence
+
 - When moving technical material out of a user guide, preserve requirements, decisions, provenance, and historical validation evidence in `specs/`. Update incoming links and anchors. Keep user-guide navigation in `docs/README.md` and technical navigation in `specs/README.md`. Check documentation links and review `docs/` for implementation leakage before completion.
 - For behavior changes, record completed checks in `specs/validation/README.md`: behavior covered, commands/results, and remaining native/device/platform checks. Retain historical evidence and identify superseded behavior clearly. Do not claim a check that was not run.
 - Document defaults, units, bounds, cancellation, and failure behavior. Keep confirmed requirements separate from proposals. Use numbered steps for procedures and tables for comparisons. Use repository-relative links and verify that targets exist.

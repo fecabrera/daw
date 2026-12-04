@@ -25,6 +25,8 @@ See the [bindgen requirements](https://rust-lang.github.io/rust-bindgen/requirem
 
 ## Build from a terminal
 
+### Build and run with MSVC
+
 1. Open **x64 Native Tools Command Prompt for Visual Studio**. This configures the compiler, linker, and Windows SDK environment.
 2. Change to the repository root.
 3. Install the pinned Rust toolchain, then build and run:
@@ -36,6 +38,8 @@ See the [bindgen requirements](https://rust-lang.github.io/rust-bindgen/requirem
    ```
 
 The debug executable is `target\debug\daw-desktop.exe`. For an optimized build, run `cargo build --release -p daw-desktop`; the executable is `target\release\daw-desktop.exe`. Build the CLI with `cargo build -p daw-cli`.
+
+### Regenerate the Windows icon
 
 The desktop executable includes a graphite waveform on a rounded lime
 background for Explorer, shortcuts and the app window. Icon embedding uses `rc.exe` from the Windows SDK;
@@ -49,6 +53,8 @@ To regenerate the icon, install `rsvg-convert` from librsvg, then run
 This updates `SoundDesk.ico` and `windows.png`. Rebuild the executable and ZIP to use
 the new icon. Use `--platform desktop` to regenerate Linux too; that option also
 requires `glib-compile-resources` from GLib.
+
+### Set libclang for the current shell
 
 If you prefer to set libclang only for the current shell, use `set "LIBCLANG_PATH=C:\Program Files\LLVM\bin"` in Command Prompt, or `$env:LIBCLANG_PATH = 'C:\Program Files\LLVM\bin'` in PowerShell, before running Cargo.
 
