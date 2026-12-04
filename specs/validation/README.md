@@ -18622,3 +18622,10 @@ alternating order. These are engine compute measurements.
   tests passed on macOS. The test runs skipped native Audio Unit registration.
   Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
   passed strict signature verification.
+
+## Main-only automatic CI
+
+- Parsed both workflow files locally. The only automatic trigger is a push to
+  `main`, and both files retain manual dispatch. The job definitions match
+  the previous revision. No hosted GitHub Actions runs were started for this
+  check.
