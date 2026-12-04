@@ -805,6 +805,75 @@ mod tests {
     }
 
     #[test]
+    fn source_cleanup_keeps_temporary_stems_and_removes_only_unused_saved_entries() {
+        use crate::{SessionHistory, SourceCleanup};
+
+        let (fixture, mut session, clip) = Fixture::new();
+        session.folder = None;
+        let prepared = session
+            .separate_clip_with(clip, &SeparationProgress::default(), fake)
+            .unwrap();
+        let temporary_wav = prepared.directory().join("drums.wav");
+        let mut session = prepared.publish();
+        let drums_clip = &session
+            .project
+            .tracks
+            .iter()
+            .find(|track| track.name == "drums")
+            .unwrap()
+            .clips[0];
+        let unused_stem = drums_clip.asset_id;
+        session
+            .project
+            .edit(Edit::DeleteClip(drums_clip.id))
+            .unwrap();
+        let history = SessionHistory::new(&session, false).unwrap();
+        assert!(
+            SourceCleanup::prepare(session.clone(), history, vec![], || false)
+                .unwrap()
+                .is_none()
+        );
+        assert!(temporary_wav.is_file());
+
+        let folder = fixture.0.join("first-save");
+        session.save(&folder).unwrap();
+        let mut session = Session::open(&folder).unwrap();
+        let saved_stems: Vec<_> = session
+            .project
+            .assets
+            .iter()
+            .filter(|asset| asset.source.is_generated())
+            .map(|asset| {
+                let path = session.source_path(asset).unwrap();
+                let bytes = fs::read(&path).unwrap();
+                (asset.id, path, bytes)
+            })
+            .collect();
+        assert_eq!(saved_stems.len(), SeparationStemSet::Four.names().len());
+        assert!(saved_stems.iter().any(|(id, _, _)| *id == unused_stem));
+        let mut history = SessionHistory::new(&session, true).unwrap();
+        let cleanup = SourceCleanup::prepare(session.clone(), history.clone(), vec![], || false)
+            .unwrap()
+            .unwrap();
+        assert_eq!(cleanup.removed(), 1);
+        drop(cleanup.publish(&mut session, &mut history));
+        session
+            .save_snapshot(Some(&history))
+            .unwrap()
+            .save(&folder)
+            .unwrap();
+
+        let reopened = Session::open(&folder).unwrap();
+        for (id, path, bytes) in saved_stems {
+            assert_eq!(
+                reopened.project.assets.iter().any(|asset| asset.id == id),
+                id != unused_stem
+            );
+            assert_eq!(fs::read(path).unwrap(), bytes);
+        }
+    }
+
+    #[test]
     fn source_collection_snapshot_keeps_history_only_temporary_stems_alive() {
         let (fixture, mut session, clip) = Fixture::new();
         session.folder = None;
