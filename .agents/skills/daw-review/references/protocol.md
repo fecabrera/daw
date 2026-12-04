@@ -73,6 +73,11 @@ The coordinator keeps `coverage-plan.md` in the run directory. Before dispatch, 
 
 Cover all in-scope features, attack boundaries, hot paths and dependency deliverables. For dependencies, include exact versions, features/targets, native/vendor/Git/tool inputs, primary advisory status and deliverable-specific license obligations. Shared code may close multiple items only after its relevant consumers are checked. The plan complements the nine JSON coverage entries; it does not replace them or prove completion by itself.
 
+Include changelog inspection in the Documentation plan even if the changelog
+file did not change. For PRs, give every reviewer and the adjudicator the same
+frozen PR description and read time as scope evidence. The adjudicator
+verifies changelog coverage and any exceptions against the pinned inputs.
+
 Give each reviewer only its own assignments and expected evidence, without sibling identities or conclusions. All reviewers retain independent responsibility for every active category; primary assignments add depth so their combined work covers the inventory. Do not pass the shared plan or other reviewers' status to reviewers. Check that required tools and sources are accessible early; use available equivalent checks instead of treating a missing preferred tool as an automatic gap.
 
 Before adjudication, reconcile every plan row with returned evidence. Convert broad limits such as "individual effects sampled" into named remaining tasks. Follow up with the original reviewer on its own gaps, or a fresh independent reviewer if needed. Supply pinned scope and neutral verification tasks, never sibling findings. Additional agents do not replace any of the requested reviewers; preserve their reports and send supplemental evidence to the adjudicator. The coordinator alone maintains the common plan and artifacts.
