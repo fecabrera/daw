@@ -108,13 +108,13 @@ fn cancel_escape_invalid_and_unchanged_names_preserve_project_state() {
 fn file_menu_and_native_dispatch_share_modal_guards() {
     let (mut app, track) = fixture();
     let ctx = context();
-    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.file_menu(ui));
+    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.project_menu(ui));
     output.textures_delta.clear();
     let point = output
         .shapes
         .iter()
         .find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == "Project Settings…" => {
+            egui::Shape::Text(text) if text.galley.text() == FileAction::PROJECT_SETTINGS => {
                 Some(text.pos + text.galley.size() * 0.5)
             }
             _ => None,
@@ -126,7 +126,7 @@ fn file_menu_and_native_dispatch_share_modal_guards() {
                 events: vec![egui::Event::PointerMoved(point), button(point, pressed)],
                 ..Default::default()
             },
-            |ui| app.file_menu(ui),
+            |ui| app.project_menu(ui),
         );
         output.textures_delta.clear();
     }

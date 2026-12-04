@@ -6,7 +6,7 @@ Date: 2026-10-29.
 
 ## Goal and first-version scope
 
-Make a saved project portable by copying its media sources into its project folder, preserving the original files and all editing/audio behavior. Start with an explicit **File > Collect project sources** action. Normal imports and saves continue to reference external media until the user collects it.
+Make a saved project portable by copying its media sources into its project folder, preserving the original files and all editing/audio behavior. Start with an explicit **File > Project > Collect sources** action. Normal imports and saves continue to reference external media until the user collects it.
 
 The first version follows these rules:
 
@@ -143,7 +143,7 @@ Implemented command, guards and result handling: [Stage 4](source-bundling-stage
 
 Work:
 
-1. Add Collect project sources to the shared File action model, native desktop menus and application-drawn menus. All entry points dispatch the same guarded action.
+1. Add Collect sources to the shared File action model and both desktop File menus. All entry points dispatch the same guarded action.
 2. Require a saved project, focus and settled editing state. Disable during ordinary Save, conflicting jobs, dialogs and active gestures. Allow a no-copy result to explain that the project is already collected.
 3. Run Stage 1 preflight and continue automatically into the Stage 2 backend through existing job/progress/cancellation paths. Use status-bar progress and error-only dialogs. Keep discovery, hashing and copying out of paint/input handlers.
 4. Publish successful relocation through Stage 3 and show file/byte totals. Distinguish cancellation, pre-commit failure and a confirmed commit with a later durability/reporting issue.
@@ -179,10 +179,20 @@ Update [project user guidance](../../docs/projects/README.md), [roadmap](../../d
 
 The first release gate is a saved project collected, moved and reopened with originals unavailable, including sampler-only and history-only sources, plus passing failure-path and platform evidence. Do not claim portability from successful copying alone.
 
+## Clean up sources
+
+Both desktop File menus place **Project** between Export and Close project. The submenu contains **Settings**, a separator, **Collect sources**, and **Clean up sources**. Settings uses the project settings action. The source commands use shared guarded File actions.
+
+Clean up sources runs immediately in a ready, idle project, including a new project before its first save. Disable cleanup for a recovered working copy until the user completes Save As. Check on a worker and open a dialog only on error. Keep status, cancellation, no-op and completion in the status bar. Hold competing actions until the worker result is acknowledged. Only a current, uncancelled result can publish. Playback can continue from prepared audio.
+
+Seed source reachability from the arrangement, installed Sampler and Granulizer inputs, the current project's clip clipboard, staged media and rendered source families. Follow compound members and rendered routing dependencies. Keep any referenced entry, including a missing file. Keep surviving IDs and order. Clean up removes unused source entries and their prepared data from the live inventory without deleting files. Retain the earlier history snapshots and saved comparison. Update the current history snapshot without adding an Undo entry or clearing Redo. Ordinary Save writes the new inventory.
+
+Desktop mix export protects files in the live project, active history and the last saved manifest before staging and again before replacement. Active history can still cause Save As to copy a file. Save, close and reopen to end that history session before creating a smaller copy. Save As keeps surviving external references.
+
 ## Follow-up scope
 
 - A persistent project policy to collect media on import/save.
-- A source manager for selective inclusion, relinking and explicit unused-file cleanup.
+- A source manager for selective inclusion, relinking and unused-file reclamation.
 - Save portable copy without changing the current project location.
 - Optional ZIP distribution over the same backend.
 - Content-based deduplication across different source files.

@@ -2,7 +2,7 @@
 
 Projects store the arrangement, instruments, effects, and settings. Normal imports reference external audio files. Keep those recordings available when sharing or moving a project. Included recordings, when present, travel inside the project folder. Use source collection to include external recordings.
 
-Go to [Save or Save As](#save-and-open), [Collect project sources](#collect-project-sources),
+Go to [Save or Save As](#save-and-open), [Collect sources](#collect-project-sources), [Clean up sources](#clean-up-sources),
 [Autosave and recovery](recovery.md), or [Export](#export).
 
 ## Save and open
@@ -40,7 +40,7 @@ transport button toggles that count-in preference.
 | --- | --- | --- |
 | **Save** | Writes the captured project state to the current project folder. | Keeps included files and external references. |
 | **Save As** | Creates a new named project folder. | Copies included recordings, generated stems and project-owned sources retained by Undo/Redo. Keeps external references. |
-| **Collect project sources** | Saves the current project in its existing folder. | Copies complete originals for external sources and updates their references after verification. |
+| **Collect sources** | Saves the current project in its existing folder. | Copies complete originals for external sources and updates their references after verification. |
 
 ## Background audio preparation
 
@@ -52,22 +52,24 @@ The status bar shows preparation progress, Cancel, and Retry. You can browse the
 
 ### Edit, save or export during preparation
 
-MIDI edits that need new sample pitches stay visible while existing playback uses the previous prepared version. The updated version takes over when its audio is ready. Ordinary Save includes the visible MIDI edits without waiting for audio. First Save, Save As, importing, project processing settings, and source collection require completed audio preparation. Export prepares the exact state captured when you request it.
+MIDI edits that need new sample pitches stay visible while existing playback uses the previous prepared version. The updated version takes over when its audio is ready. Ordinary Save includes the visible MIDI edits without waiting for audio. First Save, Save As, importing, project processing settings, and both Project source commands require completed audio preparation. Export prepares the exact state captured when you request it.
 
 ### Audio caches and import limits
 
-The app saves disposable audio caches outside project folders. These speed up reopening and repeated pitch edits. They do not replace recordings and are not included by Collect project sources. Moving or deleting the cache causes recalculation. Keep the original or collected recordings available. A first uncached pitch can still take time, especially with a long Sampler region.
+The app saves disposable audio caches outside project folders. These speed up reopening and repeated pitch edits. They do not replace recordings and are not included by **Collect sources**. Moving or deleting the cache causes recalculation. Keep the original or collected recordings available. A first uncached pitch can still take time, especially with a long Sampler region.
 
 Sample-rate conversion rejects extreme floating-point sample magnitudes above 1e12 (240 dBFS). Ordinary audio headroom is preserved. An import error retains the current project and playback.
 
-## Collect project sources
+<a id="collect-project-sources"></a>
+
+## Collect sources
 
 ### Start collection
 
 Collect sources before sharing or moving a project:
 
 1. Save the project first if it has no project folder yet.
-2. Choose **File > Collect project sources**, in the same File menu group as **Project Settings**.
+2. Choose **File > Project > Collect sources**.
 3. Watch the status bar for checking, copying and saving progress. Collection starts immediately and also saves current changes, without a confirmation prompt.
 4. Wait for **Project sources collected and saved** in the status bar. Any warnings appear there too. A dialog opens only if an error occurs. Restore missing or changed originals before retrying.
 
@@ -96,9 +98,19 @@ Merged audio clips still depend on their original recordings, including the
 sections hidden inside the merged clip. Collect sources before sharing a project
 that contains [merged audio](../views/timeline.md#merge-audio-clips).
 
+## Clean up sources
+
+If you opened a [recovered project](recovery.md#recover-or-discard-a-project), use **Save As** before running cleanup.
+
+Choose **File > Project > Clean up sources** to remove unused source entries from the open project. The command starts immediately. The status bar shows progress and the result. Use **Cancel** in the status bar while cleanup runs. A dialog opens only if an error occurs.
+
+Cleanup keeps sources used by clips, instruments, and the clip clipboard. It also keeps rendered source families needed for playback and sources with temporary owners. Undo and Redo can still restore an earlier source entry. Audio playback can continue during cleanup.
+
+Use **Save** to write the cleaned source list. All recording files stay in place. To make a smaller project copy, save, close, and reopen the project to end the editing session. Clean up and save again if needed, then use **Save As**. The new folder includes the files required by the remaining project-owned sources. External recordings still use their existing locations.
+
 ## Project Settings
 
-Use File > Project Settings to change the name, processing rate, output bit depth, buffer size, or [time-stretch engine](../audio/time-stretch.md). Apply accepts valid changes; Cancel or Escape discards the draft.
+Use File > Project > Settings to change the name, processing rate, output bit depth, buffer size, or [time-stretch engine](../audio/time-stretch.md). Apply accepts valid changes; Cancel or Escape discards the draft.
 
 Each project saves its own audio quality. Processing rates are 44.1, 48, 88.2, 96, 176.4, and 192 kHz; the initial default is 48 kHz. Output bit depth selects an integer or float device-stream format; the initial default is 32-bit float. Buffer sizes are powers of two from 32 to 4096 samples; the default is 512. Smaller buffers can reduce response time but need more frequent processing. Displayed buffer duration is not a measured end-to-end output latency.
 
@@ -169,7 +181,7 @@ The output device must support the project's output bit depth. If playback repor
 
 In **Settings → Playback**, find **Audio quality defaults** below the divider. Set the sample rate, output bit depth and buffer size for new projects. Initial values are **48 kHz, 32-bit float and 512 samples**. Apply saves the defaults. Cancel, Escape on the Playback page, or closing Settings discards unsaved changes. Escape closes an open dropdown first. Applying defaults leaves the current project and playback unchanged. You can set defaults without a connected audio device.
 
-New blank projects copy these values. Opened projects use their saved **Project Settings**, including output bit depth. To change the current project, use **File > Project Settings**. Older projects without a saved output format use 32-bit float; older projects without a buffer value use 512 samples. Application defaults do not replace saved project values.
+New blank projects copy these values. Opened projects use their saved **Project Settings**, including output bit depth. To change the current project, use **File > Project > Settings**. Older projects without a saved output format use 32-bit float; older projects without a buffer value use 512 samples. Application defaults do not replace saved project values.
 
 ### Default time-stretch engine
 
@@ -177,7 +189,7 @@ Under **Time stretch > Default engine**, choose **Rubber Band** (the
 initial default) or **Integrated (experimental)**. The choice is retained across
 app restarts and is copied into new blank projects, including the blank project
 shown after Close Project. It does not change the current project or playback.
-Use **File > Project Settings > Time stretch engine** to change an existing project.
+Use **File > Project > Settings > Time stretch engine** to change an existing project.
 
 Advice below these controls uses the same smaller grey text as separation model information.
 
