@@ -50,22 +50,39 @@ fn clip_menu_and_context_have_grouped_actions_and_edit_keeps_copy_paste() {
     for target in [None, Some(id)] {
         menu_frame(&mut app, &ctx, target, vec![]);
         let shapes = menu_frame(&mut app, &ctx, target, vec![]);
-        let labels: Vec<_> = shapes
+        let text: Vec<_> = shapes
             .iter()
             .filter_map(|shape| match &shape.shape {
-                egui::Shape::Text(text)
-                    if ClipMenuAction::ALL
-                        .iter()
-                        .any(|action| action.label() == text.galley.text()) =>
-                {
-                    Some(text.galley.text())
-                }
+                egui::Shape::Text(text) => Some(text.galley.text()),
                 _ => None,
             })
             .collect();
-        let expected: Vec<_> = ClipMenuAction::GROUPS[usize::from(target.is_some())..]
+        let groups = &ClipMenuAction::GROUPS[usize::from(target.is_some())..];
+        let mut expected = Vec::new();
+        if target.is_none() {
+            expected.extend(["Import clip…", "Add MIDI pattern"]);
+        }
+        expected.extend([
+            "Split",
+            "Merge",
+            "Bounce",
+            "Separate stems",
+            "Normalize",
+            "Reverse",
+            "Edit",
+            "Disable",
+            "Delete",
+        ]);
+        let hints: Vec<_> = groups
             .iter()
-            .flat_map(|group| group.iter().map(|a| a.label()))
+            .flat_map(|group| group.iter())
+            .filter_map(|action| action.shortcut())
+            .map(|shortcut| toolbars::format_menu_shortcut(&ctx, &shortcut))
+            .collect();
+        assert!(hints.iter().all(|hint| text.contains(&hint.as_str())));
+        let labels: Vec<_> = text
+            .into_iter()
+            .filter(|label| !hints.iter().any(|hint| hint == label))
             .collect();
         assert_eq!(labels, expected);
         let separators = shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::LineSegment { points, .. } if points[0].y == points[1].y)).count();
@@ -83,7 +100,7 @@ fn clip_menu_and_context_have_grouped_actions_and_edit_keeps_copy_paste() {
         .collect();
     assert!(labels.contains(&"Copy"));
     assert!(labels.contains(&"Paste"));
-    assert!(!labels.contains(&"Split at playhead"));
+    assert!(!labels.contains(&"Split"));
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.file_menu(ui));
     output.textures_delta.clear();
     assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == FileAction::Import.label())));
@@ -104,27 +121,33 @@ fn clip_actions_use_primary_or_clicked_target_and_delete_selected_group_atomical
         app.session.project.tracks[0].clips.push(second.clone());
         app.select_clip(first.id, track, false);
         app.set_view_mode(view, &ctx);
-        click(&mut app, &ctx, Some(second.id), "Disable clip");
+        click(&mut app, &ctx, Some(second.id), "Disable");
         assert!(!app.session.project.tracks[0].clips[0].muted);
         assert!(app.session.project.tracks[0].clips[1].muted);
         assert_eq!(app.selected_clip, Some(first.id));
-        click(&mut app, &ctx, None, "Disable clip");
+        click(&mut app, &ctx, Some(second.id), "Enable");
+        assert!(!app.session.project.tracks[0].clips[1].muted);
+        click(&mut app, &ctx, None, "Disable");
         assert!(app.session.project.tracks[0].clips[0].muted);
         assert_eq!(
             app.clip_menu_action_label(ClipMenuAction::ToggleMuted),
-            "Enable clip"
+            "Enable"
         );
-        click(&mut app, &ctx, Some(second.id), "Edit clip");
+        click(&mut app, &ctx, Some(second.id), "Edit");
         assert_eq!(app.view_mode, ViewMode::Timeline);
         assert!(app.timeline_editor_visible());
         assert_eq!(app.selected_clip, Some(second.id));
         app.select_clip(first.id, track, false);
-        click(&mut app, &ctx, Some(second.id), "Delete clip");
+        click(&mut app, &ctx, Some(second.id), "Delete");
         assert_eq!(app.session.project.tracks[0].clips.len(), 1);
         assert_eq!(app.session.project.tracks[0].clips[0].id, first.id);
         app.session.project.tracks[0].clips.push(second.clone());
         app.select_clip(second.id, track, true);
-        click(&mut app, &ctx, None, "Delete selected clips");
+        if view == ViewMode::Timeline {
+            click(&mut app, &ctx, Some(first.id), "Delete");
+        } else {
+            click(&mut app, &ctx, None, "Delete");
+        }
         assert!(app.session.project.tracks[0].clips.is_empty());
         assert!(app.selected_clip.is_none());
         assert!(app.selected_clips.is_empty());

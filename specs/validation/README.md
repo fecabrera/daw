@@ -16,6 +16,35 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 
+## Shared main Clip menu labels, 2026-12-03
+
+The menu tests verify that the main Clip menu and clip context menu
+share their short action labels and shortcut hints. They also verify
+the Enable and Disable toggle and group deletion.
+
+Debug and release workspace suites each passed 3,960 tests and doctests,
+with 25 ignored and 22 native Audio Unit tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native menu interaction remains unverified.
+
+## Short clip context menu labels, 2026-12-03
+
+The menu tests verify the short context labels and existing shortcut hints,
+the Enable and Disable toggle, and deletion of the clicked clip or its
+selected group. Audio waveform and MIDI editor tests exercise the same
+context labels.
+
+Debug and release workspace suites each passed 3,960 tests and doctests,
+with 25 ignored and 22 native Audio Unit tests excluded. Both ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+Release used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Formatting, strict workspace
+Clippy, and the rebuilt macOS bundle's signature verification passed.
+Native visual inspection remains unverified.
+
 ## Short Track menu labels, 2026-12-03
 
 The Track menu tests verify the six short labels and their shortcut hints

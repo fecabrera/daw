@@ -334,11 +334,11 @@ fn lower_pattern_context_menus_keep_views_and_include_midi_note_controls() {
             app.midi_editor.dragging()
         );
         for label in [
-            "Split at playhead",
-            "Stem separation",
-            "Edit clip",
-            "Disable clip",
-            "Delete clip",
+            "Split",
+            "Separate stems",
+            "Edit",
+            "Disable",
+            "Delete",
             "Velocity",
             "Cut",
             "Copy",
@@ -360,7 +360,7 @@ fn lower_pattern_context_menus_keep_views_and_include_midi_note_controls() {
             ),
             view
         );
-        click(&mut app, &ctx, menu_item(&shapes, "Disable clip"));
+        click(&mut app, &ctx, menu_item(&shapes, "Disable"));
         frame(&mut app, &ctx, vec![]);
         assert!(app.session.project.tracks[0].clips[0].muted);
         assert_eq!(

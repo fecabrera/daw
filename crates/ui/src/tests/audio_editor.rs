@@ -403,38 +403,38 @@ fn waveform_context_menu_matches_timeline_and_keeps_selection_and_viewports() {
         let point = app.midi_editor.content.bounds.center();
         let painted = waveform_context_menu(&mut app, &ctx, point);
         assert!(egui::Popup::is_any_open(&ctx));
-        let expected = [
-            "Split at playhead",
-            "Stem separation",
-            "Edit clip",
-            "Disable clip",
-            "Delete clip",
-        ];
-        let labels: Vec<_> = painted
+        let expected = ["Split", "Separate stems", "Edit", "Disable", "Delete"];
+        // The application menu bar also contains Edit.
+        let menu_top = menu_item(&painted, "Split").y;
+        let menu_text: Vec<_> = painted
             .iter()
             .filter_map(|shape| match &shape.shape {
-                egui::Shape::Text(text) if expected.contains(&text.galley.text()) => {
-                    Some(text.galley.text())
+                egui::Shape::Text(text)
+                    if expected.contains(&text.galley.text())
+                        && text.pos.y + text.galley.size().y * 0.5 >= menu_top =>
+                {
+                    Some(text)
                 }
                 _ => None,
             })
             .collect();
-        assert_eq!(labels, expected);
-        for shape in &painted {
-            if let egui::Shape::Text(text) = &shape.shape
-                && expected.contains(&text.galley.text())
-            {
-                assert_eq!(text.galley.rows.len(), 1);
-                assert!(
-                    text.galley
-                        .job
-                        .sections
-                        .iter()
-                        .all(|s| s.format.font_id.size == 13.0)
-                );
-            }
+        assert_eq!(
+            menu_text
+                .iter()
+                .map(|text| text.galley.text())
+                .collect::<Vec<_>>(),
+            expected
+        );
+        for text in menu_text {
+            assert_eq!(text.galley.rows.len(), 1);
+            assert!(
+                text.galley
+                    .job
+                    .sections
+                    .iter()
+                    .all(|section| section.format.font_id.size == 13.0)
+            );
         }
-        assert!(menu_item(&painted, expected[1]).y < menu_item(&painted, expected[2]).y);
         assert_eq!(app.selected_clip, Some(first));
         assert_eq!(app.selected_clips, HashSet::from([first]));
         assert_eq!(app.session.project, before);
@@ -444,7 +444,7 @@ fn waveform_context_menu_matches_timeline_and_keeps_selection_and_viewports() {
             content
         );
         assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), overview);
-        let disable = menu_item(&painted, "Disable clip");
+        let disable = menu_item(&painted, "Disable");
         click(&mut app, &ctx, disable);
         frame(&mut app, &ctx, vec![]);
         assert!(!egui::Popup::is_any_open(&ctx));

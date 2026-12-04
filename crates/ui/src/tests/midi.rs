@@ -7113,7 +7113,7 @@ fn midi_clip_context_menus_split_and_delete_in_both_views() {
             click_note_or_lane(app, &ctx, item);
             assert!(app.error.is_none(), "{:?}", app.error);
         };
-        click_menu(&mut app, clip, "Split at playhead");
+        click_menu(&mut app, clip, "Split");
         assert_eq!(app.session.project.tracks[0].clips.len(), 2);
         let right = app.session.project.tracks[0]
             .clips
@@ -7122,7 +7122,7 @@ fn midi_clip_context_menus_split_and_delete_in_both_views() {
             .unwrap()
             .id;
         app.select_clip(right, track, false);
-        click_menu(&mut app, right, "Delete clip");
+        click_menu(&mut app, right, "Delete");
         let clips = &app.session.project.tracks[0].clips;
         assert_eq!(clips.len(), 1);
         assert_eq!(

@@ -39,6 +39,19 @@ impl ClipMenuAction {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Split => "Split",
+            Self::Bounce => "Bounce",
+            Self::Separate => "Separate stems",
+            Self::Normalize => "Normalize",
+            Self::Edit => "Edit",
+            Self::ToggleMuted => "Disable",
+            Self::Delete => "Delete",
+            _ => self.description(),
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
             Self::Import => "Import clip…",
             Self::AddMidi => "Add MIDI pattern",
             Self::Split => "Split at playhead",
@@ -66,7 +79,11 @@ impl ClipMenuAction {
 
 impl DawUi {
     pub fn clip_menu_action_tooltip(&self, action: ClipMenuAction, ctx: &egui::Context) -> String {
-        toolbars::action_tooltip(ctx, self.clip_menu_action_label(action), action.shortcut())
+        toolbars::action_tooltip(
+            ctx,
+            self.clip_menu_description(action, None),
+            action.shortcut(),
+        )
     }
 
     fn menu_clip(&self, target: Option<Id>) -> Option<(Id, &Clip)> {
@@ -93,24 +110,41 @@ impl DawUi {
     }
 
     fn clip_menu_label_for(&self, action: ClipMenuAction, target: Option<Id>) -> &'static str {
-        if action == ClipMenuAction::AddMidi
-            && self
-                .selected_track
-                .and_then(|id| self.session.project.beat(id))
-                .is_some()
-        {
-            return "Add beat pattern";
+        match action {
+            ClipMenuAction::AddMidi
+                if self
+                    .selected_track
+                    .and_then(|id| self.session.project.beat(id))
+                    .is_some() =>
+            {
+                "Add beat pattern"
+            }
+            ClipMenuAction::ToggleMuted
+                if self.menu_clip(target).is_some_and(|(_, clip)| clip.muted) =>
+            {
+                "Enable"
+            }
+            _ => action.label(),
         }
+    }
 
-        if let Some((_, clip)) = self.menu_clip(target) {
-            if action == ClipMenuAction::ToggleMuted && clip.muted {
-                return "Enable clip";
+    fn clip_menu_description(&self, action: ClipMenuAction, target: Option<Id>) -> &'static str {
+        match action {
+            ClipMenuAction::AddMidi => self.clip_menu_label_for(action, target),
+            ClipMenuAction::ToggleMuted
+                if self.menu_clip(target).is_some_and(|(_, clip)| clip.muted) =>
+            {
+                "Enable clip"
             }
-            if action == ClipMenuAction::Delete && self.menu_clip_targets(clip.id).len() > 1 {
-                return "Delete selected clips";
+            ClipMenuAction::Delete
+                if self
+                    .menu_clip(target)
+                    .is_some_and(|(_, clip)| self.menu_clip_targets(clip.id).len() > 1) =>
+            {
+                "Delete selected clips"
             }
+            _ => action.description(),
         }
-        action.label()
     }
 
     pub fn clip_menu_action_disabled_hint(&self, action: ClipMenuAction) -> Option<&'static str> {
@@ -275,7 +309,7 @@ impl DawUi {
                     ui.add_enabled(self.clip_menu_enabled_for(action, target, ui.ctx()), button);
                 let tooltip = toolbars::action_tooltip_text(
                     ui.ctx(),
-                    self.clip_menu_label_for(action, target),
+                    self.clip_menu_description(action, target),
                     action.shortcut(),
                 );
                 let response = response

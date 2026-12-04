@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use the same short labels and shortcut hints in the main Clip menu and clip context menus.
 - Shorten Rename, Duplicate, Delete, Bounce, Group, and Ungroup in the Track menus.
 - Share Rename and Duplicate shortcuts between tracks and Timeline beat subtracks. Reorder the Beat Editor subtrack menu and show its Rename and Delete shortcuts.
 - Shorten the Timeline subtrack menu labels and add Duplicate to the Beat Editor subtrack menu.

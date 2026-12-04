@@ -110,7 +110,7 @@ fn split_uses_the_midi_note_setting_and_the_clip_menu() {
         .shapes
         .iter()
         .find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == "Split at playhead" => {
+            egui::Shape::Text(text) if text.galley.text() == "Split" => {
                 Some(text.pos + text.galley.size() * 0.5)
             }
             _ => None,

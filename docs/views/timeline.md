@@ -259,17 +259,25 @@ when you restart playback.
 
 Use [Normalize gain](../editing/normalize-gain.md) to set each selected audio clip’s peak or loudness level before effects.
 
-Open **Clip** in the macOS menu bar or the Windows/Linux application menu. Its actions have three groups, separated by lines:
+Open **Clip** in the macOS menu bar or the Windows/Linux application menu. Its actions have four groups, separated by lines:
 
 - **Import clip**, **Add MIDI pattern**.
-- **Split at playhead**, **Merge**, **Bounce clips**, **Stem separation**, **Normalize gain**, **Reverse**.
-- **Edit clip**, **Disable clip**, **Delete clip**.
+- **Split**, **Merge**, **Bounce**.
+- **Separate stems**, **Normalize**, **Reverse**.
+- **Edit**, **Disable** or **Enable**, **Delete**.
 
 Choose **Add MIDI pattern** with a MIDI track selected to place a new pattern at the playhead. It follows the same placement rules as other new clips: covered clips are trimmed, split, or removed. Undo restores the previous arrangement. Import clip accepts WAV, MP3, AAC-LC, and Opus audio. Use Command+Shift+I on macOS or Ctrl+Shift+I on Windows/Linux to import a clip.
 
-Edit, Disable and Stem separation use the primary selected clip. Disable changes to **Enable clip** for a disabled clip. Delete removes all selected clips. Split acts on selected clips that cross the playhead. Unavailable actions are disabled; Stem separation requires an audio clip in Timeline and a validated model.
+Edit, Disable and Separate stems use the primary selected clip. Disable changes to **Enable** for a disabled clip. Delete removes all selected clips. Split acts on selected clips that cross the playhead. The Separate stems action requires an audio clip in Timeline and a validated model.
 
-Right-click a clip to access its clip actions. Edit, Disable and Stem separation use the clicked clip. Split, Merge, Bounce clips, Normalize gain, Reverse and Delete use the selected group when the clicked clip belongs to it. Otherwise they use the clicked clip. See [audio merging](#merge-audio-clips), [MIDI merging](#merge-midi-clips), [beat merging](beat-editor.md#merge-beat-patterns), and [Normalize gain](../editing/normalize-gain.md). MIDI headers retain the separate selected-note Velocity and Delete note controls.
+Right-click a clip to open its context menu. **Edit**, **Disable** or **Enable**,
+and **Separate stems** use the clicked clip. **Split**, **Merge**, **Bounce**,
+**Normalize**, **Reverse**, and **Delete** use the selected group when the
+clicked clip belongs to it. Otherwise they use the clicked clip. See
+[audio merging](#merge-audio-clips), [MIDI merging](#merge-midi-clips),
+[beat merging](beat-editor.md#merge-beat-patterns), and
+[Normalize gain](../editing/normalize-gain.md).
+MIDI headers also show the selected-note **Velocity** and **Delete note** controls.
 
 Choose **Reverse** from the **Clip** menu or an audio clip's context menu. It plays the audible slice of each selected audio clip backward, including its trims, time stretch, and repeats. Clip position, duration, transpose, and timeline fades stay in place. Reverse again to restore the original direction, or use Undo to revert the edit.
 
@@ -315,7 +323,7 @@ Click the Timeline clip area to focus it. Press Command+A on macOS or Ctrl+A
 on Windows/Linux to select every clip, including clips outside the visible
 area.
 
-Split the selected clips at the playhead with Clip > Split at playhead, or with Command+T on macOS or Ctrl+T on Windows/Linux. It is disabled when no clip is selected, when the playhead is not inside a selected clip, and in Mixer and Instrument. If several clips are selected, every selected clip that crosses the playhead is split together. The original clip ends at the playhead and a new clip starts there. Audio keeps its recording, trim, loop, and stretch. Right-click a clip and choose Split at playhead to split that clip, or the whole selection when the clicked clip is selected.
+Choose **Clip > Split** or press Command+T on macOS or Ctrl+T on Windows/Linux to split selected clips at the playhead. It is disabled when no clip is selected, when the playhead is not inside a selected clip, and in Mixer and Instrument. If several clips are selected, every selected clip that crosses the playhead is split together. The original clip ends at the playhead and a new clip starts there. Audio keeps its recording, trim, loop, and stretch. Right-click a clip and choose **Split** to split that clip, or the whole selection when the clicked clip is selected.
 
 MIDI notes that cross the playhead follow Settings > MIDI > Split MIDI notes. Split into two is the default: the note becomes two notes. Preserve first keeps the part before the playhead on the original clip and does not continue it. The choice is saved on this computer, not in the project. Undo restores both pieces in one step. If a looping MIDI clip needs note rewriting, one split operation can unfold up to 4,096 note occurrences across the selection. A larger operation reports an error and leaves the project unchanged. Shorten the looping clips before retrying. Splitting between notes does not have this limit.
 

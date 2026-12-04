@@ -7,12 +7,12 @@ processing live. Audio, MIDI and Beat parent tracks are supported.
 ## Bounce selected clips
 
 1. Select whole clips in Timeline. Clear any time-range selection first.
-2. Choose **Clip > Bounce clips**, use the clip context menu, or press Command+B
-   on macOS or Ctrl+B on Windows/Linux.
+2. Choose **Clip > Bounce** or **Bounce** in the clip context menu.
+   You can also press Command+B on macOS or Ctrl+B on Windows/Linux.
 3. Wait for the Bounce progress dialog. Editing is disabled while it runs.
 
-**Bounce clips** follows **Merge**. A separator places **Stem separation** and
-**Normalize gain** in the next group in both the Clip menu and clip context menu.
+In both menus, Bounce follows Merge and precedes the stem separation and
+normalization group.
 
 Bounce creates one Audio track for each source track in the selection. Each new
 track contains one clip, with the selected clips joined and their gaps retained.

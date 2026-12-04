@@ -310,7 +310,7 @@ The arrangement and Timeline editor share project clips, assets, clip selection,
 | Copy / Paste | Share one project clipboard. Copies receive new clip IDs and initially retain the source asset. Subsequent source edits isolate the edited clip. |
 | Split at playhead | Use `Project::split_clips` from the Clip menu, Command+T on macOS or Ctrl+T on Windows/Linux, and the clip context menu. Disable the menu command unless Timeline is active and the playhead is strictly inside a selected clip. |
 | Time range | Command-drag on macOS or Ctrl-drag on Windows/Linux selects one time span across the lanes it touches. Partial clips, several clips, and silence stay in that span. Move, Option/Ctrl-drag duplicate, copy, and delete use the shared range edit. |
-| Clip context menu | Share Split at playhead/Stem-separation, then a separator and Edit clip/Enable or Disable clip/Delete clip or selected clips. Stem-separation is disabled for MIDI clips. Selected MIDI notes also offer velocity and deletion actions. When the clicked clip is selected, split the selected clips that contain the playhead; otherwise split that clip. |
+| Clip context menu | Show Split, Merge, and Bounce first, then Separate stems and Normalize, then Edit, Enable or Disable, and Delete. Keep the Clip menu shortcuts. Separate stems is disabled for MIDI clips. Selected MIDI notes also offer velocity and deletion actions. When the clicked clip is selected, split the selected clips that contain the playhead. Otherwise split that clip. |
 | Track actions | Share guarded MIDI creation, mute/solo, rename, duplicate, and delete. Track duplication copies settings into new, empty tracks; it does not duplicate clips. |
 
 ### Split at the playhead

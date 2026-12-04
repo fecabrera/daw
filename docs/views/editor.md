@@ -127,7 +127,7 @@ the same voice.
 
 ## Audio clips
 
-Use [Normalize gain](../editing/normalize-gain.md) from an audio clip’s context menu to adjust its dry peak or loudness level. Selected audio clips are normalized individually.
+Use [Normalize](../editing/normalize-gain.md) from an audio clip’s context menu to adjust its dry peak or loudness level. Selected audio clips are normalized individually.
 
 The lower audio editor shows the selected track’s clips, including when no clip is selected. Clearing selection keeps the current zoom and scroll. Clips outside the visible range remain available by zooming out or scrolling. The lower editor has its own ruler, horizontal zoom, and scroll. Zoom and scroll remain available without a selected clip; Fit clip requires one. Single-click an overview clip to select it and scroll the lower editor to its start without changing zoom. Double-click to fit it to the editor width. Zoom out to see other clips on the same track. Both rulers follow the project playhead. Mono uses one waveform lane; stereo shows both channels. Trim offsets, loop phases, and prepared stretch or transpose audio match Timeline. Overview clip clicks keep the arrangement viewport unchanged. Click a waveform in the lower editor to select its clip and update Clip options without changing either viewport’s zoom or scroll. Right-click a waveform to open the same clip context menu as Timeline. Opening the menu keeps the current selection, zoom, and scroll; actions use the clicked clip or its selected group. Missing recordings show “Missing source”.
 
@@ -187,7 +187,7 @@ notes. The arrangement and lower pane keep their own zoom and scroll.
 
 Select a [time range in the Timeline arrangement](timeline.md#select-and-edit-clips). Both the arrangement and the editor support clip selection, copy and paste, split, move, trim, loop, and stretch. Delete or Backspace removes selected clips when clip editing is active and removes the selected range when a time range takes precedence. Click a clip header to return to clip editing. Selecting notes or editing beat steps gives Delete to that pane. Clip deletion supports Undo and keeps source media. Text fields, active gestures, dialogs and unfocused windows retain their keyboard protection.
 
-Use the same **Split at playhead** command and shortcut in both panes. Notes
+Use the same **Split** command and shortcut in both panes. Notes
 that cross the playhead follow **Split MIDI notes** in Settings. Move clips to
 another compatible track or new track space in the arrangement. Moves in the
 lower editor stay on the displayed track. Hold Shift to bypass grid snapping.
