@@ -18625,7 +18625,6 @@ alternating order. These are engine compute measurements.
 
 ## Main-only automatic CI
 
-- Parsed both workflow files locally. The only automatic trigger is a push to
-  `main`, and both files retain manual dispatch. The job definitions match
-  the previous revision. No hosted GitHub Actions runs were started for this
-  check.
+- Parsed both workflow files locally. Automatic triggers are pushes to
+  `main` and pull requests that target `main`. Both files retain manual
+  dispatch. Only the trigger filters differ from the base revision.
