@@ -1,11 +1,11 @@
 ---
 name: daw-review
-description: Review a DAW local diff, pull request or branch diff, or a branch's full committed snapshot without a base comparison. Check specifications, documentation, code, dependencies and licenses through configurable independent adversarial and neutral reviewers and a separate findings validator. Produce a severity-ranked PASS/FAIL/INCOMPLETE report without implementing fixes or publishing comments.
+description: Review a DAW local diff, pull request or branch diff, or a branch's full committed snapshot without a base comparison. Check specifications, documentation, code, dependencies and licenses through configurable independent adversarial and neutral reviewers and a separate findings validator. Produce a severity-ranked PASS/FAIL/INCOMPLETE report. Post the review report only when explicitly requested.
 ---
 
 # DAW local diff, branch and PR review
 
-Review local changes, committed changes or a full committed branch snapshot in this project. Use ASD-STE100 principles and Plain Language: concise, direct statements, concrete evidence, and practical suggestions. Do not claim formal compliance. Do not change the implementation, commit, push, or post comments as part of a review.
+Review local changes, committed changes or a full committed branch snapshot in this project. Use ASD-STE100 principles and Plain Language: concise, direct statements, concrete evidence, and practical suggestions. Do not claim formal compliance. Do not change the implementation, commit, or push. Publish only when the user explicitly requests it.
 
 ## Configure and freeze the scope
 
@@ -118,3 +118,21 @@ The helper rejects missing/duplicate reviewers, mixed revisions, invalid levels/
 6. **AI disclaimer:** each reviewer’s stance and actual/configured model information for coordinator, every reviewer, and adjudicator, plus the possibility of errors and missed issues. If exact model identity is not exposed, state that; never invent it.
 
 Keep PASS narrowly defined: no validated blocking finding and adequate declared coverage for active categories in this pinned scope. SKIPPED categories are excluded from that decision. It does not certify security, legal compliance, performance on untested devices, or native cross-platform behavior. Include concise coverage limits and checks actually completed; do not inflate findings to account for missing verification.
+
+## Post the report when requested
+
+When the user asks to post a review on its pull request, prepare the PR body
+from the generated `report.md`. Preserve the summary table, verdict, findings,
+and coverage and checks. Keep all four `<details>` blocks collapsed by default,
+including empty and skipped groups.
+
+Keep the model roster and its **AI disclaimer** heading in the local report
+only. End the PR body with the same disclosure paragraph in small italic text,
+using `<sub><em>…</em></sub>` outside every expandable block. Follow an
+explicitly requested alternative format when the user supplies one.
+
+Verify the target pull request, pinned head, and posting account. Pass the
+prepared PR body through a body file or a structured body field to preserve
+Markdown. After posting, compare the published body with the prepared PR body
+and return its link. When correcting a review you posted, update it in place
+and verify the updated body.
