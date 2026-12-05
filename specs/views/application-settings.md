@@ -122,7 +122,7 @@ Each swatch has a tooltip, an accessible name and selection state, and
 supports keyboard activation.
 
 Apply the chosen shade immediately as the main accent for all themed controls.
-Use SoundDesk Lime (`#DCFA72`) for new settings and retain the Material 400 shades
+Use SoundDesk Lime (`#C3E157`) for new settings and retain the Material 400 shades
 for the other swatches. Continue to load saved accents, including the legacy
 Material Lime under its existing preference value. When the saved accent is
 outside the current palette, show its name on label hover and leave the swatches

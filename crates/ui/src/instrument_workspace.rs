@@ -472,6 +472,12 @@ impl DawUi {
     ) -> egui::Response {
         drag::guarded(ui, guard.0, guard.1, |ui| {
             rows::input_group_corners(ui, index == 0, index + 1 == count);
+            if selected {
+                let (fill, foreground) = crate::theme::accent_button_colors(ui.ctx());
+                let selection = &mut ui.visuals_mut().selection;
+                selection.bg_fill = fill;
+                selection.stroke.color = foreground;
+            }
             ui.add(
                 egui::Button::new(label)
                     .wrap_mode(egui::TextWrapMode::Extend)

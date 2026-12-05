@@ -59,7 +59,7 @@ pub(super) fn show(
         ui.label(error);
     }
     ui.separator();
-    ui.strong("Default folders");
+    crate::settings::heading(ui, "Default folders");
     if let Some(status) = status {
         for root in &status.roots {
             ui.label(format!(
@@ -70,7 +70,7 @@ pub(super) fn show(
         }
     }
     ui.separator();
-    ui.strong("Additional folders");
+    crate::settings::heading(ui, "Additional folders");
     let mut remove = None;
     for (index, root) in settings.plugin_folders.iter().enumerate() {
         ui.horizontal(|ui| {
@@ -143,7 +143,7 @@ pub(super) fn show(
         ui.ctx().data_mut(|d| d.insert_temp(key, draft));
     }
     ui.separator();
-    ui.strong("Plugin status");
+    crate::settings::heading(ui, "Plugin status");
     if let Some(status) = status {
         ui.label(format!("{} catalog entries", status.inventory.len()));
         egui::ScrollArea::vertical()
