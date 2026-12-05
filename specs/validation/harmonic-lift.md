@@ -2,7 +2,13 @@
 
 ## Scope
 
-Native nine-strip effect, six fixed harmonic branches, linked maximizer, aligned Normal/HQ paths, built-in placement and standalone CLAP/VST3 integration. See the [implementation specification](../effects/harmonic-lift.md).
+Native nine-strip effect, six fixed harmonic branches, linked maximizer, aligned Normal/HQ paths, built-in placement and standalone CLAP, VST3, and Apple Silicon macOS AUv2 integration. See the [implementation specification](../effects/harmonic-lift.md).
+
+## Playback headroom — 2026-12-04
+
+See the [workspace validation log](README.md#harmonic-lift-playback-headroom--2026-12-04)
+for the native playback measurements, signal comparisons, and workspace test
+commands. The workspace runs excluded native Audio Unit registration.
 
 ## Branch monitoring — 2026-11-10
 

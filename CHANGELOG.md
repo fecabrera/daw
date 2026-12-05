@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Reduce Harmonic Lift playback CPU use while preserving its sound, latency, and live transitions.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added
