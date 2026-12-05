@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Reduce Harmonic Lift playback CPU use while preserving its sound, latency, and live transitions.
+- Update the SoundDesk Lime accent to `#C3E157` in all themes.
+
+### Fixed
+
+- Improve label contrast in Settings and the Instrument toolbar. Settings headings use the theme text color. Selected Instrument tabs, catalog rows, and accent-filled dialog buttons use the higher-contrast foreground.
 
 ## [0.1.1] - 2026-12-04
 

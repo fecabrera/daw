@@ -18696,3 +18696,25 @@ Both runs used a local cache for the pinned ONNX Runtime library. The filter
 excluded native Audio Unit registration. Formatting, strict workspace
 Clippy, and the CLI smoke suite passed. The local macOS release bundle
 passed strict signature verification.
+
+## SoundDesk Lime and label contrast — 2026-12-05
+
+The [PR #10 GitHub Actions run](https://github.com/fecabrera/daw/actions/runs/47514085660)
+passed the workspace test step on Windows x64, macOS arm64, and Linux x64
+for PR head `b26917755d395e361a113d5753b9d8c800b6e501`.
+
+- Settings tests checked the `#C3E157` Lime swatch and verified that page
+  headings and the Playback and Plugins subheadings use the theme text color.
+- Instrument toolbar, Effects catalog, and dialog tests checked the accent
+  fill and text colors. These results supersede the earlier fixed text color
+  expectations for those controls.
+
+The [platform workflow](../../.github/workflows/platform.yml) ran the workspace
+tests with Cargo's `test` profile:
+
+```sh
+cargo nextest run --locked --workspace --cargo-profile test --no-fail-fast \
+  -E 'not test(=native::tests::native_audio_component_registration_and_host_calls)'
+```
+
+Native visual checks for these controls remain open.

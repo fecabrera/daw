@@ -1079,6 +1079,7 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
         let column = app.instrument_catalog_bounds.track_column;
         let tab = app.instrument_catalog_bounds.layer_tabs[&layer];
         let all = app.instrument_catalog_bounds.all_tab;
+        let (accent_fill, accent_text) = theme::accent_button_colors(&ctx);
         let gap = lfos.left() - plus.right();
         assert_eq!(gap, f32::from(theme::TOOLBAR_PADDING));
         assert_eq!(gap, all.left() - column.right());
@@ -1095,8 +1096,15 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
         assert!(
             shapes
                 .iter()
+                .any(|item| matches!(&item.shape, egui::Shape::Text(text)
+            if text.galley.text() == "All" && all.contains(text.pos)
+                && text.override_text_color.unwrap_or(text.fallback_color) == accent_text))
+        );
+        assert!(
+            shapes
+                .iter()
                 .any(|item| matches!(&item.shape, egui::Shape::Rect(shape)
-            if shape.rect == all && shape.fill == ctx.global_style().visuals.selection.bg_fill
+            if shape.rect == all && shape.fill == accent_fill
                 && [shape.corner_radius.nw, shape.corner_radius.ne,
                     shape.corner_radius.sw, shape.corner_radius.se] == [5, 0, 5, 0]))
         );
@@ -1112,7 +1120,7 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
             shapes.iter().any(|item| {
                 matches!(&item.shape, egui::Shape::Rect(shape)
                 if shape.rect == tab
-                    && shape.fill != ctx.global_style().visuals.selection.bg_fill
+                    && shape.fill != accent_fill
                     && [shape.corner_radius.nw, shape.corner_radius.ne,
                         shape.corner_radius.sw, shape.corner_radius.se] == [0, 0, 0, 0])
             }),

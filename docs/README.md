@@ -27,9 +27,10 @@ Right-click an item to open its available actions. Context menus for clips, trac
 
 ## Control appearance
 
-The selected page in Settings and selected entries in Chords, Effects, and
-Components use the same accent colors as dialog buttons such as **Close**.
-SoundDesk Lime and Amber use dark text on these controls.
+The selected page in Settings, selected Instrument tabs, and selected entries
+in Chords, Effects, and Components use the same accent color as dialog buttons
+such as **Close**. SoundDesk uses black or white text, whichever has higher
+contrast against the accent color.
 
 Hover over a control to highlight it and see available details. Active
 view and toolbar buttons keep their selected appearance while you hover
