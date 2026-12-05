@@ -7,6 +7,8 @@ Appearance, Playback, Time stretch, MIDI, Recording, Stem Separation and
 Plugins in that order. Highlight the active group with the shared catalog selection
 style using the same accent fill and foreground as Close.
 Show only that group's controls and advice in the content panel.
+Use the theme's text color for page headings and for the Playback and Plugins
+subheadings.
 
 Appearance is initially active. Remember navigation in transient application UI
 state across dialog reopening and project changes during the same app session.
@@ -56,9 +58,9 @@ Use the same footer in project prompts and reports. Fit the native client
 around the content and footer. Keep dialog actions below the divider during
 progress and on validation errors. Align Deny at the left and Accept at the
 right. Place Cancel immediately to the left of Accept when both are present.
-Show only the actions the dialog offers. Fill Accept with the shared accent
-color, including Close on an acknowledgement dialog. Use dark text on
-SoundDesk Lime and Amber, and white text on the other accents.
+Show only the actions the dialog offers. Use the
+[shared accent fill and text color](#accent-color) for Accept, including Close
+on an acknowledgement dialog.
 Cancel and Deny use neutral buttons. Use the right edge for a progress dialog
 that only offers Cancel. Place Open last saved in the secondary position in
 the recovery footer.
@@ -127,6 +129,11 @@ for the other swatches. Continue to load saved accents, including the legacy
 Material Lime under its existing preference value. When the saved accent is
 outside the current palette, show its name on label hover and leave the swatches
 unselected until the user picks one.
+
+Use the full accent color as the fill for selected Instrument tabs, selected
+catalog rows, and dialog Accept buttons. Compare the contrast ratios for black
+and white against the accent fill. Use the text color with the higher ratio.
+Use black if the ratios are equal.
 
 ## JSON themes
 
