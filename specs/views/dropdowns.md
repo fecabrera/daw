@@ -100,7 +100,11 @@ Effects, Components and Chords share `Catalog` and `ControlPanel::catalog_body` 
 
 - Reuse `menus::ITEM_PADDING`, `OUTER_MARGIN` and `ITEM_SPACING`: 4-point row padding, outer list margins and gaps between visible rows.
 - Apply outer margins once around the scrollable list. Selected row highlights fit inside these margins; keep the fixed header and panel border unchanged.
-- Use the same full accent fill and foreground as dialog Accept buttons for selected rows in the shared catalog renderer. This also applies to Settings navigation. The foreground is black on SoundDesk Lime and Amber, and white on other accents. Keep Small text, indentation, disclosure/folder icons, unselected hover colors and 5-point rounded highlights. Center labels and icons vertically; reserve the icon height plus inner padding for every row.
+- Use the [shared accent fill and text color](application-settings.md#accent-color)
+  for selected catalog rows, including Settings navigation. Keep Small text,
+  indentation, disclosure and folder icons, unselected hover colors, and
+  5-point rounded highlights. Center labels and icons vertically. Reserve the
+  icon height plus inner padding for every row.
 - Keep form fields outside the catalog helper. Their existing row height and baseline rules remain independent.
 
 Stable row IDs, selection, keyboard navigation, visible folder order, scrolling, drag previews and release-only edits retain the [catalog contract](../editing/components.md#instrument-catalog-folders). Spacing changes must not create units or project edits.

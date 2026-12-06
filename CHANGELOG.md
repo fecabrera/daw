@@ -11,6 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add **File > Project** with **Settings**, **Collect sources**, and **Clean up sources**. Cleanup removes unused source entries immediately and keeps recording files and Undo/Redo available. Regression coverage checks that cleanup keeps temporary stems and removes unused saved stem entries while preserving their WAV files.
 
+## [0.1.2] - 2026-12-06
+
+### Changed
+
+- Reduce Harmonic Lift playback CPU use while preserving its sound, latency, and live transitions.
+- Update the SoundDesk Lime accent to `#C3E157` in all themes.
+
+### Fixed
+
+- Improve label contrast in Settings and the Instrument toolbar. Settings headings use the theme text color. Selected Instrument tabs, catalog rows, and accent-filled dialog buttons use the higher-contrast foreground.
+
+### Fixed
+
+- Give the waveform more vertical space in Sampler and Granulizer. Draw the
+  beat grid behind the waveform so the peaks stay visible, and place the
+  **Choose sample…** button near the bottom of empty previews.
+- Align the plot surfaces and footer spacing in Envelope, Amplitude Envelope,
+  both EQs, Compressor, Expander, Multiband Compressor, Transient Shaper, and
+  Loudness Meter. Keep the envelope stage labels evenly spaced as the curve
+  changes, and give Loudness History its own plot background.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added
@@ -46,6 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.1...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.2...main
+[0.1.2]: https://github.com/fecabrera/daw/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fecabrera/daw/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/fecabrera/daw/releases/tag/v0.1.0

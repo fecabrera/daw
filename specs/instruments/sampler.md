@@ -23,6 +23,8 @@ The source initially spans the full file or visible dropped clip. Selection uses
 
 Dropping a replacement resets selection to the new full input. An explicitly set Time/Bars target remains unchanged. Loading, region changes, and duration changes publish the new project and prepared audio together. Failure or Cancel retains the previous settings, sample, and playback. Missing external files retain the saved input and display a missing-source state, with silent rendering. Shortened files supply silence for unavailable ranges. Save and Save As preserve external references; they do not bundle recordings.
 
+Sampler and Granulizer share a 270-by-168-point preview in Light and Dark themes. The selector row stays below the preview with the same spacing for an empty or loaded sample. In the empty state, the Choose sample button sits 12 points above the bottom of the preview, with the prompt 7 points above the button. The ruler divider sits below the selection labels. Paint the waveform grid above the channel backgrounds and below the waveform peaks.
+
 ## Controls
 
 | Control | Behavior and defaults |

@@ -1,7 +1,7 @@
 //! Crossover and threshold gestures share one draft in DAW hosts and bounded live plugin edits.
 use crate::{layout, rows, spectrum_graph as graph, theme};
 use daw_unit_core::{ModulationTargetId as BandId, MultibandCompressorSettings, SpectrumReading};
-use egui::{Rect, Response, Ui, Vec2};
+use egui::{Rect, Response, Ui};
 #[derive(Clone)]
 struct Drag {
     frequencies: Vec<(BandId, f32)>,
@@ -140,13 +140,7 @@ pub(crate) fn show(
         graph::WIDTH,
         egui::UiBuilder::new(),
         |ui| {
-            let (chart, _) = ui.allocate_exact_size(
-                Vec2::new(
-                    graph::WIDTH - 2.0 * f32::from(layout::PANEL_MARGIN),
-                    3.0 * crate::knobs::CHOICE_SIZE + 2.0 * f32::from(theme::TOOLBAR_PADDING),
-                ),
-                egui::Sense::hover(),
-            );
+            let chart = graph::chart(ui, dimensions.1, false);
             let plot = graph::axes(ui, chart, (-90.0, 0.0), &[-90.0, -60.0, -30.0, 0.0], false);
             bounds.plot = plot;
             graph::paint(ui, spectrum_id, plot, reading, s.enabled);
@@ -430,6 +424,7 @@ pub(crate) fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::Vec2;
     fn pointer(p: egui::Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton {
             pos: p,

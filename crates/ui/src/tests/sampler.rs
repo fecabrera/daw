@@ -1036,8 +1036,19 @@ fn sampler_bars_duration_has_whole_bar_drag_steps_and_a_one_bar_minimum() {
 fn sampler_preview_reuses_standard_local_grid_and_ruler_at_project_tempo() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, _) = fixture(theme);
+        let empty = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let empty_preview = app.instrument_ui.samplers[0].waveform;
+        assert_eq!(empty_preview.size(), Vec2::new(270.0, 168.0));
+        let picker = empty.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Choose sample…" => {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        });
+        let picker_center = empty_preview.center_bottom() - Vec2::new(0.0, 23.0);
+        assert!(picker.is_some_and(|point| point.distance(picker_center) <= 1.0));
         let file = TestWav::new();
-        let target = app.instrument_ui.samplers[0].waveform.center();
+        let target = empty_preview.center();
         file_frame(&mut app, &ctx, &file.0, target, true);
         wait(&mut app, &ctx);
         for tempo in [60.0, 120.0, 210.0] {
@@ -1062,10 +1073,16 @@ fn sampler_preview_reuses_standard_local_grid_and_ruler_at_project_tempo() {
                 app.dirty = false;
                 let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                 let b = &app.instrument_ui.samplers[0];
+                assert_eq!(b.waveform.size(), empty_preview.size());
                 let body = Rect::from_min_max(
-                    b.ruler.left_bottom() + Vec2::new(0.0, 22.0),
+                    b.ruler.left_bottom() + Vec2::new(0.0, clip_paint::HEADER_HEIGHT),
                     b.waveform.max,
                 );
+                let waveform_color =
+                    theme::clip_colors(app.session.project.tracks[0].color, None).waveform;
+                let first_peak = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::LineSegment { points, stroke }
+                    if body.contains(points[0]) && body.contains(points[1]) && stroke.color == waveform_color
+                )).expect("waveform peak");
                 let sample = state(&app);
                 let duration = sample
                     .output_frames(app.session.project.sample_rate_hz, tempo)
@@ -1100,10 +1117,11 @@ fn sampler_preview_reuses_standard_local_grid_and_ruler_at_project_tempo() {
                     } else {
                         palette.grid_subdivision
                     };
-                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::LineSegment { points, stroke }
+                    let grid = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::LineSegment { points, stroke }
                     if (points[0].x - x).abs() < 0.01 && (points[1].x - x).abs() < 0.01
                         && (points[0].y - body.top()).abs() < 0.01 && (points[1].y - body.bottom()).abs() < 0.01
-                        && stroke.width == 1.0 && stroke.color == color)));
+                        && stroke.width == 1.0 && stroke.color == color)).expect("sample grid line");
+                    assert!(grid < first_peak);
                     if let Some(label) = tick.label.filter(|_| tick.x + 40.0 < body.width()) {
                         assert!(
                             shapes

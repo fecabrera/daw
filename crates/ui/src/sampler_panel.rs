@@ -7,6 +7,10 @@ use daw_core::{
 
 const DURATION_INPUT_WIDTH: f32 = 120.0;
 const DURATION_UNIT_WIDTH: f32 = 60.0;
+const PREVIEW_SIZE: Vec2 = Vec2::new(270.0, 168.0);
+const SAMPLE_PICKER_SIZE: Vec2 = Vec2::new(128.0, 22.0);
+const SAMPLE_PICKER_BOTTOM_INSET: f32 = 12.0;
+const SAMPLE_PROMPT_GAP: f32 = 7.0;
 
 enum SampleFileTarget {
     Unit(Id, Id),
@@ -211,7 +215,7 @@ impl DawUi {
                     daw_unit_ui::layout::unit_strip_frame(ui).inner_margin(margin).show(ui, |ui| {
                         ui.vertical(|ui| {
                             ui.spacing_mut().item_spacing.y = f32::from(theme::TOOLBAR_PADDING);
-                            ui.set_width(270.0);
+                            ui.set_width(PREVIEW_SIZE.x);
                             ui.set_min_height(envelope_panel::body_height(compact));
                             if compact {
                                 rows::unit_footer(ui, envelope_panel::body_height(true), |ui| {
@@ -224,8 +228,7 @@ impl DawUi {
                                 });
                                 return;
                             }
-                            let (wave, _) =
-                                ui.allocate_exact_size(Vec2::new(270.0, 154.0), Sense::hover());
+                            let (wave, _) = ui.allocate_exact_size(PREVIEW_SIZE, Sense::hover());
                             bounds.waveform = wave;
                             let bar = Rect::from_min_max(
                                 wave.min,
@@ -239,7 +242,7 @@ impl DawUi {
                             bounds.ruler = ruler;
                             let clip_rect = Rect::from_min_max(ruler.left_bottom(), wave.max);
                             let body = Rect::from_min_max(
-                                clip_rect.min + Vec2::new(0.0, 22.0),
+                                clip_rect.min + Vec2::new(0.0, crate::clip_paint::HEADER_HEIGHT),
                                 clip_rect.max,
                             );
                             let palette = theme::palette(ui.ctx());
@@ -247,7 +250,8 @@ impl DawUi {
                             if let Some(input) = s.input.clone() {
                                 let clip = Clip::from(&input);
                                 let colors = theme::clip_colors(color, None);
-                                ui.painter().rect_filled(body, 0.0, colors.body);
+                                let body_painter = ui.painter_at(body);
+                                body_painter.rect_filled(body, 0.0, colors.body);
                                 crate::clip_paint::paint_header(
                                     ui.painter(),
                                     clip_rect,
@@ -256,24 +260,9 @@ impl DawUi {
                                     false,
                                     false,
                                 );
-                                if let Some(audio) = self.session.audio_for_clip(&clip) {
-                                    waveforms::paint(
-                                        ui.painter(),
-                                        body,
-                                        audio,
-                                        &clip,
-                                        input.length_frames as f64 / f64::from(body.width()),
-                                        colors,
-                                        None,
-                                    );
-                                } else {
-                                    ui.painter().text(
-                                        body.center(),
-                                        egui::Align2::CENTER_CENTER,
-                                        "Missing source",
-                                        fonts::numeric(11.0),
-                                        palette.warning,
-                                    );
+                                let audio = self.session.audio_for_clip(&clip);
+                                if let Some(audio) = audio {
+                                    waveforms::paint_background(&body_painter, body, audio, colors);
                                 }
                                 let preview = selection(
                                     ui,
@@ -301,7 +290,26 @@ impl DawUi {
                                     self.session.project.tempo_bpm,
                                 );
                                 clock.timeline = clock.timeline.with_time_signature(self.display_time_signature());
-                                clock.timeline.paint_grid(&ui.painter_at(body), body);
+                                clock.timeline.paint_grid(&body_painter, body);
+                                if let Some(audio) = audio {
+                                    waveforms::paint_peaks(
+                                        &body_painter,
+                                        body,
+                                        audio,
+                                        &clip,
+                                        input.length_frames as f64 / f64::from(body.width()),
+                                        colors,
+                                        None,
+                                    );
+                                } else {
+                                    body_painter.text(
+                                        body.center(),
+                                        egui::Align2::CENTER_CENTER,
+                                        "Missing source",
+                                        fonts::numeric(11.0),
+                                        palette.warning,
+                                    );
+                                }
                                 clock.timeline.paint_ruler_ticks(
                                     &ui.painter_at(ruler),
                                     ruler,
@@ -368,14 +376,20 @@ impl DawUi {
                                     );
                                 }
                             } else {
+                                let picker = Rect::from_min_size(
+                                    egui::pos2(
+                                        wave.center().x - SAMPLE_PICKER_SIZE.x * 0.5,
+                                        wave.bottom() - SAMPLE_PICKER_BOTTOM_INSET - SAMPLE_PICKER_SIZE.y,
+                                    ),
+                                    SAMPLE_PICKER_SIZE,
+                                );
                                 ui.painter().text(
-                                    body.center(),
-                                    egui::Align2::CENTER_CENTER,
+                                    picker.center_top() - egui::vec2(0.0, SAMPLE_PROMPT_GAP),
+                                    egui::Align2::CENTER_BOTTOM,
                                     "Drop an audio file or clip",
                                     fonts::numeric(11.0),
                                     palette.secondary,
                                 );
-                                let picker = Rect::from_center_size(body.center() + egui::vec2(0.0, 24.0), egui::vec2(128.0, 22.0));
                                 if ui.place(picker, egui::Button::new("Choose sample…")).clicked() { choose = true; }
                             }
                             ui.horizontal(|ui| {

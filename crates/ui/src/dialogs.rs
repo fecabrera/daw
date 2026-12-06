@@ -297,12 +297,14 @@ mod tests {
         let cancel = FooterAction::cancel("Cancel", ());
         let deny = FooterAction::deny("Discard", ());
         let width = 352.0;
-        use crate::settings::AccentColor::{Amber, DeepOrange, SoundDeskLime};
+        use crate::settings::AccentColor::{Amber, DeepOrange, DeepPurple, Red, SoundDeskLime};
         use egui::Color32;
         for (actions, accent_choice, text_color) in [
             (&[accept][..], SoundDeskLime, Color32::BLACK),
             (&[accept, cancel][..], Amber, Color32::BLACK),
-            (&[cancel, deny, accept][..], DeepOrange, Color32::WHITE),
+            (&[cancel, deny, accept][..], DeepOrange, Color32::BLACK),
+            (&[accept][..], Red, Color32::BLACK),
+            (&[accept][..], DeepPurple, Color32::WHITE),
             (&[cancel][..], Amber, Color32::WHITE),
         ] {
             let ctx = Context::default();

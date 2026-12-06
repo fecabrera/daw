@@ -96,7 +96,7 @@ impl AccentColor {
     /// Use the same color for the application accent and its Settings swatch.
     pub const fn color(self) -> Color32 {
         let hex = match self {
-            Self::SoundDeskLime => 0xdcfa72,
+            Self::SoundDeskLime => 0xc3e157,
             Self::Red => 0xef5350,
             Self::Pink => 0xec407a,
             Self::Purple => 0xab47bc,
@@ -493,6 +493,11 @@ fn group_id() -> egui::Id {
     egui::Id::new("app-settings-group")
 }
 
+pub(super) fn heading(ui: &mut egui::Ui, label: &str) {
+    let color = crate::theme::palette(ui.ctx()).text;
+    ui.label(egui::RichText::new(label).strong().color(color));
+}
+
 fn appearance(
     ui: &mut egui::Ui,
     ctx: &Context,
@@ -805,7 +810,7 @@ fn playback(
         },
     );
     ui.separator();
-    ui.strong("Audio quality defaults");
+    heading(ui, "Audio quality defaults");
     ui.add_enabled_ui(quality_enabled, |ui| {
         crate::audio_settings::quality_defaults(
             ui,
@@ -1165,7 +1170,7 @@ pub(super) fn show_surface(
                         .max(label_text("Split MIDI notes"))
                         .max(label_text("Accent color"))
                         .min(ui.available_width() * 0.44);
-                        ui.strong(group.label());
+                        heading(ui, group.label());
                         match group {
                             Group::Appearance => appearance(ui, ctx, settings, label_width, audio),
                             Group::Playback => {
@@ -1359,6 +1364,26 @@ mod tests {
                     click(&ctx, &mut settings, group.label());
                 }
                 let shapes = frame(&ctx, &mut settings, vec![]).1;
+                let subheadings: &[&str] = match group {
+                    Group::Playback => &["Audio quality defaults"],
+                    Group::Plugins => &["Default folders", "Additional folders", "Plugin status"],
+                    _ => &[],
+                };
+                for label in std::iter::once(group.label()).chain(subheadings.iter().copied()) {
+                    let heading = shapes
+                        .iter()
+                        .filter_map(|shape| match &shape.shape {
+                            egui::Shape::Text(text) if text.galley.text() == label => Some(text),
+                            _ => None,
+                        })
+                        .max_by(|a, b| a.pos.x.total_cmp(&b.pos.x))
+                        .unwrap();
+                    assert_eq!(
+                        heading.galley.job.sections[0].format.color,
+                        crate::theme::palette(&ctx).text,
+                        "{label} heading in {theme:?}"
+                    );
+                }
                 let accent = settings.accent.color();
                 for label in [group.label(), "Close"] {
                     let center = shapes
@@ -1905,7 +1930,7 @@ mod tests {
                 .all(|pair| pair[0].x < pair[1].x && pair[0].y == pair[1].y)
         );
         let expected = [
-            [0xdc, 0xfa, 0x72],
+            [0xc3, 0xe1, 0x57],
             [0xef, 0x53, 0x50],
             [0xff, 0x70, 0x43],
             [0xff, 0xca, 0x28],

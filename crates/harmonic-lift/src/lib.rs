@@ -1,7 +1,7 @@
 //! Native Harmonic Lift. Independent DSP from the documented transfer equations;
 //! no extracted plugin implementation or coefficient arrays are used.
 mod oversampling;
-use daw_dsp_support::harmonic_lift::HarmonicLiftKernel as Core;
+use daw_dsp_support::harmonic_lift::{HarmonicLiftGains, HarmonicLiftKernel as Core};
 use daw_unit_core::{
     BandMeter, EffectUnit, HarmonicLiftSettings as Settings, HarmonicQuality, LevelMonitor,
     ModulationContext, ModulationDestination, ModulationInputs, ModulationParameter as P,
@@ -18,13 +18,6 @@ fn finite(v: f64) -> f32 {
         0.
     }
 }
-fn gain(db: f32) -> f64 {
-    if db <= daw_unit_core::SILENT_GAIN_DB {
-        0.
-    } else {
-        10_f64.powf(f64::from(db) / 20.)
-    }
-}
 #[derive(Clone)]
 struct BandControl {
     id: ModulationTargetId,
@@ -32,6 +25,7 @@ struct BandControl {
     base: [Ramp; 3],
     external: ModulationSmoother<2>,
     effective: [f32; 3],
+    frequency_inputs: Option<(usize, [f32; 2])>,
 }
 impl BandControl {
     fn new(c: ProcessingContext, s: &daw_unit_core::HarmonicBand, index: usize) -> Self {
@@ -41,6 +35,7 @@ impl BandControl {
             base: [s.frequency_hz.ln(), s.gain_db, f32::from(s.enabled)].map(Ramp::new),
             external: ModulationSmoother::new(c),
             effective: [s.frequency_hz, s.gain_db, f32::from(s.enabled)],
+            frequency_inputs: None,
         }
     }
     fn retarget(&mut self, s: &daw_unit_core::HarmonicBand, frames: u32) {
@@ -71,12 +66,14 @@ impl ModulationDestination for BandControl {
             .external
             .process(m.offsets([P::EqBandFrequency, P::EqBandGain]))
             .map(|v| v as f32);
-        let range = daw_unit_core::HARMONIC_FREQUENCY_RANGES[self.index];
-        self.effective = [
-            (b[0].exp() * 2_f32.powf(o[0])).clamp(range[0], range[1]),
-            (b[1] + o[1]).clamp(0., 24.),
-            b[2],
-        ];
+        let frequency_inputs = (self.index, [b[0], o[0]]);
+        if self.frequency_inputs != Some(frequency_inputs) {
+            let range = daw_unit_core::HARMONIC_FREQUENCY_RANGES[self.index];
+            self.effective[0] = (b[0].exp() * 2_f32.powf(o[0])).clamp(range[0], range[1]);
+            self.frequency_inputs = Some(frequency_inputs);
+        }
+        self.effective[1] = (b[1] + o[1]).clamp(0., 24.);
+        self.effective[2] = b[2];
         input
     }
 }
@@ -130,6 +127,7 @@ pub struct HarmonicLift {
     controls: RoutedDestination<Controls>,
     core: Core,
     hq_core: Core,
+    gains: HarmonicLiftGains,
     quality_blend: Ramp,
     oversampling: oversampling::Oversampling,
     quality: HarmonicQuality,
@@ -167,6 +165,7 @@ impl HarmonicLift {
             ),
             core: Core::new(c.sample_rate_hz, s.push > 0.0),
             hq_core: Core::new(c.sample_rate_hz * 2, s.push > 0.0),
+            gains: HarmonicLiftGains::default(),
             quality_blend: Ramp::new(f32::from(s.quality == HarmonicQuality::Hq)),
             oversampling: oversampling::Oversampling::new(),
             quality: s.quality,
@@ -282,15 +281,17 @@ impl HarmonicLift {
         }
         self.controls.process([0.; 2], shared, context);
         let bands = std::array::from_fn(|i| self.bands[i].destination.effective);
-        let [input_db, drive, push, limit, level, mix] = self.controls.destination.effective;
-        let driven = input.map(|v| (f64::from(v) * gain(input_db)).clamp(-1e12, 1e12));
+        let controls = self.controls.destination.effective;
+        let mix = f64::from(controls[5]);
+        let gains = self.gains.prepare(bands, controls);
+        let driven = input.map(|v| (f64::from(v) * gains.input_gain).clamp(-1e12, 1e12));
         // Both preallocated paths stay warm for sample-timed standalone automation.
         // Fixed alignment lets a quality edit crossfade without reinitializing history.
         let normal = self.normal[self.cursor];
-        self.normal[self.cursor] = self.core.sample(driven, bands, drive, push, limit);
+        self.normal[self.cursor] = self.core.sample(driven, &gains);
         let mut hq_peaks = [0.0_f32; 6];
         let frames = self.oversampling.up(driven).map(|frame| {
-            let output = self.hq_core.sample(frame, bands, drive, push, limit);
+            let output = self.hq_core.sample(frame, &gains);
             for (peak, value) in hq_peaks.iter_mut().zip(self.hq_core.branch_peaks()) {
                 *peak = peak.max(value);
             }
@@ -310,7 +311,7 @@ impl HarmonicLift {
         let enabled = f64::from(self.bypass.next_value());
         let out = std::array::from_fn(|ch| {
             let d = f64::from(dry[ch]);
-            let processed = (d * (1. - f64::from(mix)) + wet[ch] * f64::from(mix)) * gain(level);
+            let processed = (d * (1. - mix) + wet[ch] * mix) * gains.level_gain;
             if enabled == 0. {
                 dry[ch]
             } else {

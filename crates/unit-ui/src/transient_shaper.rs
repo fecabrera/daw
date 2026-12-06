@@ -141,7 +141,7 @@ pub fn show(
 }
 
 fn gain_preview(ui: &Ui, chart: Rect, settings: &TransientShaperSettings) {
-    let graph = chart.shrink2(spectrum_graph::EXPANDED_PLOT_INSET);
+    let graph = spectrum_graph::plot_rect(chart, false);
     let palette = theme::palette(ui.ctx());
     let (painter, grid) = spectrum_graph::surface(ui, chart);
     let font = FontId::proportional(9.0);
@@ -245,7 +245,7 @@ mod tests {
         let ctx = egui::Context::default();
         crate::fonts::configure(&ctx);
         theme::configure(&ctx);
-        let chart = Rect::from_min_size(pos2(10.0, 10.0), Vec2::new(200.0, 172.0));
+        let chart = Rect::from_min_size(pos2(10.0, 10.0), Vec2::new(200.0, 174.0));
         let paint = |settings: TransientShaperSettings| {
             let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
                 gain_preview(ui, chart, &settings);
@@ -277,11 +277,8 @@ mod tests {
             (labels, curve)
         };
         let (neutral_labels, neutral_curve) = paint(TransientShaperSettings::default());
-        assert!(
-            neutral_curve
-                .iter()
-                .all(|point| point.y == chart.center().y)
-        );
+        let zero_db = spectrum_graph::plot_rect(chart, false).center().y;
+        assert!(neutral_curve.iter().all(|point| point.y == zero_db));
         assert_eq!(
             neutral_labels
                 .iter()

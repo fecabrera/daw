@@ -48,7 +48,8 @@ final release without another input event.
 
 Draw Shape as the first strip in both row heights. Use the shared plot surface,
 Compressor strip width and curve stroke, and the portable curve evaluator.
-Label the expanded plot with stage initials and normalized level percentages.
+Label the expanded plot with normalized level percentages and an A, D, S, R
+row. Keep the initials evenly spaced as the stage lengths change.
 Use the Compressor's gray curve color. When a handle is selected, paint its
 assigned stages with the theme accent. Highlight Attack for its handle,
 Decay and Sustain for their shared handle, and Release for its handle.

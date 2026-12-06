@@ -44,6 +44,49 @@ impl StateVariableFilter {
         self.state = [0.; 2];
     }
 }
+
+/// Two channel histories with one set of filter coefficients.
+#[derive(Clone)]
+pub(crate) struct StereoSvf {
+    state: [[f64; 2]; 2],
+    coefs: SvfCoefs<f64>,
+    frequency: f64,
+    q: f64,
+    rate: f64,
+}
+
+impl StereoSvf {
+    pub(crate) fn new(rate: f64, frequency: f64, q: f64) -> Self {
+        Self {
+            state: [[0.; 2]; 2],
+            coefs: SvfCoefs::lowpass(rate, frequency, q),
+            frequency,
+            q,
+            rate,
+        }
+    }
+
+    pub(crate) fn configure_frequency(&mut self, frequency: f64) {
+        if frequency != self.frequency {
+            self.coefs = SvfCoefs::lowpass(self.rate, frequency, self.q);
+            self.frequency = frequency;
+        }
+    }
+
+    pub(crate) fn band(&mut self, channel: usize, x: f64) -> f64 {
+        tick(x, &self.coefs, &mut self.state[channel])[1]
+    }
+
+    pub(crate) fn high(&mut self, channel: usize, x: f64) -> f64 {
+        let [low, band] = tick(x, &self.coefs, &mut self.state[channel]);
+        x - band / self.q - low
+    }
+
+    pub(crate) fn reset(&mut self) {
+        self.state = [[0.; 2]; 2];
+    }
+}
+
 #[derive(Clone)]
 pub struct HighShelf {
     coefs: SvfCoefs<f64>,

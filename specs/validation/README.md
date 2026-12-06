@@ -13,8 +13,49 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
-| EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+| EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Shared unit plot layout, 2026-12-06
+
+All 91 `daw-unit-ui` release tests passed. The envelope render regression
+checks the 174-point surface, the reserved footer space, and the stage label
+spacing across different attack times. Existing UI tests cover graph edits,
+compact layouts, gain preview axes, and footer alignment. Formatting and
+strict workspace Clippy passed.
+
+The debug workspace suite passed 3,962 tests and doctests with 25 ignored
+and 22 native Audio Unit tests excluded. It ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+The release workspace suite passed the same 3,962 tests and doctests with the
+same exclusions. It added `--release` and used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Paper checks measured 104 plots in both themes, including full unit states,
+isolated strips, and isolated plots. Native macOS visual checks covered all
+nine affected units in Light and Dark in a scratch project. The rebuilt app
+passed signature verification. Standalone native plugin windows were outside
+the visual check.
+
+## Sampler and Granulizer preview layout, 2026-12-06
+
+The 24 Sampler release tests passed. The preview render test checks the
+270 × 168 point preview, empty picker placement, and grid layering in
+light and dark themes. It exercises all duration modes at three tempos.
+Formatting and strict workspace Clippy passed.
+
+The debug workspace suite passed 3,961 tests and doctests, with 25 ignored
+and 22 native Audio Unit tests excluded. It ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+The release workspace suite passed the same 3,961 tests and doctests with the
+same exclusions. It added `--release` and used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Paper verification covered 32 preview instances across both units and
+themes. Visual checks covered loaded and empty previews, isolated strips,
+and a Sampler with assigned modulation routes.
+
+The rebuilt macOS bundle passed signature verification. Native visual
+checks covered the loaded and empty Sampler in the Light and Dark themes.
 
 ## Shared main Clip menu labels, 2026-12-03
 
@@ -18622,6 +18663,102 @@ alternating order. These are engine compute measurements.
   tests passed on macOS. The test runs skipped native Audio Unit registration.
   Release used LTO off and 16 codegen units. The rebuilt local macOS bundle
   passed strict signature verification.
+
+## Main-only automatic CI
+
+- Parsed both workflow files locally. Automatic triggers are pushes to
+  `main` and pull requests that target `main`. Both files retain manual
+  dispatch. Only the trigger filters differ from the base revision.
+
+## Harmonic Lift playback headroom — 2026-12-04
+
+### Playback and signal checks
+
+The baseline DSP was `560dbe9f07c1a8f2d89f74044fd62c3275ca0bbe`. The optimized
+DSP was committed as `326a7a0963c943558f3319c7b396f927a6cde46b`. The local
+probe builds used Rust 1.97.0 on macOS arm64 with LTO off and 16 codegen units.
+The native runs used the production output path without a desktop window.
+
+- A native release probe reproduced audible crackles on the reported project
+  through the built-in speakers at 48 kHz, float32 and 512 frames. A separate
+  sample profile found time in Harmonic Lift's kernel and FIR stages on the
+  audio thread. Removing the six instances from a temporary render plan gave
+  zero device overload notifications in a 32-second diagnostic run.
+- Three alternating 96-second before and after runs used the full graph with
+  Balanced seek cache. Core Audio overload notifications fell from 106, 31
+  and 34 to two in each corrected run. Application callbacks over budget
+  fell from 11, 7 and 6 to 2, 2 and 1. The listener heard fewer crackles, and
+  occasional pops remained. A single 48-second Light cache control reported
+  zero overloads. No stream errors or observed source holds occurred.
+- The device-free project render matched sample-bit digests through two
+  wraps and kept 593 frames of graph latency. Its 512-frame p95 improved
+  from 9.51 ms to 8.76 ms and its p99 from 9.92 ms to 9.12 ms. Six-rate unit
+  traces matched audio and monitored meter digests during quality, bypass,
+  parameter, inheritance and reset transitions. Unit latency stayed at 49
+  frames. The FIR regression also checks bit parity through ring wraps and
+  reset.
+- The local `native-playback-probe` ran each full-graph trial for 96 seconds
+  and the Light seek-cache trial for 48 seconds. The local `engine-parity`
+  probe compared digests with 512-frame blocks through two transport wraps.
+  The local `lift-parity` probe used the same generated stereo input and
+  transition sequence in both builds at each of the six supported rates.
+  The original project and four referenced sources matched their original
+  hashes. Occasional pops remained. Windows and Linux device checks remain open.
+
+To repeat the portable checks with tracked synthetic fixtures, use the
+[FIR reference test](../../crates/dsp-support/src/kaiser_oversampling.rs),
+[unit audio tests](../../crates/harmonic-lift/tests/audio.rs), and
+[engine integration tests](../../crates/engine/tests/harmonic_lift.rs).
+These cover oversampling sample parity, quality transitions and latency at
+the supported rates, and agreement between live playback, export, and seek.
+
+```sh
+cargo test --locked --offline -p daw-dsp-support oversampling_matches_wrapped_convolution_through_reset
+cargo test --locked --offline -p daw-harmonic-lift --test audio
+cargo test --locked --offline -p daw-engine --test harmonic_lift
+```
+
+### Workspace checks
+
+The debug workspace run passed with this command.
+
+```sh
+cargo test --locked --offline --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+The release workspace run passed with this command.
+
+```sh
+CARGO_PROFILE_RELEASE_LTO=off CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 \
+  cargo test --locked --offline --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
+
+Both runs used a local cache for the pinned ONNX Runtime library. The filter
+excluded native Audio Unit registration. Formatting, strict workspace
+Clippy, and the CLI smoke suite passed. The local macOS release bundle
+passed strict signature verification.
+
+## SoundDesk Lime and label contrast — 2026-12-05
+
+The [PR #10 GitHub Actions run](https://github.com/fecabrera/daw/actions/runs/47514085660)
+passed the workspace test step on Windows x64, macOS arm64, and Linux x64
+for PR head `b26917755d395e361a113d5753b9d8c800b6e501`.
+
+- Settings tests checked the `#C3E157` Lime swatch and verified that page
+  headings and the Playback and Plugins subheadings use the theme text color.
+- Instrument toolbar, Effects catalog, and dialog tests checked the accent
+  fill and text colors. These results supersede the earlier fixed text color
+  expectations for those controls.
+
+The [platform workflow](../../.github/workflows/platform.yml) ran the workspace
+tests with Cargo's `test` profile:
+
+```sh
+cargo nextest run --locked --workspace --cargo-profile test --no-fail-fast \
+  -E 'not test(=native::tests::native_audio_component_registration_and_host_calls)'
+```
+
+Native visual checks for these controls remain open.
 
 ## Project source cleanup — 2026-12-04
 
