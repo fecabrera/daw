@@ -15,6 +15,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Plugin CI desktop packaging fixture, 2026-12-06
+
+The temporary checkout uses an Ubuntu runtime bundler shim for the generated
+desktop executable. The fixture verifies the launcher, executable path and
+hash, and the handoff for local and distribution packaging.
+
+The plugin CI packaging suite ran 43 tests on both Ubuntu 24.04 and Manjaro.
+On each system, 39 passed and four platform-specific tests were skipped. It
+ran `python3 -m unittest discover -s tools -p 'test_*packag*.py' -v`.
+The hosted workflow has yet to run with this fixture change.
+
 ## Linux Flatpak packaging, 2026-12-06
 
 - An Ubuntu 24.04 x64 packaging fixture used the native release executable to

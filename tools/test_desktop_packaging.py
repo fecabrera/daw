@@ -3,6 +3,7 @@ import os
 import hashlib
 import io
 import json
+import platform as host_platform
 import plistlib
 from pathlib import Path
 import shutil
@@ -34,7 +35,13 @@ class DesktopPackagingTests(unittest.TestCase):
                     self.assertIn('Usage:', result.stderr)
 
     def test_target_directory_overrides_cannot_select_stale_executables(self):
+        os_release = host_platform.freedesktop_os_release() if Path('/etc/os-release').is_file() else {}
         for platform in ('macos', 'linux'):
+            ubuntu_bundle = (
+                platform == 'linux' and os_release.get('ID') == 'ubuntu'
+                and os_release.get('VERSION_ID') == '24.04'
+            )
+            linux_binary = 'libexec/sounddesk' if ubuntu_bundle else 'sounddesk'
             for profile in ('debug', 'release'):
                 for override in ('environment', 'config', 'target_environment', 'target_config'):
                     with self.subTest(platform=platform, profile=profile, override=override), tempfile.TemporaryDirectory() as tmp:
@@ -48,6 +55,27 @@ class DesktopPackagingTests(unittest.TestCase):
                         shutil.copy(ROOT / 'tools/build_desktop.py', root / 'tools/build_desktop.py')
                         for name in ('runtime_notices.json', 'copy_desktop_notices.sh', 'desktop_notices.txt', 'package_desktop_posix.sh', 'app_version.py'):
                             shutil.copy(ROOT / 'tools' / name, root / 'tools' / name)
+                        if platform == 'linux':
+                            shutil.copy(ROOT / 'tools/launch_ubuntu_sounddesk.sh', root / 'tools')
+                            # The Cargo shim writes text in place of an ELF. Exercise the bundler
+                            # handoff without editing that file with patchelf or fetching sources.
+                            (root / 'tools/bundle_ubuntu_runtime.py').write_text('''import argparse
+from pathlib import Path
+import shutil
+
+parser = argparse.ArgumentParser()
+parser.add_argument('package', type=Path)
+parser.add_argument('architecture', choices=['amd64'])
+parser.add_argument('--local', action='store_true')
+args = parser.parse_args()
+launcher = args.package / 'sounddesk'
+executable = args.package / 'libexec/sounddesk'
+executable.parent.mkdir()
+launcher.rename(executable)
+shutil.copyfile(Path(__file__).with_name('launch_ubuntu_sounddesk.sh'), launcher)
+launcher.chmod(0o755)
+(args.package / 'licenses/fixture-bundle-mode.txt').write_text('local' if args.local else 'distribution')
+''')
                         shutil.copy(ROOT / 'LICENSE', root / 'LICENSE')
                         (root / 'APP_VERSION').write_text('2.15.37\n')
                         stage_notice_sources(ROOT, root, app_icons=True)
@@ -103,6 +131,8 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                         env = dict(os.environ, PATH=str(shim) + os.pathsep + os.environ['PATH'])
                         env.pop('CARGO_TARGET_DIR', None)
                         env.pop('CARGO_BUILD_TARGET', None)
+                        env.pop('SOUNDDESK_APPIMAGE_TOOLS', None)
+                        env.pop('SOUNDDESK_BUILD_FLATPAK', None)
                         if override == 'target_environment':
                             env['CARGO_BUILD_TARGET'] = 'aarch64-unknown-linux-gnu'
                         if override == 'environment':
@@ -165,13 +195,20 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                                     icon_path = f'hicolor/{size}x{size}/apps/org.daw.DAW.png'
                                     self.assertEqual(tar_member(archive, 'SoundDesk/share/icons/' + icon_path),
                                                      (ROOT / 'crates/ui/assets/app-icon' / icon_path).read_bytes())
-                                self.assertIn(b'GTK 4.8', tar_member(archive, 'SoundDesk/LINUX-REQUIREMENTS.txt'))
-                                executable = archive.getmember('SoundDesk/sounddesk')
+                                self.assertEqual(tar_member(archive, 'SoundDesk/LINUX-REQUIREMENTS.txt'),
+                                                 (ROOT / 'docs/development/linux-runtime.txt').read_bytes())
+                                executable = archive.getmember('SoundDesk/' + linux_binary)
                                 self.assertTrue(executable.isfile())
                                 self.assertEqual(executable.mode & 0o111, 0o111)
-                                data = tar_member(archive, 'SoundDesk/sounddesk')
+                                data = tar_member(archive, executable.name)
                                 manifest=json.loads(tar_member(archive, 'SoundDesk/source-manifest.json'))
+                                self.assertEqual(manifest.get('binary_path', 'sounddesk'), linux_binary)
                                 self.assertEqual(manifest['binary_sha256'],hashlib.sha256(data).hexdigest())
+                                if ubuntu_bundle:
+                                    self.assertEqual(tar_member(archive, 'SoundDesk/sounddesk'),
+                                                     (ROOT / 'tools/launch_ubuntu_sounddesk.sh').read_bytes())
+                                    self.assertEqual(tar_member(archive, 'SoundDesk/licenses/fixture-bundle-mode.txt'),
+                                                     b'distribution')
                                 source=tar_member(archive, 'SoundDesk/SoundDesk-source.zip')
                                 with zipfile.ZipFile(io.BytesIO(source)) as source_archive:
                                     self.assertEqual(source_archive.read('SoundDesk/APP_VERSION'), b'2.15.37\n')
@@ -219,7 +256,7 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                             with tarfile.open(default / 'SoundDesk-linux-x64.tar.gz') as archive:
                                 contents = {member.name.removeprefix('SoundDesk/'): tar_member(archive, member)
                                             for member in archive if member.isfile()}
-                            return contents['sounddesk'], contents
+                                return contents[linux_binary], contents
 
                         binary, contents = local_contents()
                         self.assertEqual(binary, b'unpublished')
@@ -236,6 +273,8 @@ if ('--sign' in sys.argv and os.environ.get('FAIL_APP_SIGN')) or ('--verify' in 
                         if platform == 'linux':
                             self.assertIn('share/icons/hicolor/scalable/apps/org.daw.DAW.svg', contents)
                             self.assertIn('LINUX-REQUIREMENTS.txt', contents)
+                        if ubuntu_bundle:
+                            self.assertEqual(contents['licenses/fixture-bundle-mode.txt'], b'local')
                         package('--local', profile)
                         previous = local_contents()
                         previous_archive = (default / 'SoundDesk-linux-x64.tar.gz').read_bytes() if platform == 'linux' else None
