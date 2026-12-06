@@ -27,9 +27,11 @@ and build directory sizes at several stages of the job.
 | --- | --- | --- |
 | Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
-| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz` and `SoundDesk-linux-x64.AppImage` |
+| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz`, `SoundDesk-linux-x64.AppImage`, and `SoundDesk-linux-x64.flatpak` |
 
-Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image, Linux tarball, and Linux AppImage upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. Both Linux packages include GTK and ALSA libraries for Ubuntu 24.04 Desktop. Before upload, the Linux build launches both packages under Xvfb in an Ubuntu 24.04 container with the bundled libraries' system copies removed. It launches the AppImage in extract-and-run mode. See the [Linux launch instructions](linux.md#run-the-tarball). Native desktop interaction and audio-device checks remain separate from CI.
+Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux packages upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo.
+
+The Linux tarball and AppImage include GTK and ALSA libraries for Ubuntu 24.04 Desktop. Before upload, the Linux build launches both packages under Xvfb in an Ubuntu 24.04 container with the bundled libraries' system copies removed. It launches the AppImage in extract-and-run mode. The Linux build also installs the Flatpak in a temporary user installation and runs the same launch check inside its sandbox. See the [Linux launch instructions](linux.md#run-the-tarball) and [Flatpak installation instructions](linux.md#install-the-flatpak). Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires

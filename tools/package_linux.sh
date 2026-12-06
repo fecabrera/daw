@@ -23,6 +23,10 @@ if [ -n "${SOUNDDESK_APPIMAGE_TOOLS:-}" ] && [ "$architecture" != x64 ]; then
   echo 'AppImage packaging currently requires an x64 build.' >&2
   exit 2
 fi
+if [ "${SOUNDDESK_BUILD_FLATPAK:-0}" = 1 ] && [ "$architecture" != x64 ]; then
+  echo 'Flatpak packaging currently requires an x64 build.' >&2
+  exit 2
+fi
 
 staging_directory="$(mktemp -d "$PWD/target/$profile/.daw-linux.XXXXXX")"
 trap 'rm -rf "$staging_directory"' EXIT
@@ -55,6 +59,11 @@ else
 fi
 tar -czf "$staging_directory/SoundDesk.tar.gz" -C "$staging_directory" SoundDesk
 
+if [ "${SOUNDDESK_BUILD_FLATPAK:-0}" = 1 ]; then
+  python3 -B tools/package_linux_flatpak.py "$package" "$executable" "$staging_directory/SoundDesk.flatpak"
+  test -s "$staging_directory/SoundDesk.flatpak"
+fi
+
 if [ -n "${SOUNDDESK_APPIMAGE_TOOLS:-}" ]; then
   appdir="$staging_directory/SoundDesk.AppDir"
   mv "$package" "$appdir"
@@ -82,5 +91,10 @@ printf '%s\n' "$artifact"
 if [ -n "${SOUNDDESK_APPIMAGE_TOOLS:-}" ]; then
   artifact="target/$profile/SoundDesk-linux-$architecture.AppImage"
   mv -f "$staging_directory/SoundDesk.AppImage" "$artifact"
+  printf '%s\n' "$artifact"
+fi
+if [ "${SOUNDDESK_BUILD_FLATPAK:-0}" = 1 ]; then
+  artifact="target/$profile/SoundDesk-linux-$architecture.flatpak"
+  mv -f "$staging_directory/SoundDesk.flatpak" "$artifact"
   printf '%s\n' "$artifact"
 fi

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>org.daw.DAW</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>SoundDesk</name>
+  <summary>Record, arrange, and mix music</summary>
+  <description>
+    <p>SoundDesk is a digital audio workstation for recording, editing, and mixing
+    audio and MIDI. Arrange clips on the timeline, edit notes and beats, and
+    export your mix.</p>
+  </description>
+  <developer id="io.github.fecabrera">
+    <name>SoundDesk contributors</name>
+  </developer>
+  <launchable type="desktop-id">org.daw.DAW.desktop</launchable>
+  <url type="homepage">https://github.com/fecabrera/daw</url>
+  <url type="bugtracker">https://github.com/fecabrera/daw/issues</url>
+  <content_rating type="oars-1.1"/>
+</component>

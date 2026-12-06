@@ -24,7 +24,7 @@ folder choosers use GTK and attach to that window.
 
 Download `SoundDesk-linux-x64.tar.gz` from the [GitHub Actions build](ci.md#download-packages),
 extract it, and run `SoundDesk/sounddesk`. Keep the extracted directory together.
-Both CI downloads include the GTK and ALSA runtime libraries and use the
+The tarball and AppImage include the GTK and ALSA runtime libraries and use the
 graphics drivers and desktop services that ship with Ubuntu 24.04 Desktop.
 A standard Ubuntu 24.04 Desktop installation needs no extra packages.
 
@@ -80,6 +80,34 @@ SOUNDDESK_APPIMAGE_TOOLS="$PWD/work/appimage" sh tools/package_linux.sh release 
 ```
 
 Find the AppImage beside the tarball in `target/release/`.
+
+## Install the Flatpak
+
+Download `SoundDesk-linux-x64.flatpak` from the [GitHub Actions build](ci.md#download-packages).
+With Flatpak installed, add Flathub for the GNOME runtime, then install and run
+SoundDesk.
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak install --user ./SoundDesk-linux-x64.flatpak
+flatpak run org.daw.DAW
+```
+
+The first installation downloads the GNOME 51 runtime if needed. SoundDesk
+keeps its Flatpak settings in `~/.var/app/org.daw.DAW`. It can access your home
+folder for projects, linked audio, and user-installed CLAP and VST3 plugins.
+It uses the desktop audio service for sound and MIDI access. The distribution
+source archive and license notices are under `/app/share/doc/sounddesk` inside
+the installed Flatpak.
+
+To build the bundle locally on Ubuntu 24.04 x64, install `flatpak` and
+`appstream` alongside the prerequisites for [local packaging](#package-a-local-tarball).
+
+```sh
+SOUNDDESK_BUILD_FLATPAK=1 sh tools/package_linux.sh release --local
+```
+
+Find the bundle at `target/release/SoundDesk-linux-x64.flatpak`.
 
 ## Distribution verification
 

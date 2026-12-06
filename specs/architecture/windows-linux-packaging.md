@@ -45,10 +45,24 @@ directory, a desktop entry and icon link, and the embedded runtime's notices
 and source materials under `licenses/appimage-runtime`. The setup script verifies the pinned tool, runtime, and source
 downloads by SHA-256.
 
-The Linux x64 build job uploads both formats separately. It runs the GTK smoke
-test for each package under Xvfb in an Ubuntu 24.04 container after removing the
+The Linux x64 build job uploads each format separately. It runs the GTK smoke
+test for the tarball and AppImage under Xvfb in an Ubuntu 24.04 container after removing the
 packages that provide the bundled runtime files. It uses extract-and-run for
 the AppImage.
+
+On x64, setting `SOUNDDESK_BUILD_FLATPAK=1` also produces
+`SoundDesk-linux-x64.flatpak`. The Flatpak uses the original native build at
+`/app/bin/sounddesk` and the GNOME 51 runtime from Flathub. Use
+`org.daw.DAW` for the application ID, desktop entry, metainfo, and icon.
+The distribution package reuses the same SoundDesk source archive and writes
+a receipt for the executable inside the Flatpak. Keep both with the project
+license, dependency notices, and version marker under `/app/share/doc/sounddesk`.
+
+The Flatpak allows Wayland, X11 fallback, graphics acceleration, audio and MIDI
+through the PulseAudio permission, and home folder access for existing projects,
+linked audio and user plugins. File selection can use the desktop portal.
+Before upload, Linux CI installs the bundle and its runtime in a temporary
+user installation and runs the GTK smoke test inside the Flatpak sandbox.
 
 ## Windows inputs and outputs
 

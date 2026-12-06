@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Package SoundDesk for Linux x64 as a single-file AppImage alongside the
   existing tarball. Both GitHub Actions downloads include GTK and ALSA
   libraries and run on Ubuntu 24.04 Desktop without extra packages.
+- Add a Linux x64 Flatpak bundle for SoundDesk to GitHub Actions builds.
 
 ### Changed
 

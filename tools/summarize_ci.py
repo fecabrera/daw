@@ -23,12 +23,14 @@ def main():
         "windows_package": "Windows build and package",
         "macos_package": "macOS build and package",
         "appimage_setup": "Linux package tools and sources",
-        "linux_package": "Linux tarball and AppImage packaging",
+        "linux_package": "Linux tarball, AppImage, and Flatpak packaging",
         "linux_package_smoke": "Ubuntu tarball and AppImage launch",
         "windows_artifact": "Windows artifact upload",
         "macos_artifact": "macOS artifact upload",
         "linux_artifact": "Linux tarball artifact upload",
         "appimage_artifact": "Linux AppImage artifact upload",
+        "flatpak_smoke": "Flatpak install and launch",
+        "flatpak_artifact": "Linux Flatpak artifact upload",
         "plugin_packaging_tests": "Plugin packaging tests",
         "plugin_build": "Plugin release build",
         "plugin_tests": "Native plugin tests",
@@ -54,6 +56,7 @@ def main():
         'macos_artifact': 'macOS disk image',
         'linux_artifact': 'Linux tarball',
         'appimage_artifact': 'Linux AppImage',
+        'flatpak_artifact': 'Linux Flatpak',
     }
     for step, package in downloads.items():
         url = steps.get(step, {}).get('outputs', {}).get('artifact-url')

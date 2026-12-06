@@ -259,16 +259,17 @@ jobs:
           bash tools/capture_ci_log.sh work/ci-logs/appimage-setup.log \
             sudo apt-get update
           bash tools/capture_ci_log.sh --append work/ci-logs/appimage-setup.log \
-            sudo apt-get install -y desktop-file-utils patchelf \
+            sudo apt-get install -y appstream desktop-file-utils flatpak patchelf \
               libasound2t64 libasound2-data libepoxy0 libgraphene-1.0-0 libgtk-4-1 libgtk-4-common
           bash tools/capture_ci_log.sh --append work/ci-logs/appimage-setup.log \
             sh tools/setup_linux_appimage.sh "$RUNNER_TEMP/appimage"
 
-      - name: Package Linux tarball and AppImage
+      - name: Package Linux tarball, AppImage, and Flatpak
         id: linux_package
         if: runner.os == 'Linux'
         run: |
           export SOUNDDESK_APPIMAGE_TOOLS="$RUNNER_TEMP/appimage"
+          export SOUNDDESK_BUILD_FLATPAK=1
           bash tools/capture_ci_log.sh work/ci-logs/package.log sh tools/package_linux.sh release
 
       - name: Upload Windows executable and licenses
@@ -291,7 +292,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Check both Linux packages on Ubuntu
+      - name: Check the tarball and AppImage on Ubuntu
         id: linux_package_smoke
         if: runner.os == 'Linux'
         run: |
@@ -317,6 +318,23 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: target/release/SoundDesk-linux-x64.AppImage
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Install and check Linux Flatpak
+        id: flatpak_smoke
+        if: runner.os == 'Linux'
+        run: |
+          bash tools/capture_ci_log.sh work/ci-logs/flatpak-smoke.log \
+            dbus-run-session -- sh tools/check_linux_flatpak.sh target/release/SoundDesk-linux-x64.flatpak
+
+      - name: Upload Linux Flatpak
+        id: flatpak_artifact
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/release/SoundDesk-linux-x64.flatpak
           archive: false
           if-no-files-found: error
           retention-days: 14

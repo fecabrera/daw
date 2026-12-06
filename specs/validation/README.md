@@ -9,11 +9,29 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
-| Desktop releases | [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Linux Flatpak packaging, 2026-12-06
+
+- An Ubuntu 24.04 x64 packaging fixture used the native release executable to
+  produce the tarball, AppImage, and Flatpak together. Flatpak exported the
+  desktop entry and PNG icons. AppStream metadata validation passed.
+- In Ubuntu 24.04, `tools/check_linux_flatpak.sh` started with an empty user
+  installation. It downloaded the GNOME 51 runtime and its extensions from
+  Flathub, installed the bundle, and passed the GTK smoke test inside the
+  Flatpak sandbox under Xvfb.
+- A distribution fixture verified the source archive, license notices, and
+  hashes in the Flatpak receipt. The six source packaging tests passed,
+  including relative paths to executables outside the receipt directory.
+- Shell and workflow syntax, the CI summary download link, and
+  `git diff --check` passed.
+
+The hosted GitHub Actions run and native Wayland, audio, MIDI, and external
+plugin acceptance remain unverified.
 
 ## Bundled Ubuntu runtime, 2026-12-06
 
