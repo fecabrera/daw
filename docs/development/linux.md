@@ -20,6 +20,14 @@ The Linux desktop uses GTK with OpenGL 3.3. Under **Settings > Appearance > Titl
 Application Settings opens in a separate GTK window. Its model and plugin
 folder choosers use GTK and attach to that window.
 
+## Run the tarball
+
+Download `SoundDesk-linux-x64.tar.gz` from the [GitHub Actions build](ci.md#download-packages),
+extract it, and run `SoundDesk/sounddesk`. Keep the extracted directory together.
+Both CI downloads include the GTK and ALSA runtime libraries and use the
+graphics drivers and desktop services that ship with Ubuntu 24.04 Desktop.
+A standard Ubuntu 24.04 Desktop installation needs no extra packages.
+
 ## Package a local tarball
 
 Create a local portable tarball from the current files without committing:
@@ -38,13 +46,40 @@ notice and manifest and are for local development. For distribution, omit
 The archive is `target/<profile>/SoundDesk-linux-x64.tar.gz` on x64 or
 `SoundDesk-linux-arm64.tar.gz` on ARM64. Both modes use the same output path and replace
 it only after packaging succeeds. Extract it and run `SoundDesk/sounddesk`. Keep
-`SoundDesk/LICENSE.txt` and `SoundDesk/licenses` with the executable. The archive preserves
-executable permissions and includes the same dependency notices as the other
-packages. It does not bundle system libraries: the destination needs compatible
-C/C++ runtime, GTK 4.8 or newer, OpenGL 3.3, ALSA, and the D-Bus client library
-and XDG Desktop Portal for file dialogs.
+the extracted directory together. The archive preserves executable permissions
+and includes dependency notices.
+
+On Ubuntu 24.04, install `patchelf` and the build prerequisites before packaging.
+For distribution builds, enable the corresponding Ubuntu source repositories
+(`deb-src`) so the packager can download the source that matches each bundled
+library. Builds on other Linux distributions use their host's GTK and ALSA.
 
 The archive includes `VERSION.txt` beside `sounddesk`.
+
+## Run the AppImage
+
+Download `SoundDesk-linux-x64.AppImage` from the [GitHub Actions build](ci.md#download-packages).
+Mark the file executable and launch it from your file manager or terminal.
+
+```sh
+chmod +x SoundDesk-linux-x64.AppImage
+./SoundDesk-linux-x64.AppImage
+```
+
+The AppImage contains the SoundDesk executable, icons, licenses, and distribution
+source archive. It includes the same runtime libraries as the tarball. If FUSE is
+unavailable, run `./SoundDesk-linux-x64.AppImage --appimage-extract-and-run`.
+
+To build both packages locally on x64, install `desktop-file-utils`. Download
+the pinned AppImage tools to a directory of your choice and pass its absolute
+path to the packager.
+
+```sh
+sh tools/setup_linux_appimage.sh "$PWD/work/appimage"
+SOUNDDESK_APPIMAGE_TOOLS="$PWD/work/appimage" sh tools/package_linux.sh release --local
+```
+
+Find the AppImage beside the tarball in `target/release/`.
 
 ## Distribution verification
 
@@ -54,6 +89,8 @@ a clean committed tracked tree. Keep `SOURCE-ACCESS.txt`, `source-manifest.json`
 and `SoundDesk-source.zip` with the binary and licenses. See the linked source guide
 for their locations in macOS packages. The source archive includes tracked repository demo
 fixtures, but excludes untracked user data and build caches.
+The Ubuntu packages also keep the bundled libraries' versions, licenses, and
+matching source files under `licenses/ubuntu-runtime`.
 
 ## Application launcher
 
@@ -63,13 +100,13 @@ run these commands from the extracted `SoundDesk` directory to install for your 
 
 ```sh
 mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications" "$HOME/.local/share/icons"
-cp sounddesk "$HOME/.local/bin/"
+ln -sfn "$PWD/sounddesk" "$HOME/.local/bin/sounddesk"
 cp share/applications/org.daw.DAW.desktop "$HOME/.local/share/applications/"
 cp -R share/icons/hicolor "$HOME/.local/share/icons/"
 ```
 
 Ensure `$HOME/.local/bin` is on your command search path. Keep the extracted
-package and its source and license materials. The running app embeds its window
+package at the same path as long as you use the launcher. The running app embeds its window
 icon; desktop-shell launcher integration requires the installed desktop entry
 and icons. Some desktops refresh their launcher cache only after signing in again.
 

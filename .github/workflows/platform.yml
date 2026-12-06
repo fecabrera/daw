@@ -239,11 +239,36 @@ jobs:
           mkdir -p work/ci-logs
           bash tools/capture_ci_log.sh work/ci-logs/package.log sh tools/package_macos_dmg.sh release
 
-      - name: Package Linux tarball
+      - name: Set up Linux packaging tools and Ubuntu source packages
+        id: appimage_setup
+        if: runner.os == 'Linux'
+        run: |
+          sudo tee /etc/apt/sources.list.d/sounddesk-runtime.sources > /dev/null <<'SOURCES'
+          Types: deb-src
+          URIs: https://archive.ubuntu.com/ubuntu/
+          Suites: noble noble-updates
+          Components: main universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+
+          Types: deb-src
+          URIs: https://security.ubuntu.com/ubuntu/
+          Suites: noble-security
+          Components: main universe
+          Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+          SOURCES
+          bash tools/capture_ci_log.sh work/ci-logs/appimage-setup.log \
+            sudo apt-get update
+          bash tools/capture_ci_log.sh --append work/ci-logs/appimage-setup.log \
+            sudo apt-get install -y desktop-file-utils patchelf \
+              libasound2t64 libasound2-data libepoxy0 libgraphene-1.0-0 libgtk-4-1 libgtk-4-common
+          bash tools/capture_ci_log.sh --append work/ci-logs/appimage-setup.log \
+            sh tools/setup_linux_appimage.sh "$RUNNER_TEMP/appimage"
+
+      - name: Package Linux tarball and AppImage
         id: linux_package
         if: runner.os == 'Linux'
         run: |
-          mkdir -p work/ci-logs
+          export SOUNDDESK_APPIMAGE_TOOLS="$RUNNER_TEMP/appimage"
           bash tools/capture_ci_log.sh work/ci-logs/package.log sh tools/package_linux.sh release
 
       - name: Upload Windows executable and licenses
@@ -266,12 +291,32 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Check both Linux packages on Ubuntu
+        id: linux_package_smoke
+        if: runner.os == 'Linux'
+        run: |
+          bash tools/capture_ci_log.sh work/ci-logs/linux-package-smoke.log \
+            docker run --rm \
+              --mount "type=bind,source=$PWD/target/release,target=/packages,readonly" \
+              --mount "type=bind,source=$PWD/tools/check_ubuntu_packages.sh,target=/check-packages,readonly" \
+              ubuntu:24.04 sh /check-packages
+
       - name: Upload Linux tarball
         id: linux_artifact
         if: runner.os == 'Linux'
         uses: actions/upload-artifact@v7
         with:
           path: target/release/SoundDesk-linux-x64.tar.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Linux AppImage
+        id: appimage_artifact
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/release/SoundDesk-linux-x64.AppImage
           archive: false
           if-no-files-found: error
           retention-days: 14

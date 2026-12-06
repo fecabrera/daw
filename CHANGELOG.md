@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Package SoundDesk for Linux x64 as a single-file AppImage alongside the
+  existing tarball. Both GitHub Actions downloads include GTK and ALSA
+  libraries and run on Ubuntu 24.04 Desktop without extra packages.
+
 ### Changed
 
 - Use theme colors for the MIDI editor's piano keys and octave labels. Stock

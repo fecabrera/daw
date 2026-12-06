@@ -22,10 +22,13 @@ def main():
         "cli": "Headless CLI",
         "windows_package": "Windows build and package",
         "macos_package": "macOS build and package",
-        "linux_package": "Linux build and package",
+        "appimage_setup": "Linux package tools and sources",
+        "linux_package": "Linux tarball and AppImage packaging",
+        "linux_package_smoke": "Ubuntu tarball and AppImage launch",
         "windows_artifact": "Windows artifact upload",
         "macos_artifact": "macOS artifact upload",
-        "linux_artifact": "Linux artifact upload",
+        "linux_artifact": "Linux tarball artifact upload",
+        "appimage_artifact": "Linux AppImage artifact upload",
         "plugin_packaging_tests": "Plugin packaging tests",
         "plugin_build": "Plugin release build",
         "plugin_tests": "Native plugin tests",
@@ -46,10 +49,16 @@ def main():
     artifact_url = steps.get("logs", {}).get("outputs", {}).get("artifact-url")
     if artifact_url:
         lines.extend(["", f"[Download command logs]({artifact_url})"])
-    for step in ('windows_artifact', 'macos_artifact', 'linux_artifact'):
+    downloads = {
+        'windows_artifact': 'Windows ZIP',
+        'macos_artifact': 'macOS disk image',
+        'linux_artifact': 'Linux tarball',
+        'appimage_artifact': 'Linux AppImage',
+    }
+    for step, package in downloads.items():
         url = steps.get(step, {}).get('outputs', {}).get('artifact-url')
         if url:
-            lines.extend(['', f'[Download desktop binary and corresponding source]({url})',
+            lines.extend(['', f'[Download {package} with corresponding source]({url})',
                           'The package includes SOURCE-ACCESS.txt and SoundDesk-source.zip; macOS keeps them in SoundDesk.app/Contents/Resources.'])
     lines.extend(["", f"Raw runner logs: `gh run view {os.environ.get('GITHUB_RUN_ID', 'RUN_ID')} --log`."])
 

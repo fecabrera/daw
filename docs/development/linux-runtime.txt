@@ -1,8 +1,10 @@
 SoundDesk for Linux
 
-Requires GTK 4.8 or newer, desktop OpenGL 3.3, ALSA, and a compatible C/C++
-runtime. File dialogs use an XDG Desktop Portal service and libdbus-1.so.3.
-Install these system libraries separately. Run ./daw-desktop from this directory.
+Run ./sounddesk from this directory. Keep the extracted files together.
+Packages built on Ubuntu 24.04 include GTK and ALSA libraries. A standard
+Ubuntu 24.04 Desktop installation supplies the remaining graphics, C/C++
+runtime, D-Bus, and XDG Desktop Portal services. Packages built on other
+Linux distributions use the host GTK and ALSA libraries.
 
 Settings > Appearance > Titlebar selects Custom or Native. Custom places real
 GTK window buttons alongside the app controls. Native uses a regular titlebar.

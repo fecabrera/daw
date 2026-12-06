@@ -27,9 +27,9 @@ and build directory sizes at several stages of the job.
 | --- | --- | --- |
 | Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` |
-| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz` |
+| Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz` and `SoundDesk-linux-x64.AppImage` |
 
-Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image and Linux tarball upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. The Linux package targets Ubuntu 24.04 and compatible systems. Linux CI runs the GTK titlebar switch smoke test under Xvfb. Native desktop interaction and audio-device checks remain separate from CI.
+Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The disk image, Linux tarball, and Linux AppImage upload directly as files. The macOS app is ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. Both Linux packages include GTK and ALSA libraries for Ubuntu 24.04 Desktop. Before upload, the Linux build launches both packages under Xvfb in an Ubuntu 24.04 container with the bundled libraries' system copies removed. It launches the AppImage in extract-and-run mode. See the [Linux launch instructions](linux.md#run-the-tarball). Native desktop interaction and audio-device checks remain separate from CI.
 
 Desktop downloads also contain the exact [corresponding source and relinking
 materials](README.md#corresponding-source-in-desktop-packages). Packaging requires
@@ -44,7 +44,8 @@ fixtures, but excludes untracked user data and build caches.
 
 Open **Actions > [Draft release](../../.github/workflows/draft-release.yml) > Run workflow**. Enter the numeric run ID
 from a completed, successful **Test and build** run in the same repository.
-Select a push or manual build whose three desktop downloads are still available.
+Select a push or manual build whose Windows ZIP, macOS disk image, and Linux
+tarball are still available.
 
 ```sh
 gh workflow run draft-release.yml -f run_id=123456789

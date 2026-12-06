@@ -22,6 +22,34 @@ and target settings and validates the native executable. Both modes produce
 `SoundDesk-linux-<arch>.tar.gz`, with `SoundDesk/sounddesk`, runtime requirements,
 the SoundDesk desktop entry, and hicolor icons. The desktop ID stays stable.
 
+Ubuntu 24.04 packages copy the native GTK, Graphene, Epoxy and ALSA shared
+libraries into `lib/` and copy the GTK schemas and ALSA data into `share/`. The
+root `sounddesk` launcher preserves arguments and the working directory. It
+resolves symbolic links to find those resources and executes
+`libexec/sounddesk`. The ELF runtime search path resolves direct and indirect
+packaged libraries, including when the app launches its own embedded plugin
+scanner. The source receipt hashes `libexec/sounddesk`. Other Linux build hosts
+retain the native binary at `sounddesk`.
+
+Keep the package versions and Ubuntu copyright files under
+`licenses/ubuntu-runtime`. Distribution builds also include each exact Ubuntu
+source package from signed APT source indexes. The host supplies the loader,
+C/C++ runtime, remaining Ubuntu desktop libraries, graphics drivers, D-Bus and
+desktop services. The shipped launcher never installs system packages.
+
+On x64, setting `SOUNDDESK_APPIMAGE_TOOLS` to the directory prepared by
+`tools/setup_linux_appimage.sh` also produces `SoundDesk-linux-x64.AppImage`.
+Both formats use the same executable and staged SoundDesk files. The AppImage
+adds a root launcher that forwards arguments and preserves the working
+directory, a desktop entry and icon link, and the embedded runtime's notices
+and source materials under `licenses/appimage-runtime`. The setup script verifies the pinned tool, runtime, and source
+downloads by SHA-256.
+
+The Linux x64 build job uploads both formats separately. It runs the GTK smoke
+test for each package under Xvfb in an Ubuntu 24.04 container after removing the
+packages that provide the bundled runtime files. It uses extract-and-run for
+the AppImage.
+
 ## Windows inputs and outputs
 
 Windows accepts `tools/package_windows.ps1 [debug|release] --local` and the
