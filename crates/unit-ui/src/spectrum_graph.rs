@@ -4,8 +4,9 @@ use daw_unit_core::{SpectrumCache, SpectrumMeter, SpectrumReading};
 use egui::{Id, Rect, Stroke, Ui, Vec2};
 pub const WIDTH: f32 = 3.0 * layout::UNIT_STRIP_WIDTH;
 pub(crate) const CURVE_STROKE_WIDTH: f32 = 1.5;
-pub(crate) const EXPANDED_PLOT_INSET: Vec2 = Vec2::new(24.0, 17.0);
-pub(crate) const COMPACT_PLOT_INSET: Vec2 = Vec2::new(9.0, 4.0);
+const EXPANDED_PLOT_INSET: Vec2 = Vec2::new(24.0, 17.0);
+const COMPACT_PLOT_INSET: Vec2 = Vec2::new(9.0, 4.0);
+const FOOTER_GAP: f32 = 6.0;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Presentation {
@@ -25,16 +26,40 @@ impl Presentation {
 }
 
 pub(crate) fn chart(ui: &mut Ui, height: f32, compact: bool) -> Rect {
-    let height = if compact {
-        height
+    if compact {
+        ui.allocate_exact_size(
+            Vec2::new(ui.available_width(), height),
+            egui::Sense::hover(),
+        )
+        .0
     } else {
-        3.0 * crate::knobs::CHOICE_SIZE + 2.0 * f32::from(theme::TOOLBAR_PADDING)
-    };
-    ui.allocate_exact_size(
-        Vec2::new(ui.available_width(), height),
+        allocate_expanded_chart(ui, expanded_content_height(height)).0
+    }
+}
+
+pub(crate) fn expanded_content_height(strip_height: f32) -> f32 {
+    strip_height - layout::COMPACT_BUTTON_SIZE - FOOTER_GAP
+}
+
+pub(crate) fn allocate_expanded_chart(ui: &mut Ui, height: f32) -> (Rect, egui::Response) {
+    let spacing = ui.spacing().item_spacing.y;
+    ui.spacing_mut().item_spacing.y = FOOTER_GAP;
+    let chart = ui.allocate_exact_size(
+        Vec2::new(ui.available_width(), height.max(0.0)),
         egui::Sense::hover(),
-    )
-    .0
+    );
+    ui.spacing_mut().item_spacing.y = spacing;
+    chart
+}
+
+pub(crate) fn plot_rect(chart: Rect, compact: bool) -> Rect {
+    if compact {
+        chart.shrink2(COMPACT_PLOT_INSET)
+    } else {
+        let mut plot = chart.shrink2(EXPANDED_PLOT_INSET);
+        plot.max.y -= 2.0;
+        plot
+    }
 }
 
 pub fn frequency_x(plot: Rect, hz: f32) -> f32 {
@@ -57,11 +82,7 @@ pub(crate) fn surface(ui: &Ui, chart: Rect) -> (egui::Painter, Stroke) {
     (p, grid)
 }
 pub(crate) fn axes(ui: &Ui, chart: Rect, range: (f32, f32), ticks: &[f32], compact: bool) -> Rect {
-    let plot = chart.shrink2(if compact {
-        COMPACT_PLOT_INSET
-    } else {
-        EXPANDED_PLOT_INSET
-    });
+    let plot = plot_rect(chart, compact);
     let palette = theme::palette(ui.ctx());
     let (p, grid) = surface(ui, chart);
     let font = egui::FontId::proportional(9.0);

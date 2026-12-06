@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Give the waveform more vertical space in Sampler and Granulizer. Draw the
   beat grid behind the waveform so the peaks stay visible, and place the
   **Choose sample…** button near the bottom of empty previews.
+- Align the plot surfaces and footer spacing in Envelope, Amplitude Envelope,
+  both EQs, Compressor, Expander, Multiband Compressor, Transient Shaper, and
+  Loudness Meter. Keep the envelope stage labels evenly spaced as the curve
+  changes, and give Loudness History its own plot background.
 
 ## [0.1.1] - 2026-12-04
 

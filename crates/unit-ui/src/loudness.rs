@@ -1,5 +1,5 @@
 //! Shared built-in and standalone analyzer body. History selection is view state.
-use crate::{control_capture, layout as panels, menus::Dropdown, meters, rows};
+use crate::{control_capture, layout as panels, menus::Dropdown, meters, rows, spectrum_graph};
 
 use daw_unit_core::{
     LOUDNESS_HISTORY, LOUDNESS_SCALARS, LoudnessMeter, LoudnessSettings as Settings,
@@ -94,7 +94,7 @@ fn readout(ui: &mut Ui, label: &str, value: f32, unit: &str, enabled: bool) {
         );
     });
 }
-fn history(ui: &mut Ui, settings: &Settings, values: &[f32]) {
+fn history(ui: &mut Ui, settings: &Settings, values: &[f32], strip_height: f32) {
     let id = ui.id().with("history-metric");
     let mut metric = ui.data_mut(|d| d.get_temp::<u8>(id).unwrap_or(0));
     let selector_top = ui.cursor().min.y;
@@ -116,24 +116,22 @@ fn history(ui: &mut Ui, settings: &Settings, values: &[f32]) {
             ui.selectable_value(&mut metric, 1, "Short term");
         });
     ui.data_mut(|d| d.insert_temp(id, metric));
-    let padding = f32::from(crate::theme::TOOLBAR_PADDING);
-    let height =
-        3.0 * crate::knobs::CHOICE_SIZE + 2.0 * padding - (ui.cursor().min.y - selector_top);
-    let (graph, response) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::hover(),
-    );
-    let plot = graph.shrink2(egui::vec2(4.0, 12.0));
+    let selector_height = ui.cursor().min.y - selector_top;
+    let height = spectrum_graph::expanded_content_height(strip_height) - selector_height;
+    let (graph, response) = spectrum_graph::allocate_expanded_chart(ui, height);
+    let (painter, _) = spectrum_graph::surface(ui, graph);
+    let mut plot = graph.shrink2(egui::vec2(4.0, 12.0));
+    plot.max.y -= 2.0;
     let palette = crate::theme::palette(ui.ctx());
     let y = |value: f32| egui::remap_clamp(value, -60.0..=0.0, plot.bottom()..=plot.top());
     let font = egui::FontId::proportional(9.0);
     for tick in [-48.0, -24.0, 0.0] {
-        ui.painter().hline(
+        painter.hline(
             plot.x_range(),
             y(tick),
             egui::Stroke::new(0.5, palette.secondary.gamma_multiply(0.25)),
         );
-        ui.painter().text(
+        painter.text(
             egui::pos2(plot.left(), y(tick)),
             egui::Align2::LEFT_BOTTOM,
             format!("{tick:.0}"),
@@ -143,7 +141,7 @@ fn history(ui: &mut Ui, settings: &Settings, values: &[f32]) {
     }
     if settings.enabled {
         if let Some(target) = settings.target_lufs() {
-            ui.painter().hline(
+            painter.hline(
                 plot.x_range(),
                 y(target),
                 egui::Stroke::new(1.0, palette.secondary),
@@ -154,7 +152,7 @@ fn history(ui: &mut Ui, settings: &Settings, values: &[f32]) {
         let x = |i| plot.left() + i as f32 / (LOUDNESS_HISTORY - 1) as f32 * plot.width();
         for i in 1..LOUDNESS_HISTORY {
             if history[i - 1].is_finite() && history[i].is_finite() && values[12] > 0.0 {
-                ui.painter().line_segment(
+                painter.line_segment(
                     [
                         egui::pos2(x(i - 1), y(history[i - 1])),
                         egui::pos2(x(i), y(history[i])),
@@ -164,14 +162,14 @@ fn history(ui: &mut Ui, settings: &Settings, values: &[f32]) {
             }
         }
     }
-    ui.painter().text(
+    painter.text(
         graph.left_bottom(),
         egui::Align2::LEFT_BOTTOM,
         "−3 min",
         font.clone(),
         palette.secondary,
     );
-    ui.painter().text(
+    painter.text(
         graph.right_bottom(),
         egui::Align2::RIGHT_BOTTOM,
         "Now",
@@ -298,7 +296,7 @@ pub fn show(
                 |ui| {
                     if !compact {
                         if strip == 5 {
-                            history(ui, settings, &values);
+                            history(ui, settings, &values, height);
                         } else {
                             for row in 0..3 {
                                 ui.allocate_ui_with_layout(

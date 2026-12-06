@@ -6,6 +6,7 @@ const MIN_TIMED_WIDTH: f32 = 0.045;
 const SUSTAIN_WIDTH: f32 = 0.20;
 const SAMPLES_PER_STAGE: usize = 25;
 const CURVE_HANDLE_RADIUS: f32 = 2.75;
+const STAGE_LABEL_GAP: f32 = 41.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Handle {
@@ -195,11 +196,7 @@ pub fn show(
             let chart = spectrum_graph::chart(ui, height, compact);
             if ui.is_rect_visible(chart) {
                 let (painter, grid) = spectrum_graph::surface(ui, chart);
-                let plot = chart.shrink2(if compact {
-                    spectrum_graph::COMPACT_PLOT_INSET
-                } else {
-                    spectrum_graph::EXPANDED_PLOT_INSET
-                });
+                let plot = spectrum_graph::plot_rect(chart, compact);
                 let mut selected = None;
                 if !compact {
                     let mut nodes = handles(plot, *settings).peekable();
@@ -311,14 +308,16 @@ pub fn show(
                             labels,
                         );
                     }
-                    for (stage, label) in ["A", "D", "S", "R"].into_iter().enumerate() {
-                        painter.text(
-                            stage_point(stage, 0.5, 0.0) + Vec2::new(0.0, 4.0),
-                            Align2::CENTER_TOP,
+                    let mut label_pos = plot.left_bottom() + Vec2::new(-4.0, 4.0);
+                    for label in ["A", "D", "S", "R"] {
+                        let rect = painter.text(
+                            label_pos,
+                            Align2::LEFT_TOP,
                             label,
                             FontId::proportional(9.0),
                             labels,
                         );
+                        label_pos.x = rect.right() + STAGE_LABEL_GAP;
                     }
                 }
                 let mut points = Vec::with_capacity(4 * SAMPLES_PER_STAGE);
@@ -398,6 +397,62 @@ pub fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_plot_reserves_footer_gap_and_keeps_stage_labels_evenly_spaced() {
+        let ctx = egui::Context::default();
+        crate::fonts::configure(&ctx);
+        let mut settings = EnvelopeSettings::default();
+        let mut previous_labels = None;
+        for attack_ms in [5.0, 2500.0] {
+            settings.attack.time_ms = attack_ms;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.spacing_mut().item_spacing.y = 8.0;
+                show(
+                    ui,
+                    (false, layout::unit_control_height()),
+                    &mut settings,
+                    true,
+                    None,
+                );
+            });
+            output.textures_delta.clear();
+            let surface = output
+                .shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    Shape::Rect(rect) if rect.rect.width() == 250.0 => Some(rect.rect),
+                    _ => None,
+                })
+                .expect("plot surface");
+            assert_eq!(surface.height(), 174.0);
+            let plot = spectrum_graph::plot_rect(surface, false);
+            assert_eq!(plot.size(), Vec2::new(202.0, 138.0));
+            let mut labels = Vec::new();
+            let mut footer = None;
+            for shape in output.shapes {
+                if let Shape::Text(text) = shape.shape {
+                    match text.galley.text() {
+                        "A" | "D" | "S" | "R" => {
+                            labels.push(text.galley.rect.translate(text.pos.to_vec2()))
+                        }
+                        "Shape" => footer = Some(text.galley.rect.translate(text.pos.to_vec2())),
+                        _ => {}
+                    }
+                }
+            }
+            assert_eq!(labels.len(), 4);
+            for pair in labels.windows(2) {
+                assert!((pair[1].left() - pair[0].right() - STAGE_LABEL_GAP).abs() <= 0.5);
+            }
+            assert!(labels.iter().all(|label| surface.contains_rect(*label)));
+            let footer = footer.expect("Shape footer");
+            assert!((footer.center().y - surface.bottom() - 15.0).abs() <= 1.0);
+            if let Some(previous) = previous_labels.replace(labels) {
+                assert_eq!(previous_labels.as_ref(), Some(&previous));
+            }
+        }
+    }
 
     fn button(pos: Pos2, pressed: bool) -> egui::Event {
         egui::Event::PointerButton {

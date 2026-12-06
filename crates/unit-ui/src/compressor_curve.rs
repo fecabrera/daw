@@ -193,19 +193,16 @@ pub fn show_with_direction(
             egui::UiBuilder::new(),
             |ui| {
                 let chart = spectrum_graph::chart(ui, height, compact);
-                let plot = if compact {
-                    chart.shrink2(spectrum_graph::COMPACT_PLOT_INSET)
-                } else {
-                    let mut plot = chart.shrink2(spectrum_graph::EXPANDED_PLOT_INSET);
+                let mut plot = spectrum_graph::plot_rect(chart, compact);
+                if !compact {
                     plot.max.x -= 24.0;
-                    plot
-                };
+                }
                 bounds.plot = plot;
                 let (p, grid) = spectrum_graph::surface(ui, chart);
                 if !compact {
                     bounds.reduction_meter = Rect::from_x_y_ranges(
                         chart.right() - 28.0..=chart.right(),
-                        chart.y_range(),
+                        chart.top()..=plot.bottom() + (plot.top() - chart.top()),
                     );
                     meters::gain_reduction_vertical(
                         ui,

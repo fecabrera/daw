@@ -13,7 +13,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
-| EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+| EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Shared unit plot layout, 2026-12-06
+
+All 91 `daw-unit-ui` release tests passed. The envelope render regression
+checks the 174-point surface, the reserved footer space, and the stage label
+spacing across different attack times. Existing UI tests cover graph edits,
+compact layouts, gain preview axes, and footer alignment. Formatting and
+strict workspace Clippy passed.
+
+The debug workspace suite passed 3,962 tests and doctests with 25 ignored
+and 22 native Audio Unit tests excluded. It ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+The release workspace suite passed the same 3,962 tests and doctests with the
+same exclusions. It added `--release` and used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Paper checks measured 104 plots in both themes, including full unit states,
+isolated strips, and isolated plots. Native macOS visual checks covered all
+nine affected units in Light and Dark in a scratch project. The rebuilt app
+passed signature verification. Standalone native plugin windows were outside
+the visual check.
 
 ## Sampler and Granulizer preview layout, 2026-12-06
 
