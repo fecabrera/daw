@@ -17,6 +17,9 @@ enum Role {
     Secondary,
     Grid,
     GridSubdivision,
+    PianoWhiteKey,
+    PianoBlackKey,
+    PianoKeyLabel,
 }
 
 impl Role {
@@ -33,6 +36,9 @@ impl Role {
             Self::Secondary => &mut palette.secondary,
             Self::Grid => &mut palette.grid,
             Self::GridSubdivision => &mut palette.grid_subdivision,
+            Self::PianoWhiteKey => &mut palette.piano_white_key,
+            Self::PianoBlackKey => &mut palette.piano_black_key,
+            Self::PianoKeyLabel => &mut palette.piano_key_label,
         }
     }
 }

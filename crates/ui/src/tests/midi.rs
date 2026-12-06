@@ -4411,7 +4411,10 @@ fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
             })
             .unwrap_or_else(|| panic!("missing gray {gray} key at {bounds:?}"))
     };
-    assert!(key(white, 218) < key(black, 33));
+    let palette = theme::palette(&ctx);
+    let white_fill = palette.piano_white_key.r();
+    let black_fill = palette.piano_black_key.r();
+    assert!(key(white, white_fill) < key(black, black_fill));
     let labels = shapes
         .iter()
         .filter_map(|shape| match &shape.shape {
@@ -4427,7 +4430,7 @@ fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
     assert!(labels.contains(&"C4"));
     assert!(!labels.contains(&"D4"));
 
-    for (bounds, resting, darker) in [(white, 218, true), (black, 33, false)] {
+    for (bounds, resting, darker) in [(white, white_fill, true), (black, black_fill, false)] {
         let point = Pos2::new(bounds.right() - 8.0, bounds.bottom() - 5.0);
         let fill = |shapes: &[egui::epaint::ClippedShape]| {
             shapes
@@ -7764,7 +7767,10 @@ fn root_off_disables_scale_controls_and_selecting_a_root_enables_them() {
 
 #[test]
 fn scale_selection_dims_outside_keys_and_notes_in_both_themes_without_retuning() {
-    for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
+    for (color_theme, white, black) in [
+        (settings::ColorTheme::Dark, 218, 26),
+        (settings::ColorTheme::Light, 253, 33),
+    ] {
         let (mut app, track, clip, in_scale) = fixture();
         let mut content = pattern(&app).clone();
         let outside = MidiNote {
@@ -7819,8 +7825,8 @@ fn scale_selection_dims_outside_keys_and_notes_in_both_themes_without_retuning()
             let grid = app.midi_editor.grid_bounds;
             let key_left = app.midi_editor.content.bounds.left() - track_overview::LABEL_WIDTH;
             for (pitch, width, normal, dimmed) in [
-                (60, track_overview::LABEL_WIDTH, 218, 155),
-                (61, track_overview::LABEL_WIDTH / 2.0, 33, 68),
+                (60, track_overview::LABEL_WIDTH, white, 155),
+                (61, track_overview::LABEL_WIDTH / 2.0, black, 68),
             ] {
                 let key_center = Pos2::new(
                     key_left + width / 2.0,

@@ -14,6 +14,9 @@
     "time_unit": "#55595E",
     "secondary": "#606469",
     "grid": "#D0D2D5",
-    "grid_subdivision": "#DDDFE1"
+    "grid_subdivision": "#DDDFE1",
+    "piano_white_key": "#FDFDFD",
+    "piano_black_key": "#212121",
+    "piano_key_label": "#DADADA"
   }
 }

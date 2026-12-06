@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Give the MIDI editor's piano keys separate Light and Dark theme colors. Light
+  uses near-white keys and light gray octave labels. Dark uses deeper black keys.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed
