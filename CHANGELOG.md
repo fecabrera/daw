@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-06
+
 ### Changed
 
 - Reduce Harmonic Lift playback CPU use while preserving its sound, latency, and live transitions.
@@ -61,6 +63,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.1...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.2...main
+[0.1.2]: https://github.com/fecabrera/daw/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fecabrera/daw/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/fecabrera/daw/releases/tag/v0.1.0
