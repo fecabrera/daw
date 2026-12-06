@@ -59,8 +59,11 @@ with only the MIDI track selected. **Fit clip** requires a selected clip.
 Each pattern has a named header below the lower ruler and a lighter header when selected. Unselected patterns have a continuous border around their header and visible note area. Click a header to select that pattern without changing zoom or scroll. Double-click a header to select and fit that clip to the lower editor width. Headers stay visible when you scroll the piano keys vertically.
 
 The vertical piano keyboard labels each octave on its C key. Click a key
-to hear its pitch when the headphones button is on. While pressed, white
-keys darken and black keys lighten.
+to hear its pitch when the headphones button is on. The theme sets the idle
+and pressed key colors and the octave label color. Keys outside the active
+scale use dimmed colors and shade toward mid-gray when pressed. Release a key
+to restore its idle color. You can change the key and label colors in a
+[theme file](../projects/README.md#customize-piano-keys-and-octave-labels).
 
 Use **Vertical zoom** between **Fit clip** and horizontal zoom to change
 the height of the keys and notes together from 0.5× to 2×. The editor
