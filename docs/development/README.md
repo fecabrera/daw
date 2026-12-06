@@ -163,6 +163,8 @@ run `cargo build --locked -p daw-desktop --release` for a release build, or omit
 inputs still use the pinned download adapter; the included native source inventory
 provides immutable source locations, revisions and hashes. Model weights are not
 needed or included. Keep the source materials with packages you redistribute.
+For the AppImage launcher and its libfuse library, follow the
+[AppImage relink instructions](linux.md#run-the-appimage).
 
 This supplies build/relink materials; it does not claim bit-identical builds across
 different compilers or operating systems. Native packaging and clean-machine checks

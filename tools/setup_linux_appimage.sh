@@ -17,7 +17,7 @@ download https://github.com/AppImage/type2-runtime/releases/download/20251108/ru
   runtime-x86_64 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
 chmod 755 appimagetool
 
-# Include the available upstream runtime sources and the static library notices.
+# Include the launcher sources, relink guide, and static library notices.
 cd runtime-sources
 download https://codeload.github.com/AppImage/type2-runtime/tar.gz/refs/tags/20251108 \
   type2-runtime-20251108.tar.gz 4c4f6df4647c9f01f871d7edd3716d8aeeffda9d22ffbebe3fccd95a6ab52c95
@@ -29,3 +29,4 @@ tar -xOf type2-runtime-20251108.tar.gz type2-runtime-20251108/LICENSE > type2-ru
 tar -xOf fuse-3.15.0.tar.xz fuse-3.15.0/LICENSE > libfuse-LICENSE.txt
 tar -xOf squashfuse-0.5.2.tar.gz squashfuse-0.5.2/LICENSE > squashfuse-LICENSE.txt
 cp "$notices_dir/Zstandard-1.5.6-LICENSE.txt" "$notices_dir/musl-1.2.5-COPYRIGHT.txt" .
+cp "$notices_dir/RELINK.md" .

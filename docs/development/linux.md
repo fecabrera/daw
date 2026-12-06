@@ -88,6 +88,11 @@ SOUNDDESK_APPIMAGE_TOOLS="$PWD/work/appimage" sh tools/package_linux.sh release 
 
 Find the AppImage beside the tarball in `target/release/`.
 
+To rebuild the AppImage launcher with a modified libfuse, extract the AppImage
+with `--appimage-extract` and open `squashfs-root/licenses/appimage-runtime/RELINK.md`.
+The [relink guide](../../tools/appimage/RELINK.md) uses the source archives in
+that directory. Building and launching with modified libfuse remains unverified.
+
 ## Install the Flatpak
 
 Download `SoundDesk-linux-x64.flatpak` from the [GitHub Actions build](ci.md#download-packages).
