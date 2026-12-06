@@ -842,6 +842,14 @@ and standalone editor bodies. A Macro name remains semibold while its inline
 editor is open. Retain the existing active/disabled colors, truncation, footer
 alignment and interaction geometry.
 
+Expanded unit plots reserve six points between the plot and the 18-point
+footer. In the standard 198-point strip interior, this leaves a 174-point
+plot surface. The data rectangle has 17 points above it and 19 below it.
+Loudness History shares the same footer gap and uses the theme's plot
+background. Its metric selector and selector gap occupy the first 30 points,
+leaving a 144-point history surface. Keep frequency, level and time labels
+aligned with their own scales and retain the existing compact layouts.
+
 ## Transparent unit Add controls — 2026-11-09
 
 Unit Add strips retain their full layout space and click-on-release interaction,

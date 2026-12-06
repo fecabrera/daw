@@ -1,28 +1,6 @@
 use daw_core::Clip;
 use daw_media::{AudioData, PEAK_BLOCK_FRAMES};
 
-/// Paint linked mono/stereo peaks with the same channel layout in clips and sample previews.
-pub(super) fn paint(
-    painter: &egui::Painter,
-    body: egui::Rect,
-    audio: &AudioData,
-    clip: &Clip,
-    frames_per_pixel: f64,
-    colors: crate::theme::ClipColors,
-    unprepared: Option<daw_core::ClipStretch>,
-) {
-    paint_background(painter, body, audio, colors);
-    paint_peaks(
-        painter,
-        body,
-        audio,
-        clip,
-        frames_per_pixel,
-        colors,
-        unprepared,
-    );
-}
-
 pub(super) fn paint_background(
     painter: &egui::Painter,
     body: egui::Rect,
