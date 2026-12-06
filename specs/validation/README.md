@@ -18773,3 +18773,14 @@ The desktop File menu now uses **Project > Settings**, a separator, **Collect so
 - The final debug and release UI binaries each passed 1,177 tests with three ignored. This includes the application-drawn submenu layout and separator checks for Windows and Linux presentation.
 - The sandbox-compatible debug workspace run passed 3,965 tests with 25 ignored.
 - The sandbox-compatible release workspace run passed 3,965 tests with 25 ignored. The full release run used optimization with link-time optimization disabled and 16 code generation units. The standard workspace build was stopped during linking. The focused release workflow tests and full release UI suite used the standard release settings.
+
+The December 6, 2026 fix makes both source action tests open the application
+menu button before File on Windows and Linux. On macOS, all 21 collection tests and
+all four application menu tests passed in the debug profile. The application
+menu tests use simulated Windows and Linux menu presentation. The updated
+tests still need verification in Windows and Linux CI.
+
+Formatting and strict workspace Clippy passed. The debug and release workspace
+runs each passed 3,968 tests and doctests, with 25 ignored and 22 native Audio
+Unit registration tests excluded. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
