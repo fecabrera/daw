@@ -15,6 +15,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ | [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Sampler and Granulizer preview layout, 2026-12-06
+
+The 24 Sampler release tests passed. The preview render test checks the
+270 × 168 point preview, empty picker placement, and grid layering in
+light and dark themes. It exercises all duration modes at three tempos.
+Formatting and strict workspace Clippy passed.
+
+The debug workspace suite passed 3,961 tests and doctests, with 25 ignored
+and 22 native Audio Unit tests excluded. It ran with
+`--locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+The release workspace suite passed the same 3,961 tests and doctests with the
+same exclusions. It added `--release` and used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Paper verification covered 32 preview instances across both units and
+themes. Visual checks covered loaded and empty previews, isolated strips,
+and a Sampler with assigned modulation routes.
+
+The rebuilt macOS bundle passed signature verification. Native visual
+checks covered the loaded and empty Sampler in the Light and Dark themes.
 
 ## Shared main Clip menu labels, 2026-12-03
 

@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Reduce Harmonic Lift playback CPU use while preserving its sound, latency, and live transitions.
 
+### Fixed
+
+- Give the waveform more vertical space in Sampler and Granulizer. Draw the
+  beat grid behind the waveform so the peaks stay visible, and place the
+  **Choose sample…** button near the bottom of empty previews.
+
 ## [0.1.1] - 2026-12-04
 
 ### Added
