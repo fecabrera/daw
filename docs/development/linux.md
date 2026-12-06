@@ -24,9 +24,11 @@ folder choosers use GTK and attach to that window.
 
 Download `SoundDesk-linux-x64.tar.gz` from the [GitHub Actions build](ci.md#download-packages),
 extract it, and run `SoundDesk/sounddesk`. Keep the extracted directory together.
-The tarball and AppImage include the GTK and ALSA runtime libraries and use the
-graphics drivers and desktop services that ship with Ubuntu 24.04 Desktop.
-A standard Ubuntu 24.04 Desktop installation needs no extra packages.
+The tarball and AppImage target Ubuntu 24.04 Desktop. Both include GTK and ALSA
+and use the system's graphics drivers and desktop services. The tarball launcher
+and the AppImage's extract-and-run mode passed the GTK smoke test under Xvfb on
+Ubuntu 24.04. Launch on a clean Ubuntu 24.04 Desktop installation remains
+unverified.
 
 ## Package a local tarball
 
@@ -44,10 +46,12 @@ notice and manifest and are for local development. For distribution, omit
 `--local`: `sh tools/package_linux.sh release`.
 
 The archive is `target/<profile>/SoundDesk-linux-x64.tar.gz` on x64 or
-`SoundDesk-linux-arm64.tar.gz` on ARM64. Both modes use the same output path and replace
-it only after packaging succeeds. Extract it and run `SoundDesk/sounddesk`. Keep
-the extracted directory together. The archive preserves executable permissions
-and includes dependency notices.
+`SoundDesk-linux-arm64.tar.gz` on ARM64. Local and distribution builds use the
+same output path. The packager finishes preparing every requested format before
+it starts replacing the output files. If a replacement fails, earlier
+replacements stay in place. Extract the tarball and run `SoundDesk/sounddesk`.
+Keep the extracted directory together. The archive preserves executable
+permissions and includes dependency notices.
 
 On Ubuntu 24.04, install `patchelf` and the build prerequisites before packaging.
 For distribution builds, enable the corresponding Ubuntu source repositories
@@ -59,16 +63,16 @@ The archive includes `VERSION.txt` beside `sounddesk`.
 ## Run the AppImage
 
 Download `SoundDesk-linux-x64.AppImage` from the [GitHub Actions build](ci.md#download-packages).
-Mark the file executable and launch it from your file manager or terminal.
+Mark the file executable and launch it in extract-and-run mode.
 
 ```sh
 chmod +x SoundDesk-linux-x64.AppImage
-./SoundDesk-linux-x64.AppImage
+./SoundDesk-linux-x64.AppImage --appimage-extract-and-run
 ```
 
 The AppImage contains the SoundDesk executable, icons, licenses, and distribution
-source archive. It includes the same runtime libraries as the tarball. If FUSE is
-unavailable, run `./SoundDesk-linux-x64.AppImage --appimage-extract-and-run`.
+source archive. It includes the same runtime libraries as the tarball.
+Direct launch through FUSE remains unverified.
 
 To build both packages locally on x64, install `desktop-file-utils`. Download
 the pinned AppImage tools to a directory of your choice and pass its absolute

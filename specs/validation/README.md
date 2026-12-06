@@ -63,7 +63,8 @@ plugin acceptance remain unverified.
 - Shell and workflow syntax checks, six source packaging unit tests, and
   `git diff --check` passed.
 
-The hosted GitHub Actions build, the FUSE mount path, and physical audio devices
+The hosted GitHub Actions build, launch on a clean Ubuntu 24.04 Desktop
+installation, direct AppImage launch through FUSE, and physical audio devices
 remain unverified.
 
 ## Linux AppImage packaging, 2026-12-06

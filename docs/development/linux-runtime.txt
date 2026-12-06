@@ -1,10 +1,10 @@
 SoundDesk for Linux
 
 Run ./sounddesk from this directory. Keep the extracted files together.
-Packages built on Ubuntu 24.04 include GTK and ALSA libraries. A standard
-Ubuntu 24.04 Desktop installation supplies the remaining graphics, C/C++
-runtime, D-Bus, and XDG Desktop Portal services. Packages built on other
-Linux distributions use the host GTK and ALSA libraries.
+Packages built on Ubuntu 24.04 target Ubuntu 24.04 Desktop and include GTK
+and ALSA libraries. SoundDesk uses the host graphics drivers, C/C++ runtime,
+D-Bus, and XDG Desktop Portal. Packages built on other Linux distributions
+also use the host GTK and ALSA libraries.
 
 Settings > Appearance > Titlebar selects Custom or Native. Custom places real
 GTK window buttons alongside the app controls. Native uses a regular titlebar.

@@ -87,16 +87,21 @@ local marker and dependency-notice hashes inside the archive.
 
 ## Staging and publication
 
-Both modes build fresh staging directories and publish only complete archives.
-Failures preserve the previous archive. Fresh staging excludes stale distribution
-metadata from local packages and excludes the local marker from distributions.
-Linux uses its existing archive move; Windows uses the existing file replace or
-move operation. Temporary directories are removed after success or failure.
+Both modes build in fresh staging directories. Staging failures preserve all
+previous output files. Fresh staging excludes stale distribution metadata from
+local packages and excludes the local marker from distributions.
+
+Linux stages and validates every requested format before replacing the output
+files one at a time. If a replacement fails, earlier replacements stay in place
+and later files keep their previous contents. CI skips package uploads when
+the packaging step fails. Windows replaces or moves its single ZIP. The
+packagers remove the staging directories after success or failure.
 
 ## Verification
 
 POSIX fixtures cover both Linux modes, contents, native-target selection and
-failure preservation. PowerShell fixtures exercise the Windows script with fake
-Cargo output, a source helper that fails if called locally, argument spellings,
-profiles, notices, omitted source metadata and failure preservation. PowerShell
-fixtures on macOS do not replace native Windows PowerShell 5.1/MSVC checks.
+preservation of existing artifacts when staging fails. PowerShell fixtures
+exercise the Windows script with fake Cargo output, a source helper that fails
+if called locally, argument spellings, profiles, notices, omitted source
+metadata and failure preservation. PowerShell fixtures on macOS do not replace
+native Windows PowerShell 5.1/MSVC checks.
