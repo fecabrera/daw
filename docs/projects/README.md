@@ -151,8 +151,14 @@ To add a theme, save a copy with its own name and an ID such as `user.blue-room`
 
 ### Customize piano keys and octave labels
 
-Set any of these entries in the theme file's `colors` object. Each entry you
-omit inherits its color from the base theme.
+Set any of these entries in the theme file's `colors` object.
+
+- An override for a stock theme keeps that theme's default for each color you
+  omit. Mist takes omitted key colors from the current Light theme and keeps
+  its own default octave label color. To change Mist's label color, edit the
+  Mist file.
+- A custom theme takes omitted colors from the built-in version of the stock
+  theme you chose as its base.
 
 | What to change | Idle color | Pressed color |
 | --- | --- | --- |
