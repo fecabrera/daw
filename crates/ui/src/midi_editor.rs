@@ -595,6 +595,7 @@ impl DawUi {
     ) {
         let keyboard = Rect::from_min_size(canvas.min, Vec2::new(KEY_WIDTH, canvas.height()));
         let painter = ui.painter_at(keyboard);
+        let palette = theme::palette(ui.ctx());
         // Register the black keys after the white keys so they also sit above them in hit tests.
         for black in [false, true] {
             for pitch in (0..=127u8).filter(|&pitch| black_key(pitch) == black) {
@@ -618,12 +619,12 @@ impl DawUi {
                     continue;
                 }
                 let in_scale = options.contains_pitch(pitch);
-                let fill = Color32::from_gray(match (black, in_scale) {
-                    (false, true) => 218,
-                    (false, false) => 155,
-                    (true, true) => 33,
-                    (true, false) => 68,
-                });
+                let fill = match (black, in_scale) {
+                    (false, true) => palette.piano_white_key,
+                    (false, false) => Color32::from_gray(155),
+                    (true, true) => palette.piano_black_key,
+                    (true, false) => Color32::from_gray(68),
+                };
                 let response =
                     ui.interact(hit, ui.id().with(("audition-key", pitch)), Sense::click());
                 response.widget_info(|| {
@@ -643,7 +644,11 @@ impl DawUi {
                 let fill = if response.is_pointer_button_down_on()
                     && ui.input(|i| i.pointer.primary_down())
                 {
-                    fill.lerp_to_gamma(Color32::from_gray(128), 0.28)
+                    match (black, in_scale) {
+                        (false, true) => palette.piano_white_key_pressed,
+                        (true, true) => palette.piano_black_key_pressed,
+                        (_, false) => fill.lerp_to_gamma(Color32::from_gray(128), 0.28),
+                    }
                 } else {
                     fill
                 };
@@ -661,7 +666,7 @@ impl DawUi {
                         egui::Align2::RIGHT_CENTER,
                         note_name(pitch),
                         egui::FontId::proportional(12.0_f32.min(row_height - 1.0)),
-                        Color32::from_gray(37),
+                        palette.piano_key_label,
                     );
                 }
             }

@@ -15,6 +15,67 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## MIDI octave label contrast, 2026-12-06
+
+The MIDI keyboard render test verified the octave label fill for Light and
+Dark. The theme catalog tests passed. Each stock theme JSON defines its
+octave label color. Formatting and strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI pressed black key colors, 2026-12-06
+
+The keyboard render test checked the exact pressed white and black key fills
+in Light and Dark and verified that release restores the idle fill. Formatting
+and strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI pressed white key colors, 2026-12-06
+
+The keyboard render test checked the exact pressed white key fill in Light
+and Dark and verified that release restores the idle fill. Formatting and
+strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI piano key theme colors, 2026-12-06
+
+MIDI editor tests checked the Light and Dark key fills, scale dimming, and
+pressed-key feedback. Theme tests checked stock values, inheritance, and
+overrides. Formatting and strict workspace Clippy passed.
+
+- Debug workspace tests and doctests passed with 3,962 passed and 25 ignored.
+  The run used `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests and doctests passed with 3,962 passed and 25 ignored.
+  The run added `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests after the initial
+debug run could not find the registered Ambient Reverb Audio Unit. Native
+visual checks of the new app build remain open.
+
 ## Shared unit plot layout, 2026-12-06
 
 All 91 `daw-unit-ui` release tests passed. The envelope render regression
