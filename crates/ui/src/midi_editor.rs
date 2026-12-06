@@ -644,7 +644,11 @@ impl DawUi {
                 let fill = if response.is_pointer_button_down_on()
                     && ui.input(|i| i.pointer.primary_down())
                 {
-                    fill.lerp_to_gamma(Color32::from_gray(128), 0.28)
+                    if !black && in_scale {
+                        palette.piano_white_key_pressed
+                    } else {
+                        fill.lerp_to_gamma(Color32::from_gray(128), 0.28)
+                    }
                 } else {
                     fill
                 };

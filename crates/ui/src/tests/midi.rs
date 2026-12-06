@@ -4384,8 +4384,20 @@ fn audition_starts_on_press_and_releases_outside_the_editor_without_retriggering
 
 #[test]
 fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
+    check_piano_keyboard_painting(settings::ColorTheme::Dark, 193);
+    check_piano_keyboard_painting(settings::ColorTheme::Light, 225);
+}
+
+fn check_piano_keyboard_painting(theme: settings::ColorTheme, pressed_white: u8) {
     let (mut app, track, clip, _) = fixture();
     let ctx = context();
+    app.set_settings(
+        &ctx,
+        settings::AppSettings {
+            theme,
+            ..Default::default()
+        },
+    );
     app.open_clip_editor(clip, track, &ctx);
     app.timeline_editor.restore_height(420.0);
     frame(&mut app, &ctx, vec![]);
@@ -4449,6 +4461,9 @@ fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
         );
         assert_ne!(fill(&pressed), resting);
         assert_eq!(fill(&pressed) < resting, darker);
+        if bounds == white {
+            assert_eq!(fill(&pressed), pressed_white);
+        }
         let released = frame_shapes(
             &mut app,
             &ctx,

@@ -18,6 +18,7 @@ enum Role {
     Grid,
     GridSubdivision,
     PianoWhiteKey,
+    PianoWhiteKeyPressed,
     PianoBlackKey,
     PianoKeyLabel,
 }
@@ -37,6 +38,7 @@ impl Role {
             Self::Grid => &mut palette.grid,
             Self::GridSubdivision => &mut palette.grid_subdivision,
             Self::PianoWhiteKey => &mut palette.piano_white_key,
+            Self::PianoWhiteKeyPressed => &mut palette.piano_white_key_pressed,
             Self::PianoBlackKey => &mut palette.piano_black_key,
             Self::PianoKeyLabel => &mut palette.piano_key_label,
         }
