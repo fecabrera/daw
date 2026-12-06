@@ -72,7 +72,10 @@ chmod +x SoundDesk-linux-x64.AppImage
 
 The AppImage contains the SoundDesk executable, icons, licenses, and distribution
 source archive. It includes the same runtime libraries as the tarball.
-Direct launch through FUSE remains unverified.
+Extract-and-run needs enough temporary storage for the full unpacked AppImage,
+including its source archive. The temporary filesystem must allow programs to
+run. If it does not meet these requirements, [run the tarball](#run-the-tarball)
+from a suitable location. Direct launch through FUSE remains unverified.
 
 To build both packages locally on x64, install `desktop-file-utils`. Download
 the pinned AppImage tools to a directory of your choice and pass its absolute
@@ -99,10 +102,29 @@ flatpak run org.daw.DAW
 
 The first installation downloads the GNOME 51 runtime if needed. SoundDesk
 keeps its Flatpak settings in `~/.var/app/org.daw.DAW`. It can access your home
-folder for projects, linked audio, and user-installed CLAP and VST3 plugins.
-It uses the desktop audio service for sound and MIDI access. The distribution
-source archive and license notices are under `/app/share/doc/sounddesk` inside
-the installed Flatpak.
+folder for projects and linked audio. See [Install Linux plugins for Flatpak](../plugins.md#install-linux-plugins-for-flatpak)
+for plugin locations. SoundDesk uses the desktop audio service for playback
+and recording and ALSA for MIDI. Physical audio and MIDI device checks remain
+open. The distribution source archive and license notices are under
+`/app/share/doc/sounddesk` inside the installed Flatpak.
+
+### Update the Flatpak
+
+Close SoundDesk and download a newer `SoundDesk-linux-x64.flatpak` from the
+[GitHub Actions build](ci.md#download-packages). From the download directory,
+replace the installed app with the new bundle.
+
+```sh
+flatpak install --user --bundle --reinstall ./SoundDesk-linux-x64.flatpak
+```
+
+Update the GNOME 51 runtime separately through Flathub.
+
+```sh
+flatpak update --user org.gnome.Platform//51
+```
+
+### Build a local Flatpak
 
 To build the bundle locally on Ubuntu 24.04 x64, install `flatpak` and
 `appstream` alongside the prerequisites for [local packaging](#package-a-local-tarball).
@@ -123,6 +145,10 @@ for their locations in macOS packages. The source archive includes tracked repos
 fixtures, but excludes untracked user data and build caches.
 The Ubuntu packages also keep the bundled libraries' versions, licenses, and
 matching source files under `licenses/ubuntu-runtime`.
+In the Ubuntu tarball and extracted AppImage, the source archive and receipt
+sit beside the `sounddesk` launcher. Resolve `binary_path` in
+`source-manifest.json` relative to the manifest directory. It points to
+`libexec/sounddesk`, the executable the receipt verifies.
 
 ## Application launcher
 

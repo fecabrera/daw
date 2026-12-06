@@ -11,4 +11,7 @@ GTK window buttons alongside the app controls. Native uses a regular titlebar.
 Fresh preferences use Custom. Existing saved preferences are carried over.
 
 Keep LICENSE.txt, licenses, SOURCE-ACCESS.txt, source-manifest.json and
-SoundDesk-source.zip beside the executable.
+SoundDesk-source.zip beside the sounddesk launcher. Keep the extracted
+directory together. To check the executable hash, resolve binary_path in
+source-manifest.json relative to the manifest directory. Use binary if
+binary_path is absent. Ubuntu packages record libexec/sounddesk.

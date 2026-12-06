@@ -8,6 +8,14 @@ The desktop searches standard user and system plugin folders at startup. CLAP_PA
 adds CLAP search folders. Install plugins for the same processor architecture as
 SoundDesk. See [Compatibility and limits](#compatibility-and-limits) for supported setups.
 
+### Install Linux plugins for Flatpak
+
+For the SoundDesk Flatpak, install VST3 plugins in `~/.vst3` and CLAP plugins
+in `~/.clap`. Flatpak supplies its own `/usr`, so SoundDesk's default scan
+cannot see plugins installed in the host's system folders there. Plugin
+libraries must work with the Flatpak runtime. After installing a plugin, scan
+again in **App Settings > Plugins**.
+
 ### Set search folders and rescan
 
 Open **App Settings > Plugins** to inspect default folders, add or remove extra
