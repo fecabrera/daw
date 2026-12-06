@@ -17,6 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use blue-gray for active Mute, gold for active Solo, and red for active
+  Record Arm in Light and Dark. Pressing or focusing each button uses its
+  own tint, and a track that is ready to record shows a red R.
 - Use theme colors for the MIDI editor's piano keys and octave labels. Stock
   Light and Dark give each key type nearly the same idle-to-pressed contrast.
   Theme files can set the idle and pressed key colors and the octave label

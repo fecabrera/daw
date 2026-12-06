@@ -85,6 +85,22 @@ remain unverified.
 The hosted Ubuntu build and upload, FUSE mount launch, and physical audio
 device checks remain open.
 
+## Mute, Solo, and Record Arm palettes, 2026-12-06
+
+Render tests checked idle, hover, press, and keyboard focus in Light and
+Dark. They also checked Mute and Solo selection, the joined divider,
+the separate Record Arm button, and disabled toggle behavior. Formatting
+and strict workspace Clippy passed.
+
+- Debug passed 3,963 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,963 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
 ## MIDI octave label contrast, 2026-12-06
 
 The MIDI keyboard render test verified the octave label fill for Light and

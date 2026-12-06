@@ -5,6 +5,43 @@ use egui::{Rect, Response, Ui};
 pub(super) const GROUP_GAP: f32 = 6.0;
 pub(super) const KNOB_GAP: f32 = 4.0;
 
+fn mix_button(
+    ui: &mut Ui,
+    size: f32,
+    label: &str,
+    color: egui::Color32,
+    selected: bool,
+    ready: bool,
+    corners: impl Into<egui::CornerRadius>,
+) -> Response {
+    ui.scope(|ui| {
+        let fill = crate::theme::toggle_fill(crate::theme::palette(ui.ctx()).panel, color);
+        let visuals = ui.visuals_mut();
+        visuals.selection.bg_fill = fill;
+        visuals.selection.stroke.color = color;
+        // egui uses the active style for both pointer presses and keyboard focus.
+        visuals.widgets.active.weak_bg_fill = fill;
+        visuals.widgets.active.fg_stroke.color = color;
+        let font_size = if size == toolbars::CONTROL_HEIGHT {
+            egui::TextStyle::Small.resolve(ui.style()).size
+        } else {
+            9.0
+        };
+        let mut text = egui::RichText::new(label).font(crate::fonts::semibold(font_size));
+        if selected || ready {
+            text = text.color(color);
+        }
+        ui.add_sized(
+            egui::Vec2::splat(size),
+            egui::Button::new(text)
+                .selected(selected)
+                .stroke(egui::Stroke::NONE)
+                .corner_radius(corners),
+        )
+    })
+    .inner
+}
+
 /// Shared mute/solo buttons; callers choose their row placement.
 pub(super) fn mute_solo(
     ui: &mut Ui,
@@ -47,17 +84,6 @@ fn mute_solo_arm_with_size(
                         ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
                         ui.spacing_mut().interact_size = egui::Vec2::splat(size);
                         rows::panel_button_style(ui);
-                        let font_size = if size == toolbars::CONTROL_HEIGHT {
-                            egui::TextStyle::Small.resolve(ui.style()).size
-                        } else {
-                            9.0
-                        };
-                        let mut text =
-                            egui::RichText::new("R").font(crate::fonts::semibold(font_size));
-                        let record_red = transport_controls::RECORD_FILL;
-                        if arm.armed || arm.fallback {
-                            text = text.color(record_red);
-                        }
                         let label = if arm.audio {
                             if arm.armed {
                                 "Disarm audio recording"
@@ -80,17 +106,16 @@ fn mute_solo_arm_with_size(
                             Some(_) => format!("{label}\nInput peak −∞ dBFS"),
                             None => label.into(),
                         };
-                        let mut button = egui::Button::new(text)
-                            .selected(arm.armed)
-                            .stroke(egui::Stroke::NONE)
-                            .corner_radius(5);
-                        if arm.armed {
-                            let panel = crate::theme::palette(ui.ctx()).panel;
-                            button = button.fill(crate::theme::toggle_fill(panel, record_red));
-                        }
-                        let response = ui
-                            .add_sized(egui::Vec2::splat(size), button)
-                            .on_hover_text(tooltip);
+                        let response = mix_button(
+                            ui,
+                            size,
+                            "R",
+                            transport_controls::RECORD_FILL,
+                            arm.armed,
+                            arm.fallback,
+                            5,
+                        )
+                        .on_hover_text(tooltip);
                         response.widget_info(|| {
                             egui::WidgetInfo::selected(
                                 egui::WidgetType::Button,
@@ -127,47 +152,36 @@ fn mute_solo_arm_with_size(
                     rows::panel_button_style(ui);
                     ui.horizontal(|ui| {
                         std::array::from_fn(|index| {
-                            let (label, name, selected) = if index == 0 {
-                                ("M", "Mute", &mut *muted)
-                            } else {
-                                ("S", "Solo", &mut *soloed)
-                            };
-                            let font_size = if size == toolbars::CONTROL_HEIGHT {
-                                egui::TextStyle::Small.resolve(ui.style()).size
-                            } else {
-                                9.0
-                            };
-                            let text =
-                                egui::RichText::new(label).font(crate::fonts::semibold(font_size));
-                            let button = if *selected {
-                                egui::Button::new(text.color(crate::theme::accent(ui.ctx())))
-                                    .fill(crate::theme::unit_header_fill(ui.ctx(), true))
-                            } else {
-                                egui::Button::new(text)
-                            };
-                            let response = ui
-                                .add_sized(
-                                    egui::Vec2::splat(size),
-                                    button
-                                        .selected(*selected)
-                                        .stroke(egui::Stroke::NONE)
-                                        .corner_radius(if index == 0 {
-                                            egui::CornerRadius {
-                                                nw: 5,
-                                                sw: 5,
-                                                ne: 0,
-                                                se: 0,
-                                            }
-                                        } else {
-                                            egui::CornerRadius {
-                                                nw: 0,
-                                                sw: 0,
-                                                ne: 5,
-                                                se: 5,
-                                            }
-                                        }),
+                            let (label, name, color, selected, corners) = if index == 0 {
+                                (
+                                    "M",
+                                    "Mute",
+                                    crate::settings::AccentColor::BlueGrey.color(),
+                                    &mut *muted,
+                                    egui::CornerRadius {
+                                        nw: 5,
+                                        sw: 5,
+                                        ne: 0,
+                                        se: 0,
+                                    },
                                 )
-                                .on_hover_text(tooltips[index]);
+                            } else {
+                                (
+                                    "S",
+                                    "Solo",
+                                    crate::theme::LOOP_COLOR,
+                                    &mut *soloed,
+                                    egui::CornerRadius {
+                                        nw: 0,
+                                        sw: 0,
+                                        ne: 5,
+                                        se: 5,
+                                    },
+                                )
+                            };
+                            let response =
+                                mix_button(ui, size, label, color, *selected, false, corners)
+                                    .on_hover_text(tooltips[index]);
                             response.widget_info(|| {
                                 egui::WidgetInfo::selected(
                                     egui::WidgetType::Button,
@@ -490,11 +504,17 @@ mod tests {
                     if enabled {
                         for (index, label) in ["M", "S"].into_iter().enumerate() {
                             if selected[index] {
-                                let fill = crate::theme::unit_header_fill(&ctx, true);
+                                let text_color = [
+                                    crate::settings::AccentColor::BlueGrey.color(),
+                                    crate::theme::LOOP_COLOR,
+                                ][index];
+                                let fill = crate::theme::toggle_fill(
+                                    crate::theme::palette(&ctx).panel,
+                                    text_color,
+                                );
                                 assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
                                     egui::Shape::Rect(rect) if rect.rect == bounds[index] && rect.fill == fill
-                                )), "selected {label} uses the unit-header fill");
-                                let text_color = accent.color();
+                                )), "selected {label} uses its own tinted fill");
                                 let label = output
                                     .shapes
                                     .iter()
@@ -561,6 +581,91 @@ mod tests {
                     assert_eq!((mute, solo), expected);
                     run(vec![], enabled);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn press_and_keyboard_focus_use_each_mix_buttons_palette() {
+        use crate::settings::{AccentColor, AppSettings, ColorTheme};
+        use egui::{Color32, Event, Modifiers, PointerButton};
+
+        let colors = [
+            ("M", Color32::from_rgb(120, 144, 156)),
+            ("S", Color32::from_rgb(175, 140, 62)),
+            ("R", Color32::from_rgb(197, 78, 88)),
+        ];
+        for (theme, fills) in [
+            (
+                ColorTheme::Light,
+                [[231, 235, 237], [241, 234, 220], [245, 223, 225]],
+            ),
+            (ColorTheme::Dark, [[46, 51, 53], [56, 50, 36], [60, 39, 40]]),
+        ] {
+            for ((label, color), [r, g, b]) in colors.into_iter().zip(fills) {
+                let ctx = egui::Context::default();
+                crate::fonts::configure(&ctx);
+                crate::theme::apply(
+                    &ctx,
+                    AppSettings {
+                        theme,
+                        accent: AccentColor::Indigo,
+                        ..Default::default()
+                    },
+                );
+                let frame = |events| {
+                    let mut button = None;
+                    let mut output = ctx.run_ui(
+                        egui::RawInput {
+                            events,
+                            ..Default::default()
+                        },
+                        |ui| {
+                            rows::panel_button_style(ui);
+                            button = Some(mix_button(ui, 22.0, label, color, false, false, 5));
+                        },
+                    );
+                    output.textures_delta.clear();
+                    (button.unwrap(), output.shapes)
+                };
+                let expected = Color32::from_rgb(r, g, b);
+                let assert_colors = |(response, shapes): (
+                    Response,
+                    Vec<egui::epaint::ClippedShape>,
+                ),
+                                     fill| {
+                    assert!(shapes.iter().any(|s| matches!(&s.shape,
+                        egui::Shape::Rect(rect) if rect.rect == response.rect && rect.fill == fill)), "{theme:?} {label} fill");
+                    if fill == expected {
+                        assert!(shapes.iter().any(|s| matches!(&s.shape,
+                            egui::Shape::Text(text) if text.galley.text() == label && text.fallback_color == color)), "{theme:?} {label} foreground");
+                    }
+                };
+                let (button, shapes) = frame(vec![]);
+                let pos = button.rect.center();
+                let palette = crate::theme::palette(&ctx);
+                assert_colors((button.clone(), shapes), palette.button_background);
+                frame(vec![Event::PointerMoved(pos)]);
+                assert_colors(frame(vec![]), palette.border);
+                frame(vec![Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Modifiers::NONE,
+                }]);
+                assert_colors(frame(vec![]), expected);
+                frame(vec![
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed: false,
+                        modifiers: Modifiers::NONE,
+                    },
+                    Event::PointerGone,
+                ]);
+                ctx.memory_mut(|memory| memory.request_focus(button.id));
+                frame(vec![]);
+                assert_colors(frame(vec![]), expected);
             }
         }
     }

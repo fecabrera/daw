@@ -20,10 +20,13 @@ palette text in Light mode and white in Dark and Mist. Apply the same colors at
 both selection states in Mixer and Timeline’s Track mixer. Selection remains UI
 state and retains its existing gestures and effect targeting.
 
-Enabled Mute and Solo buttons use the selected unit header’s fill and the
-current accent color for their labels. The same controls appear in track and
-layer headers. Use Record red for the active R label and a red-tinted fill
-for explicitly armed tracks.
+The same Mute and Solo controls appear in track and layer headers. Use Blue
+Grey (`#78909C`) for Mute, the transport Loop color for Solo, and the
+transport Record color for Record Arm. Use the semantic label color and blend
+18% of it into the theme panel for the fill while a button is selected,
+pressed, or focused. On a track ready to record, use a red R with the standard
+unselected fill, including its normal hover treatment. Retain the disabled
+appearance and the recording guards.
 
 ## Accepted behavior
 
