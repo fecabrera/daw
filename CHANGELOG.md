@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use blue-gray for active Mute, gold for active Solo, and red for active
+  Record Arm in Light and Dark. Pressing or focusing each button uses its
+  own tint, and a track that is ready to record shows a red R.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed

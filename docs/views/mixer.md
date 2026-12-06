@@ -24,7 +24,9 @@ Use numeric fields for precise values. Press Enter or leave the field to apply a
 
 ### Mute, solo, and use track shortcuts
 
-Mute and Solo use one joined, borderless **M / S** button group with rounded outer corners, semibold labels and a thin separator. The buttons share this style with track and layer headers. Each button toggles independently. An active button uses the selected unit header’s fill and the current accent color for its label.
+Mute and Solo use one joined, borderless **M / S** button group with rounded outer corners, semibold labels and a thin separator. The buttons share this style with track and layer headers. Each button toggles independently. Mute uses blue-gray and Solo uses gold. The label and fill use those colors when the button is on, pressed, or focused.
+
+Record Arm has its own **R** button. A red label on the regular button fill marks a track that is ready to record. The button uses a red tint when armed, pressed, or focused.
 
 Mute silences a track’s direct output; its sends remain active. Solo plays the selected soloed tracks and excludes the others. Solo takes priority over mute: a track with both enabled plays. Select several tracks to apply Mute or Solo together from the Track menu or with M and S.
 

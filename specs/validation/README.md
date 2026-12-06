@@ -15,6 +15,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Mute, Solo, and Record Arm palettes, 2026-12-06
+
+Render tests checked idle, hover, press, and keyboard focus in Light and
+Dark. They also checked Mute and Solo selection, the joined divider,
+the separate Record Arm button, and disabled toggle behavior. Formatting
+and strict workspace Clippy passed.
+
+- Debug passed 3,963 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,963 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
 ## Shared unit plot layout, 2026-12-06
 
 All 91 `daw-unit-ui` release tests passed. The envelope render regression
