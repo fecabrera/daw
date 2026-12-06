@@ -4384,11 +4384,15 @@ fn audition_starts_on_press_and_releases_outside_the_editor_without_retriggering
 
 #[test]
 fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
-    check_piano_keyboard_painting(settings::ColorTheme::Dark, 193);
-    check_piano_keyboard_painting(settings::ColorTheme::Light, 225);
+    check_piano_keyboard_painting(settings::ColorTheme::Dark, 193, 53);
+    check_piano_keyboard_painting(settings::ColorTheme::Light, 225, 58);
 }
 
-fn check_piano_keyboard_painting(theme: settings::ColorTheme, pressed_white: u8) {
+fn check_piano_keyboard_painting(
+    theme: settings::ColorTheme,
+    pressed_white: u8,
+    pressed_black: u8,
+) {
     let (mut app, track, clip, _) = fixture();
     let ctx = context();
     app.set_settings(
@@ -4442,7 +4446,10 @@ fn check_piano_keyboard_painting(theme: settings::ColorTheme, pressed_white: u8)
     assert!(labels.contains(&"C4"));
     assert!(!labels.contains(&"D4"));
 
-    for (bounds, resting, darker) in [(white, white_fill, true), (black, black_fill, false)] {
+    for (bounds, resting, pressed_fill) in [
+        (white, white_fill, pressed_white),
+        (black, black_fill, pressed_black),
+    ] {
         let point = Pos2::new(bounds.right() - 8.0, bounds.bottom() - 5.0);
         let fill = |shapes: &[egui::epaint::ClippedShape]| {
             shapes
@@ -4459,11 +4466,7 @@ fn check_piano_keyboard_painting(theme: settings::ColorTheme, pressed_white: u8)
             vec![egui::Event::PointerMoved(point), button(point, true)],
             Vec2::new(1280.0, 800.0),
         );
-        assert_ne!(fill(&pressed), resting);
-        assert_eq!(fill(&pressed) < resting, darker);
-        if bounds == white {
-            assert_eq!(fill(&pressed), pressed_white);
-        }
+        assert_eq!(fill(&pressed), pressed_fill);
         let released = frame_shapes(
             &mut app,
             &ctx,

@@ -157,7 +157,8 @@ the built-in choice.
 The `colors` object accepts any subset of `background`, `panel`, `input`,
 `border`, `divider`, `text`, `time_unit`, `secondary`, `grid`,
 `grid_subdivision`, `button_background`, `piano_white_key`,
-`piano_white_key_pressed`, `piano_black_key`, and `piano_key_label`. Values
+`piano_white_key_pressed`, `piano_black_key`, `piano_black_key_pressed`,
+and `piano_key_label`. Values
 use opaque `#RRGGBB` sRGB colors. Reject unknown or
 duplicate keys, nulls, invalid types and unsupported versions. Compare the
 resolved foregrounds to background, panel and input. Require 4.5:1 contrast
@@ -169,9 +170,9 @@ toggles and transport buttons. Each stock JSON defines its own value. Omitted
 values inherit that role through the normal palette overlays. Hover and
 active states, borders, unit headers and unit shells use their own colors.
 
-Use the piano key roles for the normal white and black key fills, the pressed
-fill of white keys in the active scale, and the octave labels in the MIDI
-editor. Mist inherits the Light roles. Midnight inherits the Dark roles.
+Use the piano key roles for the idle and pressed key fills in the active
+scale and the octave labels in the MIDI editor. Mist inherits the Light
+roles. Midnight inherits the Dark roles.
 
 Apply a unique valid Dark, Light or Midnight override over its embedded palette. Resolve
 Mist by applying the embedded Mist colors over effective Light, then applying

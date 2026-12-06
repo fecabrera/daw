@@ -20,6 +20,7 @@ enum Role {
     PianoWhiteKey,
     PianoWhiteKeyPressed,
     PianoBlackKey,
+    PianoBlackKeyPressed,
     PianoKeyLabel,
 }
 
@@ -40,6 +41,7 @@ impl Role {
             Self::PianoWhiteKey => &mut palette.piano_white_key,
             Self::PianoWhiteKeyPressed => &mut palette.piano_white_key_pressed,
             Self::PianoBlackKey => &mut palette.piano_black_key,
+            Self::PianoBlackKeyPressed => &mut palette.piano_black_key_pressed,
             Self::PianoKeyLabel => &mut palette.piano_key_label,
         }
     }
