@@ -12,7 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Use theme colors for the MIDI editor's piano keys and octave labels. Stock
   Light and Dark give each key type nearly the same idle-to-pressed contrast.
   Theme files can set the idle and pressed key colors and the octave label
-  color. Omitted colors inherit their defaults.
+  color. Omitted colors inherit their defaults. Light and Mist use darker
+  octave labels for nearly the same contrast as Dark and Midnight.
 
 ## [0.1.2] - 2026-12-06
 

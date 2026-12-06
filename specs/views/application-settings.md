@@ -172,7 +172,9 @@ active states, borders, unit headers and unit shells use their own colors.
 
 Use the piano key roles for the idle and pressed key fills in the active
 scale and the octave labels in the MIDI editor. Mist inherits the Light
-roles. Midnight inherits the Dark roles.
+key fills. Midnight uses the Dark key fills by default. Each stock theme
+defines its octave label color. Light and Mist use `#3B3B3B`. Dark and
+Midnight use `#252525`.
 
 Apply a unique valid Dark, Light or Midnight override over its embedded palette. Resolve
 Mist by applying the embedded Mist colors over effective Light, then applying

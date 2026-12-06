@@ -4384,14 +4384,15 @@ fn audition_starts_on_press_and_releases_outside_the_editor_without_retriggering
 
 #[test]
 fn piano_keyboard_paints_square_white_keys_and_short_black_keys() {
-    check_piano_keyboard_painting(settings::ColorTheme::Dark, 193, 53);
-    check_piano_keyboard_painting(settings::ColorTheme::Light, 225, 58);
+    check_piano_keyboard_painting(settings::ColorTheme::Dark, 193, 53, 37);
+    check_piano_keyboard_painting(settings::ColorTheme::Light, 225, 58, 59);
 }
 
 fn check_piano_keyboard_painting(
     theme: settings::ColorTheme,
     pressed_white: u8,
     pressed_black: u8,
+    label_gray: u8,
 ) {
     let (mut app, track, clip, _) = fixture();
     let ctx = context();
@@ -4438,13 +4439,13 @@ fn check_piano_keyboard_painting(
                 if (left..grid.left()).contains(&text.pos.x)
                     && text.pos.y >= app.midi_editor.content.bounds.top() =>
             {
-                Some(text.galley.text())
+                Some((text.galley.text(), text.fallback_color))
             }
             _ => None,
         })
         .collect::<Vec<_>>();
-    assert!(labels.contains(&"C4"));
-    assert!(!labels.contains(&"D4"));
+    assert!(labels.contains(&("C4", egui::Color32::from_gray(label_gray))));
+    assert!(!labels.iter().any(|(name, _)| *name == "D4"));
 
     for (bounds, resting, pressed_fill) in [
         (white, white_fill, pressed_white),

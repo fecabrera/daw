@@ -102,7 +102,7 @@ pub const LIGHT: Palette = Palette {
     piano_white_key_pressed: Color32::from_gray(225),
     piano_black_key: Color32::from_gray(33),
     piano_black_key_pressed: Color32::from_gray(58),
-    piano_key_label: Color32::from_gray(218),
+    piano_key_label: Color32::from_gray(59),
     missing: Color32::from_rgb(219, 221, 223),
     warning: Color32::from_rgb(150, 93, 0),
     error: Color32::from_rgb(179, 38, 30),
