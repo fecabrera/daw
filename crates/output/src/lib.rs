@@ -891,8 +891,7 @@ impl AudioOutput {
         output.prepare(Some(initial_transport));
         Ok(output)
     }
-    fn send(&mut self, command: Command) -> Result<(), String> {
-        self.drain();
+    fn push_command(&mut self, command: Command) -> Result<(), String> {
         self.commands
             .push(command)
             .map_err(|_| "Audio command queue is full; try again".into())
@@ -993,8 +992,18 @@ impl AudioOutput {
             .map(|(_, request)| request)
     }
     fn current_transport(&self) -> TransportState {
-        self.pending_transport()
-            .map_or_else(|| self.status.transport(), |request| request.state)
+        match self.pending_transport() {
+            Some(request) if request.follow_pause => {
+                let active = self.status.transport();
+                TransportState {
+                    frame: active.frame,
+                    playback_start: active.playback_start,
+                    ..request.state
+                }
+            }
+            Some(request) => request.state,
+            None => self.status.transport(),
+        }
     }
     fn prepare(&mut self, state: Option<TransportState>) {
         self.saturator_flight = None;
@@ -1014,7 +1023,11 @@ impl AudioOutput {
                 preparation::LiveEffectRequest::Remove(_) | preparation::LiveEffectRequest::Move(_)
             )
         });
-        if request.is_some_and(|request| !request.state.playing) {
+        // An ordinary Pause has no fixed frame. Let compatible plans inherit
+        // the renderer when they reach the callback, after the queued pause.
+        // An incompatible plan will request reconstruction from that frame.
+        let fixed_transport = request.filter(|request| !request.follow_pause);
+        if fixed_transport.is_some_and(|request| !request.state.playing) {
             self.resume_needs_preparation = true;
         }
         self.preparation_failed = false;
@@ -1037,7 +1050,7 @@ impl AudioOutput {
             self.preparation.submit_transport(
                 self.dispatched_plan().clone(),
                 self.bindings.clone(),
-                request,
+                fixed_transport,
             )
         };
         self.status
@@ -1502,7 +1515,7 @@ impl AudioOutput {
         state.playing = true;
         state.paused = false;
         if resume {
-            self.immediate(state, true)
+            self.immediate(state.into(), true)
         } else {
             self.prepare_playback_position(state, mode);
             Ok(())
@@ -1510,25 +1523,30 @@ impl AudioOutput {
     }
     pub fn pause(&mut self) -> Result<(), String> {
         self.drain();
-        let mut state = self.current_transport();
-        if state.playing && !self.preparing() {
-            // An ordinary pause retains active playback history. A prepared seek
-            // clears it for silent monitoring and needs preparation on Play.
+        let pending = self.pending_transport();
+        let mut request =
+            pending.unwrap_or_else(|| preparation::TransportRequest::from(self.status.transport()));
+        // The callback owns the position of an ordinary pause.
+        let pause_active_playback = pending.is_none() && request.state.playing;
+        request.follow_pause |= pause_active_playback;
+        request.state.paused |= request.state.playing;
+        request.state.playing = false;
+        request.fast = false;
+        let result = if self.preparing() || self.prepare_revision != self.applied_revision() {
+            self.pause_while_preparing(request)
+        } else {
+            self.immediate(request, false)
+        };
+        if result.is_ok() && pause_active_playback {
             self.resume_needs_preparation = false;
         }
-        state.paused |= state.playing;
-        state.playing = false;
-        if self.preparing() || self.prepare_revision != self.applied_revision() {
-            if self.commands.is_full() {
-                return Err("Audio command queue is full; try again".into());
-            }
-            self.prepare(Some(state));
-            self.send(Command::PausePending(self.prepare_revision))
-        } else {
-            self.immediate(state, false)
-        }
+        result
     }
-    fn immediate(&mut self, state: TransportState, resume: bool) -> Result<(), String> {
+    fn immediate(
+        &mut self,
+        request: preparation::TransportRequest,
+        resume: bool,
+    ) -> Result<(), String> {
         if self.commands.is_full() {
             return Err("Audio command queue is full; try again".into());
         }
@@ -1539,8 +1557,8 @@ impl AudioOutput {
         self.status
             .requested_revision
             .store(revision, Ordering::Release);
-        self.desired_transport = Some((revision, state.into()));
-        self.send(if resume {
+        self.desired_transport = Some((revision, request));
+        self.push_command(if resume {
             Command::ResumeAt(revision)
         } else {
             Command::PauseAt(revision)
@@ -1548,19 +1566,23 @@ impl AudioOutput {
     }
     pub fn stop(&mut self) -> Result<(), String> {
         self.drain();
-        if self.commands.is_full() {
-            return Err("Audio command queue is full; try again".into());
-        }
         let mut state = self.current_transport();
         state.frame = state.playback_start.take().unwrap_or(state.frame);
         state.playing = false;
         state.paused = false;
-        self.prepare(Some(state));
-        // No intervening drain: reserve the checked slot for immediate silence,
-        // before a fast worker can enqueue its completed replacement.
-        self.commands
-            .push(Command::PausePending(self.prepare_revision))
-            .map_err(|_| "Audio command queue is full; try again".into())
+        self.pause_while_preparing(state.into())
+    }
+    fn pause_while_preparing(
+        &mut self,
+        request: preparation::TransportRequest,
+    ) -> Result<(), String> {
+        if self.commands.is_full() {
+            return Err("Audio command queue is full; try again".into());
+        }
+        self.saturator_flight = None;
+        self.prepare_dispatched(Some(request));
+        // Use the checked slot before draining any completed worker results.
+        self.push_command(Command::PausePending(self.prepare_revision))
     }
     pub fn seek(&mut self, frame: u64) -> Result<(), String> {
         self.seek_with_mode(frame, PlaybackSeek::default())
@@ -1575,8 +1597,8 @@ impl AudioOutput {
     fn prepare_playback_position(&mut self, state: TransportState, mode: PlaybackSeek) {
         self.saturator_flight = None;
         self.prepare_dispatched(Some(preparation::TransportRequest {
-            state,
             fast: state.playing && mode == PlaybackSeek::Fast,
+            ..state.into()
         }));
     }
     /// Publication receipt for hosts that stage an atomic model transaction.
@@ -1746,6 +1768,9 @@ impl AudioOutput {
             if old.revision == self.prepare_revision
                 && let Some(transport) = old.reprepare.take()
             {
+                // A reconstructed paused renderer clears its arrangement history
+                // for live monitoring. Play must prepare that history again.
+                self.resume_needs_preparation |= transport.transport.paused;
                 if old.live_effect.is_some_and(|effect| {
                     matches!(
                         effect.kind,
@@ -2017,27 +2042,32 @@ impl Callback {
                             self.discard_buffered_output();
                         }
                     } else if !self.inherit_plan(&mut next) {
-                        // Rebuild at this exact clock, then catch up on the worker.
-                        // The current renderer keeps playing throughout preparation.
+                        // Rebuild at this exact clock on the worker. Catch up
+                        // when the current renderer is still playing.
                         self.reprepare_plan(next);
                         continue;
                     }
                     self.install(next);
                 }
-                Command::PausePending(revision) => {
-                    if revision == self.status.requested_revision.load(Ordering::Acquire) {
+                Command::PausePending(revision) | Command::PauseAt(revision) => {
+                    // A newer plan revision can replace the worker request while
+                    // this queued pause still needs to silence the active renderer.
+                    if revision > self.status.applied_revision.load(Ordering::Acquire) {
                         self.renderer.pause();
                         self.discard_buffered_output();
                         self.status.publish_transport(&self.renderer);
+                        if matches!(command, Command::PauseAt(_))
+                            && revision == self.status.requested_revision.load(Ordering::Acquire)
+                        {
+                            self.status
+                                .applied_revision
+                                .store(revision, Ordering::Release);
+                        }
                     }
                 }
-                Command::PauseAt(revision) | Command::ResumeAt(revision) => {
+                Command::ResumeAt(revision) => {
                     if revision == self.status.requested_revision.load(Ordering::Acquire) {
-                        if matches!(command, Command::ResumeAt(_)) {
-                            self.renderer.resume();
-                        } else {
-                            self.renderer.pause();
-                        }
+                        self.renderer.resume();
                         self.discard_buffered_output();
                         self.status.publish_transport(&self.renderer);
                         self.status

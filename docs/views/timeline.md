@@ -255,6 +255,10 @@ Seeking and editing notes during playback keep the current audio and playhead ru
 
 Recently prepared positions use cached sound state for faster seeks. The first seek, a seek outside the cached range, or a seek after a project edit can still require history reconstruction. This can delay when a change becomes audible. Rapid changes replace pending changes. Pause stops the active audio even while a seek or edit is being prepared; ordinary pause and resume retain the current sound state.
 
+You can change Mute, Solo, Pan, or Gain immediately after Pause or Stop. The
+arrangement fades out and stays silent while the mix updates. After Pause, the
+playhead holds the position where playback paused.
+
 ### Tempo and metronome
 
 The transport toolbar groups **Metronome**, **time signature**, and **Tempo**, in that order, after a divider. Set the **time signature** between Metronome and Tempo. It starts at **4/4**. Drag the upper number up or down in steps of one to change beats per bar. Drag the lower number through **2, 3, 4, 6, 8, 12, 16** to change the beat note value. Double-click either number, type an integer from **1 to 65,535**, and press Enter. The text field keeps the displayed number’s width; longer input scrolls inside it. Escape or clicking elsewhere cancels text entry. The ruler and grid update during the drag. Release to apply the value to the project; Escape or loss of window focus cancels the drag.

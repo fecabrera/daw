@@ -31,6 +31,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   color. Omitted colors inherit their defaults. Light and Mist use darker
   octave labels for nearly the same contrast as Dark and Midnight.
 
+### Fixed
+
+- Prevent unintended playback when you edit the mix just after Pause or Stop.
+  While paused, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices from
+  causing a click on Master. Keep the playhead at the position where playback
+  paused when the mix update takes effect. Make the automated check wait for
+  the audio callback to apply the update.
+- Include the `serde_json` 1.0.157 license notices in SoundDesk and plugin
+  preview packages, and update the standalone time-stretch tool's notice
+  inventory to match its workspace build.
+
+### Security
+
+- Update `serde_json` to 1.0.157 to fix JSON validation and stack overflow
+  vulnerabilities.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed

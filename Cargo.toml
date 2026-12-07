@@ -84,7 +84,7 @@ daw-project = { path = "crates/project" }
 daw-output = { path = "crates/output" }
 daw-ui = { path = "crates/ui" }
 serde = { version = "1.0", features = ["derive", "rc"] }
-serde_json = "1.0"
+serde_json = "1.0.157"
 sha2 = "0.10"
 uuid = { version = "1.23", features = ["v4", "serde"] }
 thiserror = "2.0"

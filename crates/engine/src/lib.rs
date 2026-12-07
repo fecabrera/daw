@@ -2980,6 +2980,51 @@ mod tests {
         assert!(solo.track_peaks().all(|peak| peak == [0.0; 2]));
     }
     #[test]
+    fn paused_mix_edits_keep_master_silent_with_idle_live_midi_voices() {
+        let mut project = plan();
+        project.project.add_midi_track().unwrap();
+        project
+            .project
+            .master
+            .effects
+            .push(daw_core::EffectInstance::limiter());
+        let mut renderer = Renderer::new(project.clone());
+        renderer.prepare_live_midi();
+        renderer.play();
+        for _ in 0..512 {
+            renderer.next_sample();
+        }
+        assert!(renderer.next_sample()[0] > 0.1);
+        renderer.pause();
+        let paused = renderer.transport_state();
+        for _ in 0..512 {
+            renderer.next_sample();
+        }
+        assert_eq!(renderer.next_sample(), [0.0; 2]);
+
+        let track = &project.project.tracks[0];
+        for changes in [
+            (true, false, track.pan, track.gain_db),
+            (false, true, track.pan, track.gain_db),
+            (false, false, -0.5, track.gain_db),
+            (false, false, track.pan, -6.0),
+        ] {
+            let mut edited = project.clone();
+            let track = &mut edited.project.tracks[0];
+            (track.muted, track.soloed, track.pan, track.gain_db) = changes;
+            let mut next = Renderer::new(edited);
+            next.prepare_live_midi();
+            assert!(next.can_inherit_without_preroll(&renderer));
+            next.inherit(&mut renderer);
+            for _ in 0..512 {
+                assert_eq!(next.next_sample(), [0.0; 2], "{changes:?}");
+            }
+            assert_eq!(next.transport_state(), paused);
+            renderer = next;
+        }
+    }
+
+    #[test]
     fn live_controls_reach_offline_targets_after_five_ms() {
         let mut old = Renderer::new(plan());
         old.playing = true;

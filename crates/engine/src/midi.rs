@@ -776,7 +776,7 @@ impl Voice {
                     && self.transition == 0))
         {
             // A sleeping live slot with no held history has no prior note's taps
-            // to clear. Reset clears them and retargeting marks the slot awake.
+            // to clear. Reset clears the taps, and retargeting can leave the slot asleep.
             if !skip_repeated_idle_clear || !self.sleeping || self.held_frames != 0 {
                 for layer in &mut self.layers {
                     layer.output = [0.0; 2];
@@ -2237,8 +2237,6 @@ impl MidiTrackRuntime {
         fade_frames: u32,
     ) {
         for (voice, next) in pairs {
-            // New controls can extend a live release; re-evaluate activity once after retarget.
-            voice.sleeping = false;
             voice.transfer_combined_contours(next);
             for n in &mut next.controls {
                 if let Some(e) = voice.controls.iter_mut().find(|e| e.source == n.source) {
@@ -2278,6 +2276,9 @@ impl MidiTrackRuntime {
                 && !shared_values
                     .iter()
                     .any(|v| v.owns_release(voice.shared_release_age()));
+            // Wake a voice only if the new controls can extend its release.
+            // An idle live slot must not enable monitoring of paused delay buffers.
+            voice.sleeping &= idle;
             for (layer, next_layer) in voice.layers.iter_mut().zip(&mut next.layers) {
                 std::mem::swap(
                     &mut layer.sampler_durations,

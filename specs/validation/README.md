@@ -15,6 +15,98 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## serde_json distribution notices, 2026-12-07
+
+The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.
+Both license texts in the time-stretch CLI and shared runtime notice directories
+matched the archive byte for byte. The CLI resolved 1.0.157 with and without its
+default features. On Apple Silicon macOS, the packaged Bitcrusher debug CLAP and
+VST3 ZIPs each contained both exact texts. Both bundles passed strict code
+signature verification.
+
+The plugin, desktop and source packaging fixtures passed, including the
+notice-hash and CRLF checkout checks. The macOS disk-image test passed on retry
+with access to the native disk-image device. The Windows PowerShell fixture
+was skipped because PowerShell was unavailable.
+
+## Mix edits after Pause or Stop, 2026-12-07
+
+The device-independent output test starts audible playback at a nonzero frame.
+It sends Pause and Mute, or Stop and Solo, before the callback can process either
+request. The test covers 44.1 and 48 kHz device rates. At both rates, it verifies
+that the playhead holds while the replacement renderer is pending. It checks
+near-silence at two points. The absolute value of one left-channel sample is
+below `1e-6` after rendering 2,048 samples with the replacement still pending,
+and again on the first sample after installation. The test also checks that
+Pause retains its frame and Stop returns to the playback start.
+
+The engine regression pauses audible playback through a Master limiter with an
+idle MIDI track. Mute, Solo, Pan, and Gain each publish a compatible renderer
+while paused. The Master output stays at zero and the playhead holds.
+
+A local project reproduced a one-sample burst on Master after Pause with MIDI
+monitoring disabled. After the fix, all four edits produced exact silence in
+the same output callback probe at 44.1 and 48 kHz device rates.
+
+On Apple Silicon macOS, `cargo test --offline -p daw-engine -p daw-output`
+passed. The native wired-loopback test remained ignored. Formatting,
+workspace Clippy, and the local macOS debug bundle's signature verification
+passed. Earlier unfiltered workspace runs for the transport fix stopped at the
+Ambient Reverb AUv2 registration test because the macOS Audio Component API
+returned a null component. The original filtered debug and release runs passed.
+
+The PR review follow-up reran the filtered workspace tests on Apple Silicon
+macOS with `serde_json` 1.0.157 locked.
+
+- Debug passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+Native listening and Windows and Linux device checks remain open.
+
+### Retain the frame held by Pause through mix edits
+
+The output regression finishes a playing block after it queues Pause and Mute.
+The block crosses a loop boundary. Before the fix, installing the mix update
+replaced the held frame 5112 with frame 7800 from the previous loop pass. The
+regression now verifies that the playhead holds at 5112 through installation
+and resumes from that frame. It covers compatible updates and updates that
+need worker reconstruction at 44.1 and 48 kHz output configurations. The
+paused seek regression also applies a pending mix edit and verifies that Play
+starts at the explicit seek destination.
+
+On Apple Silicon macOS, `cargo fmt --all --check` and
+`cargo test --offline --locked -p daw-engine -p daw-output` passed.
+Strict workspace Clippy passed with
+`cargo clippy --offline --locked --workspace --all-targets -- -D warnings`.
+
+- Debug workspace tests passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+The regression runs without an audio device. Native listening and device
+checks remain open.
+
+#### Windows CI timeout in the Pause regression
+
+The test now waits for the callback to apply each requested revision. The
+control thread can queue a completed reconstruction during the same drain
+call that requests it. Waiting for a second worker result in that case caused
+the test to time out. The regression still checks the held frame before and
+after installation and on resume.
+
+On Apple Silicon macOS, the following checks passed.
+
+- Debug ran with `cargo test --offline --locked -p daw-output`.
+- Release ran with `cargo test --offline --locked -p daw-output --release`.
+- Strict Clippy ran with `cargo clippy --offline --locked -p daw-output --all-targets -- -D warnings`.
+
+Each test suite passed 123 tests and ignored the native wired-loopback test.
+The focused debug regression passed in 200 isolated test processes. Windows
+CI verification remains open.
+
 ## Plugin CI desktop packaging fixture, 2026-12-06
 
 The temporary checkout uses an Ubuntu runtime bundler shim for the generated
