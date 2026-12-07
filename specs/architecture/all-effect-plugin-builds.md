@@ -124,6 +124,11 @@ ABI tests cover native metadata, latency at all rates, every parameter, choices,
 
 ## Runtime notices
 
+The common runtime inventory includes both upstream `serde_json` 1.0.157
+license texts. The desktop and plugin packagers copy them from the shared UI
+notice directory. Debug Bitcrusher CLAP and VST3 previews retain `serde_json`
+code. Other profiles and targets can include the same notices.
+
 ### Runtime notice inventory — 2026-11-02
 
 `tools/runtime_notices.json` records exact text hashes for the confirmed tracing,

@@ -33,11 +33,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Update `serde_json` to 1.0.157 to fix JSON validation and stack overflow
-  vulnerabilities.
 - Prevent unintended playback when you edit the mix just after Pause or Stop.
   While paused, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices from
   causing a click on Master.
+- Include the `serde_json` 1.0.157 license notices in SoundDesk and plugin
+  preview packages, and update the standalone time-stretch tool's notice
+  inventory to match its workspace build.
+
+### Security
+
+- Update `serde_json` to 1.0.157 to fix JSON validation and stack overflow
+  vulnerabilities.
 
 ## [0.1.2] - 2026-12-06
 

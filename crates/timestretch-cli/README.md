@@ -51,6 +51,10 @@ Keep sibling `audio-analysis`, `timestretch` and `timestretch-cli` directories w
 
 Original tool/adapters are BSD-2-Clause. Reference-enabled distributions include GPL-2.0-or-later Rubber Band dependencies; ship [notices](licenses) with the binary and retain the applicable obligations. The reference option does not change the standalone core's dependency graph. Reference adapters use public APIs; no Rubber Band implementation material is incorporated in the new engine. See the engine's [provenance record](../timestretch/PROVENANCE.md).
 
+The [notice inventory](licenses/DEPENDENCIES.txt) records the reference-enabled
+workspace build. If you distribute a separately resolved build, use notices
+that match the dependency versions in that build's lockfile.
+
 ## Processing identity
 
 Each engine runs its current implementation. Reports record its processing identity and build metadata for reproducibility. Engine output is raw: no loudness matching, normalization, or limiting.

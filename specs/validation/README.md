@@ -15,6 +15,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## serde_json distribution notices, 2026-12-07
+
+The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.
+Both license texts in the time-stretch CLI and shared runtime notice directories
+matched the archive byte for byte. The CLI resolved 1.0.157 with and without its
+default features. On Apple Silicon macOS, the packaged Bitcrusher debug CLAP and
+VST3 ZIPs each contained both exact texts. Both bundles passed strict code
+signature verification.
+
+The plugin, desktop and source packaging fixtures passed, including the
+notice-hash and CRLF checkout checks. The macOS disk-image test passed on retry
+with access to the native disk-image device. The Windows PowerShell fixture
+was skipped because PowerShell was unavailable.
+
 ## Mix edits after Pause or Stop, 2026-12-07
 
 The device-independent output test starts audible playback at a nonzero frame.
@@ -39,9 +53,17 @@ passed. The native wired-loopback test remained ignored. Formatting,
 workspace Clippy, and the local macOS debug bundle's signature verification
 passed. Earlier unfiltered workspace runs for the transport fix stopped at the
 Ambient Reverb AUv2 registration test because the macOS Audio Component API
-returned a null component. The debug and release workspace suites passed with
-`native_audio_component_registration_and_host_calls` filtered out. Native
-listening and Windows and Linux device checks remain open.
+returned a null component. The original filtered debug and release runs passed.
+
+The PR review follow-up reran the filtered workspace tests on Apple Silicon
+macOS with `serde_json` 1.0.157 locked.
+
+- Debug passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+Native listening and Windows and Linux device checks remain open.
 
 ## Plugin CI desktop packaging fixture, 2026-12-06
 
