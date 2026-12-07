@@ -15,6 +15,32 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Mix edits after Pause or Stop, 2026-12-07
+
+The device-independent output test starts audible playback at a nonzero frame.
+It sends Pause and Mute, or Stop and Solo, before the callback can process either
+request. The test covers 44.1 and 48 kHz device rates. At both rates, the callback
+stops advancing the playhead and fades to silence before the edited renderer is
+ready. After the edit takes effect, Pause retains its frame and Stop returns to
+the playback start. Both stay silent.
+
+The engine regression pauses audible playback through a Master limiter with an
+idle MIDI track. Mute, Solo, Pan, and Gain each publish a compatible renderer
+while paused. The Master output stays at zero and the playhead holds.
+
+A local project reproduced a one-sample burst on Master after Pause with MIDI
+monitoring disabled. After the fix, all four edits produced exact silence in
+the same output callback probe at 44.1 and 48 kHz device rates.
+
+On Apple Silicon macOS, `cargo test --offline -p daw-engine -p daw-output`
+passed. The native wired-loopback test remained ignored. Formatting,
+workspace Clippy, and the local macOS debug bundle's signature verification
+passed. Earlier unfiltered workspace runs for the transport fix stopped at the
+Ambient Reverb AUv2 registration test because the macOS Audio Component API
+returned a null component. The debug and release workspace suites passed with
+`native_audio_component_registration_and_host_calls` filtered out. Native
+listening and Windows and Linux device checks remain open.
+
 ## Plugin CI desktop packaging fixture, 2026-12-06
 
 The temporary checkout uses an Ubuntu runtime bundler shim for the generated

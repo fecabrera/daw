@@ -31,6 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   color. Omitted colors inherit their defaults. Light and Mist use darker
   octave labels for nearly the same contrast as Dark and Midnight.
 
+### Fixed
+
+- Prevent unintended playback when you edit the mix just after Pause or Stop.
+  While paused, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices from
+  causing a click on Master.
+
 ## [0.1.2] - 2026-12-06
 
 ### Changed

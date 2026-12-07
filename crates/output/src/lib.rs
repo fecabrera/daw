@@ -891,8 +891,7 @@ impl AudioOutput {
         output.prepare(Some(initial_transport));
         Ok(output)
     }
-    fn send(&mut self, command: Command) -> Result<(), String> {
-        self.drain();
+    fn push_command(&mut self, command: Command) -> Result<(), String> {
         self.commands
             .push(command)
             .map_err(|_| "Audio command queue is full; try again".into())
@@ -1519,11 +1518,7 @@ impl AudioOutput {
         state.paused |= state.playing;
         state.playing = false;
         if self.preparing() || self.prepare_revision != self.applied_revision() {
-            if self.commands.is_full() {
-                return Err("Audio command queue is full; try again".into());
-            }
-            self.prepare(Some(state));
-            self.send(Command::PausePending(self.prepare_revision))
+            self.pause_while_preparing(state)
         } else {
             self.immediate(state, false)
         }
@@ -1540,7 +1535,7 @@ impl AudioOutput {
             .requested_revision
             .store(revision, Ordering::Release);
         self.desired_transport = Some((revision, state.into()));
-        self.send(if resume {
+        self.push_command(if resume {
             Command::ResumeAt(revision)
         } else {
             Command::PauseAt(revision)
@@ -1548,19 +1543,19 @@ impl AudioOutput {
     }
     pub fn stop(&mut self) -> Result<(), String> {
         self.drain();
-        if self.commands.is_full() {
-            return Err("Audio command queue is full; try again".into());
-        }
         let mut state = self.current_transport();
         state.frame = state.playback_start.take().unwrap_or(state.frame);
         state.playing = false;
         state.paused = false;
+        self.pause_while_preparing(state)
+    }
+    fn pause_while_preparing(&mut self, state: TransportState) -> Result<(), String> {
+        if self.commands.is_full() {
+            return Err("Audio command queue is full; try again".into());
+        }
         self.prepare(Some(state));
-        // No intervening drain: reserve the checked slot for immediate silence,
-        // before a fast worker can enqueue its completed replacement.
-        self.commands
-            .push(Command::PausePending(self.prepare_revision))
-            .map_err(|_| "Audio command queue is full; try again".into())
+        // Use the checked slot before draining any completed worker results.
+        self.push_command(Command::PausePending(self.prepare_revision))
     }
     pub fn seek(&mut self, frame: u64) -> Result<(), String> {
         self.seek_with_mode(frame, PlaybackSeek::default())
@@ -2024,20 +2019,25 @@ impl Callback {
                     }
                     self.install(next);
                 }
-                Command::PausePending(revision) => {
-                    if revision == self.status.requested_revision.load(Ordering::Acquire) {
+                Command::PausePending(revision) | Command::PauseAt(revision) => {
+                    // A newer plan revision can replace the worker request while
+                    // this queued pause still needs to silence the active renderer.
+                    if revision > self.status.applied_revision.load(Ordering::Acquire) {
                         self.renderer.pause();
                         self.discard_buffered_output();
                         self.status.publish_transport(&self.renderer);
+                        if matches!(command, Command::PauseAt(_))
+                            && revision == self.status.requested_revision.load(Ordering::Acquire)
+                        {
+                            self.status
+                                .applied_revision
+                                .store(revision, Ordering::Release);
+                        }
                     }
                 }
-                Command::PauseAt(revision) | Command::ResumeAt(revision) => {
+                Command::ResumeAt(revision) => {
                     if revision == self.status.requested_revision.load(Ordering::Acquire) {
-                        if matches!(command, Command::ResumeAt(_)) {
-                            self.renderer.resume();
-                        } else {
-                            self.renderer.pause();
-                        }
+                        self.renderer.resume();
                         self.discard_buffered_output();
                         self.status.publish_transport(&self.renderer);
                         self.status

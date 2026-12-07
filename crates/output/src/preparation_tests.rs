@@ -1168,6 +1168,69 @@ fn public_stop_silences_audio_before_worker_completion_and_survives_failure() {
 }
 
 #[test]
+fn mix_edits_do_not_delay_silence_after_pause_or_stop() {
+    for rate in [44_100, 48_000] {
+        for pause in [false, true] {
+            let (mut output, mut callback) = controlled_output(rate);
+            output.preparation = preparation::Worker::new(output.status.clone()).unwrap();
+            callback.renderer.play();
+            realtime(|| {
+                for _ in 0..2048 {
+                    callback.next();
+                }
+                assert!(callback.next()[0] > 0.1);
+            });
+            output.status.publish_transport(&callback.renderer);
+            let active = callback.renderer.transport_state();
+            let start = active.playback_start.unwrap();
+            assert!(active.frame > start);
+
+            let mut plan = (*output.plan).clone();
+            if pause {
+                output.pause().unwrap();
+                plan.project.tracks[0].muted = true;
+            } else {
+                output.stop().unwrap();
+                plan.project.tracks[0].soloed = true;
+            }
+            let transport_revision = output.requested_revision();
+            output.sync(plan).unwrap();
+            let mix_revision = output.requested_revision();
+            assert!(mix_revision > transport_revision);
+            let stopped = TransportState {
+                frame: if pause { active.frame } else { start },
+                playing: false,
+                paused: pause,
+                playback_start: pause.then_some(start),
+            };
+            assert_eq!(output.transport_intent(), stopped);
+
+            // The edit has replaced the pending preparation, but the new
+            // renderer cannot install until the host drains the worker.
+            realtime(|| callback.update());
+            assert!(!output.status.transport().playing);
+            assert_eq!(output.applied_revision(), 0);
+            realtime(|| {
+                for _ in 0..2048 {
+                    callback.next();
+                }
+                assert_eq!(callback.renderer.playhead, active.frame);
+                assert!(callback.next()[0].abs() < 1e-6);
+            });
+
+            output.prepared = Some(ready(&output.preparation));
+            output.drain();
+            realtime(|| callback.update());
+            assert_eq!(output.applied_revision(), mix_revision);
+            assert_eq!(output.status.transport(), stopped);
+            assert_eq!(callback.renderer.plan.project.tracks[0].muted, pause);
+            assert_ne!(callback.renderer.plan.project.tracks[0].soloed, pause);
+            assert!(realtime(|| callback.next())[0].abs() < 1e-6);
+        }
+    }
+}
+
+#[test]
 fn public_stop_rejects_a_full_queue_without_changing_transport_intent() {
     let (mut output, mut callback) = controlled_output(48_000);
     callback.renderer.play();

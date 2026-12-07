@@ -257,6 +257,12 @@ data or offline rendering.
 
 Play starts at the current playhead and records that position as the playback start. Pause holds the current playhead; Play resumes without replacing the recorded start. Stop ends playback and returns to the recorded start, including while paused. Seek changes the playhead during playback, while paused, or while stopped. Seeking and live plan updates preserve the recorded start until Stop. Stop before any playback leaves the current position unchanged. The playback start is runtime state and is not stored in the manifest. Seeking, starting, pausing, stopping, and wrapping a loop must avoid unintended discontinuity clicks; use bounded transition handling within the fixed MVP fade policy. Pausing and stopping must hold the playhead even when it is outside an enabled loop.
 
+Apply the immediate audio pause for Pause and Stop in command queue order,
+even when a newer mix edit supersedes the pending preparation revision.
+A pause for a revision that the callback has already reached has no effect.
+Acknowledge an immediate Pause revision only if it is still current. Stop and
+Pause with pending preparation leave acknowledgment to the prepared renderer.
+
 Live playback can start at any playhead position, including an empty project, gaps, and positions beyond the last clip. With looping disabled, continue through silence until Pause or Stop. With looping enabled, repeat the selected range using an exclusive end, including silent ranges. Reject empty loop ranges. Direct and cached transport preparation and resume must retain play intent without a content-bound guard. Content bounds still limit optional seek-cache warming and offline export, not live transport. If every source is missing but clips exist, playback runs as silence with warnings.
 
 The engine's sample counter drives time and the displayed playhead. Rendering must continue independently of UI frame rate. Process a bounded number of control commands per callback. A full command queue must not block or silently lose an accepted edit; report or retry submission outside the callback.
