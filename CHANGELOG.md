@@ -7,47 +7,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-07
+
 ### Added
 
-- Add a Linux x64 AppImage alongside the existing tarball in GitHub Actions.
-  Both packages bundle GTK and ALSA for Ubuntu 24.04 Desktop. The AppImage
-  includes the Zstandard and musl license notices for its embedded runtime and
-  instructions to rebuild the launcher with a modified libfuse.
-- Add a Linux x64 Flatpak bundle for SoundDesk to GitHub Actions builds.
+- GitHub Actions adds an AppImage alongside the existing tarball for 64-bit
+  x86 Linux.
+  Both packages include GTK and ALSA for Ubuntu 24.04 Desktop. The AppImage
+  includes Zstandard and musl license notices for its runtime. It also
+  includes instructions for rebuilding the launcher with a modified libfuse.
+- GitHub Actions builds a SoundDesk Flatpak bundle for 64-bit x86 Linux.
 
 ### Changed
 
-- Use the current accent color for the selected Timeline, Instrument, or Mixer
-  button. Accent-filled controls use white text and icons with the Red,
-  Deep Orange, Pink, Green, and Blue Grey accents. Lime uses charcoal text
-  and icons in dark themes and black in light themes.
-- Give sidebar toolbar buttons a neutral theme fill and primary icon color
-  when hovered, pressed, or selected. The selected fill uses the theme border
-  color, and the hover and pressed fill uses the theme button background.
-- Use blue-gray for active Mute, gold for active Solo, and red for active
-  Record Arm in Light and Dark. Pressing or focusing each button uses its
-  own tint, and a track that is ready to record shows a red R.
-- Use theme colors for the MIDI editor's piano keys and octave labels. Stock
-  Light and Dark give each key type nearly the same idle-to-pressed contrast.
-  Theme files can set the idle and pressed key colors and the octave label
-  color. Omitted colors inherit their defaults. Light and Mist use darker
-  octave labels for nearly the same contrast as Dark and Midnight.
+- The selected Timeline, Instrument, or Mixer button uses the current accent
+  color. Controls with Red, Deep Orange, Pink, Green, or Blue Grey fills use
+  white text and icons. Lime fills use charcoal text and icons in dark themes
+  and black text and icons in light themes.
+- Sidebar toolbar buttons use the theme's primary icon color on hover, press,
+  and selection. Hovered and pressed buttons use the theme's button background.
+  Selected buttons use the theme's border color as their background.
+- Active Mute is blue-gray, Solo is gold, and Record Arm is red in Light and
+  Dark. Pressing or focusing a button uses a tint of its assigned color.
+  A track ready to record shows a red R.
+- The MIDI editor reads idle and pressed piano key colors and the octave label
+  color from the theme file. Missing colors use their defaults. Light and Dark
+  show nearly the same contrast between idle and pressed keys for each key
+  type. Light and Mist use darker octave labels to match the contrast in Dark
+  and Midnight more closely.
 
 ### Fixed
 
-- Prevent unintended playback when you edit the mix just after Pause or Stop.
-  While paused, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices from
-  causing a click on Master. Keep the playhead at the position where playback
-  paused when the mix update takes effect. Make the automated check wait for
-  the audio callback to apply the update.
-- Include the `serde_json` 1.0.157 license notices in SoundDesk and plugin
-  preview packages, and update the standalone time-stretch tool's notice
-  inventory to match its workspace build.
+- Mix edits just after Pause or Stop leave playback paused or stopped. During
+  a pause, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices silent on
+  the Master output. The playhead stays at the paused position when the mix
+  update takes effect. The automated test waits for the audio callback to
+  apply the update.
+- SoundDesk and plugin preview packages include the license notices for
+  `serde_json` 1.0.157. The standalone time-stretch tool's notices match its
+  workspace build.
 
 ### Security
 
-- Update `serde_json` to 1.0.157 to fix JSON validation and stack overflow
-  vulnerabilities.
+- SoundDesk uses `serde_json` 1.0.157, which fixes JSON validation and stack
+  overflow vulnerabilities.
 
 ## [0.1.2] - 2026-12-06
 
@@ -105,7 +108,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.2...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.3...main
+[0.1.3]: https://github.com/fecabrera/daw/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/fecabrera/daw/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/fecabrera/daw/compare/v0.1.0...v0.1.1
 [v0.1.0]: https://github.com/fecabrera/daw/releases/tag/v0.1.0
