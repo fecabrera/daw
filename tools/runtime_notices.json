@@ -213,6 +213,26 @@
       "reason": "Exact upstream runtime copyright and permission text retained in common packaged notices. Unused target notices may be bundled conservatively."
     },
     {
+      "component": "serde_json-1.0.157",
+      "notice": "crates/ui/assets/licenses/serde_json-1.0.157-LICENSE-APACHE.txt",
+      "sha256": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+      "deliverables": [
+        "desktop",
+        "plugins"
+      ],
+      "reason": "Exact Apache-2.0 text from the locked serde_json archive. Debug Bitcrusher CLAP and VST3 previews retain serde_json code."
+    },
+    {
+      "component": "serde_json-1.0.157",
+      "notice": "crates/ui/assets/licenses/serde_json-1.0.157-LICENSE-MIT.txt",
+      "sha256": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+      "deliverables": [
+        "desktop",
+        "plugins"
+      ],
+      "reason": "Exact MIT text from the locked serde_json archive. Debug Bitcrusher CLAP and VST3 previews retain serde_json code."
+    },
+    {
       "component": "sharded-slab-0.1.7",
       "notice": "crates/ui/assets/licenses/sharded-slab-0.1.7-LICENSE.txt",
       "sha256": "eafbfa606bc005ed7fd2f623d65af17ffe4ef7c017221ac14405bf4140771ea9",

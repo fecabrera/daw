@@ -33,21 +33,26 @@ Control-panel header titles, including Tracks, Layers, Beat subtracks and
 catalog headers, use the shared semibold font at their existing Body text size.
 
 Timeline, Instrument, and Mixer view buttons use the shared semibold
-font at their existing Button text size. Preserve their padding, colors,
-selection and navigation behavior. View buttons own click-and-drag gestures;
-a drag that starts on one must not move the native window or activate a view.
+font at their existing Button text size. The selected button uses the fill
+and foreground from the [shared accent palette](application-settings.md#accent-color).
+Unselected buttons have transparent idle backgrounds and a neutral hover fill.
+Preserve their padding, selection, and navigation behavior. View buttons own
+click-and-drag gestures. A drag that starts on one must not move the native
+window or activate a view.
 In macOS custom-titlebar mode, disable AppKit's implicit window movement. The
 desktop adapter enables movement only for an explicit UI title/empty-header
 drag request, immediately before eframe handles `StartDrag`. Reset this native
 gate before input processing and after frames without a request. Restore the
 original movability when returning to the native titlebar.
 
-Other frameless toolbar and view toggles retain their transparent idle
-surfaces and existing hover/semantic active colors. Hover, pressed and active
-backgrounds use 5-point corners through the shared DAW toggle radius. Catalog
-rows use the shared 5-point item radius. Circular power buttons and knob faces retain their
-prior surfaces. Popup rows retain the canonical style below, including 5-point
-item corners. Workspace/panel separator geometry is separate
+Selected sidebar toolbar toggles use the theme border color as their fill and
+the primary text color for their icons. Unselected toggles use transparent idle
+surfaces and a secondary icon color. On hover or press, they use the theme
+button background and primary icon color. Hover, pressed, and active backgrounds use
+5-point corners through the shared DAW toggle radius. Catalog rows use the shared 5-point item
+radius. Circular power buttons and knob faces retain their prior surfaces.
+Popup rows retain the canonical style below, including 5-point item corners.
+Workspace/panel separator geometry is separate
 from control strokes and retains its existing borders.
 
 ### Transport buttons

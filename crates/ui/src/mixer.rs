@@ -248,7 +248,8 @@ impl DawUi {
             // Menu bars change padding; use the same control style in every titlebar layout.
             let style = ui.ctx().global_style();
             ui.spacing_mut().button_padding = style.spacing.button_padding;
-            let (selected_fill, bright_text) = theme::toggle_colors(ui.ctx(), true);
+            let (selected_fill, selected_text) = theme::accent_button_colors(ui.ctx());
+            let (_, bright_text) = theme::toggle_colors(ui.ctx(), true);
             let (_, secondary_text) = theme::toggle_colors(ui.ctx(), false);
             let widgets = &mut ui.visuals_mut().widgets;
             for widget in [
@@ -264,7 +265,7 @@ impl DawUi {
             }
             widgets.inactive.fg_stroke.color = secondary_text;
             widgets.noninteractive.fg_stroke.color = secondary_text;
-            ui.visuals_mut().selection.stroke.color = bright_text;
+            ui.visuals_mut().selection.stroke.color = selected_text;
             for mode in ViewMode::ALL {
                 let label = mode.label();
                 let selected = self.view_mode == mode;

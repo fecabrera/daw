@@ -9,11 +9,250 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
-| Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## serde_json distribution notices, 2026-12-07
+
+The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.
+Both license texts in the time-stretch CLI and shared runtime notice directories
+matched the archive byte for byte. The CLI resolved 1.0.157 with and without its
+default features. On Apple Silicon macOS, the packaged Bitcrusher debug CLAP and
+VST3 ZIPs each contained both exact texts. Both bundles passed strict code
+signature verification.
+
+The plugin, desktop and source packaging fixtures passed, including the
+notice-hash and CRLF checkout checks. The macOS disk-image test passed on retry
+with access to the native disk-image device. The Windows PowerShell fixture
+was skipped because PowerShell was unavailable.
+
+## Mix edits after Pause or Stop, 2026-12-07
+
+The device-independent output test starts audible playback at a nonzero frame.
+It sends Pause and Mute, or Stop and Solo, before the callback can process either
+request. The test covers 44.1 and 48 kHz device rates. At both rates, it verifies
+that the playhead holds while the replacement renderer is pending. It checks
+near-silence at two points. The absolute value of one left-channel sample is
+below `1e-6` after rendering 2,048 samples with the replacement still pending,
+and again on the first sample after installation. The test also checks that
+Pause retains its frame and Stop returns to the playback start.
+
+The engine regression pauses audible playback through a Master limiter with an
+idle MIDI track. Mute, Solo, Pan, and Gain each publish a compatible renderer
+while paused. The Master output stays at zero and the playhead holds.
+
+A local project reproduced a one-sample burst on Master after Pause with MIDI
+monitoring disabled. After the fix, all four edits produced exact silence in
+the same output callback probe at 44.1 and 48 kHz device rates.
+
+On Apple Silicon macOS, `cargo test --offline -p daw-engine -p daw-output`
+passed. The native wired-loopback test remained ignored. Formatting,
+workspace Clippy, and the local macOS debug bundle's signature verification
+passed. Earlier unfiltered workspace runs for the transport fix stopped at the
+Ambient Reverb AUv2 registration test because the macOS Audio Component API
+returned a null component. The original filtered debug and release runs passed.
+
+The PR review follow-up reran the filtered workspace tests on Apple Silicon
+macOS with `serde_json` 1.0.157 locked.
+
+- Debug passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+Native listening and Windows and Linux device checks remain open.
+
+### Retain the frame held by Pause through mix edits
+
+The output regression finishes a playing block after it queues Pause and Mute.
+The block crosses a loop boundary. Before the fix, installing the mix update
+replaced the held frame 5112 with frame 7800 from the previous loop pass. The
+regression now verifies that the playhead holds at 5112 through installation
+and resumes from that frame. It covers compatible updates and updates that
+need worker reconstruction at 44.1 and 48 kHz output configurations. The
+paused seek regression also applies a pending mix edit and verifies that Play
+starts at the explicit seek destination.
+
+On Apple Silicon macOS, `cargo fmt --all --check` and
+`cargo test --offline --locked -p daw-engine -p daw-output` passed.
+Strict workspace Clippy passed with
+`cargo clippy --offline --locked --workspace --all-targets -- -D warnings`.
+
+- Debug workspace tests passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+The regression runs without an audio device. Native listening and device
+checks remain open.
+
+#### Windows CI timeout in the Pause regression
+
+The test now waits for the callback to apply each requested revision. The
+control thread can queue a completed reconstruction during the same drain
+call that requests it. Waiting for a second worker result in that case caused
+the test to time out. The regression still checks the held frame before and
+after installation and on resume.
+
+On Apple Silicon macOS, the following checks passed.
+
+- Debug ran with `cargo test --offline --locked -p daw-output`.
+- Release ran with `cargo test --offline --locked -p daw-output --release`.
+- Strict Clippy ran with `cargo clippy --offline --locked -p daw-output --all-targets -- -D warnings`.
+
+Each test suite passed 123 tests and ignored the native wired-loopback test.
+The focused debug regression passed in 200 isolated test processes. Windows
+CI verification remains open.
+
+## Plugin CI desktop packaging fixture, 2026-12-06
+
+The temporary checkout uses an Ubuntu runtime bundler shim for the generated
+desktop executable. The fixture verifies the launcher, executable path and
+hash, and the handoff for local and distribution packaging.
+
+The plugin CI packaging suite ran 43 tests on both Ubuntu 24.04 and Manjaro.
+On each system, 39 passed and four platform-specific tests were skipped. It
+ran `python3 -m unittest discover -s tools -p 'test_*packag*.py' -v`.
+The hosted workflow has yet to run with this fixture change.
+
+## Linux Flatpak packaging, 2026-12-06
+
+- An Ubuntu 24.04 x64 packaging fixture used the native release executable to
+  produce the tarball, AppImage, and Flatpak together. Flatpak exported the
+  desktop entry and PNG icons. AppStream metadata validation passed.
+- In Ubuntu 24.04, `tools/check_linux_flatpak.sh` started with an empty user
+  installation. It downloaded the GNOME 51 runtime and its extensions from
+  Flathub, installed the bundle, and passed the GTK smoke test inside the
+  Flatpak sandbox under Xvfb.
+- A distribution fixture verified the source archive, license notices, and
+  hashes in the Flatpak receipt. The six source packaging tests passed,
+  including relative paths to executables outside the receipt directory.
+- Shell and workflow syntax, the CI summary download link, and
+  `git diff --check` passed.
+
+The hosted GitHub Actions run and native Wayland, audio, MIDI, and external
+plugin acceptance remain unverified.
+
+## Bundled Ubuntu runtime, 2026-12-06
+
+- A native x64 release build passed inside an Ubuntu Base 24.04.5 filesystem
+  using `cargo build --locked --release --offline -p daw-desktop` with
+  `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+  The Linux packager used that executable to produce both local artifacts.
+- Both artifacts passed the GTK smoke test under Xvfb in a separate Ubuntu
+  24.04 filesystem after removal of the system packages for all four bundled
+  libraries and their GTK and ALSA data. The AppImage used extract-and-run mode.
+- The native loader resolved the four libraries to the package's `lib/`
+  directory. Canonical's Ubuntu 24.04.5.1 Desktop manifest covered the 66
+  host library names checked, including the dynamically opened OpenGL and
+  D-Bus clients.
+- A separate probe found the shipped GTK file chooser schema and opened ALSA's
+  `null` output with the system copies removed. The Ubuntu runtime bundler
+  also downloaded the exact source archives for all four source packages.
+- Shell and workflow syntax checks, six source packaging unit tests, and
+  `git diff --check` passed.
+
+The hosted GitHub Actions build, launch on a clean Ubuntu 24.04 Desktop
+installation, direct AppImage launch through FUSE, and physical audio devices
+remain unverified.
+
+## Linux AppImage packaging, 2026-12-06
+
+- The setup script fetched and verified the pinned AppImage tool, runtime, and
+  source archives on Manjaro x64.
+- A temporary packaging fixture used an existing native release executable to
+  build both formats. The extracted packages had identical SoundDesk
+  executables and notices. The AppImage also contained the runtime licenses
+  and source inputs. The tarball-only path passed. A missing AppImage tools
+  directory left both existing packages intact.
+- The AppImage passed `--font-license` and the GTK titlebar and Settings
+  `--smoke-test` in extract-and-run mode under Xvfb.
+- Shell syntax, workflow YAML and Bash parsing, desktop entry validation,
+  and `git diff --check` passed. The six existing Python source packaging
+  tests passed.
+
+The hosted Ubuntu build and upload, FUSE mount launch, and physical audio
+device checks remain open.
+
+## Mute, Solo, and Record Arm palettes, 2026-12-06
+
+Render tests checked idle, hover, press, and keyboard focus in Light and
+Dark. They also checked Mute and Solo selection, the joined divider,
+the separate Record Arm button, and disabled toggle behavior. Formatting
+and strict workspace Clippy passed.
+
+- Debug passed 3,963 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,963 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI octave label contrast, 2026-12-06
+
+The MIDI keyboard render test verified the octave label fill for Light and
+Dark. The theme catalog tests passed. Each stock theme JSON defines its
+octave label color. Formatting and strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI pressed black key colors, 2026-12-06
+
+The keyboard render test checked the exact pressed white and black key fills
+in Light and Dark and verified that release restores the idle fill. Formatting
+and strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI pressed white key colors, 2026-12-06
+
+The keyboard render test checked the exact pressed white key fill in Light
+and Dark and verified that release restores the idle fill. Formatting and
+strict workspace Clippy passed.
+
+- Debug passed 3,962 tests and doctests with 25 ignored. It ran
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed 3,962 tests and doctests with 25 ignored. It added
+  `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests. Native visual
+checks remain open.
+
+## MIDI piano key theme colors, 2026-12-06
+
+MIDI editor tests checked the Light and Dark key fills, scale dimming, and
+pressed-key feedback. Theme tests checked stock values, inheritance, and
+overrides. Formatting and strict workspace Clippy passed.
+
+- Debug workspace tests and doctests passed with 3,962 passed and 25 ignored.
+  The run used `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests and doctests passed with 3,962 passed and 25 ignored.
+  The run added `--release` with `CARGO_PROFILE_RELEASE_LTO=false` and
+  `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Both runs excluded 22 native Audio Unit registration tests after the initial
+debug run could not find the registered Ambient Reverb Audio Unit. Native
+visual checks of the new app build remain open.
 
 ## Shared unit plot layout, 2026-12-06
 

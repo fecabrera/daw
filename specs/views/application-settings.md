@@ -130,10 +130,13 @@ Material Lime under its existing preference value. When the saved accent is
 outside the current palette, show its name on label hover and leave the swatches
 unselected until the user picks one.
 
-Use the full accent color as the fill for selected Instrument tabs, selected
-catalog rows, and dialog Accept buttons. Compare the contrast ratios for black
-and white against the accent fill. Use the text color with the higher ratio.
-Use black if the ratios are equal.
+Use the full accent color as the fill for selected view buttons, selected
+Instrument tabs, selected catalog rows, and dialog Accept buttons. Use white
+text and icons for Red, Deep Orange, Pink, Green, and Blue Grey in all themes.
+Use charcoal (`#282B2F`) on SoundDesk Lime in dark
+themes and black in light themes. For the other accents, use the foreground
+with the higher contrast ratio against the fill. Use black if black and white
+have equal ratios.
 
 ## JSON themes
 
@@ -155,8 +158,11 @@ the stock ID `midnight` in theme files and migrate that saved selection to
 the built-in choice.
 
 The `colors` object accepts any subset of `background`, `panel`, `input`,
-`border`, `divider`, `text`, `time_unit`, `secondary`, `grid` and
-`grid_subdivision`, and `button_background`. Values use opaque `#RRGGBB` sRGB colors. Reject unknown or
+`border`, `divider`, `text`, `time_unit`, `secondary`, `grid`,
+`grid_subdivision`, `button_background`, `piano_white_key`,
+`piano_white_key_pressed`, `piano_black_key`, `piano_black_key_pressed`,
+and `piano_key_label`. Values
+use opaque `#RRGGBB` sRGB colors. Reject unknown or
 duplicate keys, nulls, invalid types and unsupported versions. Compare the
 resolved foregrounds to background, panel and input. Require 4.5:1 contrast
 for primary text and 3:1 for secondary text. Keep accent, clip and track colors,
@@ -166,6 +172,12 @@ Use `button_background` for the idle fill of standard framed buttons, joined
 toggles and transport buttons. Each stock JSON defines its own value. Omitted
 values inherit that role through the normal palette overlays. Hover and
 active states, borders, unit headers and unit shells use their own colors.
+
+Use the piano key roles for the idle and pressed key fills in the active
+scale and the octave labels in the MIDI editor. Mist inherits the Light
+key fills. Midnight uses the Dark key fills by default. Each stock theme
+defines its octave label color. Light and Mist use `#3B3B3B`. Dark and
+Midnight use `#252525`.
 
 Apply a unique valid Dark, Light or Midnight override over its embedded palette. Resolve
 Mist by applying the embedded Mist colors over effective Light, then applying

@@ -736,10 +736,25 @@ fn mixer_name_editing_and_out_of_range_gain_survive_display() {
 
 #[test]
 fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
+    use settings::AccentColor::{
+        BlueGrey, DeepOrange, DeepPurple, Green, Pink, Red, SoundDeskLime,
+    };
+
     for color_theme in settings::ColorTheme::ALL {
-        for accent in [
-            settings::AccentColor::DeepOrange,
-            settings::AccentColor::Yellow,
+        let lime_text = match color_theme {
+            settings::ColorTheme::Dark | settings::ColorTheme::Midnight => {
+                egui::Color32::from_rgb(40, 43, 47)
+            }
+            settings::ColorTheme::Light | settings::ColorTheme::Mist => egui::Color32::BLACK,
+        };
+        for (accent, selected_text) in [
+            (SoundDeskLime, lime_text),
+            (Green, egui::Color32::WHITE),
+            (BlueGrey, egui::Color32::WHITE),
+            (Red, egui::Color32::WHITE),
+            (DeepOrange, egui::Color32::WHITE),
+            (Pink, egui::Color32::WHITE),
+            (DeepPurple, egui::Color32::WHITE),
         ] {
             for mode in ViewMode::ALL {
                 let mut reference_size = None;
@@ -788,7 +803,7 @@ fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
                     .enumerate()
                     {
                         let shapes = frame_shapes(&mut app, &ctx, events, Vec2::new(1280.0, 800.0));
-                        let fill = ctx.global_style().visuals.selection.bg_fill;
+                        let fill = accent.color();
                         for label in ViewMode::ALL.map(|mode| mode.label()) {
                             let text = shapes
                                 .iter()
@@ -800,7 +815,9 @@ fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
                                 })
                                 .unwrap();
                             let expected =
-                                if label == selected_label || hovered == Some(label) {
+                                if label == selected_label {
+                                    selected_text
+                                } else if hovered == Some(label) {
                                     match color_theme {
                                         settings::ColorTheme::Dark
                                         | settings::ColorTheme::Midnight => egui::Color32::WHITE,

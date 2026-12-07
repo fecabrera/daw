@@ -147,10 +147,15 @@ pub(super) struct Anchor {
 pub(super) struct TransportRequest {
     pub state: TransportState,
     pub fast: bool,
+    pub follow_pause: bool,
 }
 impl From<TransportState> for TransportRequest {
     fn from(state: TransportState) -> Self {
-        Self { state, fast: false }
+        Self {
+            state,
+            fast: false,
+            follow_pause: false,
+        }
     }
 }
 pub(super) struct LiveEffectBase {

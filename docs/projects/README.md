@@ -161,6 +161,29 @@ Set `button_background` inside `colors` to change the idle button fill. The stoc
 
 To add a theme, save a copy with its own name and an ID such as `user.blue-room`, then refresh the list and select it. To restore a stock theme, remove its override file and refresh the list. Appearance displays the actual folder, which is normally `~/Library/Application Support/DAW/themes` on macOS, `%LOCALAPPDATA%\DAW\themes` on Windows, and `$XDG_CONFIG_HOME/daw/themes` on Linux (usually `~/.config/daw/themes`).
 
+### Customize piano keys and octave labels
+
+Set any of these entries in the theme file's `colors` object.
+
+- An override for a stock theme keeps that theme's default for each color you
+  omit. Mist takes omitted key colors from the current Light theme and keeps
+  its own default octave label color. To change Mist's label color, edit the
+  Mist file.
+- A custom theme takes omitted colors from the built-in version of the stock
+  theme you chose as its base.
+
+| What to change | Idle color | Pressed color |
+| --- | --- | --- |
+| White keys | `piano_white_key` | `piano_white_key_pressed` |
+| Black keys | `piano_black_key` | `piano_black_key_pressed` |
+
+Set `piano_key_label` to change the octave label color on each C key. For
+example, add `"piano_key_label": "#252525"` inside `colors` for a dark label.
+Save the file and click **Refresh themes** to see the change.
+
+Keys outside the active scale use dimmed colors and shade toward mid-gray
+when pressed. The octave label color still applies to those keys.
+
 ### Main window titlebar
 
 On Windows, **Appearance > Titlebar > Custom** combines the menu, project title, and view buttons in the titlebar. A continuous divider separates this row from playback controls in restored and maximized windows. **Native** is the default titlebar style.

@@ -47,7 +47,12 @@ fn stock_templates_match_compiled_colors_and_mist_overlays_effective_light() {
     dir.write("light.json", &light);
     dir.write(
         "dark.json",
-        &json("dark", "Dark", "dark", r##""panel":"#0D1117""##),
+        &json(
+            "dark",
+            "Dark",
+            "dark",
+            r##""panel":"#0D1117","piano_black_key":"#101112""##,
+        ),
     );
     dir.write("room.JSON", &json("user.room", "Room", "mist", ""));
     let catalog = Catalog::scan(&dir.0).unwrap();
@@ -56,6 +61,11 @@ fn stock_templates_match_compiled_colors_and_mist_overlays_effective_light() {
         panic!("Expected the four stock entries and one custom theme");
     };
     assert_eq!(dark.colors.panel, egui::Color32::from_rgb(13, 17, 23));
+    assert_eq!(
+        dark.colors.piano_black_key,
+        egui::Color32::from_rgb(16, 17, 18)
+    );
+    assert_eq!(dark.colors.piano_white_key, theme::DARK.piano_white_key);
     assert_eq!(dark.colors.button_background, theme::DARK.button_background);
     assert_eq!(mist.colors.text, light.colors.text);
     assert_eq!(mist.colors.time_unit, light.colors.time_unit);
