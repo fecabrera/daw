@@ -9,11 +9,81 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
-| Desktop releases | [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
+| Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Plugin CI desktop packaging fixture, 2026-12-06
+
+The temporary checkout uses an Ubuntu runtime bundler shim for the generated
+desktop executable. The fixture verifies the launcher, executable path and
+hash, and the handoff for local and distribution packaging.
+
+The plugin CI packaging suite ran 43 tests on both Ubuntu 24.04 and Manjaro.
+On each system, 39 passed and four platform-specific tests were skipped. It
+ran `python3 -m unittest discover -s tools -p 'test_*packag*.py' -v`.
+The hosted workflow has yet to run with this fixture change.
+
+## Linux Flatpak packaging, 2026-12-06
+
+- An Ubuntu 24.04 x64 packaging fixture used the native release executable to
+  produce the tarball, AppImage, and Flatpak together. Flatpak exported the
+  desktop entry and PNG icons. AppStream metadata validation passed.
+- In Ubuntu 24.04, `tools/check_linux_flatpak.sh` started with an empty user
+  installation. It downloaded the GNOME 51 runtime and its extensions from
+  Flathub, installed the bundle, and passed the GTK smoke test inside the
+  Flatpak sandbox under Xvfb.
+- A distribution fixture verified the source archive, license notices, and
+  hashes in the Flatpak receipt. The six source packaging tests passed,
+  including relative paths to executables outside the receipt directory.
+- Shell and workflow syntax, the CI summary download link, and
+  `git diff --check` passed.
+
+The hosted GitHub Actions run and native Wayland, audio, MIDI, and external
+plugin acceptance remain unverified.
+
+## Bundled Ubuntu runtime, 2026-12-06
+
+- A native x64 release build passed inside an Ubuntu Base 24.04.5 filesystem
+  using `cargo build --locked --release --offline -p daw-desktop` with
+  `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+  The Linux packager used that executable to produce both local artifacts.
+- Both artifacts passed the GTK smoke test under Xvfb in a separate Ubuntu
+  24.04 filesystem after removal of the system packages for all four bundled
+  libraries and their GTK and ALSA data. The AppImage used extract-and-run mode.
+- The native loader resolved the four libraries to the package's `lib/`
+  directory. Canonical's Ubuntu 24.04.5.1 Desktop manifest covered the 66
+  host library names checked, including the dynamically opened OpenGL and
+  D-Bus clients.
+- A separate probe found the shipped GTK file chooser schema and opened ALSA's
+  `null` output with the system copies removed. The Ubuntu runtime bundler
+  also downloaded the exact source archives for all four source packages.
+- Shell and workflow syntax checks, six source packaging unit tests, and
+  `git diff --check` passed.
+
+The hosted GitHub Actions build, launch on a clean Ubuntu 24.04 Desktop
+installation, direct AppImage launch through FUSE, and physical audio devices
+remain unverified.
+
+## Linux AppImage packaging, 2026-12-06
+
+- The setup script fetched and verified the pinned AppImage tool, runtime, and
+  source archives on Manjaro x64.
+- A temporary packaging fixture used an existing native release executable to
+  build both formats. The extracted packages had identical SoundDesk
+  executables and notices. The AppImage also contained the runtime licenses
+  and source inputs. The tarball-only path passed. A missing AppImage tools
+  directory left both existing packages intact.
+- The AppImage passed `--font-license` and the GTK titlebar and Settings
+  `--smoke-test` in extract-and-run mode under Xvfb.
+- Shell syntax, workflow YAML and Bash parsing, desktop entry validation,
+  and `git diff --check` passed. The six existing Python source packaging
+  tests passed.
+
+The hosted Ubuntu build and upload, FUSE mount launch, and physical audio
+device checks remain open.
 
 ## Mute, Solo, and Record Arm palettes, 2026-12-06
 

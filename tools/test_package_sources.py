@@ -187,7 +187,13 @@ class SourcePackages(unittest.TestCase):
                     sources.refresh_receipt(receipts, binary, destination/'SoundDesk-source.zip', revision, 'release')
                 self.assertEqual((receipts/'source-manifest.json').read_bytes(), before)
             else:
-                self.assertNotIn('binary_path', manifest)
+                self.assertEqual(manifest['binary_path'], '../daw-desktop')
+
+                sibling = destination / binary.name
+                sibling.write_bytes(binary.read_bytes())
+                sources.write_receipt(destination, sibling, destination/'SoundDesk-source.zip', revision, 'release')
+                sibling_manifest = json.loads((destination/'source-manifest.json').read_text())
+                self.assertNotIn('binary_path', sibling_manifest)
 
     def test_dirty_or_changed_revision_cannot_publish_source_for_a_binary(self):
         with fixture() as (root,binary,revision):

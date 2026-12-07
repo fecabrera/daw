@@ -1,12 +1,17 @@
 SoundDesk for Linux
 
-Requires GTK 4.8 or newer, desktop OpenGL 3.3, ALSA, and a compatible C/C++
-runtime. File dialogs use an XDG Desktop Portal service and libdbus-1.so.3.
-Install these system libraries separately. Run ./daw-desktop from this directory.
+Run ./sounddesk from this directory. Keep the extracted files together.
+Packages built on Ubuntu 24.04 target Ubuntu 24.04 Desktop and include GTK
+and ALSA libraries. SoundDesk uses the host graphics drivers, C/C++ runtime,
+D-Bus, and XDG Desktop Portal. Packages built on other Linux distributions
+also use the host GTK and ALSA libraries.
 
 Settings > Appearance > Titlebar selects Custom or Native. Custom places real
 GTK window buttons alongside the app controls. Native uses a regular titlebar.
 Fresh preferences use Custom. Existing saved preferences are carried over.
 
 Keep LICENSE.txt, licenses, SOURCE-ACCESS.txt, source-manifest.json and
-SoundDesk-source.zip beside the executable.
+SoundDesk-source.zip beside the sounddesk launcher. Keep the extracted
+directory together. To check the executable hash, resolve binary_path in
+source-manifest.json relative to the manifest directory. Use binary if
+binary_path is absent. Ubuntu packages record libexec/sounddesk.

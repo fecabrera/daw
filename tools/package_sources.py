@@ -69,8 +69,9 @@ def write_receipt(destination, binary, archive, expected_revision, profile):
     manifest = {'revision': expected_revision, 'profile': profile,
                 'binary': binary.name, 'binary_sha256': digest(binary),
                 'source_archive': archive_name, 'source_sha256': digest(archive)}
-    if destination.resolve() != archive.parent.resolve():
-        manifest['binary_path'] = Path(os.path.relpath(binary, destination)).as_posix()
+    binary_path = Path(os.path.relpath(binary, destination)).as_posix()
+    if binary_path != binary.name:
+        manifest['binary_path'] = binary_path
     (destination / 'source-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     (destination / 'SOURCE-ACCESS.txt').write_text(f'''SoundDesk corresponding source and relinking materials
 Build commit: {expected_revision}

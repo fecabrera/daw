@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add a Linux x64 AppImage alongside the existing tarball in GitHub Actions.
+  Both packages bundle GTK and ALSA for Ubuntu 24.04 Desktop. The AppImage
+  includes the Zstandard and musl license notices for its embedded runtime and
+  instructions to rebuild the launcher with a modified libfuse.
+- Add a Linux x64 Flatpak bundle for SoundDesk to GitHub Actions builds.
+
 ### Changed
 
 - Use blue-gray for active Mute, gold for active Solo, and red for active

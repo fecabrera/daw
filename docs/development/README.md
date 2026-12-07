@@ -6,7 +6,7 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 
 - [Windows](windows.md): MSVC and libclang setup, builds, ZIP packaging, and troubleshooting.
 - [macOS](macos.md): builds, app bundles, and disk images.
-- [Linux](linux.md): prerequisites, builds, and portable tarball packaging.
+- [Linux](linux.md): prerequisites, builds, tarballs, AppImages, and Flatpak bundles.
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.
@@ -144,7 +144,8 @@ corresponding-source materials described below. See the [macOS](macos.md),
 [Windows](windows.md#package-a-zip), and [Linux](linux.md) guides for commands.
 Untracked files, recordings, build outputs and caches are excluded. The packager
 builds that revision and includes `SoundDesk-source.zip`, `SOURCE-ACCESS.txt` and
-`source-manifest.json` beside the executable on Windows and Linux. On macOS,
+`source-manifest.json` in the package on Windows and Linux. In a Flatpak,
+these files are under `/app/share/doc/sounddesk`. On macOS,
 `SoundDesk-source.zip` and a source-access note stay inside `SoundDesk.app/Contents/Resources`;
 the DMG also contains `SoundDesk-source-metadata` beside the app, with the manifest and
 full receipt for the final signed executable. Keep that companion directory when
@@ -162,6 +163,8 @@ run `cargo build --locked -p daw-desktop --release` for a release build, or omit
 inputs still use the pinned download adapter; the included native source inventory
 provides immutable source locations, revisions and hashes. Model weights are not
 needed or included. Keep the source materials with packages you redistribute.
+For the AppImage launcher and its libfuse library, follow the
+[AppImage relink instructions](linux.md#run-the-appimage).
 
 This supplies build/relink materials; it does not claim bit-identical builds across
 different compilers or operating systems. Native packaging and clean-machine checks
