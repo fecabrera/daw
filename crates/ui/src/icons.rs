@@ -314,7 +314,7 @@ pub fn small_button(
     draw_button(ui, icon, name, enabled, color, None, icon_size)
 }
 
-/// Borderless toolbar toggle with the shared accent palette when selected.
+/// Borderless toolbar toggle with a neutral selected surface and primary icon.
 pub fn borderless_toggle(
     ui: &mut Ui,
     icon: Lucide,
@@ -322,8 +322,15 @@ pub fn borderless_toggle(
     selected: bool,
     size: Vec2,
 ) -> Response {
-    let active_colors = crate::theme::accent_button_colors(ui.ctx());
-    borderless_toggle_with_colors(ui, icon, name, selected, size, active_colors)
+    let palette = crate::theme::palette(ui.ctx());
+    borderless_toggle_with_colors(
+        ui,
+        icon,
+        name,
+        selected,
+        size,
+        (palette.border, palette.text),
+    )
 }
 
 /// Borderless toggle with a semantic active-state fill and contrasting icon.
@@ -364,7 +371,7 @@ pub fn borderless_toggle_with_colors(
         active_colors,
         ToggleSurface {
             idle: (Color32::TRANSPARENT, palette.secondary),
-            hovered: (crate::theme::TOOLBAR_HOVER_FILL, palette.text),
+            hovered: (palette.button_background, palette.text),
             corners: TOGGLE_CORNER_RADIUS,
         },
     )
@@ -752,7 +759,7 @@ mod tests {
                         let (current, shapes) = draw(events);
                         assert_eq!(current, rect);
                         let fill = if selected {
-                            crate::theme::accent(&ctx)
+                            colors.border
                         } else {
                             Color32::TRANSPARENT
                         };
@@ -763,7 +770,7 @@ mod tests {
                                 "selected={selected}, enabled={enabled}, pressed={pressed:?}");
                         }
                         assert_eq!(shapes.iter().any(|shape| matches!(&shape.shape,
-                            egui::Shape::Rect(r) if r.rect == rect && r.fill == crate::theme::TOOLBAR_HOVER_FILL
+                            egui::Shape::Rect(r) if r.rect == rect && r.fill == colors.button_background
                                 && r.corner_radius == egui::CornerRadius::same(5))),
                             enabled && !selected);
                     }

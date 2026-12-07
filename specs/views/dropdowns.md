@@ -45,10 +45,11 @@ drag request, immediately before eframe handles `StartDrag`. Reset this native
 gate before input processing and after frames without a request. Restore the
 original movability when returning to the native titlebar.
 
-Selected sidebar toolbar toggles use the same accent fill and foreground.
-Unselected sidebar toggles use transparent idle surfaces and
-neutral hover fills. Hover, pressed, and active backgrounds use 5-point corners
-through the shared DAW toggle radius. Catalog rows use the shared 5-point item
+Selected sidebar toolbar toggles use the theme border color as their fill and
+the primary text color for their icons. Unselected toggles use transparent idle
+surfaces and a secondary icon color. On hover or press, they use the theme
+button background and primary icon color. Hover, pressed, and active backgrounds use
+5-point corners through the shared DAW toggle radius. Catalog rows use the shared 5-point item
 radius. Circular power buttons and knob faces retain their prior surfaces.
 Popup rows retain the canonical style below, including 5-point item corners.
 Workspace/panel separator geometry is separate

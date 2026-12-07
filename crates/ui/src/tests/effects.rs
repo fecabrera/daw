@@ -4296,7 +4296,6 @@ fn timeline_library_toolbar_spans_workspace_and_toggles_catalog_without_project_
 }
 #[test]
 fn timeline_toolbar_toggles_keep_selected_fill_and_hover_only_when_unselected() {
-    let overlay = theme::TOOLBAR_HOVER_FILL;
     for color_theme in settings::ColorTheme::ALL {
         let (mut app, _) = fixture();
         let ctx = context();
@@ -4308,6 +4307,7 @@ fn timeline_toolbar_toggles_keep_selected_fill_and_hover_only_when_unselected() 
             },
         );
         frame(&mut app, &ctx, vec![]);
+        let hover_fill = theme::palette(&ctx).button_background;
         for lane_button in [false, true] {
             for selected in [true, false] {
                 app.timeline_catalog_visible = selected;
@@ -4326,12 +4326,12 @@ fn timeline_toolbar_toggles_keep_selected_fill_and_hover_only_when_unselected() 
                 };
                 let surface = button;
                 let fill = if selected {
-                    theme::accent(&ctx)
+                    theme::palette(&ctx).border
                 } else {
                     egui::Color32::TRANSPARENT
                 };
                 assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == fill && rect.stroke == Stroke::NONE)));
-                assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == overlay)));
+                assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == hover_fill)));
                 assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if (rect.rect == surface || rect.rect == button) && rect.stroke.width > 0.0)));
                 let shapes = frame_shapes(
                     &mut app,
@@ -4339,19 +4339,8 @@ fn timeline_toolbar_toggles_keep_selected_fill_and_hover_only_when_unselected() 
                     vec![egui::Event::PointerMoved(button.center())],
                     Vec2::new(1280.0, 800.0),
                 );
-                assert_eq!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == overlay && rect.stroke == Stroke::NONE)), !selected);
+                assert_eq!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == hover_fill && rect.stroke == Stroke::NONE)), !selected);
                 assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == surface && rect.fill == fill && rect.stroke == Stroke::NONE)));
-                if !selected {
-                    for channel in &theme::palette(&ctx).panel.to_array()[..3] {
-                        let composited =
-                            128.0 * (40.0 / 255.0) + f32::from(*channel) * (215.0 / 255.0);
-                        assert!(if ctx.global_style().visuals.dark_mode {
-                            composited > f32::from(*channel)
-                        } else {
-                            composited < f32::from(*channel)
-                        });
-                    }
-                }
             }
         }
     }
