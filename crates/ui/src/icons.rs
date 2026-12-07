@@ -314,7 +314,7 @@ pub fn small_button(
     draw_button(ui, icon, name, enabled, color, None, icon_size)
 }
 
-/// Borderless toolbar toggle. Unselected buttons use the shared gray hover overlay.
+/// Borderless toolbar toggle with the shared accent palette when selected.
 pub fn borderless_toggle(
     ui: &mut Ui,
     icon: Lucide,
@@ -322,8 +322,8 @@ pub fn borderless_toggle(
     selected: bool,
     size: Vec2,
 ) -> Response {
-    let fill = crate::theme::toggle_colors(ui.ctx(), true).0;
-    borderless_toggle_with_fill(ui, icon, name, selected, size, fill)
+    let active_colors = crate::theme::accent_button_colors(ui.ctx());
+    borderless_toggle_with_colors(ui, icon, name, selected, size, active_colors)
 }
 
 /// Borderless toggle with a semantic active-state fill and contrasting icon.
@@ -752,7 +752,7 @@ mod tests {
                         let (current, shapes) = draw(events);
                         assert_eq!(current, rect);
                         let fill = if selected {
-                            crate::theme::toggle_colors(&ctx, true).0
+                            crate::theme::accent(&ctx)
                         } else {
                             Color32::TRANSPARENT
                         };

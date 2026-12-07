@@ -955,6 +955,7 @@ mod catalog_style_tests {
                     });
                 },
             );
+            output.textures_delta.clear();
             assert_eq!(rows[0].left() - origin.x, 4.0);
             assert_eq!(rows[0].top() - origin.y, 4.0);
             assert_eq!(origin.x + 249.0 - rows[0].right(), 4.0);
@@ -964,7 +965,12 @@ mod catalog_style_tests {
             }
             let accent = crate::settings::AccentColor::SoundDeskLime.color();
             assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == rows[1] && r.fill == accent && r.corner_radius == egui::CornerRadius::same(5))));
-            assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Selected" && t.override_text_color == Some(Color32::BLACK))));
+            let foreground = if color == crate::settings::ColorTheme::Dark {
+                Color32::from_rgb(40, 43, 47)
+            } else {
+                Color32::BLACK
+            };
+            assert!(output.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Selected" && t.override_text_color == Some(foreground))));
             let label = output
                 .shapes
                 .iter()
@@ -981,7 +987,6 @@ mod catalog_style_tests {
                 label.pos.x - rows[0].left(),
                 4.0 + 2.0 * (crate::icons::TOOLBAR_ICON_SIZE + 4.0)
             );
-            output.textures_delta.clear();
         }
     }
 }

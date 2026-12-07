@@ -5,7 +5,19 @@ pub(super) use material::GREY_200;
 
 /// Fill and foreground for controls that use the full accent color.
 pub(super) fn accent_button_colors(ctx: &Context) -> (Color32, Color32) {
+    use crate::settings::AccentColor::{BlueGrey, DeepOrange, Green, Pink, Red, SoundDeskLime};
+
     let fill = accent(ctx);
+    if fill == SoundDeskLime.color() && ctx.global_style().visuals.dark_mode {
+        return (fill, LIGHT.text);
+    }
+    if [Red, DeepOrange, Pink, Green, BlueGrey]
+        .map(|accent| accent.color())
+        .contains(&fill)
+    {
+        return (fill, Color32::WHITE);
+    }
+
     let linear = egui::Rgba::from(fill);
     let luminance = 0.2126 * linear.r() + 0.7152 * linear.g() + 0.0722 * linear.b();
     let contrast_against_black = (luminance + 0.05) / 0.05;
