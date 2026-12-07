@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use the current accent color for the selected Timeline, Instrument, or Mixer
+  button and selected sidebar toolbar buttons. Accent-filled controls use
+  white text and icons with the Red, Deep Orange, and Pink accents.
 - Use blue-gray for active Mute, gold for active Solo, and red for active
   Record Arm in Light and Dark. Pressing or focusing each button uses its
   own tint, and a track that is ready to record shows a red R.
