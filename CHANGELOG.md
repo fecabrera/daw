@@ -36,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Prevent unintended playback when you edit the mix just after Pause or Stop.
   While paused, changing Mute, Solo, Pan, or Gain keeps idle MIDI voices from
   causing a click on Master. Keep the playhead at the position where playback
-  paused when the mix update takes effect.
+  paused when the mix update takes effect. Make the automated check wait for
+  the audio callback to apply the update.
 - Include the `serde_json` 1.0.157 license notices in SoundDesk and plugin
   preview packages, and update the standalone time-stretch tool's notice
   inventory to match its workspace build.

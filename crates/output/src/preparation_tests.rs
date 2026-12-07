@@ -1232,6 +1232,24 @@ fn mix_edits_do_not_delay_silence_after_pause_or_stop() {
 
 #[test]
 fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
+    let apply_requested_plan = |output: &mut AudioOutput, callback: &mut Callback| {
+        let revision = output.requested_revision();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        // Drain can enqueue a worker result in the same call that requests
+        // reconstruction. Wait for the callback to apply that revision.
+        while output.applied_revision() != revision {
+            output.drain();
+            realtime(|| callback.update());
+            if let Some(error) = output.take_preparation_error() {
+                panic!("preparation failed for revision {revision}: {error}");
+            }
+            assert!(
+                Instant::now() < deadline,
+                "revision {revision} did not activate"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
     for rate in [44_100, 48_000] {
         for reconstruct in [false, true] {
             let mut plan = tests::transport_plan();
@@ -1286,10 +1304,7 @@ fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
             assert_eq!(output.transport_intent(), held);
             if reconstruct {
                 assert!(output.preparing());
-                output.drain();
-                output.prepared = Some(ready(&output.preparation));
-                output.drain();
-                realtime(|| callback.update());
+                apply_requested_plan(&mut output, &mut callback);
             }
             assert_eq!(output.applied_revision(), output.requested_revision());
             assert_eq!(output.status.transport(), held);
@@ -1297,11 +1312,7 @@ fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
             assert_eq!(output.resume_needs_preparation, reconstruct);
 
             output.play().unwrap();
-            if reconstruct {
-                output.prepared = Some(ready(&output.preparation));
-                output.drain();
-            }
-            realtime(|| callback.update());
+            apply_requested_plan(&mut output, &mut callback);
             assert_eq!(
                 callback.renderer.transport_state(),
                 TransportState {

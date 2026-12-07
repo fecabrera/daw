@@ -89,6 +89,24 @@ Strict workspace Clippy passed with
 The regression runs without an audio device. Native listening and device
 checks remain open.
 
+#### Windows CI timeout in the Pause regression
+
+The test now waits for the callback to apply each requested revision. The
+control thread can queue a completed reconstruction during the same drain
+call that requests it. Waiting for a second worker result in that case caused
+the test to time out. The regression still checks the held frame before and
+after installation and on resume.
+
+On Apple Silicon macOS, the following checks passed.
+
+- Debug ran with `cargo test --offline --locked -p daw-output`.
+- Release ran with `cargo test --offline --locked -p daw-output --release`.
+- Strict Clippy ran with `cargo clippy --offline --locked -p daw-output --all-targets -- -D warnings`.
+
+Each test suite passed 123 tests and ignored the native wired-loopback test.
+The focused debug regression passed in 200 isolated test processes. Windows
+CI verification remains open.
+
 ## Plugin CI desktop packaging fixture, 2026-12-06
 
 The temporary checkout uses an Ubuntu runtime bundler shim for the generated
