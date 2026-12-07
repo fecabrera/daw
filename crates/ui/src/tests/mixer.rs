@@ -736,10 +736,21 @@ fn mixer_name_editing_and_out_of_range_gain_survive_display() {
 
 #[test]
 fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
+    use settings::AccentColor::{
+        BlueGrey, DeepOrange, DeepPurple, Green, Pink, Red, SoundDeskLime,
+    };
+
     for color_theme in settings::ColorTheme::ALL {
-        use settings::AccentColor::{DeepOrange, DeepPurple, Pink, Red, SoundDeskLime};
+        let lime_text = match color_theme {
+            settings::ColorTheme::Dark | settings::ColorTheme::Midnight => {
+                egui::Color32::from_rgb(40, 43, 47)
+            }
+            settings::ColorTheme::Light | settings::ColorTheme::Mist => egui::Color32::BLACK,
+        };
         for (accent, selected_text) in [
-            (SoundDeskLime, egui::Color32::BLACK),
+            (SoundDeskLime, lime_text),
+            (Green, egui::Color32::WHITE),
+            (BlueGrey, egui::Color32::WHITE),
             (Red, egui::Color32::WHITE),
             (DeepOrange, egui::Color32::WHITE),
             (Pink, egui::Color32::WHITE),

@@ -1135,7 +1135,14 @@ fn effect_catalog_colors_follow_hover_and_selection_without_editing_the_project(
 
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for (accent, selected_text) in [
-            (SoundDeskLime, Color32::BLACK),
+            (
+                SoundDeskLime,
+                if color_theme == settings::ColorTheme::Dark {
+                    Color32::from_rgb(40, 43, 47)
+                } else {
+                    Color32::BLACK
+                },
+            ),
             (Amber, Color32::BLACK),
             (Red, Color32::WHITE),
             (DeepOrange, Color32::WHITE),

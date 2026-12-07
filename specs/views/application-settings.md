@@ -132,9 +132,11 @@ unselected until the user picks one.
 
 Use the full accent color as the fill for selected view buttons, selected
 sidebar toggles, selected Instrument tabs, selected catalog rows, and dialog
-Accept buttons. Use white text and icons for Red, Deep Orange, and Pink in all
-themes. For other accents, use the foreground with the higher contrast ratio
-against the fill. Use black if black and white have equal ratios.
+Accept buttons. Use white text and icons for Red, Deep Orange, Pink, Green,
+and Blue Grey in all themes. Use charcoal (`#282B2F`) on SoundDesk Lime in dark
+themes and black in light themes. For the other accents, use the foreground
+with the higher contrast ratio against the fill. Use black if black and white
+have equal ratios.
 
 ## JSON themes
 

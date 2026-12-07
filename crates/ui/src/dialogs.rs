@@ -302,7 +302,7 @@ mod tests {
         };
         use egui::Color32;
         for (actions, accent_choice, text_color) in [
-            (&[accept][..], SoundDeskLime, Color32::BLACK),
+            (&[accept][..], SoundDeskLime, Color32::from_rgb(40, 43, 47)),
             (&[accept, cancel][..], Amber, Color32::BLACK),
             (&[cancel, deny, accept][..], DeepOrange, Color32::WHITE),
             (&[accept][..], Red, Color32::WHITE),
