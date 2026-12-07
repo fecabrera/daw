@@ -19,10 +19,12 @@ Dated records that name the standalone Editor describe the layout tested at the 
 
 The device-independent output test starts audible playback at a nonzero frame.
 It sends Pause and Mute, or Stop and Solo, before the callback can process either
-request. The test covers 44.1 and 48 kHz device rates. At both rates, the callback
-stops advancing the playhead and fades to silence before the edited renderer is
-ready. After the edit takes effect, Pause retains its frame and Stop returns to
-the playback start. Both stay silent.
+request. The test covers 44.1 and 48 kHz device rates. At both rates, it verifies
+that the playhead holds while the replacement renderer is pending. It checks
+near-silence at two points. The absolute value of one left-channel sample is
+below `1e-6` after rendering 2,048 samples with the replacement still pending,
+and again on the first sample after installation. The test also checks that
+Pause retains its frame and Stop returns to the playback start.
 
 The engine regression pauses audible playback through a Master limiter with an
 idle MIDI track. Mute, Solo, Pan, and Gain each publish a compatible renderer
