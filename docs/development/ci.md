@@ -47,7 +47,7 @@ fixtures, but excludes untracked user data and build caches.
 Open **Actions > [Draft release](../../.github/workflows/draft-release.yml) > Run workflow**. Enter the numeric run ID
 from a completed, successful **Test and build** run in the same repository.
 Select a push or manual build whose Windows ZIP, macOS disk image, and Linux
-tarball are still available.
+tarball, AppImage, and Flatpak are still available.
 
 ```sh
 gh workflow run draft-release.yml -f run_id=123456789
@@ -61,15 +61,16 @@ a build from a commit that includes the version file.
 ### Check package names and available artifacts
 
 The workflow verifies the SHA-256 digest of each desktop artifact and uploads
-these three files, with `vX.X.X` replaced by the release tag.
+these five files, with `vX.X.X` replaced by the release tag.
 
 - `SoundDesk-vX.X.X-windows-x86_64.zip`
 - `SoundDesk-vX.X.X-linux-x86_64.tar.gz`
+- `SoundDesk-vX.X.X-linux-x86_64.AppImage`
+- `SoundDesk-vX.X.X-linux-x86_64.flatpak`
 - `SoundDesk-vX.X.X-macos-arm64.dmg`
 
-The selected build must provide a Linux tarball. If the run only provides
-a Linux ZIP, select a newer build. The desktop packages carry the corresponding
-source and relinking materials described above.
+The selected run must provide all five packages. The desktop packages carry
+the corresponding source and relinking materials described above.
 
 ### Review and publish the draft
 
