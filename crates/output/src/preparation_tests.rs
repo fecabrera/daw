@@ -1231,6 +1231,90 @@ fn mix_edits_do_not_delay_silence_after_pause_or_stop() {
 }
 
 #[test]
+fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
+    for rate in [44_100, 48_000] {
+        for reconstruct in [false, true] {
+            let mut plan = tests::transport_plan();
+            let start = plan.project.transport.playhead_frame;
+            plan.project.transport.r#loop = daw_core::Loop {
+                enabled: true,
+                start_frame: start,
+                end_frame: start + 3200,
+            };
+            let (mut output, mut callback) = controlled_output_for_plan(rate, plan);
+            output.active_plan = Some(output.plan.clone());
+            output.preparation = preparation::Worker::new(output.status.clone()).unwrap();
+            callback.renderer.play();
+            realtime(|| {
+                for _ in 0..3000 {
+                    callback.next_project_sample();
+                }
+            });
+            output.status.publish_transport(&callback.renderer);
+            let published = output.transport_intent();
+            assert_eq!(published.frame, start + 3000);
+
+            output.pause().unwrap();
+            let mut edited = (*output.plan).clone();
+            edited.project.tracks[0].muted = true;
+            if reconstruct {
+                edited
+                    .project
+                    .master
+                    .effects
+                    .push(daw_core::EffectInstance::limiter());
+            }
+            output.sync(edited).unwrap();
+            // Commands arrived after the callback drained its queue. Finish a
+            // playing block, including the loop wrap, before applying Pause.
+            realtime(|| {
+                for _ in 0..512 {
+                    callback.next_project_sample();
+                }
+            });
+            output.status.publish_transport(&callback.renderer);
+            let held = TransportState {
+                frame: start + 312,
+                playing: false,
+                paused: true,
+                playback_start: Some(start),
+            };
+            output.prepared = Some(ready(&output.preparation));
+            output.drain();
+            realtime(|| callback.update());
+            assert_eq!(output.status.transport(), held);
+            assert_eq!(output.transport_intent(), held);
+            if reconstruct {
+                assert!(output.preparing());
+                output.drain();
+                output.prepared = Some(ready(&output.preparation));
+                output.drain();
+                realtime(|| callback.update());
+            }
+            assert_eq!(output.applied_revision(), output.requested_revision());
+            assert_eq!(output.status.transport(), held);
+            assert!(callback.renderer.plan.project.tracks[0].muted);
+            assert_eq!(output.resume_needs_preparation, reconstruct);
+
+            output.play().unwrap();
+            if reconstruct {
+                output.prepared = Some(ready(&output.preparation));
+                output.drain();
+            }
+            realtime(|| callback.update());
+            assert_eq!(
+                callback.renderer.transport_state(),
+                TransportState {
+                    playing: true,
+                    paused: false,
+                    ..held
+                }
+            );
+        }
+    }
+}
+
+#[test]
 fn public_stop_rejects_a_full_queue_without_changing_transport_intent() {
     let (mut output, mut callback) = controlled_output(48_000);
     callback.renderer.play();
@@ -1495,7 +1579,10 @@ fn paused_seek_is_silent_and_play_reconstructs_exact_history_before_resuming() {
         realtime(|| callback.next_project_sample());
     }
     output.seek(12000).unwrap();
-    let seek_revision = output.prepare_revision;
+    let mut edited = (*output.plan).clone();
+    edited.project.tracks[0].gain_db = -3.0;
+    output.sync(edited).unwrap();
+    let paused_revision = output.prepare_revision;
     let stopped = ready(&output.preparation);
     output
         .commands
@@ -1505,7 +1592,7 @@ fn paused_seek_is_silent_and_play_reconstructs_exact_history_before_resuming() {
     assert!(callback.renderer.transport_state().paused);
     assert!(output.resume_needs_preparation);
     output.play_with_mode(PlaybackSeek::Exact).unwrap();
-    assert!(output.prepare_revision > seek_revision);
+    assert!(output.prepare_revision > paused_revision);
     let state = output.transport_intent();
     assert_eq!(state.frame, 12000);
     assert_eq!(state.playback_start, Some(4800));

@@ -65,6 +65,30 @@ macOS with `serde_json` 1.0.157 locked.
 
 Native listening and Windows and Linux device checks remain open.
 
+### Retain the frame held by Pause through mix edits
+
+The output regression finishes a playing block after it queues Pause and Mute.
+The block crosses a loop boundary. Before the fix, installing the mix update
+replaced the held frame 5112 with frame 7800 from the previous loop pass. The
+regression now verifies that the playhead holds at 5112 through installation
+and resumes from that frame. It covers compatible updates and updates that
+need worker reconstruction at 44.1 and 48 kHz output configurations. The
+paused seek regression also applies a pending mix edit and verifies that Play
+starts at the explicit seek destination.
+
+On Apple Silicon macOS, `cargo fmt --all --check` and
+`cargo test --offline --locked -p daw-engine -p daw-output` passed.
+Strict workspace Clippy passed with
+`cargo clippy --offline --locked --workspace --all-targets -- -D warnings`.
+
+- Debug workspace tests passed with
+  `cargo test --offline --locked --workspace --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --offline --locked --workspace --release --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+The regression runs without an audio device. Native listening and device
+checks remain open.
+
 ## Plugin CI desktop packaging fixture, 2026-12-06
 
 The temporary checkout uses an Ubuntu runtime bundler shim for the generated

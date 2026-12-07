@@ -256,7 +256,8 @@ Seeking and editing notes during playback keep the current audio and playhead ru
 Recently prepared positions use cached sound state for faster seeks. The first seek, a seek outside the cached range, or a seek after a project edit can still require history reconstruction. This can delay when a change becomes audible. Rapid changes replace pending changes. Pause stops the active audio even while a seek or edit is being prepared; ordinary pause and resume retain the current sound state.
 
 You can change Mute, Solo, Pan, or Gain immediately after Pause or Stop. The
-arrangement fades out and stays silent while the mix updates.
+arrangement fades out and stays silent while the mix updates. After Pause, the
+playhead holds the position where playback paused.
 
 ### Tempo and metronome
 

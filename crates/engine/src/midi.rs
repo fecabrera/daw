@@ -776,7 +776,7 @@ impl Voice {
                     && self.transition == 0))
         {
             // A sleeping live slot with no held history has no prior note's taps
-            // to clear. Reset clears them and retargeting marks the slot awake.
+            // to clear. Reset clears the taps, and retargeting can leave the slot asleep.
             if !skip_repeated_idle_clear || !self.sleeping || self.held_frames != 0 {
                 for layer in &mut self.layers {
                     layer.output = [0.0; 2];

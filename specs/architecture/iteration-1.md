@@ -262,6 +262,10 @@ even when a newer mix edit supersedes the pending preparation revision.
 A pause for a revision that the callback has already reached has no effect.
 Acknowledge an immediate Pause revision only if it is still current. Stop and
 Pause with pending preparation leave acknowledgment to the prepared renderer.
+If a mix edit replaces a pending ordinary Pause, take the paused frame and
+playback start from the active renderer. Inherit compatible playback history.
+When the plan needs reconstruction, prepare it on the worker at the frame
+held by the callback. Explicit Seek and Stop keep their requested destinations.
 
 Live playback can start at any playhead position, including an empty project, gaps, and positions beyond the last clip. With looping disabled, continue through silence until Pause or Stop. With looping enabled, repeat the selected range using an exclusive end, including silent ranges. Reject empty loop ranges. Direct and cached transport preparation and resume must retain play intent without a content-bound guard. Content bounds still limit optional seek-cache warming and offline export, not live transport. If every source is missing but clips exist, playback runs as silence with warnings.
 
