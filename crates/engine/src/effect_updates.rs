@@ -372,6 +372,7 @@ pub enum EffectUpdateFallback {
 /// Construct on a worker, apply at a processing boundary, destroy off the audio thread.
 pub struct EffectUpdate {
     plan: RenderPlan,
+    hosted_values_only: bool,
     chains: Vec<ChainUpdate>,
     effect_tracks: HashMap<Id, Option<usize>>,
     gain_targets: Vec<[f32; 4]>,
@@ -586,6 +587,76 @@ fn reusable(a: &EffectSettings, b: &EffectSettings) -> bool {
 }
 
 impl EffectUpdate {
+    /// The desktop already publishes authored values to the live native processor.
+    /// Adopt the new plan for later operations without replacing that processor.
+    fn prepare_hosted_values(previous: &RenderPlan, desired: &RenderPlan) -> Option<Self> {
+        if previous.external.offline
+            || desired.external.offline
+            || !previous.external.publish
+            || !desired.external.publish
+            || !previous
+                .external
+                .host
+                .as_ref()
+                .zip(desired.external.host.as_ref())
+                .is_some_and(|(a, b)| std::sync::Arc::ptr_eq(a, b))
+        {
+            return None;
+        }
+        let old: HashMap<_, _> = previous
+            .project
+            .hosted_units()
+            .into_iter()
+            .map(|(_, settings)| (settings.id, settings))
+            .collect();
+        let mut edits = Vec::new();
+        for (_, next) in desired.project.hosted_units() {
+            let before = old.get(&next.id)?;
+            if *before == next {
+                continue;
+            }
+            if next.edit_revision <= before.edit_revision {
+                return None;
+            }
+            let mut normalized = next.clone();
+            normalized.edit_revision = before.edit_revision;
+            for (old, new) in before.parameters.iter().zip(&mut normalized.parameters) {
+                if old.base_value != new.base_value && new.edit_revision <= old.edit_revision {
+                    return None;
+                }
+                new.base_value = old.base_value;
+                new.edit_revision = old.edit_revision;
+            }
+            if normalized != **before {
+                return None;
+            }
+            edits.push(daw_core::Edit::SetHosted {
+                unit_id: next.id,
+                settings: Box::new(normalized),
+            });
+        }
+        if edits.is_empty() {
+            return None;
+        }
+        let mut normalized = true;
+        let compatible = previous.same_processing_plan_with(desired, |project| {
+            normalized = edits.into_iter().all(|edit| project.edit(edit).is_ok());
+        });
+        if !normalized || !compatible {
+            return None;
+        }
+        Some(Self {
+            plan: desired.clone().prepare_beats(),
+            hosted_values_only: true,
+            chains: Vec::new(),
+            effect_tracks: HashMap::new(),
+            gain_targets: Vec::new(),
+            end_frame: 0,
+            prepared_processors: 0,
+            fingerprint: 0,
+        })
+    }
+
     /// Return None before processor construction when non-effect content, timing or
     /// control dependencies require the existing exact renderer reconstruction.
     pub fn prepare(previous: &RenderPlan, desired: RenderPlan) -> Option<Self> {
@@ -595,6 +666,9 @@ impl EffectUpdate {
         previous: &RenderPlan,
         desired: RenderPlan,
     ) -> Result<Self, EffectUpdateFallback> {
+        if let Some(update) = Self::prepare_hosted_values(previous, &desired) {
+            return Ok(update);
+        }
         if !previous.project.hosted_units().is_empty() || !desired.project.hosted_units().is_empty()
         {
             return Err(EffectUpdateFallback::Arrangement);
@@ -770,6 +844,7 @@ impl EffectUpdate {
         Ok(Self {
             fingerprint: fingerprint(&desired),
             plan: desired,
+            hosted_values_only: false,
             chains,
             effect_tracks,
             gain_targets,
@@ -781,6 +856,9 @@ impl EffectUpdate {
     /// Apply eligible controls to the active topology while a structural candidate is
     /// pending. Bypass deleted units until publication can retire their processors.
     pub fn prepare_controls(previous: &RenderPlan, desired: &RenderPlan) -> Option<Self> {
+        if let Some(update) = Self::prepare_hosted_values(previous, desired) {
+            return Some(update);
+        }
         let mut hybrid = previous.clone().prepare_beats();
         let desired = desired.clone().prepare_beats();
         let mut a = hybrid.clone();
@@ -936,6 +1014,10 @@ impl Renderer {
     /// All destinations are allocated and all references validated by prepare().
     /// Old owners stay in the transaction until the host retires it off audio.
     pub fn apply_effect_update(&mut self, update: &mut EffectUpdate) {
+        if update.hosted_values_only {
+            std::mem::swap(&mut self.plan, &mut update.plan);
+            return;
+        }
         for chain in &mut update.chains {
             if let Some(slots) = &chain.direct_slots {
                 let current = self.effect_chain_mut(chain.owner);

@@ -53,7 +53,9 @@ values. Hidden parameters stay out of the panel. Power fades the bypass transiti
 
 Click the maximize icon labeled **Open plugin editor** below Power in the unit
 header to open the plugin's own interface. Mapped and native edits use the same
-project history.
+project history. Ordinary parameter changes take effect during playback.
+SoundDesk captures their settings in the background after you pause or stop.
+Save and export can request a capture immediately.
 
 ### Reload or copy plugin state
 
@@ -118,6 +120,11 @@ validating actual channel counts. Plugins with surround defaults can load when
 they accept mono/stereo. Layouts that remain unsupported report an error. Linux native editors require
 X11 or XWayland support. AU hosting and cross-architecture bridging are outside
 this feature.
+
+On macOS, SoundDesk can process audio and recall settings with the VST3 version
+of iZotope Vocal Doubler. You can adjust Separation and the other mapped
+controls from the Effects panel. The plug-in can print a duplicate Objective-C
+class warning during loading even when it works.
 
 Active plugins run inside the SoundDesk process and can crash or hang the app.
 Native device, listening and Windows/Linux editor acceptance are tracked in the

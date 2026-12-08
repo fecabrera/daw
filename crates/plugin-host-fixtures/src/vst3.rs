@@ -10,6 +10,7 @@ use daw_plugin_vst3::{
     write_text, write_utf16,
 };
 use std::{
+    cell::Cell,
     ffi::c_void,
     io::{Read, Write},
     ptr,
@@ -187,7 +188,12 @@ impl IAudioProcessorTrait for Component {
         kResultOk
     }
     unsafe fn setProcessing(&self, _: TBool) -> tresult {
-        kResultOk
+        if self.processor.instrument {
+            kResultOk
+        } else {
+            // Exercise the SDK's default no-op processing notification.
+            kNotImplemented
+        }
     }
     unsafe fn process(&self, data: *mut ProcessData) -> tresult {
         if data.is_null() {
@@ -339,6 +345,10 @@ impl IEditControllerTrait for Component {
         if id != 10 || !value.is_finite() {
             return kInvalidArgument;
         }
+        if !self.processor.instrument {
+            // The effect takes host edits through inputParameterChanges.
+            return kResultFalse;
+        }
         self.processor.set_gain(value * 2.0);
         kResultOk
     }
@@ -346,7 +356,70 @@ impl IEditControllerTrait for Component {
         kResultOk
     }
     unsafe fn createView(&self, _: FIDString) -> *mut IPlugView {
-        ptr::null_mut()
+        ComWrapper::new(Editor {
+            measured: Cell::new(false),
+        })
+        .to_com_ptr::<IPlugView>()
+        .expect("declared view interface")
+        .into_raw()
+    }
+}
+// Model an editor that positions its contents at attachment from its initial size.
+struct Editor {
+    measured: Cell<bool>,
+}
+impl Class for Editor {
+    type Interfaces = (IPlugView,);
+}
+impl IPlugViewTrait for Editor {
+    unsafe fn isPlatformTypeSupported(&self, _: FIDString) -> tresult {
+        kResultOk
+    }
+    unsafe fn attached(&self, _: *mut c_void, _: FIDString) -> tresult {
+        if self.measured.get() {
+            kResultOk
+        } else {
+            kResultFalse
+        }
+    }
+    unsafe fn removed(&self) -> tresult {
+        kResultOk
+    }
+    unsafe fn onWheel(&self, _: f32) -> tresult {
+        kResultFalse
+    }
+    unsafe fn onKeyDown(&self, _: char16, _: int16, _: int16) -> tresult {
+        kResultFalse
+    }
+    unsafe fn onKeyUp(&self, _: char16, _: int16, _: int16) -> tresult {
+        kResultFalse
+    }
+    unsafe fn getSize(&self, rect: *mut ViewRect) -> tresult {
+        unsafe {
+            rect.write(ViewRect {
+                left: 0,
+                top: 0,
+                right: 500,
+                bottom: 400,
+            })
+        };
+        self.measured.set(true);
+        kResultOk
+    }
+    unsafe fn onSize(&self, _: *mut ViewRect) -> tresult {
+        kResultOk
+    }
+    unsafe fn onFocus(&self, _: TBool) -> tresult {
+        kResultOk
+    }
+    unsafe fn setFrame(&self, _: *mut IPlugFrame) -> tresult {
+        kResultOk
+    }
+    unsafe fn canResize(&self) -> tresult {
+        kResultFalse
+    }
+    unsafe fn checkSizeConstraint(&self, _: *mut ViewRect) -> tresult {
+        kResultFalse
     }
 }
 struct Factory;

@@ -512,6 +512,48 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         "{diagnostic}"
     );
     assert!(diagnostic.contains(format.extension()), "{diagnostic}");
+    if format == PluginFormat::Vst3 {
+        let id = unsafe { host.load(&candidate, &effect.identity, 48000, 512, None) }?;
+        let mut client_size = (640, 480);
+        // The owned fixture checks call order and never dereferences its parent.
+        let parent = NativeParent::Cocoa(std::ptr::null_mut());
+        let editor_size =
+            unsafe { host.open_editor(id, parent, 2.0, |w, h| client_size = (w, h)) }?;
+        assert_eq!(editor_size, (500, 400));
+        assert_eq!(client_size, editor_size);
+        host.close_editor(id)?;
+        let gain = host.metadata(id)?.parameters[0].id;
+        let mut processor = host.take_processor(id)?;
+        let input = [[0.25; 2]; 512];
+        let sidechain = [[0.0; 2]; 512];
+        let mut output = [[0.0; 2]; 512];
+        for (frame, value) in [(0, 0.25), (512, 0.75)] {
+            host.set_parameter(id, gain, value)?;
+            assert_eq!(
+                processor.process(
+                    &[&input, &sidechain],
+                    &mut output,
+                    &[],
+                    NativeTransport {
+                        frame,
+                        playing: true,
+                        ..Default::default()
+                    }
+                ),
+                NativeProcessStatus::Processed
+            );
+            assert_eq!(output[511], [0.5 * value as f32; 2]);
+        }
+        drop(processor);
+        // A paused edit must reach the processor before the host saves its state.
+        host.set_parameter(id, gain, 0.375)?;
+        let state = host.save_state(id)?;
+        host.remove(id)?;
+        let restored =
+            unsafe { host.load(&candidate, &effect.identity, 48000, 512, Some(&state)) }?;
+        assert_eq!(host.parameter_value(restored, gain)?, 0.375);
+        host.remove(restored)?;
+    }
     drop(host);
     let mut registry = PluginRegistry::default();
     registry.entries.push(RegistryEntry {
@@ -521,6 +563,30 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         present: true,
     });
     let (mut service, client) = HostService::new(registry);
+    let (settings, states, _) = mapped(&mut service, &candidate, &effect, 48000, 512)?;
+    let mut before = base_plan(48000, 512, client.clone(), states);
+    before.external.offline = false;
+    before.external.publish = true;
+    before.project.master.effects.push(EffectInstance {
+        id: Id::new_v4(),
+        unit: EffectSettings::Hosted(settings.clone()),
+    });
+    let mut next = settings.clone();
+    next.edit_revision += 1;
+    next.parameters[0].base_value = 0.25;
+    next.parameters[0].edit_revision = next.edit_revision;
+    let mut after = before.clone();
+    after.project.edit(Edit::SetHosted {
+        unit_id: settings.id,
+        settings: Box::new(next),
+    })?;
+    let update = EffectUpdate::prepare(&before, after.clone())
+        .expect("a live hosted parameter change must retain the active renderer");
+    assert_eq!(update.prepared_processors(), 0);
+    assert!(
+        EffectUpdate::prepare(&after, before).is_none(),
+        "undo must recall the saved base"
+    );
     for already_hosted in [false, true] {
         let (effect_settings, mut states, _) =
             mapped(&mut service, &candidate, &effect, 48000, 512)?;

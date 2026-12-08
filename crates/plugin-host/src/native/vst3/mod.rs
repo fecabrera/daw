@@ -69,7 +69,6 @@ impl IComponentHandlerTrait for Bridge {
             return kInvalidArgument;
         }
         self.shared().emit(NativeNotification::Value(id, value));
-        self.shared().dirty.store(true, Ordering::Release);
         kResultOk
     }
     unsafe fn endEdit(&self, id: u32) -> tresult {
@@ -505,14 +504,19 @@ impl VstInstance {
             ))
         }
     }
-    pub fn set_base(&self, id: u32, value: f64) -> Result<()> {
+    pub fn sync_controller_base(&self, id: u32, value: f64, automatable: bool) -> Result<()> {
         if let Some(controller) = &self.controller {
             // Capture restores processor bases through inputParameterChanges.
             // Do not issue redundant controller writes: some plugins return
             // kResultFalse for an unchanged value, including utility parameters.
             if unsafe { controller.getParamNormalized(id) } != value {
                 let status = unsafe { controller.setParamNormalized(id, value) };
-                if status != kResultOk && unsafe { controller.getParamNormalized(id) } != value {
+                // Automatable controls can take the edit through the processor
+                // even when the controller declines to mirror it here.
+                if status != kResultOk
+                    && !(automatable && status == kResultFalse)
+                    && unsafe { controller.getParamNormalized(id) } != value
+                {
                     return Err(Error::Invalid(format!(
                         "VST3 controller parameter {id} update failed ({status})"
                     )));
@@ -528,7 +532,12 @@ impl VstInstance {
             connections.main();
         }
     }
-    pub unsafe fn open_editor(&mut self, parent: NativeParent, scale: f64) -> Result<(u32, u32)> {
+    pub unsafe fn open_editor(
+        &mut self,
+        parent: NativeParent,
+        scale: f64,
+        size_parent: impl FnOnce(u32, u32),
+    ) -> Result<(u32, u32)> {
         self.close_editor();
         let controller = self
             .controller
@@ -555,15 +564,6 @@ impl VstInstance {
             .to_com_ptr::<IPlugFrame>()
             .expect("declared plugin frame");
         check(unsafe { view.setFrame(frame.as_ptr()) }, "editor frame")?;
-        if let Err(e) = check(
-            unsafe { view.attached(handle, api.as_ptr()) },
-            "editor attachment",
-        ) {
-            unsafe {
-                view.setFrame(ptr::null_mut());
-            }
-            return Err(e);
-        }
         if let Some(scaling) = view.cast::<IPlugViewContentScaleSupport>()
             && api != c"NSView"
             && scale.is_finite()
@@ -573,25 +573,39 @@ impl VstInstance {
                 scaling.setContentScaleFactor(scale as f32);
             }
         }
-        let mut rect = ViewRect {
-            left: 0,
-            top: 0,
-            right: 0,
-            bottom: 0,
+        let editor_size = || {
+            let mut rect = ViewRect {
+                left: 0,
+                top: 0,
+                right: 0,
+                bottom: 0,
+            };
+            let status = unsafe { view.getSize(&mut rect) };
+            let w = i64::from(rect.right) - i64::from(rect.left);
+            let h = i64::from(rect.bottom) - i64::from(rect.top);
+            (status == kResultOk && (1..=16384).contains(&w) && (1..=16384).contains(&h))
+                .then_some((w as u32, h as u32))
         };
-        let status = unsafe { view.getSize(&mut rect) };
-        let w = i64::from(rect.right) - i64::from(rect.left);
-        let h = i64::from(rect.bottom) - i64::from(rect.top);
-        if status != kResultOk || !(1..=16384).contains(&w) || !(1..=16384).contains(&h) {
+        if let Some((width, height)) = editor_size() {
+            size_parent(width, height);
+        }
+        if let Err(e) = check(
+            unsafe { view.attached(handle, api.as_ptr()) },
+            "editor attachment",
+        ) {
+            unsafe { view.setFrame(ptr::null_mut()) };
+            return Err(e);
+        }
+        let Some(size) = editor_size() else {
             unsafe {
                 view.onFocus(0);
                 view.removed();
                 view.setFrame(ptr::null_mut());
             }
             return Err(Error::Invalid("Invalid native editor size".into()));
-        }
+        };
         self.view = Some(view);
-        Ok((w as u32, h as u32))
+        Ok(size)
     }
     pub fn editor_scale(&self, scale: f64) {
         if !cfg!(target_os = "macos")
@@ -743,7 +757,9 @@ impl VstAudio {
         unsafe { ComRef::from_raw(self.processor) }.expect("prepared processor pointer")
     }
     pub fn start(&mut self) -> bool {
-        (unsafe { self.processor().setProcessing(1) }) == kResultOk
+        let status = unsafe { self.processor().setProcessing(1) };
+        // Steinberg's base implementation uses kNotImplemented for this notification.
+        status == kResultOk || status == kNotImplemented
     }
     pub fn stop(&mut self) {
         unsafe {

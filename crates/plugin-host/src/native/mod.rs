@@ -196,6 +196,7 @@ struct ParameterBase {
     value: AtomicU64,
     telemetry: AtomicU64,
     read_only: bool,
+    automatable: bool,
     modulatable: bool,
 }
 struct Shared {
@@ -278,10 +279,10 @@ enum Backend {
     Vst3(vst3::VstInstance),
 }
 impl Backend {
-    fn set_base(&self, id: u32, value: f64) -> Result<()> {
+    fn sync_controller_base(&self, id: u32, value: f64, automatable: bool) -> Result<()> {
         match self {
             Self::Clap(_) => Ok(()),
-            Self::Vst3(p) => p.set_base(id, value),
+            Self::Vst3(p) => p.sync_controller_base(id, value, automatable),
         }
     }
     fn save(&self) -> Result<NativeState> {
@@ -325,10 +326,15 @@ impl Backend {
             Self::Vst3(p) => p.pump(),
         }
     }
-    unsafe fn open_editor(&mut self, parent: NativeParent, scale: f64) -> Result<(u32, u32)> {
+    unsafe fn open_editor(
+        &mut self,
+        parent: NativeParent,
+        scale: f64,
+        size_parent: impl FnOnce(u32, u32),
+    ) -> Result<(u32, u32)> {
         match self {
-            Self::Clap(p) => unsafe { p.open_editor(parent, scale) },
-            Self::Vst3(p) => unsafe { p.open_editor(parent, scale) },
+            Self::Clap(p) => unsafe { p.open_editor(parent, scale, size_parent) },
+            Self::Vst3(p) => unsafe { p.open_editor(parent, scale, size_parent) },
         }
     }
     fn close_editor(&mut self) {
@@ -582,6 +588,7 @@ impl NativeHost {
                     value: AtomicU64::new(value.to_bits()),
                     telemetry: AtomicU64::new(f64::NAN.to_bits()),
                     read_only: p.read_only,
+                    automatable: p.automatable,
                     modulatable: p.modulatable,
                 })
             })
@@ -658,7 +665,11 @@ impl NativeHost {
             return Err(Error::Invalid("Plugin control queue is full".into()));
         }
         let _scope = main_loop::MainFrame::new();
-        instance.backend.borrow().set_base(parameter.id, value)?;
+        instance.backend.borrow().sync_controller_base(
+            parameter.id,
+            value,
+            parameter.automatable,
+        )?;
         queue
             .push(NativeEvent::Parameter {
                 offset: 0,
@@ -722,7 +733,9 @@ impl NativeHost {
             }
             for p in parameters.iter().filter(|p| !p.read_only) {
                 let value = f64::from_bits(p.value.load(Ordering::Acquire));
-                i.backend.borrow().set_base(p.id, value)?;
+                i.backend
+                    .borrow()
+                    .sync_controller_base(p.id, value, p.automatable)?;
                 commands
                     .push(NativeEvent::Parameter {
                         offset: 0,
@@ -780,6 +793,7 @@ impl NativeHost {
         instance.backend.borrow().value(parameter)
     }
     /// Parent must remain alive until close_editor completes. Native handles stay in desktop.
+    /// Size the existing parent before attachment when the editor reports an initial size.
     /// # Safety
     /// The parent belongs to the current main thread and uses the declared window API.
     pub unsafe fn open_editor(
@@ -787,10 +801,16 @@ impl NativeHost {
         id: uuid::Uuid,
         parent: NativeParent,
         scale: f64,
+        size_parent: impl FnOnce(u32, u32),
     ) -> Result<(u32, u32)> {
         let instance = self.instance(id)?;
         let _scope = main_loop::MainFrame::new();
-        unsafe { instance.backend.borrow_mut().open_editor(parent, scale) }
+        unsafe {
+            instance
+                .backend
+                .borrow_mut()
+                .open_editor(parent, scale, size_parent)
+        }
     }
     pub fn resize_editor(&self, id: uuid::Uuid, width: u32, height: u32) -> Result<(u32, u32)> {
         if !(1..=16384).contains(&width) || !(1..=16384).contains(&height) {

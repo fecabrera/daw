@@ -129,6 +129,12 @@
 - Audio quality defaults are concrete values for new projects only (initially 48 kHz, F32 and 512 samples). Persist all three in each project and use saved quality for playback and audition; device identities stay in application preferences. Preserve device-rate conversion and hardware-buffer adaptation. Advice below settings controls reuses `rows::advice` (Small text, secondary grey), matching separation model info.
 - Project Settings rejects blank names and control characters; applying unchanged values is a no-op. A successful rate change clears copied clips to prevent pasting stale frame coordinates. Display buffer duration separately from output latency and report the negotiated device rate and requested buffer configuration.
 
+### Embedded plug-in editors
+
+| Rule | Enforcement |
+| --- | --- |
+| Fit the native parent before attaching an editor that provides an initial size. Keep the parent handle stable until detach. | The native hosting CI fixture checks initial VST3 size negotiation and attachment order. |
+
 ### Dialog windows and actions
 
 - Use the shared desktop window host with native platform title bars for all application dialogs, including prompts, settings, reports, recovery, progress, and errors. Apply this rule for every main-window Titlebar setting. Route new dialogs through the shared prompt dispatcher and reuse the dialog body and fitted client. Use the embedded body for hostless use or a native-window failure. Keep file and folder pickers in the platform chooser adapter.

@@ -629,7 +629,12 @@ impl ClapInstance {
             }
         }
     }
-    pub unsafe fn open_editor(&mut self, parent: NativeParent, scale: f64) -> Result<(u32, u32)> {
+    pub unsafe fn open_editor(
+        &mut self,
+        parent: NativeParent,
+        scale: f64,
+        size_parent: impl FnOnce(u32, u32),
+    ) -> Result<(u32, u32)> {
         if self.gui.is_null() {
             return Err(Error::Invalid("Plugin has no native editor".into()));
         }
@@ -677,6 +682,14 @@ impl ClapInstance {
             ));
         }
         self.editor = true;
+        let editor_size = || {
+            let (mut w, mut h) = (0, 0);
+            let valid = unsafe {
+                gui.get_size
+                    .is_some_and(|get| get(self.plugin, &mut w, &mut h))
+            };
+            (valid && (1..=16384).contains(&w) && (1..=16384).contains(&h)).then_some((w, h))
+        };
         if !floating {
             if api != CLAP_WINDOW_API_COCOA
                 && scale.is_finite()
@@ -684,6 +697,9 @@ impl ClapInstance {
                 && let Some(set) = gui.set_scale
             {
                 unsafe { set(self.plugin, scale) };
+            }
+            if let Some((width, height)) = editor_size() {
+                size_parent(width, height);
             }
             let window = clap_window {
                 api: api.as_ptr(),
@@ -694,24 +710,16 @@ impl ClapInstance {
                 return Err(Error::Invalid("Cannot attach plugin editor".into()));
             }
         }
-        let (mut w, mut h) = (0, 0);
-        let valid = unsafe {
-            gui.get_size
-                .is_some_and(|get| get(self.plugin, &mut w, &mut h))
-        };
-        if !valid
-            || w == 0
-            || h == 0
-            || w > 16384
-            || h > 16384
-            || !unsafe { gui.show.is_some_and(|show| show(self.plugin)) }
+        if let Some(size) = editor_size()
+            && unsafe { gui.show.is_some_and(|show| show(self.plugin)) }
         {
+            Ok(size)
+        } else {
             self.close_editor();
-            return Err(Error::Invalid(
+            Err(Error::Invalid(
                 "Cannot show plugin editor or invalid editor size".into(),
-            ));
+            ))
         }
-        Ok((w, h))
     }
     pub fn editor_scale(&self, scale: f64) {
         if self.editor
