@@ -130,7 +130,7 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --draft \
             --target "$SOURCE_SHA" \
-            --title "SoundDesk $RELEASE_TAG" \
+            --title "$RELEASE_TAG" \
             --notes "Built from commit $SOURCE_SHA in [Test and build run $SOURCE_RUN_ID]($source_run)." \
             "dist/SoundDesk-$RELEASE_TAG-windows-x86_64.zip" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.tar.gz" \
