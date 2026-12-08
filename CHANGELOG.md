@@ -21,6 +21,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and during drags.
 - Replace the cool grey theme with Silver, a light theme with neutral grey panels, workspace surfaces, and dividers.
 
+### Fixed
+
+- Fix audio processing and state capture for VST3 plugins that leave the
+  processing notification unimplemented. iZotope Vocal Doubler also accepts
+  changes to Separation and other automatable controls from the Effects panel.
+- Align native plug-in editors with their windows when they open, including
+  Vocal Doubler on macOS. Parameter changes keep the active plug-in running
+  during playback. Background state capture waits until playback pauses or stops.
+
 ## [0.1.3] - 2026-12-07
 
 ### Added

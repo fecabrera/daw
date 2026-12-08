@@ -495,7 +495,10 @@ impl DawUi {
                 }
             }
         }
-        if !ctx.input(|i| i.pointer.any_down()) && self.hosting.gestures.is_empty() {
+        self.poll_idle_plugin_captures(self.is_playing(), ctx);
+    }
+    fn poll_idle_plugin_captures(&mut self, playing: bool, ctx: &egui::Context) {
+        if !playing && !ctx.input(|i| i.pointer.any_down()) && self.hosting.gestures.is_empty() {
             let dirty: Vec<_> = self
                 .session
                 .project
@@ -888,5 +891,19 @@ mod tests {
                 .unwrap(),
             NativeState::Clap(vec![2, 3])
         );
+
+        app.take_plugin_requests(&ctx);
+        app.plugin_notification(settings.id, NativeNotification::Begin(10), &ctx);
+        app.plugin_notification(settings.id, NativeNotification::Value(10, 0.625), &ctx);
+        app.poll_idle_plugin_captures(false, &ctx);
+        assert!(app.take_plugin_requests(&ctx).is_empty());
+        app.plugin_notification(settings.id, NativeNotification::End(10), &ctx);
+        app.poll_idle_plugin_captures(true, &ctx);
+        assert!(app.take_plugin_requests(&ctx).is_empty());
+        app.poll_idle_plugin_captures(false, &ctx);
+        assert!(matches!(
+            app.take_plugin_requests(&ctx).as_slice(),
+            [PluginRequest::Capture(snapshot)] if snapshot.settings.id == settings.id
+        ));
     }
 }

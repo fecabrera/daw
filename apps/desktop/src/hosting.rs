@@ -434,7 +434,7 @@ impl Hosting {
         let (width, height) = unsafe {
             self.service
                 .native
-                .open_editor(native, window.parent(), scale)
+                .open_editor(native, window.parent(), scale, |w, h| window.resize(w, h))
         }?;
         window.resize(width, height);
         window.resizable(self.service.native.editor_resizable(native)?);

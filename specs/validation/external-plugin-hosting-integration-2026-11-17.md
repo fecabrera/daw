@@ -210,3 +210,78 @@ isolation, row geometry and both themes. Five shared-panel/view tests passed.
 UI Clippy passed for all targets with warnings denied. Both desktop debug build
 locations rebuilt and the local macOS app signature verified. No new native UI
 visual acceptance or plugin processing checks were needed for this UI change.
+
+## VST3 processing notification follow-up, 2026-12-08
+
+On Apple Silicon macOS, iZotope Vocal Doubler 1.4.0 loaded successfully and
+returned `kNotImplemented` from `setProcessing(true)`. The host reported a
+fault before the first audio block. After the host accepted this no-op result,
+the plug-in processed 16 stereo blocks of 512 frames at 48 kHz. The output
+contained a signal that differed from the input. The host saved component
+state and restored it in a fresh instance. The Objective-C duplicate-class
+warning from the two binaries within the plug-in bundle appeared in both runs.
+
+The owned VST3 effect fixture returns `kNotImplemented` from `setProcessing`.
+With the previous host code, `python3 tools/check_plugin_hosting.py` failed
+when it tried to flush VST3 controls for exact state capture. The same CI
+check passes with the fix. The [controller recall follow-up](#controller-recall-and-panel-follow-up)
+covers the earlier case of a VST3 method with an optional implementation.
+Formatting, workspace Clippy and the CLI smoke check passed. The local macOS
+debug bundle passed signature verification and discovered the installed VST3
+in an embedded scan.
+Native editor, audio device and listening checks are outside this validation.
+
+- Debug workspace tests passed with
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+## VST3 Effects panel edit follow-up, 2026-12-08
+
+The installed Vocal Doubler 1.4.0 controller returned `kResultFalse` when
+SoundDesk set Separation through the same host method as the Effects panel.
+Sending the value to the processor directly showed that it accepted the edit.
+With the fix, the installed plug-in accepted changes to all five mapped
+controls while processing and recalled all five in a fresh instance. A
+separate check applied a paused Separation edit during state capture. The
+probes ran on Apple Silicon macOS at 48 kHz with 512-frame blocks.
+
+The owned VST3 effect controller now declines host parameter writes. The
+fixture failed at the first edit with the old host code.
+`python3 tools/check_plugin_hosting.py` passed with the fix. It checks rendered
+gain across successive playback blocks and recalls a paused edit from saved
+state. Formatting, workspace Clippy and the CLI smoke check passed. The signed
+macOS debug bundle found Vocal Doubler in an embedded scan. The probes exercised
+the host directly, without the desktop controls, native editor or audio hardware.
+
+- Debug workspace tests passed with
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+## Native editor alignment and live parameter edits, 2026-12-08
+
+In a native macOS window, Vocal Doubler attached a 500 × 400 point subview to
+the temporary 640 × 480 point parent. After the parent shrank, the subview
+still had an 80-point vertical offset. With the initial parent fitted before
+attachment, the subview filled the 500 × 400 point parent at origin (0, 0) on
+a 2× display. VST3 and CLAP now both negotiate the initial size before
+attachment when the plug-in provides it. The native Drive CLAP and VST3
+editor checks passed attach, size, focus, close, reopen and retirement.
+
+The existing native hosting CI command passed for both formats. The owned
+VST3 fixture checks initial size negotiation and attachment order. A new
+assertion in the same fixture showed that the old engine rejected a live
+value-only update and fell back to renderer reconstruction. The fixed engine
+prepares zero processors for that edit. Undo to the earlier settings still
+uses state recall. The UI hosting test checks that background capture waits
+for a completed gesture and idle transport.
+
+Formatting, workspace Clippy and the CLI smoke check passed. The local macOS
+debug bundle passed signature verification. Audio device playback and editor
+animation smoothness were outside these checks.
+
+- Debug workspace tests passed with
+  `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release workspace tests passed with
+  `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.

@@ -113,6 +113,11 @@ and bounce each obtain independent instances. Native graph checkpoints and
 parallel warming are disabled. Exact seeks replay on a cancellable worker.
 Fast seeks prepare fresh processors at the destination.
 
+The VST3 host calls `setProcessing` at the start and end of processing.
+Steinberg's default implementation returns `kNotImplemented`. Treat that
+result as a no-op for this notification. Other start errors stop processing,
+and the audio `process` call still requires success.
+
 ### Fast edits during playback
 
 In Fast Seek mode, a single hosted effect insertion during playback can
@@ -193,7 +198,24 @@ silently enter degraded rendering.
 
 ### Editor transactions and restart
 
+For an embedded editor with a valid initial size, fit the host's parent before
+VST3 `attached` or CLAP `set_parent`. Use the plug-in's native units, including
+logical points for Cocoa. Check the final dimensions after attachment to handle
+editors that report their size late.
+
 Native editor and mapped parameter gestures share project edits and history groups.
+For a writable automatable VST3 parameter, `setParamNormalized` can return
+`kResultFalse` while the processor still accepts the edit through
+`inputParameterChanges`. The host queues the value for live processing or a
+state capture flush. Other controller failures still report an error when the
+requested value differs from the controller value.
+Ordinary VST3 parameter gestures publish value changes. A forward edit that changes only hosted parameter bases
+and their revisions publishes the updated project plan at a processing boundary
+and keeps the active graph. The desktop sends the values to the live processor.
+Undo to an older settings revision, state changes and graph changes follow the
+existing preparation path. Background state capture waits for both idle transport
+and the end of the gesture. Explicit save, export and restart still request a
+capture when needed.
 Opaque state changes request an exact capture. Restart/latency notifications
 suspend the old instance and prepare a new one after capture. Parameter reordering
 retains targets by ID. An incompatible parameter definition/layout reports an

@@ -29,7 +29,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert!(host.metadata(id)?.editor_supported);
     for _ in 0..3 {
         let mut parent = window::Window::new(&descriptor.name)?;
-        let size = unsafe { host.open_editor(id, parent.parent(), parent.scale(1.0)) }?;
+        let size = unsafe {
+            host.open_editor(id, parent.parent(), parent.scale(1.0), |w, h| {
+                parent.resize(w, h);
+            })
+        }?;
         assert!(size.0 > 0 && size.1 > 0);
         parent.resize(size.0, size.1);
         parent.resizable(host.editor_resizable(id)?);
