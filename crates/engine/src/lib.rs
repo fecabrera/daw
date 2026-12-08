@@ -1086,6 +1086,19 @@ impl Renderer {
     /// Worker-only playback jump. Start fresh processing at the destination
     /// and feed only the samples required by latency compensation.
     pub fn prepare_fast_seek(&mut self, state: TransportState) -> Result<(), String> {
+        self.prepare_live_position(state, false)
+    }
+
+    /// Reconstruct scheduled notes at the new loop position without replaying effect history.
+    pub fn prepare_loop_edit(&mut self, state: TransportState) -> Result<(), String> {
+        self.prepare_live_position(state, true)
+    }
+
+    fn prepare_live_position(
+        &mut self,
+        state: TransportState,
+        chase_notes: bool,
+    ) -> Result<(), String> {
         debug_assert!(state.playing);
         self.playing = true;
         self.paused = false;
@@ -1095,8 +1108,9 @@ impl Renderer {
             .filter(|(start, end)| state.frame < *start || state.frame >= *end)
             .map_or(state.frame, |(start, _)| start);
         self.reset_processing();
-        for (index, runtime) in self.midi.iter_mut().enumerate() {
-            if let Some(runtime) = runtime {
+        if !chase_notes {
+            for (index, runtime) in self.midi.iter_mut().enumerate() {
+                let Some(runtime) = runtime else { continue };
                 let mut lead = if self.hosted.is_some() || self.sidechains.active() {
                     self.alignment.input_frames[index]
                 } else {

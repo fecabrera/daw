@@ -935,8 +935,7 @@ enum LoopDragMode {
 struct LoopDrag {
     origin: Pos2,
     mode: LoopDragMode,
-    original: daw_core::Loop,
-    dirty: bool,
+    preview: daw_core::Loop,
 }
 
 pub struct DawUi {
@@ -1036,6 +1035,7 @@ pub struct DawUi {
     time_drag: Option<MonitorDrag>,
     musical_drag: Option<MonitorDrag>,
     selection_drag: [Option<MonitorDrag>; 2],
+    selection_preview: Option<daw_core::Loop>,
     zoom: f32,
     scroll: f64,
     drag: Option<Drag>,
@@ -1221,6 +1221,7 @@ impl Default for DawUi {
             musical_drag: None,
             time_drag: None,
             selection_drag: [None, None],
+            selection_preview: None,
             zoom: 70.0,
             scroll: 0.0,
             drag: None,
@@ -1570,6 +1571,7 @@ impl DawUi {
                 self.musical_drag = None;
                 self.time_drag = None;
                 self.selection_drag = [None, None];
+                self.selection_preview = None;
                 self.master_selected = false;
                 self.selected_track = None;
                 self.selected_tracks.clear();
@@ -2012,6 +2014,8 @@ impl DawUi {
         }
 
         self.loop_drag = None;
+        self.selection_drag = [None, None];
+        self.selection_preview = None;
         self.track_drag = None;
         if !dirty {
             self.history = None;
@@ -2035,7 +2039,6 @@ impl DawUi {
             self.time_signature_control = Default::default();
             self.musical_drag = None;
             self.time_drag = None;
-            self.selection_drag = [None, None];
             self.scroll = 0.0;
             self.playhead_follow = Default::default();
             self.midi_editor.cancel();
@@ -2190,6 +2193,17 @@ impl DawUi {
             self.fail("Drag on the time ruler to select a loop region");
         } else {
             region.enabled = !region.enabled;
+            self.changed();
+        }
+    }
+    fn commit_loop_selection(&mut self, preview: daw_core::Loop) {
+        let region = &mut self.session.project.transport.r#loop;
+        if region.enabled && preview.start_frame == preview.end_frame {
+            return;
+        }
+        if (region.start_frame, region.end_frame) != (preview.start_frame, preview.end_frame) {
+            region.start_frame = preview.start_frame;
+            region.end_frame = preview.end_frame;
             self.changed();
         }
     }
@@ -3740,7 +3754,13 @@ impl DawUi {
     fn selection_control(&mut self, ui: &mut egui::Ui) {
         let tempo = self.session.project.tempo_bpm;
         let signature = self.display_time_signature();
-        let region = &self.session.project.transport.r#loop;
+        let enabled = ui.is_enabled()
+            && ui.input(|input| input.focused && !input.key_pressed(egui::Key::Escape));
+        if !enabled {
+            self.selection_drag = [None, None];
+            self.selection_preview = None;
+        }
+        let region = self.displayed_loop();
         let text = format!(
             "{}–{}",
             self.position_text(region.start_frame),
@@ -3755,6 +3775,9 @@ impl DawUi {
                     self.selection_bounds[endpoint * 2 + section] = response.rect;
                 }
             }
+            if !enabled {
+                continue;
+            }
             let region = &self.session.project.transport.r#loop;
             let gap = u64::from(region.enabled);
             let (frame, limits) = if endpoint == 0 {
@@ -3766,6 +3789,14 @@ impl DawUi {
                 )
             };
             let steps = self.project_musical_steps(tempo, signature);
+            let was_dragging = self.selection_drag[endpoint].is_some();
+            if !was_dragging
+                && !responses
+                    .iter()
+                    .any(|response| response.drag_started_by(egui::PointerButton::Primary))
+            {
+                continue;
+            }
             if let Some(destination) = monitor_drag_position(
                 ui,
                 &responses,
@@ -3773,15 +3804,22 @@ impl DawUi {
                 frame,
                 &steps,
                 limits,
-            ) && destination != frame
-            {
-                let region = &mut self.session.project.transport.r#loop;
+            ) {
+                let region = self.selection_preview.get_or_insert_with(|| region.clone());
                 if endpoint == 0 {
                     region.start_frame = destination;
                 } else {
                     region.end_frame = destination;
                 }
-                self.changed();
+            }
+            if was_dragging
+                && self.selection_drag[endpoint].is_none()
+                && let Some(preview) = self.selection_preview.take()
+                && responses
+                    .iter()
+                    .any(|response| response.drag_stopped_by(egui::PointerButton::Primary))
+            {
+                self.commit_loop_selection(preview);
             }
         }
     }
@@ -4653,8 +4691,15 @@ impl DawUi {
             }
         });
     }
+    fn displayed_loop(&self) -> &daw_core::Loop {
+        self.loop_drag
+            .as_ref()
+            .map(|drag| &drag.preview)
+            .or(self.selection_preview.as_ref())
+            .unwrap_or(&self.session.project.transport.r#loop)
+    }
     fn loop_pixels(&self, rect: Rect) -> (f32, f32) {
-        let region = &self.session.project.transport.r#loop;
+        let region = self.displayed_loop();
         let pixel = |frame| {
             rect.left()
                 + ((self.session.project.seconds(frame) - self.view_scroll()) as f32)
@@ -4663,7 +4708,7 @@ impl DawUi {
         (pixel(region.start_frame), pixel(region.end_frame))
     }
     fn loop_drag_mode(&self, rect: Rect, pointer: Pos2) -> LoopDragMode {
-        let region = &self.session.project.transport.r#loop;
+        let region = self.displayed_loop();
         if region.end_frame <= region.start_frame {
             return LoopDragMode::Create;
         }
@@ -4688,11 +4733,7 @@ impl DawUi {
             || !ui.input(|input| input.focused)
             || ui.input(|input| input.key_pressed(egui::Key::Escape))
         {
-            if let Some(drag) = self.loop_drag.take() {
-                self.session.project.transport.r#loop = drag.original;
-                self.dirty = drag.dirty;
-                self.sync_needed = true;
-            }
+            self.loop_drag = None;
             return;
         }
         if selection.drag_started_by(egui::PointerButton::Primary) {
@@ -4700,8 +4741,7 @@ impl DawUi {
             self.loop_drag = Some(LoopDrag {
                 origin,
                 mode: self.loop_drag_mode(rect, origin),
-                original: self.session.project.transport.r#loop.clone(),
-                dirty: self.dirty,
+                preview: self.session.project.transport.r#loop.clone(),
             });
         }
         if (selection.dragged_by(egui::PointerButton::Primary)
@@ -4710,7 +4750,7 @@ impl DawUi {
             && let Some(drag) = &self.loop_drag
         {
             let at = self.ruler_frame(rect, pointer);
-            let original = &drag.original;
+            let original = &self.session.project.transport.r#loop;
             let unsnapped = musical_time::snap_bypassed(ui);
             let [start, end] = range_selection::preview(
                 range_selection::Gesture {
@@ -4727,22 +4767,16 @@ impl DawUi {
                 unsnapped,
                 |raw, bounds, bypass| self.selection_frame(raw, bounds, bypass),
             );
-            let region = &mut self.session.project.transport.r#loop;
-            if end > start && (region.start_frame, region.end_frame) != (start, end) {
+            if end > start {
+                let region = &mut self.loop_drag.as_mut().unwrap().preview;
                 region.start_frame = start;
                 region.end_frame = end;
-                self.sync_needed = true;
             }
         }
         if selection.drag_stopped_by(egui::PointerButton::Primary)
             && let Some(drag) = self.loop_drag.take()
         {
-            let region = &self.session.project.transport.r#loop;
-            if (region.start_frame, region.end_frame)
-                != (drag.original.start_frame, drag.original.end_frame)
-            {
-                self.changed();
-            }
+            self.commit_loop_selection(drag.preview);
         }
         if selection.clicked_by(egui::PointerButton::Primary)
             && self.loop_drag.is_none()
@@ -4830,7 +4864,7 @@ impl DawUi {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, theme::palette(ui.ctx()).background);
         painter.rect_filled(labels, 0.0, theme::palette(ui.ctx()).panel);
-        let l = &self.session.project.transport.r#loop;
+        let l = self.displayed_loop();
         let (x1, x2) = self.loop_pixels(rect);
         if l.end_frame > l.start_frame {
             range_selection::paint(ui, labels, x1, x2, l.enabled);
@@ -9073,7 +9107,7 @@ mod tests {
             assert!(!app.dirty);
             let up = left - Vec2::new(0.0, 1.0);
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(up)]);
-            let region = &app.session.project.transport.r#loop;
+            let region = app.displayed_loop();
             assert_eq!(
                 musical_time::monitor(
                     if target < 2 {
@@ -9094,18 +9128,19 @@ mod tests {
                 if target < 2 { end_frame } else { start_frame }
             );
             assert!(region.enabled);
-            assert!(app.dirty);
-            app.dirty = false;
+            assert!(!app.dirty);
             frame(&mut app, &ctx, vec![]);
             assert!(!app.dirty);
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(left)]);
-            let region = &app.session.project.transport.r#loop;
+            let region = app.displayed_loop();
             assert_eq!(
                 (region.start_frame, region.end_frame),
                 (start_frame, end_frame)
             );
             frame(&mut app, &ctx, vec![button(left, false)]);
             assert!(app.selection_drag.iter().all(Option::is_none));
+            assert!(app.selection_preview.is_none());
+            assert!(!app.dirty);
             assert_eq!(app.session.project.transport.playhead_frame, 0);
             assert_eq!(app.session.project.tracks[0].clips[0].start_frame, 0);
             assert_eq!(app.session.project.tracks[0].clips[0].length_frames, 480000);
@@ -9152,15 +9187,21 @@ mod tests {
             }
             let up = left - Vec2::new(0.0, 10.0);
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(up)]);
-            let region = &app.session.project.transport.r#loop;
+            let region = app.displayed_loop();
             assert_eq!(
                 musical_time::monitor(region.end_frame, 120.0),
                 if target == 2 { "0002.01" } else { "0001.02" }
             );
             assert_eq!(region.start_frame, 0);
             assert!(!region.enabled);
-            assert!(app.dirty);
+            assert!(!app.dirty);
+            assert_eq!(app.session.project.transport.r#loop.end_frame, 0);
             frame(&mut app, &ctx, vec![button(up, false)]);
+            assert!(app.dirty);
+            assert_eq!(
+                musical_time::monitor(app.session.project.transport.r#loop.end_frame, 120.0),
+                if target == 2 { "0002.01" } else { "0001.02" }
+            );
         }
     }
     #[test]
@@ -9184,7 +9225,7 @@ mod tests {
                 let direction = if endpoint == 0 { -1.0 } else { 1.0 };
                 let end = start + Vec2::new(0.0, direction * 20.0);
                 frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-                let region = &app.session.project.transport.r#loop;
+                let region = app.displayed_loop();
                 let expected = if endpoint == 0 {
                     frames(4.0) - u64::from(enabled)
                 } else {
@@ -9200,28 +9241,31 @@ mod tests {
                 );
                 assert_eq!(region.enabled, enabled);
                 app.session.project.validate().unwrap();
-                app.dirty = false;
                 let farther = end + Vec2::new(0.0, direction * 10.0);
                 frame(&mut app, &ctx, vec![egui::Event::PointerMoved(farther)]);
                 assert!(!app.dirty);
                 let reverse = farther - Vec2::new(0.0, direction);
                 frame(&mut app, &ctx, vec![egui::Event::PointerMoved(reverse)]);
-                assert!(
-                    app.dirty,
+                assert_ne!(
+                    if endpoint == 0 {
+                        app.displayed_loop().start_frame
+                    } else {
+                        app.displayed_loop().end_frame
+                    },
+                    expected,
                     "reversing at a range limit must adjust immediately"
                 );
-                let original = app.session.project.transport.r#loop.clone();
-                app.dirty = false;
                 let (sender, receiver) = mpsc::channel();
                 app.job = Some(receiver);
                 frame(&mut app, &ctx, vec![egui::Event::PointerMoved(start)]);
                 let region = &app.session.project.transport.r#loop;
                 assert_eq!(
                     (region.start_frame, region.end_frame),
-                    (original.start_frame, original.end_frame)
+                    (frames(2.0), frames(4.0))
                 );
                 assert!(!app.dirty);
                 assert!(app.selection_drag.iter().all(Option::is_none));
+                assert!(app.selection_preview.is_none());
                 frame(&mut app, &ctx, vec![button(start, false)]);
                 drop(sender);
                 app.session.project.validate().unwrap();
@@ -10411,12 +10455,17 @@ mod tests {
                     !free_release,
                 );
                 shift_frame(&mut app, &ctx, vec![], free_release);
-                let region = &app.session.project.transport.r#loop;
+                let region = app.displayed_loop();
                 let live = (region.start_frame, region.end_frame);
                 let expected = if free_release { raw } else { snapped };
                 assert!(live.0.abs_diff(frames(expected.0)) <= 1);
                 assert!(live.1.abs_diff(frames(expected.1)) <= 1);
                 assert!(!app.dirty);
+                let saved = &app.session.project.transport.r#loop;
+                assert_eq!(
+                    (saved.start_frame, saved.end_frame),
+                    (frames(2.0), frames(4.0))
+                );
                 shift_frame(&mut app, &ctx, vec![button(end, false)], free_release);
                 let region = &app.session.project.transport.r#loop;
                 assert_eq!((region.start_frame, region.end_frame), live);
@@ -12242,7 +12291,7 @@ mod tests {
                     vec![egui::Event::PointerMoved(start), button(start, true)],
                 );
                 frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-                let region = &app.session.project.transport.r#loop;
+                let region = app.displayed_loop();
                 assert_eq!(
                     (region.start_frame, region.end_frame),
                     (frames(expected.0), frames(expected.1))
@@ -12289,7 +12338,7 @@ mod tests {
                 vec![egui::Event::PointerMoved(start), button(start, true)],
             );
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-            let region = &app.session.project.transport.r#loop;
+            let region = app.displayed_loop();
             assert_eq!(region.end_frame - region.start_frame, 1);
             app.session.project.validate().unwrap();
             frame(&mut app, &ctx, vec![button(end, false)]);
@@ -12315,10 +12364,7 @@ mod tests {
                 vec![egui::Event::PointerMoved(start), button(start, true)],
             );
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-            assert_eq!(
-                app.session.project.transport.r#loop.start_frame,
-                frames(4.0)
-            );
+            assert_eq!(app.displayed_loop().start_frame, frames(4.0));
             assert!(!app.dirty);
             let (sender, receiver) = mpsc::channel();
             if focus_loss {

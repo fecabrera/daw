@@ -145,6 +145,7 @@ struct PreparedRenderer {
     revision: u64,
     publication: u64,
     prepared_transport: bool,
+    loop_edit_base: Option<u64>,
     live_effect: Option<LiveEffect>,
     reprepare: Option<preparation::Anchor>,
     allow_checkpoint_reuse: bool,
@@ -221,6 +222,7 @@ impl PreparedRenderer {
             revision: 0,
             publication: 0,
             prepared_transport: false,
+            loop_edit_base: None,
             live_effect: insert,
             reprepare: None,
             allow_checkpoint_reuse: false,
@@ -1015,12 +1017,12 @@ impl AudioOutput {
     fn prepare_plan(
         &mut self,
         request: Option<preparation::TransportRequest>,
-        live_effect: Option<preparation::LiveEffectBase>,
+        live_edit: Option<preparation::LivePlanBase>,
     ) {
-        let defer_controls = live_effect.as_ref().is_some_and(|effect| {
+        let defer_controls = live_edit.as_ref().is_some_and(|effect| {
             matches!(
                 effect.edit,
-                preparation::LiveEffectRequest::Remove(_) | preparation::LiveEffectRequest::Move(_)
+                preparation::LivePlanRequest::Remove(_) | preparation::LivePlanRequest::Move(_)
             )
         });
         // An ordinary Pause has no fixed frame. Let compatible plans inherit
@@ -1031,12 +1033,12 @@ impl AudioOutput {
             self.resume_needs_preparation = true;
         }
         self.preparation_failed = false;
-        self.prepare_revision = if let Some(insert) = live_effect {
-            self.preparation.submit_live_effect(
+        self.prepare_revision = if let Some(edit) = live_edit {
+            self.preparation.submit_live_plan(
                 self.dispatched_plan().clone(),
                 self.bindings.clone(),
                 self.append_predecessor(),
-                insert,
+                edit,
             )
         } else if let Some(predecessor) = self.append_predecessor()
             && request.is_none()
@@ -1089,6 +1091,10 @@ impl AudioOutput {
             self.plan = Arc::new(plan);
             return Ok(());
         }
+        let loop_base = self
+            .active_plan
+            .as_ref()
+            .filter(|active| active.project.transport.r#loop != plan.project.transport.r#loop);
         let edit = if transport.is_none() && !self.preparing() {
             self.active_plan
                 .as_ref()
@@ -1097,12 +1103,13 @@ impl AudioOutput {
             None
         };
         let live = mode == PlaybackSeek::Fast
+            && loop_base.is_none()
             && transport.is_none()
             && self.status.playing.load(Ordering::Acquire)
             && self.current_plan_published();
         let live_edit = live
             .then(|| {
-                use preparation::LiveEffectRequest::*;
+                use preparation::LivePlanRequest::*;
                 let before = self.plan.project.all_effects().count();
                 let after = plan.project.all_effects().count();
                 if after == before {
@@ -1131,7 +1138,11 @@ impl AudioOutput {
                 }
             })
             .flatten();
-        let live_effect = live_edit.map(|edit| preparation::LiveEffectBase {
+        let live_edit = loop_base
+            .filter(|_| transport.is_none())
+            .map(|base| preparation::LivePlanRequest::Loop(base.clone()))
+            .or(live_edit);
+        let live_edit = live_edit.map(|edit| preparation::LivePlanBase {
             publication: self.active_publication,
             edit,
         });
@@ -1139,16 +1150,16 @@ impl AudioOutput {
         self.saturator_flight = None;
         match edit {
             Some(MidiOutputSaturatorEdit::Append(effect)) => {
-                let insert = live.then_some(preparation::LiveEffectBase {
+                let insert = live.then_some(preparation::LivePlanBase {
                     publication: self.active_publication,
-                    edit: preparation::LiveEffectRequest::Builtin(effect),
+                    edit: preparation::LivePlanRequest::Builtin(effect),
                 });
                 self.start_saturator_insertion(effect, insert);
             }
             Some(MidiOutputSaturatorEdit::Drive(effect)) => {
                 self.start_saturator_flight(effect, true);
             }
-            None if live_effect.is_some() => self.prepare_plan(None, live_effect),
+            None if live_edit.is_some() => self.prepare_plan(None, live_edit),
             None if transport.is_some() || self.active_plan.is_none() => {
                 self.prepare_dispatched(transport)
             }
@@ -1226,11 +1237,7 @@ impl AudioOutput {
         });
         self.prepare_effects();
     }
-    fn start_saturator_insertion(
-        &mut self,
-        effect: Id,
-        insert: Option<preparation::LiveEffectBase>,
-    ) {
+    fn start_saturator_insertion(&mut self, effect: Id, insert: Option<preparation::LivePlanBase>) {
         if let Some(insert) = insert {
             self.saturator_flight = Some(SaturatorFlight {
                 effect,
@@ -1531,7 +1538,7 @@ impl AudioOutput {
         request.follow_pause |= pause_active_playback;
         request.state.paused |= request.state.playing;
         request.state.playing = false;
-        request.fast = false;
+        request.destination = None;
         let result = if self.preparing() || self.prepare_revision != self.applied_revision() {
             self.pause_while_preparing(request)
         } else {
@@ -1597,7 +1604,8 @@ impl AudioOutput {
     fn prepare_playback_position(&mut self, state: TransportState, mode: PlaybackSeek) {
         self.saturator_flight = None;
         self.prepare_dispatched(Some(preparation::TransportRequest {
-            fast: state.playing && mode == PlaybackSeek::Fast,
+            destination: (state.playing && mode == PlaybackSeek::Fast)
+                .then_some(preparation::DestinationPreparation::FastSeek),
             ..state.into()
         }));
     }
@@ -2133,6 +2141,9 @@ impl Callback {
     }
     fn reprepare_plan(&mut self, mut next: Box<PreparedRenderer>) {
         next.allow_checkpoint_reuse &= self.renderer.allows_checkpoint_reuse();
+        next.loop_edit_base = next
+            .loop_edit_base
+            .filter(|&base| base == self.renderer.publication);
         next.reprepare = Some(self.preparation_anchor());
         let _ = self.retired.push(next);
     }
@@ -2194,8 +2205,7 @@ impl Callback {
                 .preparation_lead
                 .saturating_mul(2)
                 .min(u64::from(next.plan.project.sample_rate_hz));
-            next.reprepare = Some(self.preparation_anchor());
-            let _ = self.retired.push(next);
+            self.reprepare_plan(next);
         } else {
             next.activate_transport(&self.renderer);
             next.inherit_analysis(&mut self.renderer);

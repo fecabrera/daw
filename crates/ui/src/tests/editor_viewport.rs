@@ -961,7 +961,8 @@ fn lower_ruler_loop_cancel_and_guards_preserve_the_project_and_viewports() {
                 vec![egui::Event::PointerMoved(start), button(start, true)],
             );
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-            assert_ne!(
+            assert_ne!(app.displayed_loop(), &before.transport.r#loop);
+            assert_eq!(
                 app.session.project.transport.r#loop,
                 before.transport.r#loop
             );

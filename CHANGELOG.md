@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and during drags.
 - Replace the cool grey theme with Silver, a light theme with neutral grey panels, workspace surfaces, and dividers.
 
+### Fixed
+
+- Apply loop range edits when you release the pointer, including during playback. The Timeline ruler, Editor ruler, and Selection readout preview the range while you drag. Moving the loop in a project with built-in effects skips replay of earlier effect history when playback needs to realign.
+
 ## [0.1.3] - 2026-12-07
 
 ### Added
