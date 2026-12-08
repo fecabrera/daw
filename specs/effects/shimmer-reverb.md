@@ -201,7 +201,7 @@ input, continuous modulation on track/layer/Main, callback heap operations,
 prepared seeks, compatible inheritance, project save/open and capped exports.
 Run the ignored 120-second frozen/moving tail stress explicitly in release.
 
-Editor checks compare complete meshes in Dark/Light/Mist at 1×/1.5×/2×, at defaults
+Editor checks compare complete meshes in Dark/Light/Silver at 1×/1.5×/2×, at defaults
 and two changed snapshots. Check both pre-delay modes, response containment,
 balanced gestures and every discrete selector. ABI tests cover every parameter,
 choices, irregular/in-place buffers, dense automation, active recall and state

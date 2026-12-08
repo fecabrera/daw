@@ -1156,7 +1156,7 @@ fn empty_beat_parent_uses_the_instrument_placeholder() {
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let mut app = DawUi::default();
         let ctx = context();
@@ -1300,7 +1300,7 @@ fn subtrack_meters_share_track_rails_in_the_editor_and_instrument_tracks() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             let (mut app, ctx, _, row, _) = setup();
@@ -2613,7 +2613,7 @@ fn preview_steps_share_compact_tile_geometry_with_a_fixed_grid_separator() {
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, ctx, parent, row, _) = setup();
         let mut rows = vec![row];
@@ -3749,7 +3749,7 @@ fn timeline_beat_children_use_group_geometry_and_saved_disclosure() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for collapsed in [true, false] {
             let (mut app, ctx, parent, child, _) = setup();
@@ -4051,7 +4051,7 @@ fn subtrack_name_buttons_hover_and_select_once_in_timeline_and_editor() {
         for color in [
             settings::ColorTheme::Dark,
             settings::ColorTheme::Light,
-            settings::ColorTheme::Mist,
+            settings::ColorTheme::Silver,
         ] {
             let (mut app, ctx, parent, child, _) = setup();
             app.set_settings(
@@ -4464,7 +4464,7 @@ fn full_source_shows_trimmed_steps_once_and_edits_preserve_clip_mapping() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, ctx, track, row, clip_id) = setup();
         app.set_settings(

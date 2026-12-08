@@ -170,7 +170,7 @@ fn separation_report_shows_tracks_and_project_quality_instead_of_destination() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for rate in [44_100, 48_000, 192_000] {
             for state in [

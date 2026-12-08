@@ -177,7 +177,7 @@ fn independent_transport_buttons_preserve_size_hover_and_semantic_colors_in_all_
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let ctx = context();
         let mut app = DawUi::default();

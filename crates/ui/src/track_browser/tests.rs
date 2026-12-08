@@ -250,7 +250,7 @@ fn rows_reuse_catalog_insets_in_every_theme_and_display_scale() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1., 1.5] {
             let (mut app, ctx, [a, _, g, b, _, _]) = fixture();
@@ -471,7 +471,7 @@ fn compact_controls_keep_catalog_row_sizes_and_right_alignment_for_every_owner()
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5, 2.0] {
             let (mut app, ctx, parent, ids, _, _) = beat_fixture();

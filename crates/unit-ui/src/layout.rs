@@ -215,7 +215,7 @@ mod tests {
         for (base, palette) in [
             (egui::Theme::Dark, crate::theme::DARK),
             (egui::Theme::Light, crate::theme::LIGHT),
-            (egui::Theme::Light, crate::theme::MIST),
+            (egui::Theme::Light, crate::theme::SILVER),
         ] {
             for height in [COMPACT_BUTTON_SIZE, unit_control_height()] {
                 let ctx = egui::Context::default();
@@ -287,7 +287,7 @@ mod tests {
         for (base, palette) in [
             (egui::Theme::Dark, crate::theme::DARK),
             (egui::Theme::Light, crate::theme::LIGHT),
-            (egui::Theme::Light, crate::theme::MIST),
+            (egui::Theme::Light, crate::theme::SILVER),
         ] {
             for enabled in [false, true] {
                 let ctx = egui::Context::default();

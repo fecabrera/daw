@@ -20,7 +20,7 @@ fn each_lane_keeps_its_toolbar_fixed_outside_scrolling_components() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             let mut app = DawUi {
@@ -253,7 +253,7 @@ fn output_toolbar_shares_one_top_separator_with_the_whole_row() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             for compact in [false, true] {

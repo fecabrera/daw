@@ -272,7 +272,7 @@ fn actual_popup_browsing_is_read_only_and_submenu_leaf_assigns_then_closes() {
     for color in [
         crate::settings::ColorTheme::Dark,
         crate::settings::ColorTheme::Light,
-        crate::settings::ColorTheme::Mist,
+        crate::settings::ColorTheme::Silver,
     ] {
         let ctx = egui::Context::default();
         crate::fonts::configure(&ctx);

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "silver",
+  "name": "Silver",
+  "base": "light",
+  "colors": {
+    "background": "#E5E5E5",
+    "panel": "#ECECEC",
+    "button_background": "#E5E5E5",
+    "input": "#D8D8D8",
+    "border": "#D8D8D8",
+    "divider": "#D8D8D8",
+    "secondary": "#6E6E6E",
+    "grid": "#D0D0D0",
+    "grid_subdivision": "#DCDCDC",
+    "piano_key_label": "#3B3B3B"
+  }
+}

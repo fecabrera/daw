@@ -121,7 +121,7 @@ pub(super) fn destination_picker<'a>(
                         )
                         .config(
                             egui::containers::menu::MenuConfig::new()
-                                .style(crate::menus::small_popup_style),
+                                .style(crate::menus::small_popup_style(ui.ctx())),
                         )
                         .ui(ui, |ui| {
                             let width = source_menu_width(

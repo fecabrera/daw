@@ -5,7 +5,7 @@ fn layers_reuse_track_meter_geometry_in_every_presentation() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             for compact in [false, true] {

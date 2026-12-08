@@ -20,7 +20,7 @@ pub fn context(appearance: u32, scale: f32) -> egui::Context {
             egui::Theme::Light
         },
         if appearance == 2 {
-            daw_unit_ui::theme::MIST
+            daw_unit_ui::theme::SILVER
         } else {
             daw_unit_ui::theme::LIGHT
         },

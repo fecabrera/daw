@@ -71,7 +71,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 - **Playback:** tempo and saved time-signature controls, a playback metronome, loop playback, stereo level meters, and [audio device settings](docs/projects/README.md#audio-devices) for device selection and new-project quality defaults. Each project saves its own sample rate, output bit depth and buffer size. Use the selected input for [audio recording](docs/editing/audio-recording.md).
 - **Editing history:** [undo and redo](docs/editing/undo-redo.md) for project edits.
 - **Projects:** open the editor while audio prepares in the background, reuse saved audio caches, save projects, [collect media sources](docs/projects/README.md#collect-project-sources), and configure audio processing settings. Normal imports retain external references. Included recordings and saved stems stay inside the project folder. Missing audio remains visible and plays as silence.
-- **Appearance:** Dark, Light, and Mist themes, accent colors, and colored clips.
+- **Appearance:** Dark, Light, Midnight, Silver, and Graphite themes, accent colors, and colored clips.
 - **Export and CLI.** Export stereo or mono WAV, MP3, or AAC at a selectable sample rate. The [CLI](docs/cli/README.md) edits saved projects, manages plugins and sources, and exports mixes, bounded ranges, and stems for selected tracks and groups.
 - **Standalone audio tools:** experimental offline time stretching and pitch shifting, with three-engine comparisons.
 - **Stem separation:** use local HTDemucs models through Charon to create four or six aligned stem tracks in a group and retain the disabled original clip. See [Stem separation](docs/audio/stem-separation.md) for setup and limits.

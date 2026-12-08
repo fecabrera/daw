@@ -52,7 +52,7 @@ fn exciter_uses_dropdowns_knobs_shared_footers_and_output_meter_in_all_themes_an
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             for compact in [false, true] {

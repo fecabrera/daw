@@ -137,7 +137,7 @@
         };
         let dark = text_rect("Dark");
         text_rect("Light");
-        let mist = text_rect("Mist");
+        let silver = text_rect("Silver");
         let selected = opened
             .shapes
             .iter()
@@ -153,7 +153,7 @@
             .expect("Shared selected appearance row");
         assert!(selected.rect.width() >= daw_unit_ui::menus::MIN_WIDTH);
         assert!(selected.corner_radius.nw > 0);
-        let target = Pos2::new(selected.rect.right() - 1.0, mist.center().y);
+        let target = Pos2::new(selected.rect.right() - 1.0, silver.center().y);
         render(
             &ctx,
             &mut editor,
@@ -163,7 +163,7 @@
         render(&ctx, &mut editor, vec![pointer(target, false)]);
         render(&ctx, &mut editor, vec![]);
         assert_eq!(model.appearance.load(Ordering::Relaxed), 2);
-        assert_eq!(theme::palette(&ctx), theme::MIST);
+        assert_eq!(theme::palette(&ctx), theme::SILVER);
         assert!(events(&model).is_empty());
         assert_eq!(editor.state, PluginState::default());
         assert!(!egui::Popup::is_any_open(&ctx));

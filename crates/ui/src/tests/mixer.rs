@@ -742,10 +742,10 @@ fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
 
     for color_theme in settings::ColorTheme::ALL {
         let lime_text = match color_theme {
-            settings::ColorTheme::Dark | settings::ColorTheme::Midnight => {
-                egui::Color32::from_rgb(40, 43, 47)
-            }
-            settings::ColorTheme::Light | settings::ColorTheme::Mist => egui::Color32::BLACK,
+            settings::ColorTheme::Dark
+            | settings::ColorTheme::Midnight
+            | settings::ColorTheme::Graphite => egui::Color32::from_rgb(40, 43, 47),
+            settings::ColorTheme::Light | settings::ColorTheme::Silver => egui::Color32::BLACK,
         };
         for (accent, selected_text) in [
             (SoundDeskLime, lime_text),
@@ -814,19 +814,21 @@ fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
                                     _ => None,
                                 })
                                 .unwrap();
-                            let expected =
-                                if label == selected_label {
-                                    selected_text
-                                } else if hovered == Some(label) {
-                                    match color_theme {
-                                        settings::ColorTheme::Dark
-                                        | settings::ColorTheme::Midnight => egui::Color32::WHITE,
-                                        settings::ColorTheme::Light
-                                        | settings::ColorTheme::Mist => egui::Color32::BLACK,
+                            let expected = if label == selected_label {
+                                selected_text
+                            } else if hovered == Some(label) {
+                                match color_theme {
+                                    settings::ColorTheme::Dark | settings::ColorTheme::Midnight => {
+                                        egui::Color32::WHITE
                                     }
-                                } else {
-                                    theme::palette(&ctx).secondary
-                                };
+                                    settings::ColorTheme::Graphite => egui::Color32::from_gray(245),
+                                    settings::ColorTheme::Light | settings::ColorTheme::Silver => {
+                                        egui::Color32::BLACK
+                                    }
+                                }
+                            } else {
+                                theme::palette(&ctx).secondary
+                            };
                             assert!(
                                 text.galley.job.sections.iter().all(|section| {
                                     let color = text.override_text_color.unwrap_or_else(|| {
@@ -1290,7 +1292,7 @@ fn instrument_empty_states_disable_editor_controls_until_midi_selection() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for target in ["audio", "group", "none", "master"] {
             let (mut app, audio) = fixture();
