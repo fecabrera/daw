@@ -56,12 +56,17 @@ reveals their original positions and velocities.
 
 ### Add hits and change velocity
 
-Use the two mode buttons beside **Fit Clip**.
+Use the two mode buttons beside **Fit Clip**. A neutral highlight marks the
+selected mode. Enabled steps use the current accent color.
 
 - **On/Off** toggles the step you press and every step you drag across. Each step changes once per drag. New hits start at velocity 100.
-- **Velocity** sets velocity by where you press or drag inside a step. The top of the tile is 127 and the bottom is 1. Press or drag over an empty step to add a hit, or over a filled step to change its velocity. The level marker shows the value, and wider tiles also show the number.
+- **Velocity** sets velocity by where you press or drag inside a step. The top of the tile is 127 and the bottom is 1. Press or drag over an empty step to add a hit, or over a filled step to change its velocity. The inset accent fill rises from the bottom of the tinted tile to show the level. Wider tiles also show the number.
 
-In either mode, release to apply the stroke as one undoable edit, or press Escape to cancel. With the headphones button on, the editor previews an added hit at its velocity when you release.
+The vertical resize cursor appears when you hover over or drag a step in
+Velocity mode. In either mode,
+release to apply the stroke as one undoable edit, or press Escape to cancel.
+With the headphones button on, the editor previews an added hit at its velocity
+when you release.
 
 Right-click an enabled step to change velocity from 1 to 127. Drag the value, or click it, type a number and press Enter. The menu stays open while you edit.
 
@@ -80,7 +85,7 @@ Pattern edits affect only the active clip and create a new source. Other clips k
 The lower ruler shows source bars starting at 1.1. Fit and zoom apply to the full
 source, independently of clip position, trim, stretch and loops. Use the upper
 ruler to seek or select a project loop. Wider gaps separate beats according to the
-project time signature; steps have no beat-start dots. Colors remain unchanged.
+project time signature. Steps have no beat-start dots.
 
 The ruler above the steps follows the same zoom and scroll position as the pattern.
 Use the scrollbar below the steps to move through time without moving the
@@ -117,8 +122,7 @@ across views.
 Selected subtracks use the same header and lane colors as selected Timeline
 tracks and Instrument layers in Dark, Light and Silver. Each selected subtrack is
 highlighted without a selection outline, including when several are selected. Steps
-use closely spaced rectangular tiles with small rounded corners. They keep their
-existing on/off and hover colors. Dividers separate subtrack rows across both headers and the step grid. The separator below the ruler also spans the headers to the left toolbar. Subtrack Mute and Solo use the shared joined M / S
+use closely spaced rectangular tiles with small rounded corners. Dividers separate subtrack rows across both headers and the step grid. The separator below the ruler also spans the headers to the left toolbar. Subtrack Mute and Solo use the shared joined M / S
 button group; each button remains independent.
 
 The beat editor and Instrument share subtrack names, order, selection, and mix settings. Timeline shows subtrack mix controls in expandable child rows under the beat parent. Edit steps in the beat editor pane. Projects save each Timeline beat folder’s open or closed state. Instrument’s **Tracks** panel lists subtracks below their beat parent.
