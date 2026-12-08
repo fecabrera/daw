@@ -146,23 +146,29 @@ pub(super) struct Anchor {
 #[derive(Clone, Copy)]
 pub(super) struct TransportRequest {
     pub state: TransportState,
-    pub fast: bool,
+    pub destination: Option<DestinationPreparation>,
     pub follow_pause: bool,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DestinationPreparation {
+    FastSeek,
+    LoopEdit,
 }
 impl From<TransportState> for TransportRequest {
     fn from(state: TransportState) -> Self {
         Self {
             state,
-            fast: false,
+            destination: None,
             follow_pause: false,
         }
     }
 }
-pub(super) struct LiveEffectBase {
+pub(super) struct LivePlanBase {
     pub publication: u64,
-    pub edit: LiveEffectRequest,
+    pub edit: LivePlanRequest,
 }
-pub(super) enum LiveEffectRequest {
+pub(super) enum LivePlanRequest {
+    Loop(Arc<RenderPlan>),
     Effect(Arc<RenderPlan>),
     Builtin(Id),
     Additions(Arc<RenderPlan>),
@@ -176,20 +182,24 @@ enum Request {
         Option<TransportRequest>,
         std::time::Instant,
         Option<Arc<RenderPlan>>,
-        Option<LiveEffectBase>,
+        Option<LivePlanBase>,
     ),
     Prepared(Box<PreparedRenderer>, Anchor),
 }
 
-fn prepare_fast_seek(
+fn prepare_destination(
     renderer: &mut PreparedRenderer,
     state: TransportState,
+    preparation: DestinationPreparation,
     cancelled: impl Fn() -> bool,
 ) -> Result<bool, String> {
     if cancelled() {
         return Ok(false);
     }
-    renderer.prepare_fast_seek(state)?;
+    match preparation {
+        DestinationPreparation::LoopEdit => renderer.prepare_loop_edit(state)?,
+        DestinationPreparation::FastSeek => renderer.prepare_fast_seek(state)?,
+    }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     loop {
         if cancelled() {
@@ -380,11 +390,18 @@ impl Worker {
                             ));
                             continue;
                         }
-                        Request::Plan(plan, transport, requested_at, predecessor, live_effect) => {
+                        Request::Plan(plan, transport, requested_at, predecessor, live_edit) => {
                             let mut layout_base = None;
-                            let live_effect = live_effect.and_then(|base| {
+                            let mut loop_edit_base = None;
+                            let live_effect = live_edit.and_then(|base| {
                                 let kind = match base.edit {
-                                    LiveEffectRequest::Effect(previous) => {
+                                    LivePlanRequest::Loop(previous) => {
+                                        loop_edit_base = previous
+                                            .is_builtin_loop_edit(&plan)
+                                            .then_some(base.publication);
+                                        return None;
+                                    }
+                                    LivePlanRequest::Effect(previous) => {
                                         if plan.project.hosted_units().is_empty() {
                                             LiveEffectKind::Builtin(
                                                 previous.builtin_effect_inserted(&plan)?,
@@ -395,20 +412,20 @@ impl Worker {
                                             )
                                         }
                                     }
-                                    LiveEffectRequest::Builtin(effect) => {
+                                    LivePlanRequest::Builtin(effect) => {
                                         LiveEffectKind::Builtin(effect)
                                     }
-                                    LiveEffectRequest::Remove(previous) => {
+                                    LivePlanRequest::Remove(previous) => {
                                         previous.live_effect_removed(&plan).map_or(
                                             LiveEffectKind::UnverifiedRemoval,
                                             LiveEffectKind::Remove,
                                         )
                                     }
-                                    LiveEffectRequest::Move(previous) => {
+                                    LivePlanRequest::Move(previous) => {
                                         layout_base = Some(beat_plans.resolve(previous));
                                         LiveEffectKind::Move
                                     }
-                                    LiveEffectRequest::Additions(previous) => {
+                                    LivePlanRequest::Additions(previous) => {
                                         layout_base = Some(beat_plans.resolve(previous));
                                         LiveEffectKind::Additions
                                     }
@@ -470,6 +487,7 @@ impl Worker {
                                 }
                             }
                             renderer.allow_checkpoint_reuse = retained;
+                            renderer.loop_edit_base = loop_edit_base;
                             renderer.requested_at = Some(requested_at);
                             (renderer, bindings, transport, None)
                         }
@@ -477,6 +495,7 @@ impl Worker {
                             allow_checkpoint_reuse = renderer.allow_checkpoint_reuse;
                             let lead = renderer.preparation_lead;
                             let requested_at = renderer.requested_at;
+                            let loop_edit_base = renderer.loop_edit_base;
                             // Reconstruct unbound DSP so worker pre-roll cannot write active meters.
                             let plan = renderer.plan.clone();
                             drop(renderer);
@@ -497,10 +516,16 @@ impl Worker {
                                 };
                             renderer.preparation_lead = lead;
                             renderer.requested_at = requested_at;
+                            renderer.loop_edit_base = loop_edit_base;
                             (
                                 renderer,
                                 bindings,
-                                Some(anchor.transport.into()),
+                                Some(TransportRequest {
+                                    destination: (loop_edit_base.is_some()
+                                        && anchor.transport.playing)
+                                        .then_some(DestinationPreparation::LoopEdit),
+                                    ..anchor.transport.into()
+                                }),
                                 Some(anchor),
                             )
                         }
@@ -509,8 +534,8 @@ impl Worker {
                     if let Some(request) = transport {
                         let transport = request.state;
                         needs_cache = false;
-                        if request.fast {
-                            match prepare_fast_seek(&mut renderer, transport, || {
+                        if let Some(preparation) = request.destination {
+                            match prepare_destination(&mut renderer, transport, preparation, || {
                                 let state = worker.0.lock().unwrap();
                                 state.closed || state.revision != revision
                             }) {
@@ -585,10 +610,10 @@ impl Worker {
                         // Transport snapshots deliberately omit live input reserves.
                         // Rebuild them on this worker after replacing the renderer,
                         // and admit their actual storage before publication.
-                        if !request.fast {
+                        if request.destination.is_none() {
                             renderer.prepare_live_midi();
                         }
-                        let streaming = if request.fast {
+                        let streaming = if request.destination.is_some() {
                             Ok(())
                         } else {
                             renderer.prepare_streaming()
@@ -603,7 +628,19 @@ impl Worker {
                         }
                         renderer.prepared_transport = true;
                     }
-                    if let Some(anchor) = anchor.filter(|a| a.transport.playing) {
+                    if let Some(anchor) = anchor.filter(|anchor| {
+                        if !anchor.transport.playing {
+                            return false;
+                        }
+                        let region = &renderer.plan.project.transport.r#loop;
+                        // An edit outside the new loop starts at its first frame
+                        // on activation. There is no continuing cursor to catch up to.
+                        transport.is_none_or(|request| {
+                            request.destination != Some(DestinationPreparation::LoopEdit)
+                        }) || !region.enabled
+                            || (region.start_frame..region.end_frame)
+                                .contains(&anchor.transport.frame)
+                    }) {
                         // Replay through the shared live renderer, including loop wraps,
                         // latency compensation, and all modulation state. Stay ahead of
                         // the callback; the callback only swaps at the exact sample clock.
@@ -803,12 +840,12 @@ impl Worker {
     ) -> u64 {
         self.submit_plan(plan.into(), previous, transport, None, None)
     }
-    pub fn submit_live_effect(
+    pub fn submit_live_plan(
         &self,
         plan: Arc<RenderPlan>,
         previous: Bindings,
         predecessor: Option<Arc<RenderPlan>>,
-        insert: LiveEffectBase,
+        insert: LivePlanBase,
     ) -> u64 {
         self.submit_plan(plan, previous, None, predecessor, Some(insert))
     }
@@ -826,7 +863,7 @@ impl Worker {
         previous: Bindings,
         transport: Option<TransportRequest>,
         predecessor: Option<Arc<RenderPlan>>,
-        live_effect: Option<LiveEffectBase>,
+        live_effect: Option<LivePlanBase>,
     ) -> u64 {
         let (request, ready, revision) = {
             let mut state = self.0.0.lock().unwrap();

@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Apply loop range edits when you release the pointer, including during playback. The Timeline ruler, Editor ruler, and Selection readout preview the range while you drag. Moving the loop in a project with built-in effects skips replay of earlier effect history when playback needs to realign.
 - Fix audio processing and state capture for VST3 plugins that leave the
   processing notification unimplemented. iZotope Vocal Doubler also accepts
   changes to Separation and other automatable controls from the Effects panel.
