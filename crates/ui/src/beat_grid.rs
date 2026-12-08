@@ -61,7 +61,7 @@ pub(super) struct StepStroke {
     pub clip: Id,
     pub revision: u64,
     pub view: super::ViewMode,
-    mode: StepEditMode,
+    pub mode: StepEditMode,
     audition_hit: Option<(Id, u32)>,
     changed: HashMap<(Id, u32), Option<u8>>,
     previous: Option<Pos2>,

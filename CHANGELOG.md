@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add **File > Project** with **Settings**, **Collect sources**, and **Clean up sources**. Cleanup removes unused source entries immediately and keeps recording files and Undo/Redo available. Regression tests open **File** from the application menu button on Windows and Linux. They also check that cleanup keeps temporary stems and removes unused saved stem entries while preserving their WAV files.
 
+### Changed
+
+- The Beat Editor uses a neutral highlight for the selected On/Off or Velocity
+  button. Enabled steps use the full accent color, with a tinted tile behind
+  the inset level in Velocity mode. The tint follows the lane background.
+  Velocity steps show the editor divider's vertical resize cursor on hover
+  and during drags.
+
 ## [0.1.3] - 2026-12-07
 
 ### Added

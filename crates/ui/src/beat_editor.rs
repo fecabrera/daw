@@ -2,6 +2,7 @@
 use super::*;
 use crate::beat_grid::StepEditMode;
 use daw_core::{BeatEdit, BeatResolution, BeatSubtrack, TrackKind};
+use egui::Color32;
 
 mod timeline;
 pub(super) use timeline::TimelineState;
@@ -148,8 +149,14 @@ pub(super) enum BeatDragPane {
 }
 impl DawUi {
     pub(super) fn beat_step_mode_buttons(&mut self, ui: &mut egui::Ui) {
+        let palette = theme::palette(ui.ctx());
         // The zoom controls lay out from right to left.
         let group = rows::input_group_with_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+            let visuals = ui.visuals_mut();
+            visuals.selection.bg_fill = palette.border;
+            visuals.selection.stroke.color = palette.text;
+            visuals.widgets.active.weak_bg_fill = palette.border;
+            visuals.widgets.active.fg_stroke.color = palette.text;
             [
                 (StepEditMode::Velocity, "Velocity", false),
                 (StepEditMode::OnOff, "On/Off", true),
@@ -1042,6 +1049,14 @@ impl DawUi {
         let mut audition = None;
         let mut direct_audition = None;
         let velocity_mode = self.beat_ui.step_mode == StepEditMode::Velocity;
+        let palette = theme::palette(ui.ctx());
+        let current_step_outline = ui.visuals().selection.bg_fill;
+        let (accent, accent_text) = theme::accent_button_colors(ui.ctx());
+        let velocity_text = if accent == settings::AccentColor::SoundDeskLime.color() {
+            theme::LIGHT.text
+        } else {
+            accent_text
+        };
         let can_edit = self.editing_enabled() && !crate::drag::cancelled(ui);
         // Use the press position even when egui receives subsequent motion or
         // release in the same frame and hit-tests at a different position.
@@ -1134,12 +1149,13 @@ impl DawUi {
                         continue;
                     }
                     let selected = self.beat_subtrack_selected(row.id);
+                    let lane_background = if selected {
+                        theme::selected_track_background(ui.ctx())
+                    } else {
+                        palette.background
+                    };
                     if selected {
-                        ui.painter().rect_filled(
-                            rect,
-                            0.0,
-                            theme::selected_track_background(ui.ctx()),
-                        );
+                        ui.painter().rect_filled(rect, 0.0, lane_background);
                     }
                     let mut row_ui =
                         ui.new_child(egui::UiBuilder::new().id_salt(row.id).max_rect(rect));
@@ -1306,6 +1322,11 @@ impl DawUi {
                             // Empty tiles need no text padding. The standard button
                             // margin would make dense, fitted sources overlap.
                             ui.spacing_mut().button_padding = Vec2::ZERO;
+                            ui.visuals_mut().selection.bg_fill = if velocity_mode {
+                                theme::blend(lane_background, accent, 50)
+                            } else {
+                                accent
+                            };
                             // The generic pressed fill matches the selected fill.
                             // An off step must stay visibly off while held.
                             let widgets = &mut ui.visuals_mut().widgets;
@@ -1399,12 +1420,28 @@ impl DawUi {
                                     let response = beat_step_button(
                                         ui,
                                         button_rect,
-                                        on && !velocity_mode,
+                                        on,
                                         Sense::click_and_drag(),
                                     );
+                                    if velocity_mode
+                                        && can_edit
+                                        && cell_clip.is_some()
+                                        && response.hovered()
+                                        && response.hover_pos().is_some_and(|pos| {
+                                            button_rect.contains(pos) && pos.x < button_rect.right()
+                                        })
+                                    {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                                    }
                                     let response = if velocity_mode && let Some(velocity) = velocity
                                     {
-                                        paint_step_velocity(ui, response.rect, velocity);
+                                        paint_step_velocity(
+                                            ui,
+                                            response.rect,
+                                            velocity,
+                                            accent,
+                                            velocity_text,
+                                        );
                                         response.on_hover_text(format!("Velocity {velocity}"))
                                     } else {
                                         response
@@ -1433,10 +1470,7 @@ impl DawUi {
                                                 ui.painter().rect_stroke(
                                                     response.rect,
                                                     2.0,
-                                                    Stroke::new(
-                                                        1.0,
-                                                        ui.visuals().selection.bg_fill,
-                                                    ),
+                                                    Stroke::new(1.0, current_step_outline),
                                                     egui::StrokeKind::Inside,
                                                 );
                                             }
@@ -1562,6 +1596,14 @@ impl DawUi {
                 }
             }
         }
+        if self
+            .beat_ui
+            .step_stroke
+            .as_ref()
+            .is_some_and(|stroke| stroke.mode == StepEditMode::Velocity)
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+        }
         let grid = Rect::from_min_max(
             viewport.min + Vec2::new(TRACK_WIDTH + track_overview::LABEL_WIDTH, 0.0),
             viewport.max,
@@ -1663,23 +1705,28 @@ fn beat_step_button(ui: &mut egui::Ui, rect: Rect, selected: bool, sense: Sense)
     )
 }
 
-fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8) {
-    let palette = theme::palette(ui.ctx());
-    let track = bounds.shrink(2.0);
+fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8, accent: Color32, text: Color32) {
+    let track = bounds.shrink(1.0);
     if !track.is_positive() {
         return;
     }
-    let level = (track.height() * f32::from(velocity) / 127.0).max(1.0);
+    let level = ((bounds.height() - 4.0) * f32::from(velocity) / 127.0)
+        .round()
+        .max(1.0)
+        .min(track.height());
     let fill = Rect::from_min_max(
         Pos2::new(track.left(), track.bottom() - level),
         track.right_bottom(),
     );
     let painter = ui.painter_at(bounds);
-    painter.rect_filled(fill, 1, ui.visuals().selection.bg_fill);
-    painter.hline(
-        fill.x_range(),
-        fill.top(),
-        Stroke::new(1.0, theme::accent(ui.ctx())),
+    painter.rect_filled(
+        fill,
+        egui::CornerRadius {
+            sw: 1,
+            se: 1,
+            ..egui::CornerRadius::ZERO
+        },
+        accent,
     );
     if track.width() >= 28.0 {
         painter.text(
@@ -1687,7 +1734,7 @@ fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8) {
             egui::Align2::LEFT_BOTTOM,
             velocity.to_string(),
             fonts::semibold(10.0),
-            palette.text,
+            text,
         );
     }
 }
