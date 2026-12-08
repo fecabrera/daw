@@ -31,8 +31,8 @@ Compatible layer-chain edits retain voices, oscillator phases, route smoothers, 
 ## UI
 
 Selected regular layers, Output and provider rows reuse the selected track
-header/lane theme helpers. Header/label fills are #262626 / #F7F7F7 / #E8EAEE
-and lane fills are #181818 / #F3F3F3 / #DFE2E7 in Dark/Light/Mist. Resolve
+header/lane theme helpers. Header/label fills are #262626 / #F7F7F7 / #E5E5E5
+and lane fills are #181818 / #F3F3F3 / #DEDEDE in Dark/Light/Silver. Resolve
 membership through InstrumentUi::selected_layers so group selection receives the
 same fills as its outlines. Paint the lane background before controls/units and
 the selection outline after shared borders. Unselected rows retain their normal

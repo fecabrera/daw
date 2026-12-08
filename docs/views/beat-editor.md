@@ -115,7 +115,7 @@ across views.
 ### Find and select subtracks
 
 Selected subtracks use the same header and lane colors as selected Timeline
-tracks and Instrument layers in Dark, Light and Mist. Each selected subtrack is
+tracks and Instrument layers in Dark, Light and Silver. Each selected subtrack is
 highlighted without a selection outline, including when several are selected. Steps
 use closely spaced rectangular tiles with small rounded corners. They keep their
 existing on/off and hover colors. Dividers separate subtrack rows across both headers and the step grid. The separator below the ruler also spans the headers to the left toolbar. Subtrack Mute and Solo use the shared joined M / S

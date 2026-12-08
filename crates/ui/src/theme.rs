@@ -170,11 +170,11 @@ pub(super) fn apply_resolved(
     accent: crate::settings::AccentColor,
 ) {
     let base = match base {
-        crate::settings::ColorTheme::Dark | crate::settings::ColorTheme::Midnight => {
-            StyleBase::Dark
-        }
+        crate::settings::ColorTheme::Dark
+        | crate::settings::ColorTheme::Midnight
+        | crate::settings::ColorTheme::Graphite => StyleBase::Dark,
         crate::settings::ColorTheme::Light => StyleBase::Light,
-        crate::settings::ColorTheme::Mist => StyleBase::Mist,
+        crate::settings::ColorTheme::Silver => StyleBase::Silver,
     };
     apply_palette(ctx, base, colors, accent.color());
     ctx.send_viewport_cmd(egui::ViewportCommand::SetTheme(match base.mode() {

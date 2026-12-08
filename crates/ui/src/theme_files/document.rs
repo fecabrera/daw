@@ -13,6 +13,7 @@ enum Role {
     Border,
     Divider,
     Text,
+    HoverText,
     TimeUnit,
     Secondary,
     Grid,
@@ -25,8 +26,8 @@ enum Role {
 }
 
 impl Role {
-    fn color(self, palette: &mut Palette) -> &mut Color32 {
-        match self {
+    fn apply(self, palette: &mut Palette, color: Color32) {
+        *match self {
             Self::Background => &mut palette.background,
             Self::Panel => &mut palette.panel,
             Self::ButtonBackground => &mut palette.button_background,
@@ -34,6 +35,10 @@ impl Role {
             Self::Border => &mut palette.border,
             Self::Divider => &mut palette.divider,
             Self::Text => &mut palette.text,
+            Self::HoverText => {
+                palette.hover_text = Some(color);
+                return;
+            }
             Self::TimeUnit => &mut palette.time_unit,
             Self::Secondary => &mut palette.secondary,
             Self::Grid => &mut palette.grid,
@@ -43,7 +48,7 @@ impl Role {
             Self::PianoBlackKey => &mut palette.piano_black_key,
             Self::PianoBlackKeyPressed => &mut palette.piano_black_key_pressed,
             Self::PianoKeyLabel => &mut palette.piano_key_label,
-        }
+        } = color;
     }
 }
 
@@ -138,7 +143,7 @@ impl Document {
 
     pub fn overlay(&self, mut colors: Palette) -> Palette {
         for (&role, &color) in &self.colors.0 {
-            *role.color(&mut colors) = color;
+            role.apply(&mut colors, color);
         }
         colors
     }
@@ -171,7 +176,10 @@ pub(super) fn validate_contrast(palette: Palette) -> Result<Palette, String> {
     for (label, foreground, minimum) in [
         ("text", palette.text, 4.5),
         ("secondary", palette.secondary, 3.0),
-    ] {
+    ]
+    .into_iter()
+    .chain(palette.hover_text.map(|color| ("hover text", color, 4.5)))
+    {
         let foreground = luminance(foreground) + 0.05;
         for (surface, background) in [
             ("background", palette.background),

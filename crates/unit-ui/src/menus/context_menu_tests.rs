@@ -95,7 +95,7 @@ fn context_menu_uses_shared_rows_and_preserves_identity_dismissal_and_release_ac
     for (theme, palette) in [
         (egui::Theme::Dark, crate::theme::LIGHT),
         (egui::Theme::Light, crate::theme::LIGHT),
-        (egui::Theme::Light, crate::theme::MIST),
+        (egui::Theme::Light, crate::theme::SILVER),
     ] {
         let ctx = egui::Context::default();
         crate::fonts::configure(&ctx);

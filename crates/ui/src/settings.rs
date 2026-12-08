@@ -127,19 +127,27 @@ pub enum ColorTheme {
     #[default]
     Dark,
     Light,
-    Mist,
+    Silver,
     Midnight,
+    Graphite,
 }
 
 impl ColorTheme {
-    pub const ALL: [Self; 4] = [Self::Dark, Self::Light, Self::Mist, Self::Midnight];
+    pub const ALL: [Self; 5] = [
+        Self::Dark,
+        Self::Light,
+        Self::Silver,
+        Self::Midnight,
+        Self::Graphite,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Dark => "Dark",
             Self::Light => "Light",
-            Self::Mist => "Mist",
+            Self::Silver => crate::theme::SILVER_THEME_NAME,
             Self::Midnight => "Midnight",
+            Self::Graphite => "Graphite",
         }
     }
 
@@ -147,8 +155,9 @@ impl ColorTheme {
         match self {
             Self::Dark => 0,
             Self::Light => 1,
-            Self::Mist => 2,
+            Self::Silver => 2,
             Self::Midnight => 3,
+            Self::Graphite => 4,
         }
     }
 
@@ -156,15 +165,16 @@ impl ColorTheme {
         match self {
             Self::Dark => "dark",
             Self::Light => "light",
-            Self::Mist => "mist",
+            Self::Silver => "silver",
             Self::Midnight => "midnight",
+            Self::Graphite => "graphite",
         }
     }
 
     pub(super) const fn parent(self) -> Self {
         match self {
-            Self::Mist => Self::Light,
-            Self::Midnight => Self::Dark,
+            Self::Silver => Self::Light,
+            Self::Midnight | Self::Graphite => Self::Dark,
             _ => self,
         }
     }
@@ -200,6 +210,7 @@ pub struct AppSettings {
     pub default_stretch_engine: daw_core::StretchEngine,
     pub separation_models: std::sync::Arc<daw_project::SeparationModels>,
     pub accent: AccentColor,
+    #[serde(deserialize_with = "deserialize_theme")]
     pub theme: ColorTheme,
     #[serde(
         default,
@@ -212,6 +223,13 @@ pub struct AppSettings {
     pub seek_cache: CacheProfile,
     /// How MIDI notes that cross the playhead are divided. Audio clips are unaffected.
     pub midi_note_split: daw_core::MidiNoteSplit,
+}
+
+fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<ColorTheme, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value(value).unwrap_or_default())
 }
 
 impl AppSettings {
@@ -1484,7 +1502,7 @@ mod tests {
         use daw_project::{
             SeparationModelInfo as Info, SeparationModelKind as Kind, SeparationStemSet as Stems,
         };
-        for theme in [ColorTheme::Dark, ColorTheme::Light, ColorTheme::Mist] {
+        for theme in [ColorTheme::Dark, ColorTheme::Light, ColorTheme::Silver] {
             for width in [340.0, 650.0] {
                 for (has_path, has_info) in [(true, true), (true, false), (false, true)] {
                     let ctx = Context::default();
@@ -1619,6 +1637,9 @@ mod tests {
         assert_eq!(settings.accent, AccentColor::BlueGrey);
         assert_eq!(settings.theme, ColorTheme::Dark);
         assert_eq!(settings.titlebar, TitlebarStyle::default());
+        let settings = AppSettings::from_json(Some(r#"{"accent":"teal","theme":"unavailable"}"#));
+        assert_eq!(settings.theme, ColorTheme::Dark);
+        assert_eq!(settings.accent, AccentColor::Teal);
         let legacy = AppSettings::from_json(Some(r#"{"accent":"teal","theme":"light"}"#));
         assert_eq!(legacy.accent, AccentColor::Teal);
         assert_eq!(legacy.theme, ColorTheme::Light);
@@ -1812,12 +1833,16 @@ mod tests {
         frame(&ctx, &mut settings, vec![]);
         let original = ctx.global_style();
         for (name, colors) in [
-            ("Mist", crate::theme::MIST),
+            ("Silver", crate::theme::SILVER),
             ("Light", crate::theme::LIGHT),
-            ("Mist", crate::theme::MIST),
+            ("Silver", crate::theme::SILVER),
             (
                 "Midnight",
                 crate::theme_files::stock_palette(ColorTheme::Midnight),
+            ),
+            (
+                "Graphite",
+                crate::theme_files::stock_palette(ColorTheme::Graphite),
             ),
             ("Dark", crate::theme::DARK),
         ] {

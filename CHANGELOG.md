@@ -9,7 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add Graphite, a dark theme with charcoal panels, a darker workspace, subtle dividers, and light grey text that brightens on hover.
+
 - Add **File > Project** with **Settings**, **Collect sources**, and **Clean up sources**. Cleanup removes unused source entries immediately and keeps recording files and Undo/Redo available. Regression tests open **File** from the application menu button on Windows and Linux. They also check that cleanup keeps temporary stems and removes unused saved stem entries while preserving their WAV files.
+
+### Changed
+
+- Replace the cool grey theme with Silver, a light theme with neutral grey panels, workspace surfaces, and dividers.
 
 ## [0.1.3] - 2026-12-07
 

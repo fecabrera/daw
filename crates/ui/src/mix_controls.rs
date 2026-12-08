@@ -436,7 +436,7 @@ mod tests {
             for theme in [
                 crate::settings::ColorTheme::Dark,
                 crate::settings::ColorTheme::Light,
-                crate::settings::ColorTheme::Mist,
+                crate::settings::ColorTheme::Silver,
             ] {
                 let ctx = egui::Context::default();
                 crate::fonts::configure(&ctx);

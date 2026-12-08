@@ -123,7 +123,7 @@ fn beat_mixer_children_share_group_gutters_destinations_and_aligned_output_contr
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, ctx, parent, rows) = setup(color);
         let group = app.session.project.add_group_track().unwrap();
@@ -382,7 +382,7 @@ fn beat_mixer_group_selection_shortcuts_do_not_touch_the_parent_or_unselected_la
 
 #[test]
 fn beat_mixer_overflow_keeps_master_and_returns_pinned_and_controls_within_strips() {
-    let (mut app, ctx, parent, _) = setup(settings::ColorTheme::Mist);
+    let (mut app, ctx, parent, _) = setup(settings::ColorTheme::Silver);
     for index in 2..16 {
         app.session
             .project

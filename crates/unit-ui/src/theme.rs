@@ -47,6 +47,7 @@ pub struct Palette {
     pub border: Color32,
     pub divider: Color32,
     pub text: Color32,
+    pub hover_text: Option<Color32>,
     pub time_unit: Color32,
     pub secondary: Color32,
     pub grid: Color32,
@@ -70,6 +71,7 @@ pub const DARK: Palette = Palette {
     border: BORDER,
     divider: DIVIDER,
     text: TEXT,
+    hover_text: None,
     time_unit: TIME_UNIT,
     secondary: SECONDARY,
     grid: GRID,
@@ -94,6 +96,7 @@ pub const LIGHT: Palette = Palette {
     border: Color32::from_gray(224),
     divider: Color32::from_rgb(220, 220, 220),
     text: Color32::from_rgb(40, 43, 47),
+    hover_text: None,
     time_unit: Color32::from_rgb(85, 89, 94),
     secondary: Color32::from_rgb(96, 100, 105),
     grid: Color32::from_rgb(208, 210, 213),
@@ -109,18 +112,20 @@ pub const LIGHT: Palette = Palette {
     meter: Color32::from_rgb(56, 142, 60),
 };
 
-/// Cool grey surfaces sampled from the supplied Mist reference.
-pub const MIST: Palette = Palette {
-    background: Color32::from_rgb(230, 233, 238),
-    panel: Color32::from_rgb(239, 241, 245),
-    button_background: Color32::from_rgb(230, 233, 238),
-    input: Color32::from_rgb(216, 218, 224),
-    border: Color32::from_rgb(221, 224, 231),
-    divider: Color32::from_rgb(221, 224, 231),
-    secondary: Color32::from_rgb(106, 110, 115),
-    grid: Color32::from_rgb(216, 218, 224),
-    grid_subdivision: Color32::from_rgb(221, 224, 231),
-    missing: Color32::from_rgb(216, 218, 224),
+pub const SILVER_THEME_NAME: &str = "Silver";
+
+/// Neutral grey surfaces shared by SoundDesk and plugin editors.
+pub const SILVER: Palette = Palette {
+    background: Color32::from_gray(229),
+    panel: Color32::from_gray(236),
+    button_background: Color32::from_gray(229),
+    input: Color32::from_gray(216),
+    border: Color32::from_gray(216),
+    divider: Color32::from_gray(216),
+    secondary: Color32::from_gray(110),
+    grid: Color32::from_gray(208),
+    grid_subdivision: Color32::from_gray(220),
+    missing: Color32::from_gray(216),
     ..LIGHT
 };
 
@@ -128,14 +133,14 @@ pub const MIST: Palette = Palette {
 pub enum StyleBase {
     Dark,
     Light,
-    Mist,
+    Silver,
 }
 
 impl StyleBase {
     pub fn mode(self) -> egui::Theme {
         match self {
             Self::Dark => egui::Theme::Dark,
-            Self::Light | Self::Mist => egui::Theme::Light,
+            Self::Light | Self::Silver => egui::Theme::Light,
         }
     }
 }
@@ -192,7 +197,7 @@ pub fn borderless_control_fill(ctx: &Context) -> Color32 {
     let AppliedPalette { base, colors } = applied_palette(ctx);
     match base {
         StyleBase::Dark => offset_surface(colors.panel, DARK.panel, Color32::from_gray(42)),
-        StyleBase::Mist => colors.input,
+        StyleBase::Silver => colors.input,
         StyleBase::Light => {
             offset_surface(colors.input, LIGHT.input, Color32::from_rgb(229, 230, 231))
         }
@@ -346,10 +351,10 @@ fn configure_style(ctx: &Context, theme: egui::Theme, colors: Palette) {
     visuals.widgets.inactive.fg_stroke = Stroke::new(1.0_f32, colors.text);
     visuals.widgets.hovered.fg_stroke = Stroke::new(
         1.0_f32,
-        match theme {
+        colors.hover_text.unwrap_or(match theme {
             egui::Theme::Dark => CLIP_TEXT,
             egui::Theme::Light => colors.text,
-        },
+        }),
     );
     visuals.widgets.active.bg_fill = selected;
     visuals.widgets.active.weak_bg_fill = selected;
@@ -382,8 +387,8 @@ fn configure_style(ctx: &Context, theme: egui::Theme, colors: Palette) {
 
 /// Apply a context-local palette and accent. Preferences are independent of audio state.
 pub fn apply(ctx: &Context, theme: egui::Theme, light_colors: Palette, accent: Color32) {
-    let light_base = if light_colors == MIST {
-        StyleBase::Mist
+    let light_base = if light_colors == SILVER {
+        StyleBase::Silver
     } else {
         StyleBase::Light
     };

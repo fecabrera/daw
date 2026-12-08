@@ -142,7 +142,7 @@ Changes apply on this computer and are retained across restarts. Close retains y
 
 ### Choose a theme and accent
 
-Choose **Dark**, **Light**, **Mist**, or **Midnight** under **Appearance > Theme**. Light uses near-white backgrounds and white panels, with darker grey for buttons, knobs, unit headers, and separators. Text fields and meter backgrounds use a cool grey. Mist uses cool grey backgrounds and pale panels. Midnight uses charcoal with a subtle cool tint. All themes keep your selected accent and clip colors.
+Choose **Dark**, **Light**, **Silver**, **Midnight**, or **Graphite** under **Appearance > Theme**. Light uses near-white backgrounds and white panels, with darker grey for buttons, knobs, unit headers, and separators. Text fields and meter backgrounds use a cool grey. Silver uses pale grey panels, a slightly darker workspace, and neutral grey dividers. Midnight uses charcoal with a subtle cool tint. Graphite pairs charcoal panels with a darker workspace. All themes keep your selected accent and clip colors.
 
 Choose an **Accent color** by clicking its swatch in **Settings > Appearance**.
 The ring marks the current choice. Hover over a swatch to see its name.
@@ -154,10 +154,10 @@ you choose a new one.
 To edit a theme while the app is running:
 
 1. Open **Settings > Appearance** and click the **Open folder** icon. Use the adjacent square-text icon to copy the folder path.
-2. Edit a JSON file in the folder, or save a copy of a [stock theme template](../../crates/ui/assets/themes/) there. Change its `colors` using six-digit hex values such as `"#0D1117"`. Keep the stock `id`, `name`, and `base` to override the existing menu item. Mist starts from Light and applies its own colors on top. An existing file with ID `user.midnight` overrides the built-in Midnight theme.
+2. Edit a JSON file in the folder, or save a copy of a [stock theme template](../../crates/ui/assets/themes/) there. Change its `colors` using six-digit hex values such as `"#0D1117"`. Keep the stock `id`, `name`, and `base` to override the existing menu item. Silver starts from Light and applies its own colors on top. An existing file with ID `user.midnight` overrides the built-in Midnight theme.
 3. Save the file and click the **Refresh themes** icon beside the Theme dropdown. The running app updates the active theme. If a file has a problem, see **Theme file issues** in Appearance.
 
-Set `button_background` inside `colors` to change the idle button fill. The stock values are `#2B2B2B` for Dark, `#F0F0F0` for Light, `#E6E9EE` for Mist and `#2B2C2E` for Midnight.
+Set `button_background` inside `colors` to change the idle button fill. The stock values are `#2B2B2B` for Dark, `#F0F0F0` for Light, `#E5E5E5` for Silver, `#2B2C2E` for Midnight, and `#3B3B3B` for Graphite.
 
 To add a theme, save a copy with its own name and an ID such as `user.blue-room`, then refresh the list and select it. To restore a stock theme, remove its override file and refresh the list. Appearance displays the actual folder, which is normally `~/Library/Application Support/DAW/themes` on macOS, `%LOCALAPPDATA%\DAW\themes` on Windows, and `$XDG_CONFIG_HOME/daw/themes` on Linux (usually `~/.config/daw/themes`).
 
@@ -166,9 +166,9 @@ To add a theme, save a copy with its own name and an ID such as `user.blue-room`
 Set any of these entries in the theme file's `colors` object.
 
 - An override for a stock theme keeps that theme's default for each color you
-  omit. Mist takes omitted key colors from the current Light theme and keeps
-  its own default octave label color. To change Mist's label color, edit the
-  Mist file.
+  omit. Silver takes omitted key colors from the current Light theme and keeps
+  its own default octave label color. To change Silver's label color, edit the
+  Silver file.
 - A custom theme takes omitted colors from the built-in version of the stock
   theme you chose as its base.
 

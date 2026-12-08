@@ -94,7 +94,12 @@ pub fn value_row<R>(
 }
 
 /// Style popup contents without changing the collapsed selector's geometry.
-pub fn popup_style(style: &mut Style) {
+pub fn popup_style(ctx: &egui::Context) -> egui::style::StyleModifier {
+    let hover_text = crate::theme::palette(ctx).hover_text;
+    egui::style::StyleModifier::new(move |style| style_popup(style, hover_text))
+}
+
+fn style_popup(style: &mut Style, hover_text: Option<egui::Color32>) {
     egui::containers::menu::menu_style(style);
     style.spacing.button_padding = Vec2::splat(f32::from(ITEM_PADDING));
     style.spacing.icon_spacing = 0.0;
@@ -118,16 +123,19 @@ pub fn popup_style(style: &mut Style) {
         visuals.weak_bg_fill = fill;
         visuals.bg_fill = fill;
         visuals.bg_stroke = egui::Stroke::NONE;
-        visuals.fg_stroke.color = text;
+        visuals.fg_stroke.color = hover_text.unwrap_or(text);
         visuals.corner_radius = radius;
         visuals.expansion = 0.0;
     }
 }
 
 /// Unit selectors use compact text while retaining the canonical popup geometry.
-pub fn small_popup_style(style: &mut Style) {
-    popup_style(style);
-    style.override_text_style = Some(TextStyle::Small);
+pub fn small_popup_style(ctx: &egui::Context) -> egui::style::StyleModifier {
+    let style = popup_style(ctx);
+    egui::style::StyleModifier::new(move |popup| {
+        style.apply(popup);
+        popup.override_text_style = Some(TextStyle::Small);
+    })
 }
 
 /// A divider owns only its line height; adjacent item spacing supplies the gaps.
@@ -191,7 +199,7 @@ impl ContextMenu {
         Self(
             egui::Popup::context_menu(response)
                 .width(MIN_WIDTH)
-                .style(popup_style),
+                .style(popup_style(&response.ctx)),
         )
     }
 
@@ -231,7 +239,7 @@ impl Dropdown {
         }
         egui::Popup::menu(button)
             .width(MIN_WIDTH)
-            .style(popup_style)
+            .style(popup_style(&button.ctx))
             .show(|ui| layout(ui, ui.available_width(), content))
     }
 
@@ -274,14 +282,14 @@ impl Dropdown {
         ui: &mut Ui,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<Option<R>> {
-        let style: fn(&mut Style) = if self.small_items {
-            small_popup_style
+        let style = if self.small_items {
+            small_popup_style(ui.ctx())
         } else {
-            popup_style
+            popup_style(ui.ctx())
         };
         let mut result = self
             .combo_box
-            .popup_style(style.into())
+            .popup_style(style)
             .show_ui(ui, |ui| layout(ui, ui.available_width(), content));
         if !self.current_value.is_empty() {
             result.response = result

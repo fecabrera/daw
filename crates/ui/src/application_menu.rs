@@ -31,7 +31,7 @@ impl DawUi {
             })
             .inner;
         egui::Popup::menu(&menu)
-            .style(menus::popup_style)
+            .style(menus::popup_style(&menu.ctx))
             .show(|ui| {
                 menus::layout(ui, menus::MIN_WIDTH, |ui| {
                     menus::submenu(ui, "File", |ui| self.file_menu(ui));

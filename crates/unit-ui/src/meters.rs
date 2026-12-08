@@ -674,7 +674,7 @@ mod tests {
         for (base, palette) in [
             (egui::Theme::Dark, theme::DARK),
             (egui::Theme::Light, theme::LIGHT),
-            (egui::Theme::Light, theme::MIST),
+            (egui::Theme::Light, theme::SILVER),
         ] {
             let ctx = egui::Context::default();
             crate::fonts::configure(&ctx);
@@ -723,7 +723,7 @@ mod tests {
         for (base, palette) in [
             (egui::Theme::Dark, theme::DARK),
             (egui::Theme::Light, theme::LIGHT),
-            (egui::Theme::Light, theme::MIST),
+            (egui::Theme::Light, theme::SILVER),
         ] {
             for accent in [theme::ACCENT, theme::PLUGIN_ACCENT] {
                 let ctx = egui::Context::default();

@@ -17,7 +17,7 @@ Download the product and platform artifact from the [plugin build workflow](../.
 
 The host provides bypass. The editor omits the SoundDesk header and modulation connections. Knob drag, fine adjustment, keyboard changes, and reset use the same controls as the built-in effect. Saturator retains its Shape and Clip Mode lists. Bitcrusher retains whole-bit Resolution and whole-ratio Downsampling.
 
-Both Output strips include the [shared level meter and held sample peak](output-meter.md). Click the rail to reset its peak without changing parameters. Right-click the editor background to select Dark, Light, or Mist. Deep Orange is the default accent. Appearance is local to the editor instance and is not saved in a preset.
+Both Output strips include the [shared level meter and held sample peak](output-meter.md). Click the rail to reset its peak without changing parameters. Right-click the editor background to select Dark, Light, or Silver. Deep Orange is the default accent. Appearance is local to the editor instance and is not saved in a preset.
 
 ## Host delay compensation
 

@@ -29,7 +29,7 @@ fn timeline_size_does_not_change_regular_editor_overviews_or_project_data() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             let (mut app, audio) = fixture();
@@ -269,7 +269,7 @@ fn track_headers_keep_compact_knobs_and_height_without_numeric_fields() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             let (mut app, audio) = fixture();
@@ -363,7 +363,7 @@ fn editor_track_headers_have_only_compact_knobs_and_keep_their_height() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             for midi in [false, true] {

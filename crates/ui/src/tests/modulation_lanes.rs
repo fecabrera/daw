@@ -168,7 +168,7 @@ fn instrument_wide_lanes_accept_only_their_registered_provider_type_from_the_cat
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for lane in 0..2 {
             for entry in [1, 2] {
@@ -224,7 +224,7 @@ fn provider_lanes_share_unit_bodies_toolbar_power_and_saved_presentation() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, ctx, owners) = setup(theme);
         add_component(&mut app, &ctx, owners[0], 2);

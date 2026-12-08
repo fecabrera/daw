@@ -110,7 +110,7 @@ impl DawUi {
             .inner;
         let mut new_return = false;
         menus::Dropdown::show_from_button(&button, |ui| {
-            menus::small_popup_style(ui.style_mut());
+            menus::small_popup_style(ui.ctx()).apply(ui.style_mut());
             for (id, name) in &returns {
                 if ui
                     .add_enabled(
@@ -495,7 +495,9 @@ fn send_row(
                     )
                     .image_tint_follows_text_color(true),
             )
-            .config(egui::containers::menu::MenuConfig::new().style(menus::small_popup_style))
+            .config(
+                egui::containers::menu::MenuConfig::new().style(menus::small_popup_style(ui.ctx())),
+            )
             .ui(ui, |ui| {
                 menus::layout(ui, menus::MIN_WIDTH, |ui| {
                     for (id, name) in returns {
