@@ -54,11 +54,15 @@ pub(super) fn realtime<T>(operation: impl FnOnce() -> T) -> T {
     );
     result
 }
+#[track_caller]
 pub(super) fn ready(worker: &preparation::Worker) -> preparation::Ready {
     let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         if let Some(ready) = worker.take() {
             return ready;
+        }
+        if let Some(error) = worker.take_error() {
+            panic!("preparation failed: {error}");
         }
         assert!(Instant::now() < deadline, "preparation did not complete");
         std::thread::sleep(Duration::from_millis(1));
@@ -1424,23 +1428,39 @@ fn compensated_loop_edits_skip_effect_history_replay() {
         output.drain();
         realtime(|| callback.update());
         assert_eq!(callback.renderer.playhead, anchor.transport.frame);
-        output.drain();
-
-        let prepared = ready(&output.preparation);
-        let activation = prepared.renderer.activate_at;
+        assert_eq!(
+            output.retired.peek().unwrap().reprepare,
+            Some(anchor),
+            "the callback must return the loop edit for preparation"
+        );
+        // Drain can submit the retry and queue its result in the same call.
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let prepared = loop {
+            output.drain();
+            if let Ok(Command::Plan(prepared)) = callback.commands.peek() {
+                break prepared;
+            }
+            if let Some(error) = output.take_preparation_error() {
+                panic!("loop {start}..{end} preparation failed: {error}");
+            }
+            assert!(
+                Instant::now() < deadline,
+                "loop {start}..{end} preparation did not reach the callback"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(output.status.performance.snapshot().cache_memory[7], 0);
+        let activation = prepared.activate_at;
         if jumps {
             assert!(activation.is_none());
-            assert_eq!(prepared.renderer.playhead, start);
+            assert_eq!(prepared.playhead, start);
         } else {
             let clock = activation.expect("the active position needs a scheduled handoff");
             assert_eq!(
-                prepared.renderer.playhead,
+                prepared.playhead,
                 anchor.transport.frame + clock - anchor.clock
             );
         }
-        assert_eq!(output.status.performance.snapshot().cache_memory[7], 0);
-        output.prepared = Some(prepared);
-        output.drain();
         realtime(|| callback.update());
         if let Some(clock) = activation {
             realtime(|| {

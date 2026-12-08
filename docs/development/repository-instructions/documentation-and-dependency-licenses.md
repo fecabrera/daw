@@ -57,9 +57,10 @@ for this structure.
 
 Use the changelog rule in [AGENTS.md](../../../AGENTS.md) to decide what
 belongs in [CHANGELOG.md](../../../CHANGELOG.md). Apply the rule to each change
-in a mixed diff. Documentation-only changes, CI-only changes, app version
-bumps, skill changes, and changes to `AGENTS.md` are exempt. Flag new entries
-that cover only exempt changes.
+in a mixed diff. Describe the user-facing outcome of a change. Flag test
+coverage and results in release notes, including when they appear in an
+entry that also describes a user-facing change. Record them in the validation
+record. Flag new entries that cover only exempt changes.
 
 In a comparison, inventory the changes from the pinned base and head before
 reading the changelog for coverage. Map each change that requires an entry to

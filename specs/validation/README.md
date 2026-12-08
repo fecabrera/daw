@@ -50,6 +50,18 @@ following workspace runs passed with the shared registration check filtered:
 - Debug `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`
 - Release `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`
 
+Windows CI timed out while the test waited for a replacement renderer.
+`AudioOutput::drain` can submit the retry and queue the worker's finished
+renderer in the same call. The test now waits for the command in the callback
+queue, where it can see the renderer regardless of which drain call queued it.
+The wait reports worker errors immediately. On Apple Silicon macOS, the revised
+regression passed in 50 fresh test processes. The `daw-output` debug and
+release suites each passed 125 tests. The wired loopback test requires a
+loopback device. Formatting and strict workspace Clippy passed. The workspace
+debug and release runs with `--no-fail-fast` reported failures only in the
+shared native Audio Unit registration check in the sandbox. Windows CI has
+yet to verify this change.
+
 ## serde_json distribution notices, 2026-12-07
 
 The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.
