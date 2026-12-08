@@ -1326,6 +1326,140 @@ fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
 }
 
 #[test]
+fn loop_edit_updates_the_playing_callback() {
+    for with_latency in [false, true] {
+        let mut plan = tests::transport_plan();
+        plan.project.transport.r#loop = daw_core::Loop {
+            enabled: true,
+            start_frame: 4_800,
+            end_frame: 8_000,
+        };
+        if with_latency {
+            plan.project
+                .master
+                .effects
+                .push(daw_core::EffectInstance::limiter());
+        }
+        let (mut output, mut callback) = controlled_output_for_plan(48_000, plan);
+        output.active_plan = Some(output.plan.clone());
+        output.preparation = preparation::Worker::new(output.status.clone()).unwrap();
+        callback.renderer.play();
+        output.status.publish_transport(&callback.renderer);
+
+        let mut edited = (*output.plan).clone();
+        let region = &mut edited.project.transport.r#loop;
+        region.start_frame = 12_000;
+        region.end_frame = 13_000;
+        output.sync(edited).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            output.drain();
+            realtime(|| {
+                callback.update();
+                for _ in 0..512 {
+                    callback.next_project_sample();
+                }
+            });
+            output.status.publish_transport(&callback.renderer);
+            output
+                .status
+                .rendered_frames
+                .store(callback.rendered_frames, Ordering::Release);
+            assert!(callback.renderer.playing);
+            assert_eq!(
+                callback.renderer.transport_state().playback_start,
+                Some(4_800)
+            );
+            assert!(output.take_preparation_error().is_none());
+            if output.applied_revision() == output.requested_revision() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "loop edit did not activate");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert_eq!(
+            callback.renderer.plan.project.transport.r#loop,
+            output.plan.project.transport.r#loop
+        );
+        let first = callback.renderer.playhead;
+        assert!((12_000..=13_000).contains(&first));
+        realtime(|| {
+            for _ in 0..1_000 {
+                callback.next_project_sample();
+            }
+        });
+        assert_eq!(callback.renderer.playhead, first);
+    }
+}
+
+#[test]
+fn compensated_loop_edits_skip_effect_history_replay() {
+    for (start, end, jumps) in [(12_000, 13_000, true), (24_000, 50_000, false)] {
+        let mut plan = tests::transport_plan();
+        plan.project.transport.playhead_frame = 40_000;
+        plan.project.transport.r#loop = daw_core::Loop {
+            enabled: true,
+            start_frame: 32_000,
+            end_frame: 48_000,
+        };
+        plan.project.tracks[0]
+            .effects
+            .push(daw_core::EffectInstance::shimmer_reverb());
+        plan.project
+            .master
+            .effects
+            .push(daw_core::EffectInstance::limiter());
+        let (mut output, mut callback) = controlled_output_for_plan(48_000, plan);
+        output.active_plan = Some(output.plan.clone());
+        output.preparation = preparation::Worker::new(output.status.clone()).unwrap();
+        callback.renderer.play();
+        output.status.publish_transport(&callback.renderer);
+        let anchor = callback.preparation_anchor();
+
+        let mut edited = (*output.plan).clone();
+        edited.project.transport.r#loop.start_frame = start;
+        edited.project.transport.r#loop.end_frame = end;
+        output.sync_with_mode(edited, PlaybackSeek::Exact).unwrap();
+        output.prepared = Some(ready(&output.preparation));
+        output.drain();
+        realtime(|| callback.update());
+        assert_eq!(callback.renderer.playhead, anchor.transport.frame);
+        output.drain();
+
+        let prepared = ready(&output.preparation);
+        let activation = prepared.renderer.activate_at;
+        if jumps {
+            assert!(activation.is_none());
+            assert_eq!(prepared.renderer.playhead, start);
+        } else {
+            let clock = activation.expect("the active position needs a scheduled handoff");
+            assert_eq!(
+                prepared.renderer.playhead,
+                anchor.transport.frame + clock - anchor.clock
+            );
+        }
+        assert_eq!(output.status.performance.snapshot().cache_memory[7], 0);
+        output.prepared = Some(prepared);
+        output.drain();
+        realtime(|| callback.update());
+        if let Some(clock) = activation {
+            realtime(|| {
+                while callback.rendered_frames < clock {
+                    callback.next_project_sample();
+                }
+                callback.update();
+            });
+        }
+        assert_eq!(output.applied_revision(), output.requested_revision());
+        assert_eq!(
+            callback.renderer.transport_state().playback_start,
+            Some(40_000)
+        );
+        assert!(callback.renderer.playing);
+    }
+}
+
+#[test]
 fn public_stop_rejects_a_full_queue_without_changing_transport_intent() {
     let (mut output, mut callback) = controlled_output(48_000);
     callback.renderer.play();

@@ -15,6 +15,41 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Loop selection during playback
+
+On Apple Silicon macOS, the egui input tests verify that Timeline and Editor
+ruler drags preview the range before release. The Selection readout commits
+endpoint changes on release. Cancelling a drag or returning to the original
+range leaves the project unmodified.
+
+The device-independent output test applies a new loop to a playing callback
+with and without a Master limiter. The callback stays playing, keeps the
+original playback start for Stop, and wraps at the new boundaries. The test
+checks that the callback neither allocates nor frees heap storage. Native
+pointer and audio device behavior require separate verification.
+
+The compensated-loop regression also covers a project with Shimmer Reverb and
+a Master limiter. It checks that a move away from the playhead can activate at
+the next callback boundary and an overlapping edit preserves the advancing
+playhead. Both cases keep the Stop return position and replay zero history
+frames. Restoring exact history reconstruction for the loop edit makes the
+new regression fail because the destination waits for scheduled catch-up.
+
+A release-build probe opened a five-track project read-only. At a 14-second
+anchor, cold history reconstruction and priming took 7.8 and 9.2 seconds for a
+disjoint and an overlapping loop move. Destination preparation took 8 and 12
+milliseconds, respectively. Preparing 100 milliseconds of catch-up audio for
+the overlapping case took 74 milliseconds. These are renderer timings and
+exclude UI and device delivery. The project manifest stayed byte-identical.
+
+Formatting and strict workspace Clippy passed. The unfiltered debug and
+release runs stopped at Ambient Reverb AUv2 registration inside the sandbox.
+That registration test passed in both profiles outside the sandbox. The
+following workspace runs passed with the shared registration check filtered:
+
+- Debug `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`
+- Release `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`
+
 ## serde_json distribution notices, 2026-12-07
 
 The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.

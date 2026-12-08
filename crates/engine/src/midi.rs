@@ -2201,6 +2201,8 @@ impl MidiTrackRuntime {
             old.retarget(next, fade_frames, idle);
         }
         self.mono = prepared.mono;
+        self.clip_release_loop_start = prepared.clip_release_loop_start;
+        self.clip_release_loop_end = prepared.clip_release_loop_end;
         self.effect_latency = prepared.effect_latency;
         self.has_bus_effects = prepared.has_bus_effects;
         self.envelope_history = prepared.envelope_history;

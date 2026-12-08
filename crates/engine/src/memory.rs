@@ -23,6 +23,20 @@ impl RenderPlan {
         self.same_processing_plan_with(other, |_| {})
     }
 
+    /// Only the loop differs in a built-in graph with the same prepared inputs.
+    pub fn is_builtin_loop_edit(&self, next: &Self) -> bool {
+        self.project.transport.r#loop != next.project.transport.r#loop
+            && next.project.hosted_units().is_empty()
+            && self.external.offline == next.external.offline
+            && self.external.publish == next.external.publish
+            && self.same_checkpoint_plan(next, |project| {
+                project
+                    .transport
+                    .r#loop
+                    .clone_from(&self.project.transport.r#loop);
+            })
+    }
+
     pub(crate) fn same_processing_plan_with(
         &self,
         other: &Self,
