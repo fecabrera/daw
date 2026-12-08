@@ -54,6 +54,7 @@ mod range_selection;
 mod recording_preview;
 mod regular_save;
 mod separation_models;
+mod source_cleanup;
 mod source_tempo;
 pub use history::HistoryAction;
 mod granulizer_panel;
@@ -431,6 +432,10 @@ enum Job {
     ),
     BounceCleaned(Option<String>),
     ModelValidated(Result<daw_project::SeparationModelInfo, String>),
+    SourcesCleaned(
+        Id,
+        Box<daw_project::Result<Option<daw_project::SourceCleanup>>>,
+    ),
     CollectionPreflight(
         Id,
         Result<daw_project::source_collection::CollectionPreflight, String>,
@@ -457,11 +462,12 @@ pub enum FileAction {
     Save,
     SaveAs,
     CollectSources,
+    CleanUpSources,
     Export,
     CloseProject,
 }
 impl FileAction {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::New,
         Self::Open,
         Self::Import,
@@ -469,8 +475,13 @@ impl FileAction {
         Self::SaveAs,
         Self::Export,
         Self::CollectSources,
+        Self::CleanUpSources,
         Self::CloseProject,
     ];
+
+    pub const PROJECT_MENU: &'static str = "Project";
+    pub const PROJECT_SETTINGS: &'static str = "Settings";
+    pub const PROJECT_SOURCE_ACTIONS: [Self; 2] = [Self::CollectSources, Self::CleanUpSources];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -479,7 +490,8 @@ impl FileAction {
             Self::Import => "Import WAV…",
             Self::Save => "Save",
             Self::SaveAs => "Save as…",
-            Self::CollectSources => "Collect project sources",
+            Self::CollectSources => "Collect sources",
+            Self::CleanUpSources => "Clean up sources",
             Self::Export => "Export…",
             Self::CloseProject => "Close project",
         }
@@ -492,7 +504,7 @@ impl FileAction {
             Self::Import => (egui::Key::I, true),
             Self::Save => (egui::Key::S, false),
             Self::SaveAs => (egui::Key::S, true),
-            Self::CollectSources => return None,
+            Self::CollectSources | Self::CleanUpSources => return None,
             Self::Export => (egui::Key::E, true),
             Self::CloseProject => (egui::Key::W, false),
         };
@@ -1088,7 +1100,9 @@ pub struct DawUi {
     export_dialog: Option<export_dialog::Draft>,
     export_status: Option<export_status::ExportStatus>,
     collection_status: Option<collection::Status>,
-    collection_message: Option<String>,
+    source_cleanup: Option<source_cleanup::Pending>,
+    cleanup_restore_focus: Option<Option<egui::Id>>,
+    source_operation_message: Option<String>,
     collection_input_ready: bool,
     collection_focus: Option<egui::Id>,
     separation_status: Option<separation::Status>,
@@ -1271,7 +1285,9 @@ impl Default for DawUi {
             export_dialog: None,
             export_status: None,
             collection_status: None,
-            collection_message: None,
+            source_cleanup: None,
+            cleanup_restore_focus: None,
+            source_operation_message: None,
             collection_input_ready: true,
             collection_focus: None,
             separation_status: None,
@@ -1484,7 +1500,7 @@ impl DawUi {
         let (tx, rx) = mpsc::channel();
         self.job = Some(rx);
         self.busy = label.into();
-        self.collection_message = None;
+        self.source_operation_message = None;
         std::thread::spawn(move || {
             let _ = tx.send(job());
         });
@@ -1576,7 +1592,9 @@ impl DawUi {
                 self.export_dialog = None;
                 self.export_status = None;
                 self.collection_status = None;
-                self.collection_message = None;
+                self.source_cleanup = None;
+                self.cleanup_restore_focus = None;
+                self.source_operation_message = None;
                 self.project_name_dialog = None;
                 self.project_settings = None;
                 self.overwrite = None;
@@ -1779,6 +1797,11 @@ impl DawUi {
             return;
         }
         let export_dialog::Request { settings, region } = request;
+        let retained = self
+            .history
+            .as_ref()
+            .map(|history| history.export_source_paths(&self.session))
+            .transpose();
         let mut session = self.session.clone();
         let status = export_status::ExportStatus::new(
             path.clone(),
@@ -1794,15 +1817,17 @@ impl DawUi {
         self.run_job(
             &format!("Exporting stereo {}", settings.format.label()),
             move || {
+                let retained = retained.map_err(|e| e.to_string())?.unwrap_or_default();
                 session
                     .prepare_project_audio(&|| false, &|_, _| {})
                     .map_err(|e| e.to_string())?;
                 session
-                    .export_region_with_progress(
+                    .export_region_with_retained_sources(
                         &path,
                         overwrite,
                         settings,
                         region,
+                        &retained,
                         |frames, export_total| {
                             total.store(export_total, Ordering::Release);
                             progress.store(frames, Ordering::Relaxed);
@@ -1835,6 +1860,9 @@ impl DawUi {
             self.busy.clear();
             self.settings_cancel = None;
             match message {
+                Ok(Job::SourcesCleaned(ticket, result)) => {
+                    self.finish_source_cleanup(ticket, *result)
+                }
                 Ok(Job::CollectionPreflight(ticket, result)) => {
                     self.finish_collection_preflight(ticket, result)
                 }
@@ -1947,6 +1975,8 @@ impl DawUi {
                         self.finish_normalization(Err(e));
                     } else if self.separation_models.running() {
                         self.finish_model_validation(Err(e));
+                    } else if self.source_cleanup.is_some() {
+                        self.fail_source_cleanup(e);
                     } else if let Some(status) = &mut self.collection_status {
                         Self::collection_error(status, e);
                         self.update_collection_message();
@@ -1976,6 +2006,9 @@ impl DawUi {
     fn install_loaded_session(&mut self, session: Session, dirty: bool) {
         if !dirty {
             self.reset_background_media();
+            self.source_cleanup = None;
+            self.cleanup_restore_focus = None;
+            self.source_operation_message = None;
         }
 
         self.loop_drag = None;
@@ -2648,8 +2681,8 @@ impl DawUi {
         self.collection_input_ready =
             ui.is_enabled() && ui.ctx().input(|i| i.focused) && !ui.ctx().text_edit_focused();
         crate::unit_power::restore_focus(ui.ctx());
-        let collection_modal = self.collection_preserves_selection();
-        if self.collection_status.is_none() && !egui::Popup::is_any_open(ui.ctx()) {
+        let source_operation = self.source_operation_preserves_selection();
+        if !source_operation && !egui::Popup::is_any_open(ui.ctx()) {
             self.collection_focus = ui.ctx().memory(|m| m.focused());
         }
         // Cancellation below can retire a gesture before Escape reaches selection.
@@ -2670,7 +2703,7 @@ impl DawUi {
         self.update_chord_drag(ui);
         self.cancel_unavailable_effect_drag(ui);
         self.cancel_unavailable_component_drag(ui);
-        if !collection_modal
+        if !source_operation
             && (self.view_mode != mixer::ViewMode::Instrument
                 || !self.edit_environment_available()
                 || !ui.is_enabled()
@@ -2839,13 +2872,14 @@ impl DawUi {
                         if let Some(cancel) = &self.settings_cancel {
                             cancel.store(true, Ordering::Relaxed);
                         }
-                        // Keep normalization, separation and model-check receivers until
+                        // Keep cancellable maintenance and preparation receivers until
                         // acknowledgement. Their publication paths reject cancelled results.
                         if self.separation_status.is_none()
                             && self.bounce_status.is_none()
                             && !self.bounce_input_blocked
                             && self.normalize_progress.is_none()
                             && self.collection_status.is_none()
+                            && self.source_cleanup.is_none()
                             && !self.separation_models.running()
                         {
                             self.settings_cancel = None;
@@ -2979,7 +3013,7 @@ impl DawUi {
         self.poll_chord_audition(&ctx, ui.is_enabled());
         self.prepare_idle_audio();
         self.dialogs(&ctx);
-        if !collection_modal && !self.collection_preserves_selection() {
+        if !source_operation && !self.source_operation_preserves_selection() {
             self.effects_catalog.clear_if_unfocused(
                 &ctx,
                 (self.view_mode.has_effects() && self.effects_catalog_visible())
@@ -3136,7 +3170,9 @@ impl DawUi {
         }
         self.collection_input_ready =
             ui.is_enabled() && ctx.input(|i| i.focused) && !ctx.text_edit_focused();
-        if !collection_modal && self.collection_status.is_none() && !egui::Popup::is_any_open(&ctx)
+        if !source_operation
+            && !self.source_operation_preserves_selection()
+            && !egui::Popup::is_any_open(&ctx)
         {
             self.collection_focus = ctx.memory(|m| m.focused());
         }
@@ -3144,6 +3180,7 @@ impl DawUi {
         self.selection_text_focus = ctx
             .memory(|memory| memory.focused())
             .filter(|_| ctx.text_edit_focused());
+        self.restore_cleanup_focus(&ctx);
         self.source_tempo.finish_frame(&ctx);
     }
     fn file_menu(&mut self, ui: &mut egui::Ui) {
@@ -3154,16 +3191,10 @@ impl DawUi {
         {
             if action == FileAction::CollectSources {
                 menus::separator(ui);
-                let bright = !self.drag_feedback.active() && self.project_settings_available(false);
-                if drag::guarded(ui, self.project_settings_enabled(), bright, |ui| {
-                    ui.button("Project Settings…")
-                })
-                .inner
-                .clicked()
-                {
-                    ui.close();
-                    self.open_project_settings();
-                }
+                menus::submenu(ui, FileAction::PROJECT_MENU, |ui| self.project_menu(ui));
+            }
+            if FileAction::PROJECT_SOURCE_ACTIONS.contains(&action) {
+                continue;
             }
             if action == FileAction::CloseProject {
                 menus::separator(ui);
@@ -3185,24 +3216,53 @@ impl DawUi {
             ) {
                 menus::separator(ui);
             }
-            let mut button = egui::Button::new(action.label());
-            if let Some(shortcut) = action.shortcut() {
-                button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
-            }
-            let bright = !self.drag_feedback.active() && self.file_action_available(action, false);
-            let response = drag::guarded(ui, self.file_action_enabled(action), bright, |ui| {
-                ui.add(button)
-            })
-            .inner;
-            let tooltip =
-                toolbars::action_tooltip_text(ui.ctx(), action.label(), action.shortcut());
-            let response = response
-                .on_hover_text(tooltip.clone())
-                .on_disabled_hover_text(tooltip);
-            if response.clicked() {
-                ui.close();
-                self.perform_file_action(action);
-            }
+            self.file_menu_action(ui, action);
+        }
+    }
+
+    fn project_menu(&mut self, ui: &mut egui::Ui) {
+        let bright = !self.drag_feedback.active() && self.project_settings_available(false);
+        if drag::guarded(ui, self.project_settings_enabled(), bright, |ui| {
+            ui.button(FileAction::PROJECT_SETTINGS)
+        })
+        .inner
+        .clicked()
+        {
+            ui.close();
+            self.open_project_settings();
+        }
+        menus::separator(ui);
+        for action in FileAction::ALL
+            .into_iter()
+            .filter(|action| FileAction::PROJECT_SOURCE_ACTIONS.contains(action))
+        {
+            self.file_menu_action(ui, action);
+        }
+    }
+
+    fn file_menu_action(&mut self, ui: &mut egui::Ui, action: FileAction) {
+        let mut button = egui::Button::new(action.label());
+        if let Some(shortcut) = action.shortcut() {
+            button = button.shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &shortcut));
+        }
+        let bright = !self.drag_feedback.active() && self.file_action_available(action, false);
+        let response = drag::guarded(ui, self.file_action_enabled(action), bright, |ui| {
+            ui.add(button)
+        })
+        .inner;
+        let tooltip = toolbars::action_tooltip_text(ui.ctx(), action.label(), action.shortcut());
+        let disabled_tooltip = if FileAction::PROJECT_SOURCE_ACTIONS.contains(&action) {
+            self.file_action_disabled_hint(action)
+                .map_or_else(|| tooltip.clone(), egui::WidgetText::from)
+        } else {
+            tooltip.clone()
+        };
+        let response = response
+            .on_hover_text(tooltip)
+            .on_disabled_hover_text(disabled_tooltip);
+        if response.clicked() {
+            ui.close();
+            self.perform_file_action(action);
         }
     }
 
@@ -3239,6 +3299,11 @@ impl DawUi {
     }
 
     pub fn file_action_tooltip(&self, action: FileAction, ctx: &egui::Context) -> String {
+        if FileAction::PROJECT_SOURCE_ACTIONS.contains(&action)
+            && let Some(hint) = self.file_action_disabled_hint(action)
+        {
+            return hint.into();
+        }
         toolbars::action_tooltip(ctx, action.label(), action.shortcut())
     }
 
@@ -3246,10 +3311,16 @@ impl DawUi {
         if !self.media_ready()
             && matches!(
                 action,
-                FileAction::Import | FileAction::SaveAs | FileAction::CollectSources
+                FileAction::Import
+                    | FileAction::SaveAs
+                    | FileAction::CollectSources
+                    | FileAction::CleanUpSources
             )
         {
             return Some("Wait for project audio preparation");
+        }
+        if action == FileAction::CleanUpSources && self.session.recovered_working_copy() {
+            return Some("Save As before cleaning up the recovered project");
         }
         (action == FileAction::CollectSources && self.session.folder.is_none())
             .then_some("Save the project before collecting its sources")
@@ -3277,12 +3348,20 @@ impl DawUi {
             && (self.media_ready()
                 || !matches!(
                     action,
-                    FileAction::Import | FileAction::SaveAs | FileAction::CollectSources
+                    FileAction::Import
+                        | FileAction::SaveAs
+                        | FileAction::CollectSources
+                        | FileAction::CleanUpSources
                 ) && (action != FileAction::Save || self.session.folder.is_some()))
             && (self.editing_available(false, check_drag)
                 || self.midi.busy() && action == FileAction::Save)
             && (action != FileAction::Export || self.session.project.end() > 0)
             && (action != FileAction::CollectSources || self.collection_enabled())
+            && (action != FileAction::CleanUpSources
+                || self.source_action_ready()
+                    && self.hosting.gestures.is_empty()
+                    && !self.hosted_operation_pending()
+                    && !self.session.recovered_working_copy())
     }
 
     // The test-only compact Tracks browser uses the older header layout.
@@ -3426,6 +3505,7 @@ impl DawUi {
             FileAction::Save => self.save(false),
             FileAction::SaveAs => self.save(true),
             FileAction::CollectSources => self.collect_sources(),
+            FileAction::CleanUpSources => self.clean_up_sources(),
             FileAction::Export => {
                 self.project_prompt_window.begin();
                 self.export_dialog = Some(export_dialog::Draft::new(

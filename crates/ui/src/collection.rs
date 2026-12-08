@@ -76,8 +76,10 @@ impl DawUi {
         })
     }
     pub(super) fn collection_enabled(&self) -> bool {
-        self.session.folder.is_some()
-            && self.media_ready()
+        self.session.folder.is_some() && self.source_action_ready()
+    }
+    pub(super) fn source_action_ready(&self) -> bool {
+        self.media_ready()
             && self.collection_input_ready
             && self.track_drag.is_none()
             && self.loop_drag.is_none()
@@ -137,7 +139,7 @@ impl DawUi {
             current: AtomicBool::new(true),
             cancel: Arc::new(AtomicBool::new(false)),
         });
-        self.collection_message = None;
+        self.source_operation_message = None;
         self.collection_status = Some(Status {
             ticket,
             snapshot: snapshot.clone(),
@@ -393,7 +395,7 @@ impl DawUi {
                 }
             }
         }
-        self.collection_message = match &status.report {
+        self.source_operation_message = match &status.report {
             job_report::State::Complete => {
                 let progress = status.progress.unwrap();
                 Some(format!(
@@ -430,7 +432,7 @@ impl DawUi {
                     phase.into()
                 }
             })
-            .or_else(|| self.collection_message.clone())
+            .or_else(|| self.source_operation_message.clone())
     }
     pub(super) fn collection_error_visible(&self) -> bool {
         self.collection_status.as_ref().is_some_and(|s| {

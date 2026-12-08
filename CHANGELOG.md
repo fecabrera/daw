@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add **File > Project** with **Settings**, **Collect sources**, and **Clean up sources**. Cleanup removes unused source entries immediately and keeps recording files and Undo/Redo available. Regression tests open **File** from the application menu button on Windows and Linux. They also check that cleanup keeps temporary stems and removes unused saved stem entries while preserving their WAV files.
+
 ### Changed
 
 - The Beat Editor uses a neutral highlight for the selected On/Off or Velocity

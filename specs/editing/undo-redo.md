@@ -40,6 +40,10 @@ Regular Save and blocking Save As capture `Session::save_snapshot(history)` and 
 
 Project actions respect text editing, window focus, active edit gestures, jobs, and dialogs. Text fields retain egui's text undo. Native menus use the same availability and dispatch methods as the application menu.
 
+## Source cleanup
+
+**File > Project > Clean up sources** replaces the current history snapshot after it removes unused source entries. It keeps existing Undo and Redo snapshots and the saved comparison. Earlier snapshots can restore source entries, and their files remain protected during desktop mix export. See the [cleanup contract](../projects/source-bundling.md#clean-up-sources).
+
 ## Acceptance
 
 - Restore complete grouped project edits with IDs and routes intact; reject failed edits without consuming history.

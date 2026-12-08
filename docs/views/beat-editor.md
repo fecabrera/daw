@@ -272,4 +272,4 @@ targets. Seeking starts playback from the new position.
 
 ## Save, move or render a beat project
 
-Beat settings and embedded patterns save with the project. Sampler recordings follow the normal external/included source rules; use **Collect project sources** before moving a project that references external recordings. The CLI can inspect beat tracks, validate, collect sources and render them through the same engine.
+Beat settings and embedded patterns save with the project. Sampler recordings follow the normal external/included source rules; use **File > Project > Collect sources** before moving a project that references external recordings. The CLI can inspect beat tracks, validate, collect sources and render them through the same engine.

@@ -149,7 +149,7 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
                 "Save",
                 "Save as…",
                 "Export…",
-                "Project Settings…",
+                "Project",
                 "Settings…",
                 "Close project",
                 "Ctrl+N",
@@ -184,7 +184,19 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
                 })
                 .expect("File group divider");
             assert!((divider_y - 0.5 - open_row.bottom() - menus::ITEM_SPACING).abs() < 0.1);
-            click(&mut app, &ctx, text_rect(&hovered, "Export…").center());
+            let project_row = text_rect(&hovered, "Project").center();
+            frame(&mut app, &ctx, vec![Event::PointerMoved(project_row)]);
+            let project_menu = frame(&mut app, &ctx, vec![]);
+            let settings = text_rect(&project_menu, "Settings");
+            let collect = text_rect(&project_menu, "Collect sources");
+            let cleanup = text_rect(&project_menu, "Clean up sources");
+            assert!(settings.bottom() < collect.top() && collect.bottom() < cleanup.top());
+            assert!(project_menu.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::LineSegment { points, .. }
+                    if points[0].y > settings.bottom() && points[0].y < collect.top()
+                        && points[0].x <= settings.left() && points[1].x >= settings.right())
+            }));
+            click(&mut app, &ctx, text_rect(&project_menu, "Export…").center());
             assert!(app.export_dialog.is_none(), "Disabled export must not run");
             click(&mut app, &ctx, Pos2::new(800.0, 500.0));
             assert!(!egui::Popup::is_any_open(&ctx));
