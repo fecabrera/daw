@@ -34,6 +34,115 @@ fn click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
 }
 
 #[test]
+fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
+    for (color_theme, accent) in [
+        (
+            settings::ColorTheme::Dark,
+            settings::AccentColor::SoundDeskLime,
+        ),
+        (settings::ColorTheme::Light, settings::AccentColor::Red),
+    ] {
+        let (mut app, ctx, _, row, _) = setup();
+        app.settings.theme = color_theme;
+        app.settings.accent = accent;
+        theme::apply(&ctx, app.settings.clone());
+        let size = Vec2::new(1280.0, 800.0);
+        let tile = app.beat_ui.steps[&(row, 0)];
+        click(&mut app, &ctx, tile.center());
+        let palette = theme::palette(&ctx);
+        let accent = accent.color();
+        for (mode_index, label) in ["On/Off", "Velocity"].into_iter().enumerate() {
+            let button = app.beat_ui.step_mode_bounds.unwrap()[mode_index];
+            click(&mut app, &ctx, button.center());
+            let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+            let tile = app.beat_ui.steps[&(row, 0)];
+            let tile_fill = if mode_index == 0 {
+                accent
+            } else {
+                theme::blend(palette.background, accent, 50)
+            };
+            for (bounds, fill) in [(button, palette.border), (tile, tile_fill)] {
+                assert!(shapes.iter().any(|item| matches!(&item.shape,
+                    egui::Shape::Rect(shape) if shape.rect == bounds && shape.fill == fill
+                )));
+            }
+            assert!(shapes.iter().any(|item| matches!(&item.shape,
+                egui::Shape::Text(text) if text.galley.text() == label
+                    && button.contains(text.visual_bounding_rect().center())
+                    && text.override_text_color.unwrap_or(text.fallback_color) == palette.text
+            )));
+            if mode_index == 1 {
+                let level_bounds = Rect::from_min_max(
+                    Pos2::new(tile.left() + 1.0, tile.bottom() - 20.0),
+                    Pos2::new(tile.right() - 1.0, tile.bottom() - 1.0),
+                );
+                assert!(shapes.iter().any(|item| matches!(&item.shape,
+                    egui::Shape::Rect(level) if level.rect == level_bounds
+                        && level.fill == accent
+                        && level.corner_radius == egui::CornerRadius {
+                            sw: 1, se: 1, ..egui::CornerRadius::ZERO
+                        }
+                )));
+            }
+        }
+    }
+}
+
+#[test]
+fn velocity_steps_use_the_vertical_resize_cursor_on_hover_and_drag() {
+    let (mut app, ctx, _, row, _) = setup();
+    let [_, velocity] = app.beat_ui.step_mode_bounds.unwrap();
+    let cursor = |app: &mut DawUi, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    click(&mut app, &ctx, velocity.center());
+    let tile = app.beat_ui.steps[&(row, 0)];
+    let start = tile.center();
+    let above_tile = Pos2::new(start.x, tile.top() - 1.0);
+    let resize = egui::CursorIcon::ResizeVertical;
+    assert_ne!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(above_tile)]),
+        resize
+    );
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(start)]),
+        resize
+    );
+    assert_eq!(cursor(&mut app, vec![button(start, true)]), resize);
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(above_tile)]),
+        resize
+    );
+    assert_ne!(cursor(&mut app, vec![button(above_tile, false)]), resize);
+
+    frame(&mut app, &ctx, vec![]);
+    let [on_off, _] = app.beat_ui.step_mode_bounds.unwrap();
+    click(&mut app, &ctx, on_off.center());
+    let start = app.beat_ui.steps[&(row, 0)].center();
+    assert_ne!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(start)]),
+        resize
+    );
+    assert_ne!(
+        cursor(
+            &mut app,
+            vec![egui::Event::PointerMoved(start), button(start, true)]
+        ),
+        resize
+    );
+    frame(&mut app, &ctx, vec![button(start, false)]);
+}
+
+#[test]
 fn beat_velocity_mode_draws_and_updates_hits_without_disabling_them() {
     let (mut app, ctx, _, row, _) = setup();
     let head = app.beat_ui.steps[&(row, 0)].center();
@@ -151,7 +260,7 @@ fn beat_step_stroke_toggles_steps_across_rows_in_single_undo_steps() {
     let tail = app.beat_ui.steps[&(row, 3 * step)].center();
     let below = app.beat_ui.steps[&(snare, 3 * step)].center();
 
-    let selected_fill = ctx.global_style().visuals.selection.bg_fill;
+    let selected_fill = theme::accent(&ctx);
     let press_preview = frame_shapes(
         &mut app,
         &ctx,
@@ -168,7 +277,7 @@ fn beat_step_stroke_toggles_steps_across_rows_in_single_undo_steps() {
     let preview = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let intermediate = app.beat_ui.steps[&(row, 2 * step)];
     assert!(preview.iter().any(|shape| matches!(&shape.shape,
-        egui::Shape::Rect(rect) if rect.rect == intermediate && rect.fill == ctx.global_style().visuals.selection.bg_fill
+        egui::Shape::Rect(rect) if rect.rect == intermediate && rect.fill == selected_fill
     )));
     frame(
         &mut app,
@@ -273,7 +382,7 @@ fn pressing_a_filled_first_beat_step_previews_it_off_while_held() {
         vec![button(first.center(), true)],
         Vec2::new(1280.0, 800.0),
     );
-    let selection = ctx.global_style().visuals.selection.bg_fill;
+    let selection = theme::accent(&ctx);
     assert!(
         shapes.iter().any(|shape| matches!(&shape.shape,
             egui::Shape::Rect(tile) if tile.rect == first && tile.fill != selection
