@@ -37,7 +37,9 @@ mod file_publish;
 mod relative_path;
 use relative_path::relative_path;
 mod sampler;
+mod source_cleanup;
 pub mod source_collection;
+pub use source_cleanup::SourceCleanup;
 mod source_save;
 mod source_storage;
 mod write_guard;
@@ -613,7 +615,7 @@ impl Session {
         settings: ExportSettings,
         progress: impl FnMut(u64, u64),
     ) -> Result<Vec<String>> {
-        self.export_interval(path, overwrite, settings, None, progress)
+        self.export_interval(path, overwrite, settings, None, &[], progress)
     }
 
     /// Render an exact slice of the offline mix, including processing history before the start.
@@ -651,7 +653,20 @@ impl Session {
         region: ExportRegion,
         progress: impl FnMut(u64, u64),
     ) -> Result<Vec<String>> {
-        self.export_interval(path, overwrite, settings, Some(region), progress)
+        self.export_region_with_retained_sources(path, overwrite, settings, region, &[], progress)
+    }
+
+    /// Protect the source paths retained by the desktop history and saved checkpoint.
+    pub fn export_region_with_retained_sources(
+        &self,
+        path: &Path,
+        overwrite: bool,
+        settings: ExportSettings,
+        region: ExportRegion,
+        retained: &[PathBuf],
+        progress: impl FnMut(u64, u64),
+    ) -> Result<Vec<String>> {
+        self.export_interval(path, overwrite, settings, Some(region), retained, progress)
     }
 
     fn export_interval(
@@ -660,6 +675,7 @@ impl Session {
         overwrite: bool,
         settings: ExportSettings,
         region: Option<ExportRegion>,
+        retained: &[PathBuf],
         mut progress: impl FnMut(u64, u64),
     ) -> Result<Vec<String>> {
         self.project.validate().map_err(error)?;
@@ -677,7 +693,7 @@ impl Session {
         }
         let requested = absolute(path)?;
         let path = file_publish::canonical_entry(&requested).map_err(error)?;
-        self.check_export_destination(&path, overwrite)?;
+        self.check_export_destination_with_sources(&path, overwrite, retained)?;
         let parent = path.parent().ok_or_else(|| error("Invalid output path"))?;
         let temp = parent.join(format!(".export-{}.tmp", Id::new_v4()));
         let result = (|| {
@@ -761,7 +777,7 @@ impl Session {
             if file_publish::canonical_entry(&requested).map_err(error)? != path {
                 return Err(error("Output folder changed during export"));
             }
-            self.check_export_destination(&path, overwrite)?;
+            self.check_export_destination_with_sources(&path, overwrite, retained)?;
             if overwrite {
                 replace_file(&temp, &path)?;
             } else {

@@ -25,9 +25,13 @@ impl DawUi {
         }
         Ok(())
     }
-    pub(super) fn mark_dirty(&mut self) {
-        self.collection_message = None;
+    pub(super) fn advance_change_revision(&mut self) {
+        self.source_operation_message = None;
         self.change_revision = self.change_revision.wrapping_add(1);
+    }
+
+    pub(super) fn mark_dirty(&mut self) {
+        self.advance_change_revision();
         self.dirty = true;
         self.record_history();
     }
@@ -40,6 +44,7 @@ impl DawUi {
                 return;
             }
         };
+        self.source_operation_message = None;
         let (sender, receiver) = mpsc::channel();
         self.regular_save = Some(PendingSave {
             receiver,

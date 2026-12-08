@@ -6018,3 +6018,167 @@ fn timing_maps_markers_and_capture_survive_storage_and_rate_changes() {
         assert_eq!(scaled.markers[0].length_frames, Some(frame));
     }
 }
+
+#[test]
+fn source_cleanup_preserves_compound_playback_clipboard_and_undo_owners() {
+    use daw_project::{SessionHistory, SourceCleanup};
+
+    let fixture = Fixture::new();
+    let keep = fixture.wav("keep.wav", 48_000, 2, 32, true);
+    let remove = fixture.wav("remove.wav", 48_000, 2, 32, true);
+    let clipboard = fixture.wav("clipboard.wav", 48_000, 2, 32, true);
+    let mut session = Session::default();
+    let first = session.import(&keep, None, 0).unwrap();
+    let track = session.project.tracks[0].id;
+    let second = session.import(&remove, Some(track), 4_800).unwrap();
+    let third = session.import(&clipboard, Some(track), 9_600).unwrap();
+    let keep_asset = session.project.tracks[0].clips[0].asset_id;
+    let remove_asset = session.project.tracks[0].clips[1].asset_id;
+    let clipboard_asset = session.project.tracks[0].clips[2].asset_id;
+    let original_clip = session.project.tracks[0].clips[0].clone();
+    let (mut session, _) = session
+        .merged_audio_clips(&[first, second], &|| false)
+        .unwrap();
+    let mut history = SessionHistory::new(&session, false).unwrap();
+
+    // The compound becomes unused, but one member is still used and the
+    // third source must remain available for paste.
+    session.project.tracks[0].clips = vec![original_clip];
+    history.record(&session).unwrap();
+    assert!(history.can_undo());
+    let mut before = [[0.0; 2]; 512];
+    session.plan().render(0, &mut before);
+
+    let result = SourceCleanup::prepare(
+        session.clone(),
+        history.clone(),
+        vec![clipboard_asset],
+        || false,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(result.removed(), 2);
+    drop(result.publish(&mut session, &mut history));
+    assert_eq!(
+        session
+            .project
+            .assets
+            .iter()
+            .map(|a| a.id)
+            .collect::<Vec<_>>(),
+        [keep_asset, clipboard_asset]
+    );
+    assert!(!session.audio.contains_key(&remove_asset));
+    assert!(session.compound_views.is_empty());
+    let mut after = [[0.0; 2]; 512];
+    session.plan().render(0, &mut after);
+    assert_eq!(before, after);
+
+    let previous = history.undo(&session).unwrap();
+    assert!(
+        previous
+            .project
+            .assets
+            .iter()
+            .any(|a| a.compound_audio.is_some())
+    );
+    assert!(
+        previous.project.tracks[0]
+            .clips
+            .iter()
+            .any(|c| c.id == third)
+    );
+    assert_eq!(
+        history.redo(&previous).unwrap().project.assets,
+        session.project.assets
+    );
+    assert!(keep.exists() && remove.exists() && clipboard.exists());
+}
+
+#[test]
+fn source_cleanup_export_protects_saved_and_history_sources_until_save() {
+    use daw_project::{ExportRegion, SessionHistory, SourceCleanup};
+
+    let fixture = Fixture::new();
+    let keep = fixture.wav("keep.wav", 48_000, 2, 32, true);
+    let saved_only = fixture.wav("saved.wav", 48_000, 2, 32, true);
+    let history_only = fixture.wav("history.wav", 48_000, 2, 32, true);
+    let mut session = Session::default();
+    session.import(&keep, None, 0).unwrap();
+    let track = session.project.tracks[0].id;
+    session.import(&saved_only, Some(track), 4_800).unwrap();
+    session.project.tracks[0].clips.truncate(1);
+    let folder = fixture.0.join("project");
+    session.save(&folder).unwrap();
+    let mut history = SessionHistory::new(&session, true).unwrap();
+    let cleanup = SourceCleanup::prepare(session.clone(), history.clone(), vec![], || false)
+        .unwrap()
+        .unwrap();
+    drop(cleanup.publish(&mut session, &mut history));
+    assert!(!history.is_saved());
+    session.import(&history_only, Some(track), 4_800).unwrap();
+    history.record(&session).unwrap();
+    session.project.tracks[0].clips.truncate(1);
+    history.record(&session).unwrap();
+    let cleanup = SourceCleanup::prepare(session.clone(), history.clone(), vec![], || false)
+        .unwrap()
+        .unwrap();
+    drop(cleanup.publish(&mut session, &mut history));
+
+    let protected = history.export_source_paths(&session).unwrap();
+    let region = ExportRegion {
+        start_frame: 0,
+        end_frame: 4_800,
+        include_tail: false,
+    };
+    for target in [&saved_only, &history_only] {
+        let bytes = fs::read(target).unwrap();
+        assert!(
+            session
+                .export_region_with_retained_sources(
+                    target,
+                    true,
+                    Default::default(),
+                    region,
+                    &protected,
+                    |_, _| {},
+                )
+                .unwrap_err()
+                .to_string()
+                .contains("source audio file")
+        );
+        assert_eq!(fs::read(target).unwrap(), bytes);
+    }
+
+    let target = fixture.0.join("late-alias.wav");
+    let mut linked = false;
+    let late = session.export_region_with_retained_sources(
+        &target,
+        true,
+        Default::default(),
+        region,
+        &protected,
+        |_, _| {
+            if !linked {
+                fs::hard_link(&saved_only, &target).unwrap();
+                linked = true;
+            }
+        },
+    );
+    assert!(linked);
+    assert!(late.unwrap_err().to_string().contains("source audio file"));
+    assert_eq!(fs::read(&target).unwrap(), fs::read(&saved_only).unwrap());
+    assert_eq!(Session::open(&folder).unwrap().project.assets.len(), 2);
+
+    let saved = session
+        .save_snapshot(Some(&history))
+        .unwrap()
+        .save(&folder)
+        .unwrap();
+    saved.apply(&mut session, Some(&mut history)).unwrap();
+    assert!(history.is_saved());
+    assert_eq!(Session::open(&folder).unwrap().project.assets.len(), 1);
+    let protected = history.export_source_paths(&session).unwrap();
+    assert!(!protected.contains(&saved_only));
+    assert!(protected.contains(&history_only));
+}
