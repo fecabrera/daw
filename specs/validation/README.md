@@ -15,6 +15,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Beat Editor mode and step colors, 2026-12-07
+
+The egui paint test checks the selected mode fill and text, the enabled step
+fill, and the Velocity tint and level. It checks the one-point inset, the
+19-point level at velocity 100, and the bottom corner radii. It covers Dark
+with Lime and Light with Red. The Beat Editor tests also cover editing,
+previews, audition, and undo.
+On Apple Silicon macOS, all 1,177 UI tests passed and three manual probes were
+ignored. Workspace Clippy and formatting checks passed. The local macOS
+debug bundle built and passed signature verification. Native visual review
+was outside these checks.
+
+The unfiltered debug and release workspace runs stopped at the documented
+AUv2 registration failure. Both suites passed when rerun with
+`--no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
 ## serde_json distribution notices, 2026-12-07
 
 The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.

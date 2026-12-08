@@ -94,14 +94,16 @@ A lane is one row of step toggles. A step is a time slot that the user can enabl
 Place a joined two-button mode group before Fit Clip and zoom. Label the
 buttons **On/Off** and **Velocity**. Use the same button height as Fit Clip
 and the shared toolbar divider after the group. On/Off is the default. Mode
-is editor state and creates no project edit.
+is editor state and creates no project edit. Use the theme border color and
+primary text for the selected button, with standard disabled treatment when
+there is no clip.
 
 ### On/Off
 
 A primary press inside a visible step starts a stroke on the selected clip and
 previews the starting step's toggle in the press frame.
-Use the normal hover fill for a held step that has toggled off. Reserve the
-selected fill for enabled steps.
+Use the normal hover fill for a held step that has toggled off. Fill enabled
+steps with the full current accent color.
 Trace the pointer between samples across visible tile interiors, including tiles
 on other subtracks. Toggle each crossed tile once per stroke. Grid gaps, the
 ruler and the audition gutter do not start strokes. Enabled tiles become empty.
@@ -113,9 +115,14 @@ Map pointer height in each crossed tile linearly from 127 at the top to 1 at
 the bottom. Paint skipped tiles along the pointer segment at the height
 where the segment leaves the tile. Revisit a tile to update its preview.
 Empty tiles crossed during the stroke gain a hit. Existing hits keep their
-identity and receive the new velocity. Show velocity with an accent-colored
-level marker and a number where space permits. Keyboard activation on an
-empty tile adds a hit at 100. The context menu still supports numeric entry.
+identity and receive the new velocity. Tint an enabled tile by mixing the
+lane background and current accent equally. Inset the full-accent level by
+one point from the tile sides and bottom. Use square top corners and one-point
+bottom radii. Scale the level to the tile height minus four points so a
+28-point tile shows a 19-point level at velocity 100. Use a contrasting number
+where space permits and the theme's muted accent for the current-step outline.
+Keyboard activation on an empty tile adds a hit at 100. The context menu still
+supports numeric entry.
 
 ### Commit and cancel
 
@@ -459,7 +466,7 @@ inset at one quarter of available cell width at small zoom, and cap the normal
 horizontal inset at one quarter of cell width. Empty source buttons use zero text
 padding so dense fitted sources cannot expand their hit/paint bounds into adjacent
 cells. Remove beat-start dots.
-Keep row heights, source timing and shared on/off, hover, pressed and focus colors.
+Keep row heights, source timing and shared hover, pressed and focus behavior.
 Gutters reduce painted tile width without shifting time boundaries.
 Audition cells scroll vertically with their headers and remain fixed during
 horizontal pan/zoom. Reuse `ControlPanel::row_left_divider` for one full-height

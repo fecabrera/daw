@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Beat Editor uses a neutral highlight for the selected On/Off or Velocity
+  button. Enabled steps use the full accent color, with a tinted tile behind
+  the inset level in Velocity mode. The tint follows the lane background.
+
 ## [0.1.3] - 2026-12-07
 
 ### Added
