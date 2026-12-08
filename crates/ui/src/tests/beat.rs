@@ -89,6 +89,60 @@ fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
 }
 
 #[test]
+fn velocity_steps_use_the_vertical_resize_cursor_on_hover_and_drag() {
+    let (mut app, ctx, _, row, _) = setup();
+    let [_, velocity] = app.beat_ui.step_mode_bounds.unwrap();
+    let cursor = |app: &mut DawUi, events| {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                events,
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        output.textures_delta.clear();
+        output.platform_output.cursor_icon
+    };
+    click(&mut app, &ctx, velocity.center());
+    let tile = app.beat_ui.steps[&(row, 0)];
+    let start = tile.center();
+    let above_tile = Pos2::new(start.x, tile.top() - 1.0);
+    let resize = egui::CursorIcon::ResizeVertical;
+    assert_ne!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(above_tile)]),
+        resize
+    );
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(start)]),
+        resize
+    );
+    assert_eq!(cursor(&mut app, vec![button(start, true)]), resize);
+    assert_eq!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(above_tile)]),
+        resize
+    );
+    assert_ne!(cursor(&mut app, vec![button(above_tile, false)]), resize);
+
+    frame(&mut app, &ctx, vec![]);
+    let [on_off, _] = app.beat_ui.step_mode_bounds.unwrap();
+    click(&mut app, &ctx, on_off.center());
+    let start = app.beat_ui.steps[&(row, 0)].center();
+    assert_ne!(
+        cursor(&mut app, vec![egui::Event::PointerMoved(start)]),
+        resize
+    );
+    assert_ne!(
+        cursor(
+            &mut app,
+            vec![egui::Event::PointerMoved(start), button(start, true)]
+        ),
+        resize
+    );
+    frame(&mut app, &ctx, vec![button(start, false)]);
+}
+
+#[test]
 fn beat_velocity_mode_draws_and_updates_hits_without_disabling_them() {
     let (mut app, ctx, _, row, _) = setup();
     let head = app.beat_ui.steps[&(row, 0)].center();

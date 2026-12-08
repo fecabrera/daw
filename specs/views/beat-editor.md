@@ -121,6 +121,9 @@ one point from the tile sides and bottom. Use square top corners and one-point
 bottom radii. Scale the level to the tile height minus four points so a
 28-point tile shows a 19-point level at velocity 100. Use a contrasting number
 where space permits and the theme's muted accent for the current-step outline.
+Use the lower editor divider's vertical resize cursor when the pointer is
+inside an editable Velocity tile and throughout a Velocity stroke. On release
+or cancellation, use the hover cursor for the pointer's current location.
 Keyboard activation on an empty tile adds a hit at 100. The context menu still
 supports numeric entry.
 

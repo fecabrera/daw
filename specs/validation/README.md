@@ -31,6 +31,25 @@ The unfiltered debug and release workspace runs stopped at the documented
 AUv2 registration failure. Both suites passed when rerun with
 `--no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
 
+### Velocity drag cursor
+
+The egui regression checks that a Velocity stroke uses the divider's vertical
+resize cursor on press, retains it outside the tile, and clears it on release.
+It also checks idle hover and the On/Off stroke. On Apple Silicon macOS,
+all 1,178 UI tests passed and three manual probes were ignored. Workspace
+Clippy, formatting, and the local debug bundle's signature check passed.
+The debug and release workspace runs excluded the documented AUv2
+registration test. Both reported only the cursor test's initial setup failure.
+The corrected test waits one frame after releasing the stroke before it
+switches modes. It passed in the debug UI suite and in a targeted release run.
+
+The hover update extends the cursor test to check idle hover inside a Velocity
+tile, the gap outside the tile, and hover in On/Off mode. The Beat Editor suite
+passed with 77 tests and three manual probes ignored. Debug and release
+workspace tests passed with the documented AUv2 registration test excluded.
+Workspace Clippy and formatting passed, and the rebuilt macOS debug bundle
+passed signature verification.
+
 ## serde_json distribution notices, 2026-12-07
 
 The `serde_json` 1.0.157 crate archive matched the workspace lockfile checksum.

@@ -1423,6 +1423,16 @@ impl DawUi {
                                         on,
                                         Sense::click_and_drag(),
                                     );
+                                    if velocity_mode
+                                        && can_edit
+                                        && cell_clip.is_some()
+                                        && response.hovered()
+                                        && response.hover_pos().is_some_and(|pos| {
+                                            button_rect.contains(pos) && pos.x < button_rect.right()
+                                        })
+                                    {
+                                        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
+                                    }
                                     let response = if velocity_mode && let Some(velocity) = velocity
                                     {
                                         paint_step_velocity(
@@ -1585,6 +1595,14 @@ impl DawUi {
                     changed_pattern = Some((clip_id, next));
                 }
             }
+        }
+        if self
+            .beat_ui
+            .step_stroke
+            .as_ref()
+            .is_some_and(|stroke| stroke.mode == StepEditMode::Velocity)
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
         }
         let grid = Rect::from_min_max(
             viewport.min + Vec2::new(TRACK_WIDTH + track_overview::LABEL_WIDTH, 0.0),

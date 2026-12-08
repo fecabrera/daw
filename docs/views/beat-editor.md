@@ -62,7 +62,11 @@ selected mode. Enabled steps use the current accent color.
 - **On/Off** toggles the step you press and every step you drag across. Each step changes once per drag. New hits start at velocity 100.
 - **Velocity** sets velocity by where you press or drag inside a step. The top of the tile is 127 and the bottom is 1. Press or drag over an empty step to add a hit, or over a filled step to change its velocity. The inset accent fill rises from the bottom of the tinted tile to show the level. Wider tiles also show the number.
 
-In either mode, release to apply the stroke as one undoable edit, or press Escape to cancel. With the headphones button on, the editor previews an added hit at its velocity when you release.
+The vertical resize cursor appears when you hover over or drag a step in
+Velocity mode. In either mode,
+release to apply the stroke as one undoable edit, or press Escape to cancel.
+With the headphones button on, the editor previews an added hit at its velocity
+when you release.
 
 Right-click an enabled step to change velocity from 1 to 127. Drag the value, or click it, type a number and press Enter. The menu stays open while you edit.
 
