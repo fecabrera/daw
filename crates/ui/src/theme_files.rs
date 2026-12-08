@@ -34,24 +34,25 @@ fn template(theme: ColorTheme) -> &'static str {
     match theme {
         ColorTheme::Dark => include_str!("../assets/themes/dark.json"),
         ColorTheme::Light => include_str!("../assets/themes/light.json"),
-        ColorTheme::Mist => include_str!("../assets/themes/mist.json"),
+        ColorTheme::Silver => include_str!("../assets/themes/silver.json"),
         ColorTheme::Midnight => include_str!("../assets/themes/midnight.json"),
+        ColorTheme::Graphite => include_str!("../assets/themes/graphite.json"),
     }
 }
 
-fn mist_from_light(light: Palette) -> Palette {
+fn silver_from_light(light: Palette) -> Palette {
     Palette {
-        missing: theme::MIST.missing,
-        warning: theme::MIST.warning,
-        error: theme::MIST.error,
-        meter: theme::MIST.meter,
+        missing: theme::SILVER.missing,
+        warning: theme::SILVER.warning,
+        error: theme::SILVER.error,
+        meter: theme::SILVER.meter,
         ..light
     }
 }
 
 struct Stock {
     colors: [Palette; ColorTheme::ALL.len()],
-    mist: Option<Document>,
+    silver: Option<Document>,
     issues: Vec<String>,
 }
 
@@ -61,15 +62,15 @@ impl Stock {
         STOCK.get_or_init(|| {
             let mut issues = Vec::new();
             let mut colors = ColorTheme::ALL.map(|base| match base {
-                ColorTheme::Dark | ColorTheme::Midnight => theme::DARK,
+                ColorTheme::Dark | ColorTheme::Midnight | ColorTheme::Graphite => theme::DARK,
                 ColorTheme::Light => theme::LIGHT,
-                ColorTheme::Mist => theme::MIST,
+                ColorTheme::Silver => theme::SILVER,
             });
-            let mut mist = None;
+            let mut silver = None;
             for base in ColorTheme::ALL {
                 let index = base.index();
                 let input = match base {
-                    ColorTheme::Mist => mist_from_light(colors[ColorTheme::Light.index()]),
+                    ColorTheme::Silver => silver_from_light(colors[ColorTheme::Light.index()]),
                     _ => colors[index],
                 };
                 let result = Document::parse(template(base).as_bytes()).and_then(|document| {
@@ -81,8 +82,8 @@ impl Stock {
                 match result {
                     Ok((document, resolved)) => {
                         colors[index] = resolved;
-                        if base == ColorTheme::Mist {
-                            mist = Some(document);
+                        if base == ColorTheme::Silver {
+                            silver = Some(document);
                         }
                     }
                     Err(error) => {
@@ -92,7 +93,7 @@ impl Stock {
             }
             Self {
                 colors,
-                mist,
+                silver,
                 issues,
             }
         })
@@ -124,11 +125,11 @@ impl Catalog {
         let mut entries: Vec<Entry> = Vec::new();
         for base in ColorTheme::ALL {
             let fallback = stock.colors[base.index()];
-            // Mist overrides the effective Light palette. Its inherited roles
-            // follow Light edits, including when a user also has a Mist file.
-            let inherited = match (base, &stock.mist) {
-                (ColorTheme::Mist, Some(mist)) => {
-                    mist.overlay(mist_from_light(entries[ColorTheme::Light.index()].colors))
+            // Silver overrides the effective Light palette. Its inherited roles
+            // follow Light edits, including when a user also has a Silver file.
+            let inherited = match (base, &stock.silver) {
+                (ColorTheme::Silver, Some(silver)) => {
+                    silver.overlay(silver_from_light(entries[ColorTheme::Light.index()].colors))
                 }
                 _ => fallback,
             };
@@ -139,7 +140,7 @@ impl Catalog {
             let colors = override_colors.unwrap_or_else(|| {
                 validate_contrast(inherited).unwrap_or_else(|error| {
                     issues.push(format!(
-                        "Mist cannot inherit Light: {error} Using stock Mist."
+                        "Silver cannot inherit Light: {error} Using stock Silver."
                     ));
                     fallback
                 })

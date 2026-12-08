@@ -25,18 +25,24 @@ fn json(id: &str, name: &str, base: &str, colors: &str) -> String {
 }
 
 #[test]
-fn stock_templates_match_compiled_colors_and_mist_overlays_effective_light() {
+fn stock_templates_match_compiled_colors_and_silver_overlays_effective_light() {
     let dir = Folder::new();
     let stock = Catalog::scan(&dir.0).unwrap();
     assert!(stock.issues.is_empty(), "{:?}", stock.issues);
     for (entry, colors) in stock.entries.iter().zip([
         theme::DARK,
         theme::LIGHT,
-        theme::MIST,
+        theme::SILVER,
         stock_palette(ColorTheme::Midnight),
+        stock_palette(ColorTheme::Graphite),
     ]) {
         assert_eq!(entry.colors, colors);
     }
+    let silver = stock.entries[ColorTheme::Silver.index()].colors;
+    assert_eq!(stock.entries[ColorTheme::Silver.index()].name, "Silver");
+    assert_eq!(silver.panel, egui::Color32::from_gray(236));
+    assert_eq!(silver.background, egui::Color32::from_gray(229));
+    assert_eq!(silver.divider, egui::Color32::from_gray(216));
 
     let light = json(
         "light",
@@ -54,11 +60,11 @@ fn stock_templates_match_compiled_colors_and_mist_overlays_effective_light() {
             r##""panel":"#0D1117","piano_black_key":"#101112""##,
         ),
     );
-    dir.write("room.JSON", &json("user.room", "Room", "mist", ""));
+    dir.write("room.JSON", &json("user.room", "Room", "silver", ""));
     let catalog = Catalog::scan(&dir.0).unwrap();
     assert!(catalog.issues.is_empty(), "{:?}", catalog.issues);
-    let [dark, light, mist, _, room] = catalog.entries.as_slice() else {
-        panic!("Expected the four stock entries and one custom theme");
+    let [dark, light, silver, _, _, room] = catalog.entries.as_slice() else {
+        panic!("Expected the five stock entries and one custom theme");
     };
     assert_eq!(dark.colors.panel, egui::Color32::from_rgb(13, 17, 23));
     assert_eq!(
@@ -67,18 +73,103 @@ fn stock_templates_match_compiled_colors_and_mist_overlays_effective_light() {
     );
     assert_eq!(dark.colors.piano_white_key, theme::DARK.piano_white_key);
     assert_eq!(dark.colors.button_background, theme::DARK.button_background);
-    assert_eq!(mist.colors.text, light.colors.text);
-    assert_eq!(mist.colors.time_unit, light.colors.time_unit);
+    assert_eq!(silver.colors.text, light.colors.text);
+    assert_eq!(silver.colors.time_unit, light.colors.time_unit);
     assert_eq!(
         light.colors.button_background,
         egui::Color32::from_rgb(227, 235, 245)
     );
-    assert_eq!(mist.colors.button_background, theme::MIST.button_background);
-    assert_eq!(mist.colors.panel, theme::MIST.panel);
+    assert_eq!(
+        silver.colors.button_background,
+        theme::SILVER.button_background
+    );
+    assert_eq!(silver.colors.panel, theme::SILVER.panel);
     assert_eq!(
         room.colors,
-        theme::MIST,
+        theme::SILVER,
         "Custom bases use the original stock"
+    );
+}
+
+#[test]
+fn silver_uses_its_own_preference_id_and_accepts_stock_overrides() {
+    let choice = serde_json::to_string(&ColorTheme::Silver).unwrap();
+    assert_eq!(choice, r#""silver""#);
+    assert_eq!(
+        serde_json::from_str::<ColorTheme>(&choice).unwrap(),
+        ColorTheme::Silver
+    );
+
+    let dir = Folder::new();
+    dir.write(
+        "silver.json",
+        &json("silver", "Silver", "light", r##""panel":"#EAEAEA""##),
+    );
+    let catalog = Catalog::scan(&dir.0).unwrap();
+    assert!(catalog.issues.is_empty(), "{:?}", catalog.issues);
+    let silver = &catalog.entries[ColorTheme::Silver.index()];
+    assert_eq!(silver.name, "Silver");
+    assert_eq!(silver.colors.panel, egui::Color32::from_gray(234));
+}
+
+#[test]
+fn graphite_uses_the_reference_surfaces_and_accepts_stock_overrides() {
+    let dir = Folder::new();
+    let catalog = Catalog::scan(&dir.0).unwrap();
+    assert!(catalog.issues.is_empty(), "{:?}", catalog.issues);
+    let graphite = &catalog.entries[ColorTheme::Graphite.index()];
+    assert_eq!(graphite.id, "graphite");
+    assert_eq!(graphite.name, "Graphite");
+    assert_eq!(graphite.colors.panel, egui::Color32::from_gray(50));
+    assert_eq!(
+        graphite.colors.background,
+        egui::Color32::from_rgb(41, 40, 41)
+    );
+    assert_eq!(graphite.colors.divider, egui::Color32::from_gray(67));
+    assert_eq!(graphite.colors.text, egui::Color32::from_gray(231));
+    let hover = egui::Color32::from_gray(245);
+    assert_eq!(graphite.colors.hover_text, Some(hover));
+
+    let ctx = egui::Context::default();
+    theme::apply(
+        &ctx,
+        AppSettings {
+            theme: ColorTheme::Graphite,
+            ..Default::default()
+        },
+    );
+    let mut style = (*ctx.global_style()).clone();
+    assert_eq!(style.visuals.text_color(), graphite.colors.text);
+    assert_eq!(style.visuals.widgets.hovered.fg_stroke.color, hover);
+    crate::menus::popup_style(&ctx).apply(&mut style);
+    assert_eq!(style.visuals.widgets.hovered.fg_stroke.color, hover);
+
+    dir.write(
+        "graphite.json",
+        &json(
+            "graphite",
+            "Graphite",
+            "dark",
+            r##""panel":"#343434","hover_text":"#FFFFFF""##,
+        ),
+    );
+    let overridden = Catalog::scan(&dir.0).unwrap();
+    assert!(overridden.issues.is_empty(), "{:?}", overridden.issues);
+    assert_eq!(
+        overridden.entries[ColorTheme::Graphite.index()]
+            .colors
+            .panel,
+        egui::Color32::from_gray(52)
+    );
+    assert_eq!(
+        overridden.entries[ColorTheme::Graphite.index()]
+            .colors
+            .hover_text,
+        Some(egui::Color32::WHITE)
+    );
+    assert_eq!(
+        catalog.entries[ColorTheme::Dark.index()].colors,
+        theme::DARK
     );
 }
 

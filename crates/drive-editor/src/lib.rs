@@ -150,7 +150,7 @@ impl Editor {
                     egui::Theme::Light
                 },
                 if appearance == 2 {
-                    theme::MIST
+                    theme::SILVER
                 } else {
                     theme::LIGHT
                 },
@@ -220,7 +220,10 @@ impl Editor {
             }
         }
         daw_unit_ui::menus::ContextMenu::new(&background).show(|ui| {
-            for (index, name) in ["Dark", "Light", "Mist"].into_iter().enumerate() {
+            for (index, name) in ["Dark", "Light", theme::SILVER_THEME_NAME]
+                .into_iter()
+                .enumerate()
+            {
                 if ui
                     .selectable_label(appearance == index as u32, name)
                     .clicked()

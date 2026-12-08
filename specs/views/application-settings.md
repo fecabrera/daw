@@ -140,7 +140,7 @@ have equal ratios.
 
 ## JSON themes
 
-Load embedded Dark, Light, Mist and Midnight templates and discover user overrides from
+Load embedded Dark, Light, Silver, Midnight and Graphite templates and discover user overrides from
 the absolute per-user directory supplied by the desktop host. Scan at startup
 and when the user activates the refresh-cw icon beside the Theme dropdown. Read files on a worker and publish
 one catalog on the UI thread. A reload applies edits to the requested theme
@@ -152,20 +152,29 @@ begin with `user.` and use a 1–48 character lowercase ASCII slug with letters,
 digits and hyphens. Start and end the slug with a letter or digit. Trim names
 and require 1–48 characters without control characters. A custom theme can
 inherit any original stock theme by its ID in `base`. A stock override uses
-the matching stock ID and name. Dark and Light use their matching base. Mist
-uses `light` and Midnight uses `dark`. Treat the legacy ID `user.midnight` as
+the matching stock ID and name. Dark and Light use their matching base. Silver
+uses `light`. Midnight and Graphite use `dark`. Treat the legacy ID `user.midnight` as
 the stock ID `midnight` in theme files and migrate that saved selection to
 the built-in choice.
 
+Silver uses the stock ID `silver` in theme files and saved preferences. Use
+`#ECECEC` for panels, `#E5E5E5` for the workspace and idle buttons, and
+`#D8D8D8` for input surfaces, borders and dividers.
+When the saved stock theme is unknown, use Dark and load the other preferences.
+
+Graphite uses the stock ID `graphite` and the Dark widget style. Its panels
+use `#323232`, its workspace uses `#292829`, and its dividers use `#434343`.
+Primary text uses `#E7E7E7`. Hovered controls and menu items use `#F5F5F5`.
+
 The `colors` object accepts any subset of `background`, `panel`, `input`,
-`border`, `divider`, `text`, `time_unit`, `secondary`, `grid`,
+`border`, `divider`, `text`, `hover_text`, `time_unit`, `secondary`, `grid`,
 `grid_subdivision`, `button_background`, `piano_white_key`,
 `piano_white_key_pressed`, `piano_black_key`, `piano_black_key_pressed`,
 and `piano_key_label`. Values
 use opaque `#RRGGBB` sRGB colors. Reject unknown or
 duplicate keys, nulls, invalid types and unsupported versions. Compare the
 resolved foregrounds to background, panel and input. Require 4.5:1 contrast
-for primary text and 3:1 for secondary text. Keep accent, clip and track colors,
+for primary and custom hover text and 3:1 for secondary text. Keep accent, clip and track colors,
 semantic colors, fonts and control geometry in their existing owners.
 
 Use `button_background` for the idle fill of standard framed buttons, joined
@@ -173,16 +182,20 @@ toggles and transport buttons. Each stock JSON defines its own value. Omitted
 values inherit that role through the normal palette overlays. Hover and
 active states, borders, unit headers and unit shells use their own colors.
 
-Use the piano key roles for the idle and pressed key fills in the active
-scale and the octave labels in the MIDI editor. Mist inherits the Light
-key fills. Midnight uses the Dark key fills by default. Each stock theme
-defines its octave label color. Light and Mist use `#3B3B3B`. Dark and
-Midnight use `#252525`.
+Set `hover_text` to override the foreground on hovered controls and menu items.
+When the role is absent from the resolved palette, each control uses its
+standard hover foreground.
 
-Apply a unique valid Dark, Light or Midnight override over its embedded palette. Resolve
-Mist by applying the embedded Mist colors over effective Light, then applying
-a unique valid Mist override. If inherited Mist has insufficient contrast and
-no valid Mist override fixes it, use original stock Mist and report the issue.
+Use the piano key roles for the idle and pressed key fills in the active
+scale and the octave labels in the MIDI editor. Silver inherits the Light
+key fills. Midnight and Graphite use the Dark key fills by default. Light and
+Silver use `#3B3B3B` for octave labels. Dark, Midnight and Graphite use
+`#252525`.
+
+Apply a unique valid Dark, Light, Midnight or Graphite override over its embedded palette. Resolve
+Silver by applying the embedded Silver colors over effective Light, then applying
+a unique valid Silver override. If inherited Silver has insufficient contrast and
+no valid Silver override fixes it, use original stock Silver and report the issue.
 Custom themes inherit original stock palettes. Keep the stock defaults and
 theme preference. Persist an optional custom ID separately from the stock
 fallback. Retain an unavailable custom ID so repair restores it on reload.
@@ -201,7 +214,7 @@ Use the standard toolbar icon size for all three theme actions. Create
 the directory if needed before opening it in the desktop
 file manager. Show the current fallback and file diagnostics in Appearance.
 Apply the resolved palette to egui style, shared painting and native window
-appearance. Keep Dark and Mist Mixer header text white. Use Light palette text
+appearance. Keep Dark and Silver Mixer header text white. Use Light palette text
 for Light Mixer headers. Standalone plugin editors retain their appearance API.
 
 ## Plugins

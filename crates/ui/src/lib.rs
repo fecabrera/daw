@@ -13711,7 +13711,7 @@ mod tests {
         for appearance in [
             settings::ColorTheme::Dark,
             settings::ColorTheme::Light,
-            settings::ColorTheme::Mist,
+            settings::ColorTheme::Silver,
         ] {
             for editor in [false, true] {
                 for kind in 0..3 {
@@ -13844,7 +13844,7 @@ mod tests {
         for appearance in [
             settings::ColorTheme::Dark,
             settings::ColorTheme::Light,
-            settings::ColorTheme::Mist,
+            settings::ColorTheme::Silver,
         ] {
             for custom in [
                 None,

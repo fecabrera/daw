@@ -250,6 +250,7 @@ impl DawUi {
             ui.spacing_mut().button_padding = style.spacing.button_padding;
             let (selected_fill, selected_text) = theme::accent_button_colors(ui.ctx());
             let (_, bright_text) = theme::toggle_colors(ui.ctx(), true);
+            let bright_text = theme::palette(ui.ctx()).hover_text.unwrap_or(bright_text);
             let (_, secondary_text) = theme::toggle_colors(ui.ctx(), false);
             let widgets = &mut ui.visuals_mut().widgets;
             for widget in [

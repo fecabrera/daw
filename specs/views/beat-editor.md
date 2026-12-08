@@ -308,9 +308,9 @@ selected_track_background and selected_track_header_background. Paint the lane
 fill across the row before cells, and the header fill across the left control
 column before controls. Use beat_subtrack_selected membership for every selected
 row. Retain normal unselected surfaces, step button states, clipping, shared
-background selection and existing interaction/history behavior. Dark/Light/Mist
-header fills are #262626 / #F7F7F7 / #E8EAEE; lane fills are #181818 / #F3F3F3 /
-#DFE2E7.
+background selection and existing interaction/history behavior. Dark/Light/Silver
+header fills are #262626 / #F7F7F7 / #E5E5E5; lane fills are #181818 / #F3F3F3 /
+#DEDEDE.
 
 Beat editor subtrack headers reuse the compact track `HeaderRows` geometry and shared
 `header_row` mix controls. Reserve the full mix region at the right inner inset;

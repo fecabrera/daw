@@ -80,7 +80,7 @@ divider at the preceding header's bottom pixel so it aligns with the Effects
 catalog header separator. Content backgrounds and grids use the ordinary
 Timeline painters. Marker and signature blocks use `arrangement_block_fill`: the shared
 `unit_separator` surface (`#2B2B2B`) in Dark and the existing unit-header surface
-in Light/Mist to retain contrast,
+in Light/Silver to retain contrast,
 with names/values and no flag decorations. Marker and signature fills start at
 the lane top without a background gap; retain the bottom divider inset. Sections
 use their saved ranges.

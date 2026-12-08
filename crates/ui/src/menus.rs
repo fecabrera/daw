@@ -12,14 +12,14 @@ pub(super) fn submenu_with_close_behavior(
     close_behavior: egui::PopupCloseBehavior,
     content: impl FnOnce(&mut egui::Ui),
 ) {
-    styled_submenu(ui, label, popup_style, close_behavior, content);
+    styled_submenu(ui, label, popup_style(ui.ctx()), close_behavior, content);
 }
 
 pub(super) fn small_submenu(ui: &mut egui::Ui, label: &str, content: impl FnOnce(&mut egui::Ui)) {
     styled_submenu(
         ui,
         label,
-        small_popup_style,
+        small_popup_style(ui.ctx()),
         egui::PopupCloseBehavior::default(),
         content,
     );
@@ -28,7 +28,7 @@ pub(super) fn small_submenu(ui: &mut egui::Ui, label: &str, content: impl FnOnce
 fn styled_submenu(
     ui: &mut egui::Ui,
     label: &str,
-    style: fn(&mut egui::Style),
+    style: egui::style::StyleModifier,
     close_behavior: egui::PopupCloseBehavior,
     content: impl FnOnce(&mut egui::Ui),
 ) {

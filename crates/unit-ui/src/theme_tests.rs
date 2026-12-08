@@ -29,7 +29,7 @@ fn light_theme_controls_use_darker_surfaces() {
 
 #[test]
 fn framed_controls_and_text_inputs_keep_geometry_without_interaction_outlines() {
-    for colors in [DARK, LIGHT, MIST] {
+    for colors in [DARK, LIGHT, SILVER] {
         let ctx = Context::default();
         configure(&ctx);
         apply(

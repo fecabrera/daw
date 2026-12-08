@@ -5,7 +5,7 @@ fn sources_keep_gap_meters_without_horizontal_output_rails_or_meter_drags() {
     for color in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for scale in [1.0, 1.5] {
             for (compact, collapsed) in [(false, false), (true, false), (false, true)] {

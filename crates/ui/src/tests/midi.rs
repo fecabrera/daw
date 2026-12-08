@@ -79,7 +79,7 @@ fn editor_and_timeline_share_clip_painting_and_group_selection() {
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for override_color in [
             None,
@@ -8390,7 +8390,7 @@ fn scrolled_stretched_midi_repeats_keep_dimmed_colors_and_reject_note_drags() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, track, clip, note) = fixture();
         let asset = app.session.project.tracks[0].clips[0].asset_id;
@@ -8498,7 +8498,7 @@ fn midi_clip_selection_preserves_note_colors_and_selected_notes_match_the_header
     for color_theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         for (override_color, muted) in [
             (None, false),

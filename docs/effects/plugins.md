@@ -43,7 +43,7 @@ remain development checks; these previews are not notarized releases.
 
 ## Use the editor and meters
 
-Plugin editors retain their horizontal [output level meters and held peaks](output-meter.md). SoundDesk units use stereo meters in the gaps between units. Limiter shows reduction on its left strip and output level on its right strip. Compressor and Expander show their live Curve with a vertical gain-reduction meter, and OTT shows signed band gain changes. Click a held reading to reset it. Reset does not change audio or saved parameters. Right-click the background to choose Dark, Light, or Mist; Deep Orange is the default accent.
+Plugin editors retain their horizontal [output level meters and held peaks](output-meter.md). SoundDesk units use stereo meters in the gaps between units. Limiter shows reduction on its left strip and output level on its right strip. Compressor and Expander show their live Curve with a vertical gain-reduction meter, and OTT shows signed band gain changes. Click a held reading to reset it. Reset does not change audio or saved parameters. Right-click the background to choose Dark, Light, or Silver; Deep Orange is the default accent.
 
 Multiband EQ and Multiband Compressor have temporary S buttons for band audition. Solo is excluded from presets and automation. Offline mode in AUv2/VST3 and the CLAP render extension suppress Solo; a host that records in real time captures the audition output.
 

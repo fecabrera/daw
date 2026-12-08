@@ -71,7 +71,7 @@ fn header_icon_impl(
     let palette = crate::theme::palette(ui.ctx());
     let color = tint.unwrap_or_else(|| {
         if ui.is_enabled() && (response.hovered() || response.has_focus()) {
-            palette.text
+            palette.hover_text.unwrap_or(palette.text)
         } else {
             palette.secondary
         }
@@ -371,7 +371,10 @@ pub fn borderless_toggle_with_colors(
         active_colors,
         ToggleSurface {
             idle: (Color32::TRANSPARENT, palette.secondary),
-            hovered: (palette.button_background, palette.text),
+            hovered: (
+                palette.button_background,
+                palette.hover_text.unwrap_or(palette.text),
+            ),
             corners: TOGGLE_CORNER_RADIUS,
         },
     )
@@ -698,7 +701,11 @@ mod tests {
 
     #[test]
     fn toolbar_toggles_preserve_selected_fill_on_hover_and_press() {
-        for colors in [crate::theme::DARK, crate::theme::LIGHT, crate::theme::MIST] {
+        for colors in [
+            crate::theme::DARK,
+            crate::theme::LIGHT,
+            crate::theme::SILVER,
+        ] {
             for selected in [false, true] {
                 for enabled in [false, true] {
                     let ctx = egui::Context::default();

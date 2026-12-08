@@ -62,6 +62,42 @@ debug and release runs with `--no-fail-fast` reported failures only in the
 shared native Audio Unit registration check in the sandbox. Windows CI has
 yet to verify this change.
 
+## Graphite theme
+
+The embedded Graphite palette matches the sampled panel, workspace,
+divider, and primary text colors. Graphite uses a brighter neutral grey for
+hover. The UI tests check selection in Settings, preference round trips,
+dark widget styling, menu and toolbar hover text, and the stock override file.
+
+On Apple Silicon macOS, `cargo test --locked --offline -p daw-ui -p daw-unit-ui --lib`
+passed, with the three manual probes ignored. Formatting, strict workspace
+Clippy, and the desktop debug executable build passed. Native visual checks
+remain open.
+
+- Debug passed with `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed with `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
+The revised Graphite workspace swatch matches `#292829` pixel for pixel.
+The 38 theme tests passed in both debug and release with
+`cargo test --locked --offline -p daw-ui --lib theme` and the same command
+with `--release`. The desktop debug executable was rebuilt.
+
+## Silver theme
+
+The Silver panel, workspace, and divider colors match the three sampled
+reference colors. The egui tests verify stock palette parity, the Silver
+theme menu and preference ID, theme overrides, and recovery from an unavailable
+theme selection. The Drive and Drive V2 editor suites verify shared appearance.
+
+On Apple Silicon macOS, the UI, shared unit UI, and both Drive editor suites
+passed with `cargo test --locked --offline -p daw-ui -p daw-unit-ui -p daw-drive-editor -p daw-drive-v2-editor`.
+Formatting, strict workspace Clippy, and the desktop debug executable build
+passed. The macOS bundle packager requires committed sources. Native visual
+checks remain open.
+
+- Debug passed with `cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+- Release passed with `cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls`.
+
 ## Beat Editor mode and step colors, 2026-12-07
 
 The egui paint test checks the selected mode fill and text, the enabled step

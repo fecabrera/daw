@@ -971,7 +971,7 @@ mod tests {
         for (mode, palette) in [
             (egui::Theme::Dark, theme::LIGHT),
             (egui::Theme::Light, theme::LIGHT),
-            (egui::Theme::Light, theme::MIST),
+            (egui::Theme::Light, theme::SILVER),
         ] {
             for scale in [1.0, 1.25, 2.0] {
                 let ctx = egui::Context::default();

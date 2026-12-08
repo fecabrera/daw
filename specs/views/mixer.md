@@ -16,7 +16,7 @@ Timeline’s Track mixer, at either selection state. Track/group/Return header
 colors retain their existing behavior. Mixer strip bodies use
 `selected_track_header_background` when selected and `palette.panel` otherwise.
 Track, group, beat subtrack, Return and Master header names and icons use standard
-palette text in Light mode and white in Dark and Mist. Apply the same colors at
+palette text in Light mode and white in Dark and Silver. Apply the same colors at
 both selection states in Mixer and Timeline’s Track mixer. Selection remains UI
 state and retains its existing gestures and effect targeting.
 

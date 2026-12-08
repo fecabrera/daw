@@ -90,7 +90,10 @@ pub(super) fn source_menu(
                 )
                 .image_tint_follows_text_color(true),
         )
-        .config(egui::containers::menu::MenuConfig::new().style(crate::menus::small_popup_style))
+        .config(
+            egui::containers::menu::MenuConfig::new()
+                .style(crate::menus::small_popup_style(ui.ctx())),
+        )
         .ui(ui, |ui| {
             let width = crate::modulation_panel::source_menu_width(
                 ui,

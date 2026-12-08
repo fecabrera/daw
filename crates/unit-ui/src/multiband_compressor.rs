@@ -499,7 +499,7 @@ mod spectrum_tests {
         for (mode, palette) in [
             (egui::Theme::Dark, crate::theme::LIGHT),
             (egui::Theme::Light, crate::theme::LIGHT),
-            (egui::Theme::Light, crate::theme::MIST),
+            (egui::Theme::Light, crate::theme::SILVER),
         ] {
             for scale in [1.0, 1.25, 2.0] {
                 let ctx = egui::Context::default();

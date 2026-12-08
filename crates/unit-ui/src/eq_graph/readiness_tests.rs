@@ -59,7 +59,7 @@ fn full_range_and_legacy_readiness_keep_the_response_footer_without_resizing_or_
     for (mode, palette) in [
         (egui::Theme::Dark, theme::LIGHT),
         (egui::Theme::Light, theme::LIGHT),
-        (egui::Theme::Light, theme::MIST),
+        (egui::Theme::Light, theme::SILVER),
     ] {
         for scale in [1.0, 1.25, 2.0] {
             let ctx = egui::Context::default();

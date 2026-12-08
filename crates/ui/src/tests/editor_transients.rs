@@ -5,7 +5,7 @@ fn cached_markers_paint_only_in_lower_editor_without_project_edits() {
     for appearance in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
-        settings::ColorTheme::Mist,
+        settings::ColorTheme::Silver,
     ] {
         let (mut app, ctx, _, id) = super::audio_editor::audio_fixture();
         app.set_settings(

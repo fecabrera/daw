@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "id": "graphite",
+  "name": "Graphite",
+  "base": "dark",
+  "colors": {
+    "background": "#292829",
+    "panel": "#323232",
+    "button_background": "#3B3B3B",
+    "input": "#282828",
+    "border": "#494949",
+    "divider": "#434343",
+    "text": "#E7E7E7",
+    "hover_text": "#F5F5F5",
+    "grid": "#474747",
+    "grid_subdivision": "#3E3E3E"
+  }
+}
