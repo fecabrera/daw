@@ -2,7 +2,7 @@
 
 Projects store the arrangement, instruments, effects, and settings. Normal imports reference external audio files. Keep those recordings available when sharing or moving a project. Included recordings, when present, travel inside the project folder. Use source collection to include external recordings.
 
-Go to [Save or Save As](#save-and-open), [Collect sources](#collect-project-sources), [Clean up sources](#clean-up-sources),
+Go to [Save or Save As](#save-and-open), [Browse sources](#browse-sources), [Collect sources](#collect-project-sources), [Clean up sources](#clean-up-sources),
 [Autosave and recovery](recovery.md), or [Export](#export).
 
 ## Save and open
@@ -59,6 +59,22 @@ MIDI edits that need new sample pitches stay visible while existing playback use
 The app saves disposable audio caches outside project folders. These speed up reopening and repeated pitch edits. They do not replace recordings and are not included by **Collect sources**. Moving or deleting the cache causes recalculation. Keep the original or collected recordings available. A first uncached pitch can still take time, especially with a long Sampler region.
 
 Sample-rate conversion rejects extreme floating-point sample magnitudes above 1e12 (240 dBFS). Ordinary audio headroom is preserved. An import error retains the current project and playback.
+
+## Browse sources
+
+Click the folder icon after Chords or choose **View > Sources** in Timeline,
+Instrument, or Mixer. Open the **Audio**, **MIDI**, or **Beats** folder to see
+its sources. The list includes unused entries and references to
+missing audio files, and updates as sources change.
+
+Click a source to select it. Shift-click to add or remove sources from the
+selection. In Timeline, drag a source onto a compatible track to create a
+clip that uses the full source. Drag a selected row to place the selection
+in order on one track. Audio goes on audio tracks, MIDI on MIDI tracks, and
+beat patterns on the beat track that owns them. Hold Shift while dragging
+to bypass snapping. Drop audio or MIDI below the last track to create a
+matching track. The Timeline shows the clip preview before you release.
+Each drop is one undo step.
 
 <a id="collect-project-sources"></a>
 

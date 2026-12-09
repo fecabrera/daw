@@ -4263,7 +4263,7 @@ fn timeline_library_toolbar_spans_workspace_and_toggles_catalog_without_project_
                     + (rail.width() - crate::timeline_toolbar::BUTTON_SIZE) * 0.5
             );
             assert_eq!(
-                app.chords.bounds.toggle.top() - app.effects_bounds.library_toggle.bottom(),
+                app.chords.bounds.toggle.top() - app.instrument_catalog_bounds.toggle.bottom(),
                 7.0
             );
             let point = app.effects_bounds.entry.center();
@@ -7262,11 +7262,11 @@ fn editor_and_mixer_keep_separate_catalogs_and_share_effects_lane_visibility() {
             assert!(app.effects_bounds.toolbar.is_positive());
             assert_eq!(app.effects_bounds.toolbar.width(), timeline_toolbar::WIDTH);
             assert!(!app.effects_bounds.clip_settings_toggle.is_positive());
-            assert!(!app.instrument_catalog_bounds.toggle.is_positive());
             assert_eq!(
-                app.chords.bounds.toggle.is_positive(),
-                mode == ViewMode::Edit
+                app.instrument_catalog_bounds.toggle.is_positive(),
+                mode == ViewMode::Mixer
             );
+            assert!(app.chords.bounds.toggle.is_positive());
             let library = app.effects_bounds.library_toggle.center();
             click(&mut app, &ctx, library);
             for size in [Vec2::new(1280.0, 800.0), Vec2::new(900.0, 500.0)] {

@@ -312,7 +312,7 @@ fn instrument_catalog_is_exclusive_and_reuses_the_control_panel_in_both_themes()
         assert_eq!(toggle.size(), Vec2::splat(24.0));
         assert_eq!(toggle.left(), app.effects_bounds.library_toggle.left());
         assert_eq!(
-            app.effects_bounds.library_toggle.top() - toggle.bottom(),
+            toggle.top() - app.effects_bounds.library_toggle.bottom(),
             7.0
         );
         assert!(app.instrument_catalog_visible);
@@ -339,7 +339,8 @@ fn instrument_catalog_is_exclusive_and_reuses_the_control_panel_in_both_themes()
         );
         app.set_view_mode(ViewMode::Timeline, &ctx);
         frame(&mut app, &ctx, vec![]);
-        assert_eq!(app.instrument_catalog_bounds.toggle, Rect::NOTHING);
+        assert!(app.instrument_catalog_bounds.toggle.is_positive());
+        assert_eq!(app.instrument_catalog_bounds.library, Rect::NOTHING);
         assert_eq!(
             serde_json::to_value(&app.session.project).unwrap(),
             original

@@ -9,11 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Open **Sources** from the left toolbar or View menu in Timeline, Instrument,
+  and Mixer to browse the current project's sources in Audio, MIDI, and
+  Beats folders. Select sources and drag them onto a compatible Timeline
+  track to create clips that use those sources. Audio and MIDI sources also
+  create a track when you drop them below the last track.
 - Add Graphite, a dark theme with charcoal panels, a darker workspace, subtle dividers, and light grey text that brightens on hover.
 - Add **File > Project** with **Settings**, **Collect sources**, and **Clean up sources**. Cleanup removes unused source entries immediately and keeps recording files and Undo/Redo available. Regression tests open **File** from the application menu button on Windows and Linux. They also check that cleanup keeps temporary stems and removes unused saved stem entries while preserving their WAV files.
 
 ### Changed
 
+- Open the Effects, Instrument components, or Chords catalog from Timeline,
+  Instrument, or Mixer. The toolbar and View menu list them in that order.
+  Components is interactive in Instrument and Chords is interactive in
+  Timeline. Each view remembers its catalog choice.
 - The Beat Editor uses a neutral highlight for the selected On/Off or Velocity
   button. Enabled steps use the full accent color, with a tinted tile behind
   the inset level in Velocity mode. The tint follows the lane background.

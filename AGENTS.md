@@ -78,3 +78,9 @@ Read the documents relevant to the task:
 | [Cargo.toml](Cargo.toml) and [rust-toolchain.toml](rust-toolchain.toml) | Workspace dependencies, minimum Rust version, and pinned toolchain. |
 
 Validation history records past behavior; it does not override later requirements. If code and documentation differ, identify the difference and update the relevant documents within the task's scope. Do not silently restore an older design.
+
+## Enforced UI rules
+
+| Rule | Enforcement |
+| --- | --- |
+| Use the shared Timeline drop geometry and clip ghost for arranged clips, project sources, and file drops. Keep stationary clips at their normal opacity during project source drags. | `timeline_drop_target` and `paint_clip_drag_ghost` own these behaviors. `source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane` checks preview parity, stationary clip appearance, and new-track placement. |

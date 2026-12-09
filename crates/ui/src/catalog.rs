@@ -343,9 +343,8 @@ impl Catalog {
             double_clicked: None,
             selected_entry: None,
         };
-        let scroll = egui::ScrollArea::vertical()
-            .id_salt(("catalog-rows", title))
-            .max_height((bounds.bottom() - header.response.rect.bottom()).max(0.0))
+        let scroll = panel
+            .catalog_scroll_area(title, bounds, header.response.rect)
             .show(ui, |ui| {
                 panel.catalog_body(ui, |ui| {
                     for row in self.visible_rows() {

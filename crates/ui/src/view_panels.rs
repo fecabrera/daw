@@ -8,6 +8,7 @@ pub enum ViewPanel {
     Components,
     EffectsCatalog,
     Chords,
+    Sources,
     ClipSettings,
     TrackMixer,
     EffectsLane,
@@ -17,12 +18,13 @@ pub enum ViewPanel {
 }
 
 impl ViewPanel {
-    pub const ALL: [Self; 9 + cfg!(test) as usize] = [
+    pub const ALL: [Self; 10 + cfg!(test) as usize] = [
         #[cfg(test)]
         Self::Tracks,
-        Self::Components,
         Self::EffectsCatalog,
+        Self::Components,
         Self::Chords,
+        Self::Sources,
         Self::ClipSettings,
         Self::TrackMixer,
         Self::EffectsLane,
@@ -38,6 +40,7 @@ impl ViewPanel {
             Self::Components => "Components",
             Self::EffectsCatalog => "Effects Catalog",
             Self::Chords => "Chords",
+            Self::Sources => "Sources",
             Self::ClipSettings => "Clip Settings",
             Self::TrackMixer => "Track Mixer",
             Self::EffectsLane => "Effects Lane",
@@ -51,12 +54,19 @@ impl ViewPanel {
         match self {
             #[cfg(test)]
             Self::Tracks => view == ViewMode::Instrument || view.has_track_overview(),
-            Self::Components => view == ViewMode::Instrument,
-            Self::EffectsCatalog | Self::EffectsLane => true,
-            Self::Chords => view.has_clip_lanes(),
+            Self::Components => !view.has_track_overview(),
+            Self::EffectsCatalog | Self::Chords | Self::Sources | Self::EffectsLane => true,
             Self::ClipSettings | Self::EditorPane => view == ViewMode::Timeline,
             Self::TrackMixer => matches!(view, ViewMode::Timeline | ViewMode::Instrument),
             Self::Returns | Self::Master => matches!(view, ViewMode::Timeline | ViewMode::Mixer),
+        }
+    }
+
+    pub(super) fn catalog_interactive_in(self, view: ViewMode) -> bool {
+        match self {
+            Self::Components => view == ViewMode::Instrument,
+            Self::Chords => view.has_clip_lanes(),
+            _ => self.available_in(view),
         }
     }
 }
@@ -86,9 +96,10 @@ impl DawUi {
             && match panel {
                 #[cfg(test)]
                 ViewPanel::Tracks => self.tracks_panel_visible(),
-                ViewPanel::Components => self.instrument_catalog_visible,
+                ViewPanel::Components => self.components_visible(),
                 ViewPanel::EffectsCatalog => self.effects_catalog_visible(),
                 ViewPanel::Chords => self.chords_visible(),
+                ViewPanel::Sources => self.sources_visible(),
                 ViewPanel::ClipSettings => self.clip_settings_visible,
                 ViewPanel::TrackMixer if self.view_mode == ViewMode::Instrument => {
                     self.instrument_track_mixer_visible
@@ -116,48 +127,31 @@ impl DawUi {
             ViewPanel::Tracks => {
                 self.set_tracks_panel_visible(!self.tracks_panel_visible());
                 if self.tracks_panel_visible() {
-                    if self.view_mode == ViewMode::Instrument {
-                        self.instrument_catalog_visible = false;
-                    }
+                    self.set_components_visible(false);
                     self.instrument_catalog.clear();
                     self.set_effects_catalog_visible(false);
                     self.effects_catalog.clear();
                     self.set_chords_visible(false);
                     self.chords.catalog.clear();
+                    self.set_sources_visible(false);
                 }
             }
-            ViewPanel::Chords => {
-                self.set_chords_visible(!self.chords_visible());
-                self.chords.catalog.clear();
-                if self.chords_visible() {
+            ViewPanel::Chords
+            | ViewPanel::EffectsCatalog
+            | ViewPanel::Components
+            | ViewPanel::Sources => {
+                let open = !self.view_panel_selected(panel);
+                if open {
                     #[cfg(test)]
                     self.set_tracks_panel_visible(false);
-                    self.set_effects_catalog_visible(false);
-                    self.effects_catalog.clear();
                 }
-            }
-            ViewPanel::EffectsCatalog => {
-                self.set_effects_catalog_visible(!self.effects_catalog_visible());
+                self.set_effects_catalog_visible(open && panel == ViewPanel::EffectsCatalog);
+                self.set_components_visible(open && panel == ViewPanel::Components);
+                self.set_chords_visible(open && panel == ViewPanel::Chords);
+                self.set_sources_visible(open && panel == ViewPanel::Sources);
                 self.effects_catalog.clear();
-                if self.effects_catalog_visible() {
-                    #[cfg(test)]
-                    self.set_tracks_panel_visible(false);
-                    self.set_chords_visible(false);
-                    self.chords.catalog.clear();
-                    self.instrument_catalog.clear();
-                }
-            }
-            ViewPanel::Components => {
-                self.instrument_catalog_visible = !self.instrument_catalog_visible;
                 self.instrument_catalog.clear();
-                if self.instrument_catalog_visible {
-                    #[cfg(test)]
-                    {
-                        self.track_browser.visible = false;
-                    }
-                    self.set_effects_catalog_visible(false);
-                    self.effects_catalog.clear();
-                }
+                self.chords.catalog.clear();
             }
             ViewPanel::EffectsLane => {
                 let visible = !self.effects_lane_visible();

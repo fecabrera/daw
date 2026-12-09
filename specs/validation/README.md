@@ -7,6 +7,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Topic | Recorded checks |
 | --- | --- |
 | Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
@@ -44,6 +45,83 @@ Formatting, strict workspace Clippy and the CLI smoke check passed. The signed
 macOS debug bundle found both installed plug-ins in embedded scans. Debug and
 release workspace tests passed with the documented native Audio Unit
 registration tests excluded.
+
+## Sources panel
+
+The egui input tests open Sources from the toolbar in Timeline, Instrument,
+and Mixer. They check the order of the toolbar and View menu items, panel
+exclusivity, remembered visibility, and the order of project entries. The
+source list test covers unused entries, a missing audio file, embedded MIDI
+and beat patterns, and an update after removing an entry. Browsing leaves
+project data and the modified flag unchanged.
+
+On Apple Silicon macOS, formatting and strict workspace Clippy passed.
+Debug and release workspace runs each passed 3,980 tests with 25 ignored.
+Both excluded the documented native Audio Unit registration tests. The release
+run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+The rebuilt macOS debug bundle passed signature verification. Native visual
+checks and Windows and Linux UI checks remain open.
+
+### Source folders
+
+The 21 view-panel tests passed. The Sources test checks that Audio, MIDI, and
+Beats start collapsed and that opening them groups interleaved project entries
+by type. It checks that closing MIDI hides its entries, that folder expansion
+persists across views, and that removing an entry updates the open list.
+Formatting and strict workspace Clippy passed. The rebuilt macOS debug bundle
+passed signature verification.
+Debug and release workspace runs each passed 3,980 tests with 25 ignored
+using the same Audio Unit exclusion and release profile settings as above.
+UI coverage came from automated egui tests on Apple Silicon macOS.
+
+### Source selection and placement
+
+The 23 view-panel tests passed. The Sources tests select two audio sources
+with Shift-click and preview an overwrite on an audio track. They verify that
+the drop places both clips in order, references the original assets, and
+undoes the placement in one step. They also verify that Escape and rejected
+drops leave project data unchanged, MIDI sources are accepted on MIDI
+tracks, and beat patterns are accepted on their owning beat tracks.
+
+Formatting and strict workspace Clippy passed. Debug and release workspace
+runs each passed 3,982 tests with 25 ignored, using the Audio Unit exclusion
+and release profile settings above. The macOS debug bundle passed signature
+verification. Drag behavior was checked with automated egui input tests.
+
+### Timeline drag preview parity
+
+The parity test drags an arranged MIDI clip and a source into the same
+empty Timeline lane. It compares the preview outline, title opacity, and
+clip bounds, and checks that a stationary clip keeps its normal color
+and opacity. The source drop creates a MIDI track and one Undo removes
+it. Restoring the old existing-track-only target rule reproduced the
+missing Sources preview and failed the test.
+
+Formatting, strict workspace Clippy, 24 view-panel tests, and 15 file-drop
+tests passed. Debug and release workspace runs each passed 3,983 tests
+with 25 ignored using the Audio Unit exclusion and release profile settings
+above. The rebuilt macOS debug bundle passed signature verification. Preview
+parity was checked with automated egui paint and input tests.
+
+## Catalogs in all views
+
+On Apple Silicon macOS, the egui input tests opened Effects, Components,
+and Chords from each view. They checked toolbar and View menu availability,
+the order of Effects, Instrument components, and Chords in both places,
+the shared catalog slot, and the catalog choice after switching views.
+Clicking a folder or entry and pressing Enter in a disabled catalog left
+its folders, selection, and project unchanged. The view-panel suite passed
+20 tests. Native menu and pointer checks were outside this run.
+
+Formatting and strict workspace Clippy passed. The local macOS debug app
+passed signature verification. Both workspace profiles passed with the
+documented native Audio Unit registration tests excluded.
+
+```sh
+cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
 
 ## Loop selection during playback
 

@@ -340,7 +340,7 @@ impl DawUi {
                 self.lower_editor_visible()
                     && (self.midi_editor.audition_enabled || self.chords.audition.direct)
             } else {
-                self.chords_visible()
+                ViewPanel::Chords.catalog_interactive_in(self.view_mode) && self.chords_visible()
             }
             && ctx.input(|i| i.focused && !i.key_pressed(egui::Key::Escape))
             && self.edit_environment_available_with_job(self.chords.audition.allow_note_commit)

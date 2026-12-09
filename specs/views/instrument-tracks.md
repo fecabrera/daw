@@ -37,8 +37,8 @@ in Timeline and Instrument.
 
 ## Acceptance
 
-Verify that the left toolbar shows both catalog buttons and that opening
-a catalog preserves the full track column. Check the divider at the toolbar
+Verify that the left toolbar shows all four panel buttons and that opening
+a panel preserves the full track column. Check the divider at the toolbar
 boundary and that selecting a track targets its effects in the same frame.
 See the [validation history](../validation/README.md) for executed checks.
 

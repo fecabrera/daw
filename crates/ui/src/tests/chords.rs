@@ -604,5 +604,6 @@ fn editor_chords_share_catalog_actions_target_and_overview_drag_clock() {
     assert!(!app.chords_visible() && app.effects_catalog_visible());
     app.set_view_mode(ViewMode::Mixer, &ctx);
     frame(&mut app, &ctx, vec![]);
-    assert!(!app.chords.bounds.toggle.is_positive());
+    assert!(app.chords.bounds.toggle.is_positive());
+    assert!(!app.chords_visible());
 }
