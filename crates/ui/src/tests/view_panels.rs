@@ -450,24 +450,26 @@ fn panel_menu_availability_and_checks_follow_the_current_view() {
     for (view, enabled) in [
         (
             ViewMode::Timeline,
-            [false, true, true, true, true, true, true, true, true, true],
+            [
+                false, true, true, true, true, true, true, true, true, true, true,
+            ],
         ),
         (
             ViewMode::Instrument,
             [
-                false, true, true, true, false, true, true, false, false, false,
+                false, true, true, true, true, false, true, true, false, false, false,
             ],
         ),
         (
             ViewMode::Edit,
             [
-                true, true, false, true, false, false, true, false, false, false,
+                true, true, false, true, true, false, false, true, false, false, false,
             ],
         ),
         (
             ViewMode::Mixer,
             [
-                false, true, true, true, false, false, true, false, true, true,
+                false, true, true, true, true, false, false, true, false, true, true,
             ],
         ),
     ] {
@@ -522,11 +524,13 @@ fn catalogs_open_in_every_view_and_unsupported_contents_ignore_input() {
             app.effects_bounds.library_toggle.bottom() < app.instrument_catalog_bounds.toggle.top()
         );
         assert!(app.instrument_catalog_bounds.toggle.bottom() < app.chords.bounds.toggle.top());
+        assert!(app.chords.bounds.toggle.bottom() < app.sources_toggle_bounds.top());
         let menu = menu_frame(&mut app, &ctx, vec![]);
         let effects = label(&menu, ViewPanel::EffectsCatalog.label());
         let components = label(&menu, ViewPanel::Components.label());
         let chords = label(&menu, ViewPanel::Chords.label());
-        assert!(effects.y < components.y && components.y < chords.y);
+        let sources = label(&menu, ViewPanel::Sources.label());
+        assert!(effects.y < components.y && components.y < chords.y && chords.y < sources.y);
         frame(&mut app, &ctx, vec![]);
         for panel in [
             ViewPanel::EffectsCatalog,
@@ -577,6 +581,362 @@ fn catalogs_open_in_every_view_and_unsupported_contents_ignore_input() {
     assert!(app.view_panel_selected(ViewPanel::Chords));
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
+}
+
+#[test]
+fn sources_panel_lists_current_project_entries_in_every_view() {
+    use super::instrument_catalog::click;
+
+    let (mut app, _) = fixture();
+    let mut unused = app.session.project.assets[0].clone();
+    unused.id = Id::new_v4();
+    unused.name = "Unused source".into();
+    app.session.project.assets.push(unused);
+    let midi = app.session.project.add_midi_track().unwrap();
+    app.session.project.add_midi_pattern(midi, 0).unwrap();
+    app.session.project.assets[2].name = "Embedded pattern".into();
+    let beat = app.session.project.add_beat_track().unwrap();
+    app.session.project.add_beat_pattern(beat, 0).unwrap();
+    app.session.project.assets[3].name = "Embedded beat".into();
+    app.session.project.assets.rotate_right(1);
+    let before = app.session.project.clone();
+    let ctx = context();
+    let entries = [
+        "Missing",
+        "Unused source",
+        "Embedded pattern",
+        "Embedded beat",
+    ];
+    let folders = ["Audio", "MIDI", "Beats"];
+    let catalog_rows = |app: &mut DawUi| {
+        frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 800.0))
+            .into_iter()
+            .filter_map(|shape| {
+                let egui::Shape::Text(text) = shape.shape else {
+                    return None;
+                };
+                // Only inspect catalog text, in the column immediately after the left rail.
+                if text.pos.x >= timeline_toolbar::WIDTH + TRACK_WIDTH {
+                    return None;
+                }
+                folders
+                    .into_iter()
+                    .chain(entries)
+                    .find(|name| *name == text.galley.text())
+                    .map(|name| (name, text.pos + text.galley.size() / 2.0))
+            })
+            .collect::<Vec<_>>()
+    };
+    let toggle_folder = |app: &mut DawUi, name| {
+        let point = catalog_rows(app)
+            .into_iter()
+            .find(|row| row.0 == name)
+            .unwrap()
+            .1;
+        click(app, &ctx, point, false);
+    };
+
+    for view in ViewMode::ALL {
+        app.set_view_mode(view, &ctx);
+        assert!(catalog_rows(&mut app).is_empty());
+        assert!(!app.view_panel_selected(ViewPanel::Sources));
+        let toggle = app.sources_toggle_bounds.center();
+        click(&mut app, &ctx, toggle, false);
+        assert!(app.view_panel_selected(ViewPanel::Sources));
+        assert!(!app.view_panel_selected(ViewPanel::EffectsCatalog));
+        assert!(!app.view_panel_selected(ViewPanel::Components));
+        assert!(!app.view_panel_selected(ViewPanel::Chords));
+        if view == ViewMode::Timeline {
+            assert_eq!(
+                catalog_rows(&mut app)
+                    .iter()
+                    .map(|row| row.0)
+                    .collect::<Vec<_>>(),
+                folders
+            );
+            for name in folders {
+                toggle_folder(&mut app, name);
+            }
+        }
+        assert_eq!(
+            catalog_rows(&mut app)
+                .iter()
+                .map(|row| row.0)
+                .collect::<Vec<_>>(),
+            [
+                "Audio",
+                "Missing",
+                "Unused source",
+                "MIDI",
+                "Embedded pattern",
+                "Beats",
+                "Embedded beat"
+            ]
+        );
+    }
+    app.set_view_mode(ViewMode::Timeline, &ctx);
+    assert!(app.view_panel_selected(ViewPanel::Sources));
+    toggle_folder(&mut app, "MIDI");
+    let rows = catalog_rows(&mut app);
+    assert!(!rows.iter().any(|row| row.0 == "Embedded pattern"));
+    assert!(rows.iter().any(|row| row.0 == "Embedded beat"));
+    toggle_folder(&mut app, "MIDI");
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+
+    app.session.project.assets.remove(2);
+    assert_eq!(
+        catalog_rows(&mut app)
+            .iter()
+            .map(|row| row.0)
+            .collect::<Vec<_>>(),
+        [
+            "Audio",
+            "Missing",
+            "MIDI",
+            "Embedded pattern",
+            "Beats",
+            "Embedded beat"
+        ]
+    );
+    app.toggle_view_panel(ViewPanel::Chords, &ctx);
+    assert!(!app.view_panel_selected(ViewPanel::Sources));
+    assert!(catalog_rows(&mut app).is_empty());
+}
+
+#[test]
+fn selected_audio_sources_drop_as_one_undoable_edit() {
+    use super::instrument_catalog::{click, key};
+
+    let (mut app, audio) = fixture();
+    let midi = app.session.project.add_midi_track().unwrap();
+    let first = app.session.project.assets[0].id;
+    let mut second = app.session.project.assets[0].clone();
+    second.id = Id::new_v4();
+    second.name = "Additional audio".into();
+    let second_id = second.id;
+    app.session.project.assets.push(second);
+    let (ctx, before) = open_sources_for_drop(&mut app);
+    let folder = source_row(&mut app, &ctx, "Audio");
+    click(&mut app, &ctx, folder, false);
+    let first_row = source_row(&mut app, &ctx, "Missing");
+    let second_row = source_row(&mut app, &ctx, "Additional audio");
+    click(&mut app, &ctx, first_row, false);
+    click(&mut app, &ctx, second_row, true);
+
+    let invalid = app.lane_bounds[&midi].center();
+    source_drag_to(&mut app, &ctx, first_row, invalid);
+    assert!(app.clip_catalog_drag_active());
+    assert_eq!(app.session.project, before);
+    frame(&mut app, &ctx, vec![button(invalid, false)]);
+    assert_eq!(app.session.project, before);
+
+    let target = app.lane_bounds[&audio].min + Vec2::new(app.zoom * 0.5, 25.0);
+    source_drag_to(&mut app, &ctx, first_row, target);
+    key(&mut app, &ctx, egui::Key::Escape, false, false);
+    frame(&mut app, &ctx, vec![button(target, false)]);
+    assert_eq!(app.session.project, before);
+    click(&mut app, &ctx, first_row, false);
+    click(&mut app, &ctx, second_row, true);
+    source_drag_to(&mut app, &ctx, first_row, target);
+    let viewport_left = app.timeline_bounds.left();
+    let preview = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 900.0));
+    assert!(preview.iter().any(|shape| {
+        matches!(&shape.shape, egui::Shape::Text(text)
+            if text.galley.text() == "Missing" && text.pos.x >= viewport_left)
+    }));
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+    frame(&mut app, &ctx, vec![button(target, false)]);
+    wait_for_save(&mut app);
+    let after = app.session.project.clone();
+    assert_eq!(after.assets, before.assets);
+    let clips: Vec<_> = after.tracks[0]
+        .clips
+        .iter()
+        .filter(|clip| app.selected_clips.contains(&clip.id))
+        .collect();
+    assert_eq!(
+        clips.iter().map(|clip| clip.asset_id).collect::<Vec<_>>(),
+        [first, second_id]
+    );
+    assert_eq!(clips[0].end(), clips[1].start_frame);
+    assert_eq!(after.tracks[0].clips[0].end(), clips[0].start_frame);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane() {
+    use super::instrument_catalog::click;
+
+    let mut app = DawUi::default();
+    let track = app.session.project.add_midi_track().unwrap();
+    app.session.project.add_midi_pattern(track, 0).unwrap();
+    let reference = app.session.project.add_midi_track().unwrap();
+    app.session.project.add_midi_pattern(reference, 0).unwrap();
+    app.session.project.tracks[1].clips[0].name = "Reference clip".into();
+    let (ctx, before) = open_sources_for_drop(&mut app);
+    app.zoom = 250.0;
+    let folder = source_row(&mut app, &ctx, "MIDI");
+    click(&mut app, &ctx, folder, false);
+    let lane = app.lane_bounds[&track];
+    let new_lane_top = app.lane_bounds[&reference].bottom();
+    let target = Pos2::new(lane.left(), new_lane_top + 20.0);
+    let original = lane.min + Vec2::new(8.0, 8.0);
+    let reference_paint = |shapes: &[egui::epaint::ClippedShape]| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == "Reference clip" => Some((
+                    text.opacity_factor,
+                    text.fallback_color,
+                    text.override_text_color,
+                )),
+                _ => None,
+            })
+            .expect("Paint the other arranged clip")
+    };
+    let idle_reference = reference_paint(&frame_shapes(
+        &mut app,
+        &ctx,
+        vec![],
+        Vec2::new(1280.0, 900.0),
+    ));
+    let preview = |app: &mut DawUi, origin| {
+        let shapes = frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 900.0));
+        assert_eq!(
+            reference_paint(&shapes),
+            idle_reference,
+            "{origin} dimmed another clip"
+        );
+        let expected = Rect::from_min_size(
+            Pos2::new(lane.left(), new_lane_top),
+            Vec2::new(app.zoom * 0.5, app.track_row_height()),
+        );
+        assert!(
+            has_preview_outline(&shapes, expected, theme::accent(&ctx)),
+            "{origin} preview missing at {expected:?}"
+        );
+        shapes
+            .into_iter()
+            .find_map(|shape| match shape.shape {
+                egui::Shape::Text(text)
+                    if text.galley.text() == "MIDI pattern" && expected.contains(text.pos) =>
+                {
+                    Some((text.opacity_factor, shape.clip_rect))
+                }
+                _ => None,
+            })
+            .expect("Paint the pattern in the preview lane")
+    };
+    let row = source_row(&mut app, &ctx, "MIDI pattern");
+    source_drag_to(&mut app, &ctx, original, target + Vec2::new(8.0, 0.0));
+    let arranged = preview(&mut app, "Arranged clip");
+    super::instrument_catalog::key(&mut app, &ctx, egui::Key::Escape, false, false);
+    frame(&mut app, &ctx, vec![button(target, false)]);
+
+    source_drag_to(&mut app, &ctx, row, target);
+    assert_eq!(preview(&mut app, "Sources"), arranged);
+    assert_eq!(app.session.project, before);
+    frame(&mut app, &ctx, vec![button(target, false)]);
+    wait_for_save(&mut app);
+    assert_eq!(app.session.project.tracks.len(), 3);
+    let new_track = &app.session.project.tracks[2];
+    assert_eq!(new_track.kind, daw_core::TrackKind::Midi);
+    assert_eq!(new_track.clips[0].asset_id, before.assets[0].id);
+    assert_eq!(new_track.clips[0].start_frame, 0);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project, before);
+}
+
+#[test]
+fn pattern_sources_reuse_midi_and_beat_assets_on_compatible_tracks() {
+    use super::instrument_catalog::click;
+
+    let mut app = DawUi::default();
+    let midi = app.session.project.add_midi_track().unwrap();
+    app.session.project.add_midi_pattern(midi, 0).unwrap();
+    let beat = app.session.project.add_beat_track().unwrap();
+    app.session.project.add_beat_pattern(beat, 0).unwrap();
+    let other = app.session.project.add_beat_track().unwrap();
+    let (ctx, before) = open_sources_for_drop(&mut app);
+    for (folder, name, track, wrong_track, asset_index) in [
+        ("MIDI", "MIDI pattern", midi, beat, 0),
+        ("Beats", "Beat pattern", beat, other, 1),
+    ] {
+        let folder = source_row(&mut app, &ctx, folder);
+        click(&mut app, &ctx, folder, false);
+        let row = source_row(&mut app, &ctx, name);
+        let before_drop = app.session.project.clone();
+        let wrong = app.lane_bounds[&wrong_track].center();
+        source_drag_to(&mut app, &ctx, row, wrong);
+        frame(&mut app, &ctx, vec![button(wrong, false)]);
+        assert_eq!(app.session.project, before_drop);
+        let target = app.lane_bounds[&track].center();
+        source_drag_to(&mut app, &ctx, row, target);
+        assert!(app.clip_catalog_drag_active(), "Drag {name} from {row:?}");
+        assert_eq!(
+            app.clip_drop_track(target, app.timeline_bounds)
+                .map(|track| track.id),
+            Some(track),
+            "Target for {name} at {target:?} in {:?}",
+            app.timeline_bounds
+        );
+        frame(&mut app, &ctx, vec![button(target, false)]);
+        wait_for_save(&mut app);
+        let placed = app
+            .session
+            .project
+            .tracks
+            .iter()
+            .find(|entry| entry.id == track)
+            .unwrap()
+            .clips
+            .iter()
+            .find(|clip| Some(clip.id) == app.selected_clip)
+            .unwrap_or_else(|| panic!("{name} placement failed: {:?}", app.error));
+        assert_eq!(placed.asset_id, before.assets[asset_index].id);
+        assert_eq!(app.session.project.assets, before.assets);
+    }
+}
+
+fn open_sources_for_drop(app: &mut DawUi) -> (egui::Context, daw_core::Project) {
+    let ctx = context();
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("test-frame-size"), Vec2::new(1280.0, 900.0))
+    });
+    app.zoom = 36.0;
+    app.set_effects_lane_visible(false);
+    let before = app.session.project.clone();
+    frame(app, &ctx, vec![]);
+    app.toggle_view_panel(ViewPanel::Sources, &ctx);
+    frame(app, &ctx, vec![]);
+    (ctx, before)
+}
+
+fn source_row(app: &mut DawUi, ctx: &egui::Context, name: &str) -> Pos2 {
+    frame_shapes(app, ctx, vec![], Vec2::new(1280.0, 900.0))
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text.pos.x < timeline_toolbar::WIDTH + TRACK_WIDTH
+                    && text.galley.text() == name =>
+            {
+                Some(text.pos + text.galley.size() / 2.0)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing Sources row {name}"))
+}
+
+fn source_drag_to(app: &mut DawUi, ctx: &egui::Context, row: Pos2, target: Pos2) {
+    frame(
+        app,
+        ctx,
+        vec![egui::Event::PointerMoved(row), button(row, true)],
+    );
+    frame(app, ctx, vec![egui::Event::PointerMoved(target)]);
 }
 
 #[test]

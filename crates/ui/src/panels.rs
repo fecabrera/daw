@@ -263,6 +263,17 @@ impl ControlPanel {
         .inner
     }
 
+    pub(super) fn catalog_scroll_area(
+        &self,
+        title: &str,
+        bounds: Rect,
+        header: Rect,
+    ) -> egui::ScrollArea {
+        egui::ScrollArea::vertical()
+            .id_salt(("catalog-rows", title))
+            .max_height((bounds.bottom() - header.bottom()).max(0.0))
+    }
+
     /// Inset form contents from the panel edges. Form rows retain their own height;
     /// catalog lists use `catalog_body` and the shared menu spacing instead.
     pub(super) fn padded_body<R>(

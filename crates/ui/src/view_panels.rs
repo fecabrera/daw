@@ -8,6 +8,7 @@ pub enum ViewPanel {
     Components,
     EffectsCatalog,
     Chords,
+    Sources,
     ClipSettings,
     TrackMixer,
     EffectsLane,
@@ -17,12 +18,13 @@ pub enum ViewPanel {
 }
 
 impl ViewPanel {
-    pub const ALL: [Self; 9 + cfg!(test) as usize] = [
+    pub const ALL: [Self; 10 + cfg!(test) as usize] = [
         #[cfg(test)]
         Self::Tracks,
         Self::EffectsCatalog,
         Self::Components,
         Self::Chords,
+        Self::Sources,
         Self::ClipSettings,
         Self::TrackMixer,
         Self::EffectsLane,
@@ -38,6 +40,7 @@ impl ViewPanel {
             Self::Components => "Components",
             Self::EffectsCatalog => "Effects Catalog",
             Self::Chords => "Chords",
+            Self::Sources => "Sources",
             Self::ClipSettings => "Clip Settings",
             Self::TrackMixer => "Track Mixer",
             Self::EffectsLane => "Effects Lane",
@@ -52,7 +55,7 @@ impl ViewPanel {
             #[cfg(test)]
             Self::Tracks => view == ViewMode::Instrument || view.has_track_overview(),
             Self::Components => !view.has_track_overview(),
-            Self::EffectsCatalog | Self::Chords | Self::EffectsLane => true,
+            Self::EffectsCatalog | Self::Chords | Self::Sources | Self::EffectsLane => true,
             Self::ClipSettings | Self::EditorPane => view == ViewMode::Timeline,
             Self::TrackMixer => matches!(view, ViewMode::Timeline | ViewMode::Instrument),
             Self::Returns | Self::Master => matches!(view, ViewMode::Timeline | ViewMode::Mixer),
@@ -96,6 +99,7 @@ impl DawUi {
                 ViewPanel::Components => self.components_visible(),
                 ViewPanel::EffectsCatalog => self.effects_catalog_visible(),
                 ViewPanel::Chords => self.chords_visible(),
+                ViewPanel::Sources => self.sources_visible(),
                 ViewPanel::ClipSettings => self.clip_settings_visible,
                 ViewPanel::TrackMixer if self.view_mode == ViewMode::Instrument => {
                     self.instrument_track_mixer_visible
@@ -129,9 +133,13 @@ impl DawUi {
                     self.effects_catalog.clear();
                     self.set_chords_visible(false);
                     self.chords.catalog.clear();
+                    self.set_sources_visible(false);
                 }
             }
-            ViewPanel::Chords | ViewPanel::EffectsCatalog | ViewPanel::Components => {
+            ViewPanel::Chords
+            | ViewPanel::EffectsCatalog
+            | ViewPanel::Components
+            | ViewPanel::Sources => {
                 let open = !self.view_panel_selected(panel);
                 if open {
                     #[cfg(test)]
@@ -140,6 +148,7 @@ impl DawUi {
                 self.set_effects_catalog_visible(open && panel == ViewPanel::EffectsCatalog);
                 self.set_components_visible(open && panel == ViewPanel::Components);
                 self.set_chords_visible(open && panel == ViewPanel::Chords);
+                self.set_sources_visible(open && panel == ViewPanel::Sources);
                 self.effects_catalog.clear();
                 self.instrument_catalog.clear();
                 self.chords.catalog.clear();

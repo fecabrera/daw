@@ -56,6 +56,7 @@ mod regular_save;
 mod separation_models;
 mod source_cleanup;
 mod source_tempo;
+mod sources_panel;
 pub use history::HistoryAction;
 mod granulizer_panel;
 mod noise_panel;
@@ -214,6 +215,23 @@ fn placement_start(
             project.musical_clock().expect("validated timing"),
         ))
         .snap_range(start, length, anchors)
+}
+
+fn paint_clip_drag_ghost(
+    painter: &egui::Painter,
+    block: Rect,
+    valid: bool,
+    content: impl FnOnce(&egui::Painter),
+) {
+    let mut ghost = painter.clone();
+    ghost.multiply_opacity(0.75);
+    content(&ghost);
+    let color = if valid {
+        theme::accent(painter.ctx())
+    } else {
+        theme::palette(painter.ctx()).error
+    };
+    painter.rect_stroke(block, 2.0, Stroke::new(2.0, color), StrokeKind::Inside);
 }
 
 const NUMERIC_WIDTH: f32 = 36.0;
@@ -911,7 +929,7 @@ enum PreparedClipSource<'a> {
     Midi(&'a daw_core::MidiPattern),
     Beat(&'a daw_core::BeatPatternSource),
 }
-struct FileDropTarget {
+struct TimelineDropTarget {
     track: Option<Id>,
     start: u64,
     raw_start: u64,
@@ -973,6 +991,12 @@ pub struct DawUi {
     timeline_catalog_visible: bool,
     timeline_components_visible: bool,
     instrument_chords_visible: bool,
+    timeline_sources_visible: bool,
+    instrument_sources_visible: bool,
+    sources_folders_open: [bool; 3],
+    sources_catalog: sources_panel::SourcesCatalog,
+    #[cfg(test)]
+    sources_toggle_bounds: Rect,
     instrument_effects_catalog_visible: bool,
     #[cfg(test)]
     editor_effects: effects_panel::Visibility,
@@ -1047,7 +1071,7 @@ pub struct DawUi {
     portion: Option<portion::ClipPortion>,
     portion_drag: Option<portion::PortionDrag>,
     file_hover: Option<file_drop::FileHover>,
-    file_drop_target: Option<FileDropTarget>,
+    file_drop_target: Option<TimelineDropTarget>,
     beat_sample_drop: Option<Id>,
     loop_drag: Option<LoopDrag>,
     lane_bounds: HashMap<Id, Rect>,
@@ -1148,6 +1172,12 @@ impl Default for DawUi {
             timeline_catalog_visible: true,
             timeline_components_visible: false,
             instrument_chords_visible: false,
+            timeline_sources_visible: false,
+            instrument_sources_visible: false,
+            sources_folders_open: [false; 3],
+            sources_catalog: Default::default(),
+            #[cfg(test)]
+            sources_toggle_bounds: Rect::NOTHING,
             instrument_effects_catalog_visible: false,
             #[cfg(test)]
             editor_effects: Default::default(),
@@ -2719,6 +2749,7 @@ impl DawUi {
         );
         self.strip_dragging = strip_reorder::drag_active(ui.ctx());
         self.update_chord_drag(ui);
+        self.update_source_drag(ui);
         self.cancel_unavailable_effect_drag(ui);
         self.cancel_unavailable_component_drag(ui);
         if !source_operation
@@ -3445,7 +3476,7 @@ impl DawUi {
                 || (!self.beat_dragging()
                     && !self.unit_drag_active()
                     && !self.has_library_drag()
-                    && !self.chord_drag_active()
+                    && !self.clip_catalog_drag_active()
                     && self.drag.is_none()
                     && !(if allow_selection {
                         self.midi_editor.editing_note()
@@ -4082,6 +4113,7 @@ impl DawUi {
                     .available_in(self.view_mode)
                     .then_some(self.components_visible()),
                 chords: self.chords_visible(),
+                sources: self.sources_visible(),
             },
             self.effects_lane_visible(),
             (self.view_mode == ViewMode::Timeline).then_some(self.timeline_editor_visible()),
@@ -4094,6 +4126,7 @@ impl DawUi {
                 toggles.tracks.as_ref().is_some_and(|r| r.clicked()),
             ),
             (ViewPanel::Chords, toggles.chords.clicked()),
+            (ViewPanel::Sources, toggles.sources.clicked()),
             (ViewPanel::EffectsCatalog, toggles.library.clicked()),
             (
                 ViewPanel::Components,
@@ -4112,6 +4145,7 @@ impl DawUi {
         #[cfg(test)]
         {
             self.chords.bounds.toggle = toggles.chords.rect;
+            self.sources_toggle_bounds = toggles.sources.rect;
             self.chords.bounds.filter = Rect::NOTHING;
             self.chords.bounds.folders.clear();
             self.chords.bounds.entries.clear();
@@ -4322,9 +4356,11 @@ impl DawUi {
             self.finish_clip_drag(ui);
         }
         self.update_portion(ui);
-        self.paint_drag_preview(ui, tracks.inner_rect.intersect(timeline_rect));
-        self.paint_recording_preview(ui, tracks.inner_rect.intersect(timeline_rect));
-        self.paint_file_hover(ui, tracks.inner_rect.intersect(timeline_rect));
+        let clip_viewport = tracks.inner_rect.intersect(timeline_rect);
+        self.paint_drag_preview(ui, clip_viewport);
+        self.finish_source_drag(ui, clip_viewport);
+        self.paint_recording_preview(ui, clip_viewport);
+        self.paint_file_hover(ui, clip_viewport);
         // Keep the horizontal separator continuous across the gap.
         painter.hline(
             bounds.x_range(),
@@ -5862,7 +5898,7 @@ impl DawUi {
         }
         let new_tracks = self.timeline_bounds.contains(pointer)
             && self
-                .file_target(pointer, self.timeline_bounds, true)
+                .timeline_drop_target(pointer, self.timeline_bounds, true)
                 .is_some_and(|target| target.track.is_none());
         let track_delta = if self.view_mode.has_track_overview() || self.content_clip_drag {
             0
@@ -6231,57 +6267,6 @@ impl DawUi {
                 })
             })
     }
-    fn file_target(
-        &self,
-        pointer: Pos2,
-        viewport: Rect,
-        unsnapped: bool,
-    ) -> Option<FileDropTarget> {
-        if !placement::drop_bounds(viewport).contains(pointer) || self.timeline_beat_row_at(pointer)
-        {
-            return None;
-        }
-        // Track controls always target frame zero, even when the timeline is scrolled.
-        let start = if pointer.x < viewport.left() {
-            0
-        } else {
-            self.session.project.frames(
-                (self.scroll + f64::from((pointer.x - viewport.left()) / self.zoom)).max(0.0),
-            )
-        };
-        let snap_zoom = (!unsnapped && pointer.x >= viewport.left()).then_some(self.zoom);
-        if let Some(track) = self.clip_drop_track(pointer, viewport) {
-            if track.kind != daw_core::TrackKind::Audio {
-                return None;
-            }
-            return Some(FileDropTarget {
-                track: Some(track.id),
-                start,
-                raw_start: start,
-                snap_zoom,
-                lane: self.lane_bounds[&track.id],
-            });
-        }
-        let top = self
-            .lane_bounds
-            .values()
-            .map(Rect::bottom)
-            .chain(self.timeline_beat_bottom())
-            .fold(viewport.top(), f32::max);
-        if pointer.y < top || top >= viewport.bottom() {
-            return None;
-        }
-        Some(FileDropTarget {
-            track: None,
-            start,
-            raw_start: start,
-            snap_zoom,
-            lane: Rect::from_min_size(
-                Pos2::new(viewport.left(), top),
-                Vec2::new(viewport.width(), self.track_row_height()),
-            ),
-        })
-    }
     fn paint_file_hover(&mut self, ui: &egui::Ui, viewport: Rect) {
         if !ui.is_enabled()
             || !self.file_action_enabled(FileAction::Import)
@@ -6359,8 +6344,6 @@ impl DawUi {
         self.paint_preview_clips(ui, viewport, &neighbors);
         let block = self.clip_block(target.lane, &clip, target.start);
         let painter = ui.painter_at(viewport.intersect(target.lane));
-        let mut ghost = painter.clone();
-        ghost.multiply_opacity(0.75);
         let track_color = target
             .track
             .and_then(|id| {
@@ -6375,65 +6358,49 @@ impl DawUi {
                 |track| track.color,
             );
         let colors = theme::clip_colors(track_color, clip.color);
-        if let Some(audio) = audio {
-            self.paint_clip(
-                &ghost,
-                track_color,
-                block,
-                &clip,
-                false.into(),
-                Some(PreparedClipSource::Audio(audio)),
-            );
-        } else {
-            ghost.rect_filled(block, 2.0, colors.body);
-            let header =
-                Rect::from_min_max(block.min, Pos2::new(block.right(), block.top() + 22.0));
-            ghost.rect_filled(header, 2.0, colors.header);
-            let text = ghost.with_clip_rect(block);
-            text.text(
-                Pos2::new(header.left() + 7.0, header.center().y),
-                egui::Align2::LEFT_CENTER,
-                &clip.name,
-                egui::FontId::proportional(11.0),
-                colors.text,
-            );
-            text.text(
-                Pos2::new(block.center().x, block.top() + 44.0),
-                egui::Align2::CENTER_CENTER,
-                if hover.audio.is_some() {
-                    "Unsupported audio"
-                } else {
-                    "Loading waveform…"
-                },
-                egui::FontId::proportional(11.0),
-                colors.text,
-            );
-        }
-        painter.rect_stroke(
-            block,
-            2.0,
-            Stroke::new(
-                2.0,
-                if valid {
-                    theme::accent(ui.ctx())
-                } else {
-                    theme::palette(ui.ctx()).error
-                },
-            ),
-            StrokeKind::Inside,
-        );
+        paint_clip_drag_ghost(&painter, block, valid, |ghost| {
+            if let Some(audio) = audio {
+                self.paint_clip(
+                    ghost,
+                    track_color,
+                    block,
+                    &clip,
+                    false.into(),
+                    Some(PreparedClipSource::Audio(audio)),
+                );
+            } else {
+                ghost.rect_filled(block, 2.0, colors.body);
+                let header =
+                    Rect::from_min_max(block.min, Pos2::new(block.right(), block.top() + 22.0));
+                ghost.rect_filled(header, 2.0, colors.header);
+                let text = ghost.with_clip_rect(block);
+                text.text(
+                    Pos2::new(header.left() + 7.0, header.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    &clip.name,
+                    egui::FontId::proportional(11.0),
+                    colors.text,
+                );
+                text.text(
+                    Pos2::new(block.center().x, block.top() + 44.0),
+                    egui::Align2::CENTER_CENTER,
+                    if hover.audio.is_some() {
+                        "Unsupported audio"
+                    } else {
+                        "Loading waveform…"
+                    },
+                    egui::FontId::proportional(11.0),
+                    colors.text,
+                );
+            }
+        });
         self.file_drop_target = Some(target);
     }
     fn preview_lane(&self, preview: &ClipPreview) -> Option<Rect> {
         if preview.track_index < self.session.project.tracks.len() {
             return self.lane_bounds.get(&preview.track).copied();
         }
-        let top = self
-            .lane_bounds
-            .values()
-            .map(Rect::bottom)
-            .chain(self.timeline_beat_bottom())
-            .fold(self.timeline_bounds.top(), f32::max);
+        let top = self.timeline_new_lane_top(self.timeline_bounds);
         Some(Rect::from_min_size(
             Pos2::new(
                 self.timeline_bounds.left(),
@@ -6475,14 +6442,17 @@ impl DawUi {
         } else {
             0
         };
-        if (drag.mode.resize_edge().is_some()
+        let mask_neighbors = (drag.mode.resize_edge().is_some()
             || drag.mode.stretch_edge().is_some()
             || drag.mode == ClipDragMode::Move)
-            && previews.iter().all(|preview| preview.valid)
-        {
-            self.mask_neighbor_previews(ui, viewport, &previews[incoming_count..]);
-        }
-        self.paint_preview_clips_from_project(ui, viewport, &previews, preview_project.as_ref());
+            && previews.iter().all(|preview| preview.valid);
+        self.paint_placement_preview(
+            ui,
+            viewport,
+            &previews,
+            preview_project.as_ref(),
+            mask_neighbors.then_some(incoming_count),
+        );
         ui.ctx().set_cursor_icon(
             if drag.mode == ClipDragMode::Move
                 && (previews.is_empty() || previews.iter().any(|preview| !preview.valid))
@@ -6496,6 +6466,20 @@ impl DawUi {
                 egui::CursorIcon::ResizeHorizontal
             },
         );
+    }
+
+    fn paint_placement_preview(
+        &self,
+        ui: &egui::Ui,
+        viewport: Rect,
+        previews: &[ClipPreview],
+        project: Option<&daw_core::Project>,
+        neighbor_start: Option<usize>,
+    ) {
+        if let Some(start) = neighbor_start {
+            self.mask_neighbor_previews(ui, viewport, &previews[start..]);
+        }
+        self.paint_preview_clips_from_project(ui, viewport, previews, project);
     }
     fn paint_preview_clips(&self, ui: &egui::Ui, viewport: Rect, previews: &[ClipPreview]) {
         self.paint_preview_clips_from_project(ui, viewport, previews, None);
@@ -6530,8 +6514,6 @@ impl DawUi {
                 viewport
             };
             let painter = ui.painter_at(viewport.intersect(lane));
-            let mut ghost = painter.clone();
-            ghost.multiply_opacity(0.75);
             let source = project
                 .and_then(|p| p.assets.iter().find(|a| a.id == preview.clip.asset_id))
                 .and_then(|asset| {
@@ -6541,27 +6523,16 @@ impl DawUi {
                         .map(PreparedClipSource::Midi)
                         .or_else(|| asset.beat_pattern.as_ref().map(PreparedClipSource::Beat))
                 });
-            self.paint_clip(
-                &ghost,
-                track_color,
-                block,
-                &preview.clip,
-                false.into(),
-                source,
-            );
-            painter.rect_stroke(
-                block,
-                2.0,
-                Stroke::new(
-                    2.0,
-                    if preview.valid {
-                        theme::accent(ui.ctx())
-                    } else {
-                        theme::palette(ui.ctx()).error
-                    },
-                ),
-                StrokeKind::Inside,
-            );
+            paint_clip_drag_ghost(&painter, block, preview.valid, |ghost| {
+                self.paint_clip(
+                    ghost,
+                    track_color,
+                    block,
+                    &preview.clip,
+                    false.into(),
+                    source,
+                );
+            });
         }
     }
     fn finish_clip_drag(&mut self, ui: &mut egui::Ui) {

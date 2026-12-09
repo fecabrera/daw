@@ -12,6 +12,7 @@ in-app menu sends the equivalent viewport command.
 | Effects Catalog | All |
 | Components | All |
 | Chords | All |
+| Sources | All |
 | Clip Settings | Timeline |
 | Track Mixer | Timeline, Instrument |
 | Effects Lane | All |
@@ -30,16 +31,33 @@ placeholders; menu availability matches the corresponding toolbar panel.
 The Effects Lane starts open and shares one visibility setting across Timeline,
 Instrument, and Mixer. In Timeline, the editor and Effects Lane share the
 lower slot. Opening one hides the other. Each view remembers its own
-catalog choice. In every view, the toolbar and View menu list Effects first,
-Instrument components second, and Chords third. The three catalogs share one
+left panel choice. In every view, the toolbar and View menu list Effects,
+Instrument components, Chords, and Sources in that order. They share one
 slot. Effects is interactive in all views, Components in Instrument, and
-Chords in Timeline. The toolbar and
-View menu can open or close the catalog in every view. Outside its supported
-view, the catalog body is disabled, including folders, filters, selection,
-shortcuts, scrolling, audition and drag. Instrument’s full Tracks panel is
+Chords in Timeline. The toolbar and View menu can open or close each panel
+in every view. Outside its supported view, the catalog body is disabled,
+including folders, filters, selection, shortcuts, scrolling, audition and
+drag. Instrument’s full Tracks panel is
 always visible. Its Components catalog still follows the selected instrument
 tab, and an open Components or Effects catalog still switches with the
 Instrument Effects tab.
+
+Sources uses the shared catalog list and row widgets. Its Audio, MIDI, and
+Beats folders start collapsed and remember their expansion across views.
+Each folder lists live project assets of that type in project order. Entries
+include unused assets and references to missing files. Select by asset ID.
+Plain click selects one source, and Shift-click toggles membership.
+
+In Timeline, dragging a selected row places its selection in project order.
+Dragging an unselected row places that source alone. Every source must fit
+the target track kind, and beat patterns must match the destination beat
+instrument. Preview full-source clips and overlap changes with the shared
+Timeline drop geometry and clip drag preview. The arrangement retains its
+normal clip colors. Empty space below the last track previews a new audio
+or MIDI track. Beat patterns use their owning track. Commit one undo step
+on release. The clips reference the
+existing assets. Reject incompatible targets and leave the project unchanged
+on cancellation. Instrument and Mixer support browsing and selection.
 
 ## Shared state and dispatch
 

@@ -394,16 +394,6 @@ impl DawUi {
         }
     }
     fn publish_chords(&mut self, candidate: Candidate) {
-        self.ensure_history();
-        if self.prepare_audio_edit(
-            &candidate.project,
-            Some((candidate.track, candidate.clips.clone())),
-        ) {
-            return;
-        }
-        self.session.project = candidate.project;
-        self.select_clip(candidate.clips[0], candidate.track, false);
-        self.selected_clips.extend(candidate.clips);
-        self.changed();
+        self.publish_catalog_clips(candidate.project, candidate.track, candidate.clips);
     }
 }

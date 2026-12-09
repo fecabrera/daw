@@ -32,6 +32,7 @@ pub(super) struct Buttons {
     pub lane: egui::Response,
     pub editor: Option<egui::Response>,
     pub chords: egui::Response,
+    pub sources: egui::Response,
 }
 
 pub(super) struct Catalogs {
@@ -40,6 +41,7 @@ pub(super) struct Catalogs {
     pub effects: bool,
     pub components: Option<bool>,
     pub chords: bool,
+    pub sources: bool,
 }
 
 pub(super) fn show(
@@ -116,6 +118,15 @@ pub(super) fn show(
             icons::Lucide::Piano,
             "Show chords catalog",
             catalogs.chords,
+            guard,
+        ),
+        sources: toggle_at(
+            &mut rail,
+            catalog_top + Vec2::new(0.0, (chords_row + 1.0) * step),
+            "sources",
+            icons::Lucide::FolderOpen,
+            "Show project sources",
+            catalogs.sources,
             guard,
         ),
         lane: toggle_at(

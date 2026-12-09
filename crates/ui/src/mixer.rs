@@ -171,6 +171,7 @@ impl DawUi {
         self.effects_catalog.clear();
         self.instrument_catalog.clear();
         self.chords.catalog.clear();
+        self.sources_catalog.clear();
         self.selected_effects.clear();
         self.midi_editor.cancel();
         self.instrument_ui.cancel();

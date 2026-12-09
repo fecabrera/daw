@@ -210,6 +210,7 @@ pub(super) struct Visibility {
     pub catalog: bool,
     pub chords: bool,
     pub components: bool,
+    pub sources: bool,
 }
 
 impl DawUi {
@@ -368,7 +369,7 @@ impl DawUi {
             && self.track_name_edit.is_none()
             && self.tempo_edit.is_none()
             && (!check_drag
-                || (!self.chord_drag_active()
+                || (!self.clip_catalog_drag_active()
                     && self.drag.is_none()
                     && self.track_drag.is_none()
                     && !self.midi_editor.dragging()
@@ -459,10 +460,13 @@ impl DawUi {
             self.view_mode == ViewMode::Timeline && self.clip_settings_visible;
         let components_visible = self.components_visible();
         let chords_visible = self.chords_visible();
+        let sources_visible = self.sources_visible();
         #[cfg(test)]
         let tracks_visible = self.tracks_panel_visible();
-        let catalog_visible =
-            self.effects_catalog_visible() || components_visible || chords_visible;
+        let catalog_visible = self.effects_catalog_visible()
+            || components_visible
+            || chords_visible
+            || sources_visible;
         #[cfg(test)]
         let catalog_visible = catalog_visible || tracks_visible;
         if !clip_settings_visible && !self.lower_editor_visible() {
@@ -511,7 +515,9 @@ impl DawUi {
                             self.project_tracks_panel(ui, library, catalog_rect, allowed);
                             return;
                         }
-                        if chords_visible {
+                        if sources_visible {
+                            self.sources_panel(ui, library, catalog_rect, allowed);
+                        } else if chords_visible {
                             if !ViewPanel::Chords.catalog_interactive_in(self.view_mode) {
                                 ui.disable();
                             }

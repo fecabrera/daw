@@ -25,6 +25,75 @@ impl DawUi {
         })
     }
 
+    pub(super) fn timeline_drop_target(
+        &self,
+        pointer: Pos2,
+        viewport: Rect,
+        unsnapped: bool,
+    ) -> Option<TimelineDropTarget> {
+        if !drop_bounds(viewport).contains(pointer) || self.timeline_beat_row_at(pointer) {
+            return None;
+        }
+        // Track controls always target frame zero, even when the timeline is scrolled.
+        let start = if pointer.x < viewport.left() {
+            0
+        } else {
+            self.session.project.frames(
+                (self.scroll + f64::from((pointer.x - viewport.left()) / self.zoom)).max(0.0),
+            )
+        };
+        let snap_zoom = (!unsnapped && pointer.x >= viewport.left()).then_some(self.zoom);
+        if let Some(track) = self.clip_drop_track(pointer, viewport) {
+            return Some(TimelineDropTarget {
+                track: Some(track.id),
+                start,
+                raw_start: start,
+                snap_zoom,
+                lane: self.lane_bounds[&track.id],
+            });
+        }
+        let top = self.timeline_new_lane_top(viewport);
+        if pointer.y < top || top >= viewport.bottom() {
+            return None;
+        }
+        Some(TimelineDropTarget {
+            track: None,
+            start,
+            raw_start: start,
+            snap_zoom,
+            lane: Rect::from_min_size(
+                Pos2::new(viewport.left(), top),
+                Vec2::new(viewport.width(), self.track_row_height()),
+            ),
+        })
+    }
+
+    pub(super) fn timeline_new_lane_top(&self, viewport: Rect) -> f32 {
+        self.lane_bounds
+            .values()
+            .map(Rect::bottom)
+            .chain(self.timeline_beat_bottom())
+            .fold(viewport.top(), f32::max)
+    }
+
+    pub(super) fn file_target(
+        &self,
+        pointer: Pos2,
+        viewport: Rect,
+        unsnapped: bool,
+    ) -> Option<TimelineDropTarget> {
+        self.timeline_drop_target(pointer, viewport, unsnapped)
+            .filter(|target| {
+                target.track.is_none_or(|id| {
+                    self.session
+                        .project
+                        .tracks
+                        .iter()
+                        .any(|track| track.id == id && track.kind == daw_core::TrackKind::Audio)
+                })
+            })
+    }
+
     pub(super) fn add_placement_track(
         &self,
         project: &mut daw_core::Project,
@@ -218,6 +287,22 @@ impl DawUi {
                 }
             }
         }
+    }
+
+    pub(super) fn publish_catalog_clips(
+        &mut self,
+        project: daw_core::Project,
+        track: Id,
+        clips: Vec<Id>,
+    ) {
+        self.ensure_history();
+        if self.prepare_audio_edit(&project, Some((track, clips.clone()))) {
+            return;
+        }
+        self.session.project = project;
+        self.select_clip(clips[0], track, false);
+        self.selected_clips.extend(clips);
+        self.changed();
     }
 
     pub(super) fn finish_clip_move(&mut self, drag: &Drag, mut previews: Vec<ClipPreview>) {
