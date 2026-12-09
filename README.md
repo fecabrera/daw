@@ -2,7 +2,7 @@
 
 A desktop digital audio workstation for macOS, Windows and Linux, written in Rust. It imports external WAV, MP3, AAC, and Opus sources, and shares its rendering engine with a headless command-line interface.
 
-![Timeline during playback with audio, beat and MIDI clips above two compressors](docs/assets/screenshots/timeline-playback.png)
+![Timeline during playback with beat, audio and MIDI clips above the Effects Lane](docs/assets/screenshots/timeline-playback.png)
 
 <p align="center">
 <a href="https://github.com/fecabrera/daw/commits/main/">
@@ -28,7 +28,7 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 **[Timeline effects](docs/views/timeline.md#add-effects)**
 
-![Timeline with the Effects browser open and two compressors in the Effects Lane](docs/assets/screenshots/timeline-effects.png)
+![Timeline with the Effects catalog open and a Saturator in the Effects Lane](docs/assets/screenshots/timeline-effects.png)
 
 **[Audio editor](docs/views/editor.md#audio-clips)**
 
@@ -36,21 +36,21 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 
 **[MIDI editor](docs/views/editor.md#create-and-edit-a-pattern)**
 
-![MIDI chord progression in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
+![MIDI notes for the pad track in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
 
 **[Beat editor](docs/views/beat-editor.md)**
 
-![Beat editor with four subtracks for kick, snare, closed hi-hat and open hi-hat](docs/assets/screenshots/beat-editor.png)
+![Beat editor with five drum subtracks and their step patterns](docs/assets/screenshots/beat-editor.png)
 
 **[Instrument](docs/views/instrument.md)**
 
-![Instrument overview showing the layer mixer and a Width macro](docs/assets/screenshots/instrument.png)
+![Instrument overview with three layer controls above the Effects Lane](docs/assets/screenshots/instrument.png)
 
-![Instrument layer with three oscillators, an amplitude envelope and Multiband EQ](docs/assets/screenshots/instrument-layer.png)
+![Instrument layer with oscillator, glide and modulation controls](docs/assets/screenshots/instrument-layer.png)
 
 **[Mixer](docs/views/mixer.md)**
 
-![Mixer during playback with expanded beat subtracks, the pinned Master strip, Ambient Reverb and Transient Shaper](docs/assets/screenshots/mixer.png)
+![Mixer during playback with expanded drum subtracks, active meters and the Master strip](docs/assets/screenshots/mixer.png)
 
 </details>
 
