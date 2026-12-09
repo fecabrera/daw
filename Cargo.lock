@@ -1558,7 +1558,7 @@ dependencies = [
 
 [[package]]
 name = "daw-cli"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "clap",
  "daw-core",
@@ -1657,7 +1657,7 @@ dependencies = [
 
 [[package]]
 name = "daw-desktop"
-version = "0.1.3"
+version = "0.1.4"
 dependencies = [
  "block2 0.6.2",
  "daw-core",
