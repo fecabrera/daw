@@ -549,10 +549,61 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         host.set_parameter(id, gain, 0.375)?;
         let state = host.save_state(id)?;
         host.remove(id)?;
-        let restored =
-            unsafe { host.load(&candidate, &effect.identity, 48000, 512, Some(&state)) }?;
-        assert_eq!(host.parameter_value(restored, gain)?, 0.375);
-        host.remove(restored)?;
+        let render_block = |processor: &mut NativeProcessor, output: &mut [[f32; 2]]| {
+            processor.process(
+                &[&input, &sidechain],
+                output,
+                &[],
+                NativeTransport {
+                    playing: true,
+                    ..Default::default()
+                },
+            )
+        };
+        for (already_running, pump_after_first_block) in
+            [(false, false), (false, true), (true, false)]
+        {
+            let restored =
+                unsafe { host.load(&candidate, &effect.identity, 48000, 512, Some(&state)) }?;
+            assert_eq!(host.parameter_value(restored, gain)?, 0.375);
+            let mut processor = host.take_processor(restored)?;
+            if already_running {
+                assert_eq!(
+                    render_block(&mut processor, &mut output),
+                    NativeProcessStatus::Processed
+                );
+            }
+            host.set_parameter(restored, gain, 0.625)?;
+            if pump_after_first_block {
+                assert_eq!(
+                    render_block(&mut processor, &mut output),
+                    NativeProcessStatus::Processed
+                );
+            }
+            let mut restart = false;
+            host.pump(|_, event| restart |= matches!(event, NativeNotification::Restart(_)));
+            assert!(!restart, "matching report requested reconfiguration");
+            assert_eq!(
+                render_block(&mut processor, &mut output),
+                NativeProcessStatus::Processed,
+                "a report matching the prepared configuration must keep the effect active"
+            );
+            assert_eq!(output[511], [0.3125; 2]);
+            if already_running {
+                host.set_parameter(restored, gain, 0.875)?;
+                host.pump(|_, event| restart |= matches!(event, NativeNotification::Restart(_)));
+                assert!(
+                    restart,
+                    "standalone latency change must request reconfiguration"
+                );
+                assert_eq!(
+                    render_block(&mut processor, &mut output),
+                    NativeProcessStatus::Suspended
+                );
+            }
+            drop(processor);
+            host.remove(restored)?;
+        }
     }
     drop(host);
     let mut registry = PluginRegistry::default();

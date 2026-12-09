@@ -3,14 +3,14 @@ use super::*;
 use daw_plugin_vst3::{
     Stream, class_id,
     sys::{
-        Class, ComWrapper,
+        Class, ComPtr, ComRef, ComWrapper,
         Steinberg::{Vst::*, *},
         com_scrape_types::Unknown,
     },
     write_text, write_utf16,
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ffi::c_void,
     io::{Read, Write},
     ptr,
@@ -22,6 +22,8 @@ struct Component {
     processor: Processor,
     mode: AtomicI32,
     stereo: AtomicBool,
+    handler: RefCell<Option<ComPtr<IComponentHandler>>>,
+    report_restored_configuration: Cell<bool>,
 }
 impl Class for Component {
     type Interfaces = (IComponent, IAudioProcessor, IEditController);
@@ -293,6 +295,7 @@ impl IAudioProcessorTrait for Component {
 }
 impl IEditControllerTrait for Component {
     unsafe fn setComponentState(&self, _: *mut IBStream) -> tresult {
+        self.report_restored_configuration.set(true);
         // A combined processor/controller already restored its state through
         // IComponent. Exercise hosts that incorrectly reject this SDK result.
         kNotImplemented
@@ -346,13 +349,31 @@ impl IEditControllerTrait for Component {
             return kInvalidArgument;
         }
         if !self.processor.instrument {
+            if let Some(handler) = self.handler.borrow().as_ref() {
+                // Some editors announce the restored settings together, while
+                // the latency and parameter layout already match the host.
+                let flags = if value == 0.875 {
+                    RestartFlags_::kLatencyChanged
+                } else if self.report_restored_configuration.replace(false) {
+                    RestartFlags_::kParamValuesChanged
+                        | RestartFlags_::kLatencyChanged
+                        | RestartFlags_::kParamTitlesChanged
+                } else {
+                    0
+                };
+                if flags != 0 {
+                    unsafe { handler.restartComponent(flags) };
+                }
+            }
             // The effect takes host edits through inputParameterChanges.
             return kResultFalse;
         }
         self.processor.set_gain(value * 2.0);
         kResultOk
     }
-    unsafe fn setComponentHandler(&self, _: *mut IComponentHandler) -> tresult {
+    unsafe fn setComponentHandler(&self, handler: *mut IComponentHandler) -> tresult {
+        *self.handler.borrow_mut() =
+            unsafe { ComRef::from_raw(handler) }.map(|handler| handler.to_com_ptr());
         kResultOk
     }
     unsafe fn createView(&self, _: FIDString) -> *mut IPlugView {
@@ -477,6 +498,8 @@ impl IPluginFactoryTrait for Factory {
             processor: Processor::new(class == INSTRUMENT),
             mode: AtomicI32::new(0),
             stereo: AtomicBool::new(false),
+            handler: RefCell::new(None),
+            report_restored_configuration: Cell::new(false),
         })
         .to_com_ptr::<IComponent>()
         .expect("declared fixture component");
