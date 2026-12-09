@@ -20,8 +20,12 @@ use daw_plugin_vst3::{
 use daw_unit_core::{HostedParameter, HostedParameterDomain};
 use std::{ffi::c_void, ptr};
 use stream::StateStream;
+const CONFIGURATION_REPORT: i32 = RestartFlags_::kParamValuesChanged
+    | RestartFlags_::kLatencyChanged
+    | RestartFlags_::kParamTitlesChanged;
 struct Bridge {
     shared: *const Shared,
+    configuration_report: AtomicBool,
     messages: messages::Pool,
     #[cfg(target_os = "linux")]
     run_loop: run_loop::RunLoop,
@@ -76,15 +80,11 @@ impl IComponentHandlerTrait for Bridge {
         kResultOk
     }
     unsafe fn restartComponent(&self, flags: i32) -> tresult {
-        if flags & 5 != 0 {
-            self.shared().values_changed.store(true, Ordering::Release);
-        }
-        // Parameter value rescans preserve the active processor and its voices.
-        let structural = flags as u32 & !4;
-        if structural != 0 {
-            self.shared()
-                .restart
-                .fetch_or(structural, Ordering::Release);
+        let shared = self.shared();
+        if flags == CONFIGURATION_REPORT && shared.parameters.get().is_some() {
+            self.configuration_report.store(true, Ordering::Release);
+        } else {
+            shared.restart.fetch_or(flags as u32, Ordering::Release);
         }
         kResultOk
     }
@@ -173,6 +173,7 @@ impl VstInstance {
             active: false,
             bridge: ComWrapper::new(Bridge {
                 shared,
+                configuration_report: AtomicBool::new(false),
                 messages: messages::Pool::new(),
                 #[cfg(target_os = "linux")]
                 run_loop: run_loop::RunLoop::new(),
@@ -531,6 +532,38 @@ impl VstInstance {
         if let Some(connections) = &self.connections {
             connections.main();
         }
+    }
+    pub fn reconcile_restart(&self, flags: u32, metadata: &NativeMetadata) -> (u32, bool) {
+        use RestartFlags_::*;
+
+        let shared = self.bridge.shared();
+        let mut flags = flags as i32;
+        let report = self
+            .bridge
+            .configuration_report
+            .swap(false, Ordering::AcqRel);
+        let mut unchanged_parameters = false;
+        if report || flags & kParamTitlesChanged != 0 {
+            shared.text_changed.store(true, Ordering::Release);
+            unchanged_parameters = self
+                .parameters()
+                .is_ok_and(|params| params == metadata.parameters);
+            if unchanged_parameters {
+                flags &= !kParamTitlesChanged;
+            }
+        }
+        // A combined report can arrive after audio starts. Keep separate
+        // latency requests even when they arrive in the same broker pass.
+        let matching_report = report
+            && unchanged_parameters
+            && unsafe { self.processor.getLatencySamples() } == metadata.latency_frames;
+        if report && !matching_report {
+            flags |= CONFIGURATION_REPORT;
+        }
+        if flags & (kParamValuesChanged | kReloadComponent) != 0 {
+            shared.values_changed.store(true, Ordering::Release);
+        }
+        ((flags & !kParamValuesChanged) as u32, matching_report)
     }
     pub unsafe fn open_editor(
         &mut self,

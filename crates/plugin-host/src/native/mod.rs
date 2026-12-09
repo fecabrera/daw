@@ -194,6 +194,8 @@ pub enum NativeParent {
 struct ParameterBase {
     id: u32,
     value: AtomicU64,
+    // Only the main-thread broker reads or updates the controller snapshot.
+    controller_value: Cell<f64>,
     telemetry: AtomicU64,
     read_only: bool,
     automatable: bool,
@@ -586,6 +588,7 @@ impl NativeHost {
                 backend.value(p.id).map(|value| ParameterBase {
                     id: p.id,
                     value: AtomicU64::new(value.to_bits()),
+                    controller_value: Cell::new(value),
                     telemetry: AtomicU64::new(f64::NAN.to_bits()),
                     read_only: p.read_only,
                     automatable: p.automatable,
@@ -885,7 +888,13 @@ impl NativeHost {
             if i.shared.fault.load(Ordering::Acquire) && !i.fault_reported.replace(true) {
                 notify(*id, NativeNotification::Fault);
             }
-            if i.shared.values_changed.swap(false, Ordering::AcqRel) {
+            let mut flags = i.shared.restart.swap(0, Ordering::AcqRel);
+            let mut configuration_report = false;
+            if let Backend::Vst3(instance) = &*i.backend.borrow() {
+                (flags, configuration_report) = instance.reconcile_restart(flags, &i.metadata);
+            }
+            let rescan_values = i.shared.values_changed.swap(false, Ordering::AcqRel);
+            if rescan_values || configuration_report {
                 // A native preset rescan reports authored bases, not transient
                 // processor automation. Bind the complete publication to one
                 // history group before a capture can restore the base cache.
@@ -895,10 +904,13 @@ impl NativeHost {
                         if let Ok(value) = i.backend.borrow().value(parameter.id)
                             && value.is_finite()
                         {
+                            let controller_changed =
+                                parameter.controller_value.replace(value) != value;
                             if parameter.read_only {
                                 notify(*id, NativeNotification::Telemetry(parameter.id, value));
-                            } else if parameter.value.swap(value.to_bits(), Ordering::AcqRel)
-                                != value.to_bits()
+                            } else if (rescan_values || controller_changed)
+                                && parameter.value.swap(value.to_bits(), Ordering::AcqRel)
+                                    != value.to_bits()
                             {
                                 notify(*id, NativeNotification::Value(parameter.id, value));
                             }
@@ -913,7 +925,6 @@ impl NativeHost {
             if i.shared.text_changed.swap(false, Ordering::AcqRel) {
                 notify(*id, NativeNotification::TextChanged);
             }
-            let flags = i.shared.restart.swap(0, Ordering::AcqRel);
             if flags != 0 {
                 i.shared.configuration_valid.store(false, Ordering::Release);
                 i.shared.suspend.store(true, Ordering::Release);
@@ -936,6 +947,13 @@ impl NativeHost {
             }
             for queue in [&i.main_events, &i.audio_events] {
                 while let Ok(event) = queue.borrow_mut().pop() {
+                    if let NativeNotification::Value(id, value) = event
+                        && value.is_finite()
+                        && let Some(parameters) = i.shared.parameters.get()
+                        && let Ok(index) = parameters.binary_search_by_key(&id, |p| p.id)
+                    {
+                        parameters[index].controller_value.set(value);
+                    }
                     notify(*id, event);
                 }
             }

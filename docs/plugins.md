@@ -126,6 +126,10 @@ of iZotope Vocal Doubler. You can adjust Separation and the other mapped
 controls from the Effects panel. The plug-in can print a duplicate Objective-C
 class warning during loading even when it works.
 
+TDR VOS SlickEQ starts with a flat EQ. Change a band gain or **OUT Gain** to
+hear its effect. SoundDesk keeps the effect active when the plug-in repeats
+its current configuration after loading saved settings.
+
 Active plugins run inside the SoundDesk process and can crash or hang the app.
 Native device, listening and Windows/Linux editor acceptance are tracked in the
 [validation record](../specs/validation/external-plugin-hosting-integration-2026-11-17.md).

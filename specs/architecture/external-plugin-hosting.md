@@ -216,8 +216,13 @@ Undo to an older settings revision, state changes and graph changes follow the
 existing preparation path. Background state capture waits for both idle transport
 and the end of the gesture. Explicit save, export and restart still request a
 capture when needed.
-Opaque state changes request an exact capture. Restart/latency notifications
-suspend the old instance and prepare a new one after capture. Parameter reordering
+Opaque state changes request an exact capture. For a combined notification
+of parameter values, titles and latency, compare the current definitions and
+latency with the prepared instance. A matching notification refreshes text
+and picks up changed controller values. Keep authored host edits when the
+controller reports the same value it last supplied. Independent latency
+notifications and changed configurations suspend the old instance and prepare
+a new one after capture. Parameter reordering
 retains targets by ID. An incompatible parameter definition/layout reports an
 error rather than guessing a new mapping. Reload opens the last captured state
 in a fresh instance. A processing fault ramps to dry/silence and prevents publishing

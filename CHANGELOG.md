@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Align native plug-in editors with their windows when they open, including
   Vocal Doubler on macOS. Parameter changes keep the active plug-in running
   during playback. Background state capture waits until playback pauses or stops.
+- Keep TDR VOS SlickEQ and other affected VST3 effects active when they repeat
+  their existing latency and parameter settings after state recall. Their
+  controls now affect playback and export.
 
 ## [0.1.3] - 2026-12-07
 

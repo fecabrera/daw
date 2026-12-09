@@ -10,10 +10,40 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
-| Hosted plugins | [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
+| Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## VST3 audio after state recall
+
+On Apple Silicon macOS, TDR VOS SlickEQ 1.3.9 announced values, latency and
+parameter titles after state recall. The title definitions and measured
+183-frame latency matched the prepared instance, but the host suspended the
+processor. The owned VST3 fixture reproduced this failure before its first
+audio block. With the fix, `python3 tools/check_plugin_hosting.py` passed. The
+fixture checks processed samples after matching combined notifications before
+and during playback, including when the broker handles an earlier notice after
+the first audio block. A separate latency notification still suspends the
+processor.
+
+At 48 kHz with 512-frame blocks, SlickEQ's edited render matched bypass
+bit-for-bit before the fix. After the fix, the same Output Gain setting raised
+the track render by 10.6 dB RMS over bypass. The effect also changed the Master
+render, and a live gain edit changed the output of the active instance.
+Vocal Doubler 1.4.0 changed the signal on track and Master in both realtime
+and offline rendering. Its Effect-Only switch changed the live output.
+Repeated SlickEQ renders showed that the same combined notification can arrive
+after audio starts. The host now checks the current configuration when the
+broker handles the notification. At 44.1, 48 and 96 kHz, all 60 SlickEQ and 12
+Vocal Doubler comparisons produced wet output that differed from bypass.
+These checks used generated signals and the installed plug-ins. They covered
+software rendering without the desktop controls or an audio device.
+
+Formatting, strict workspace Clippy and the CLI smoke check passed. The signed
+macOS debug bundle found both installed plug-ins in embedded scans. Debug and
+release workspace tests passed with the documented native Audio Unit
+registration tests excluded.
 
 ## Loop selection during playback
 
