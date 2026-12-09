@@ -9,9 +9,9 @@ in-app menu sends the equivalent viewport command.
 
 | Panel | Available views |
 | --- | --- |
-| Components | Instrument |
 | Effects Catalog | All |
-| Chords | Timeline |
+| Components | All |
+| Chords | All |
 | Clip Settings | Timeline |
 | Track Mixer | Timeline, Instrument |
 | Effects Lane | All |
@@ -30,7 +30,16 @@ placeholders; menu availability matches the corresponding toolbar panel.
 The Effects Lane starts open and shares one visibility setting across Timeline,
 Instrument, and Mixer. In Timeline, the editor and Effects Lane share the
 lower slot. Opening one hides the other. Each view remembers its own
-catalog choice. Instrument’s full Tracks panel is always visible.
+catalog choice. In every view, the toolbar and View menu list Effects first,
+Instrument components second, and Chords third. The three catalogs share one
+slot. Effects is interactive in all views, Components in Instrument, and
+Chords in Timeline. The toolbar and
+View menu can open or close the catalog in every view. Outside its supported
+view, the catalog body is disabled, including folders, filters, selection,
+shortcuts, scrolling, audition and drag. Instrument’s full Tracks panel is
+always visible. Its Components catalog still follows the selected instrument
+tab, and an open Components or Effects catalog still switches with the
+Instrument Effects tab.
 
 ## Shared state and dispatch
 

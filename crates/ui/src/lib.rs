@@ -971,6 +971,8 @@ pub struct DawUi {
     mixer_master_visible: bool,
     metronome_enabled: bool,
     timeline_catalog_visible: bool,
+    timeline_components_visible: bool,
+    instrument_chords_visible: bool,
     instrument_effects_catalog_visible: bool,
     #[cfg(test)]
     editor_effects: effects_panel::Visibility,
@@ -1144,6 +1146,8 @@ impl Default for DawUi {
             #[cfg(test)]
             instrument_catalog_bounds: Default::default(),
             timeline_catalog_visible: true,
+            timeline_components_visible: false,
+            instrument_chords_visible: false,
             instrument_effects_catalog_visible: false,
             #[cfg(test)]
             editor_effects: Default::default(),
@@ -3039,13 +3043,16 @@ impl DawUi {
             );
             self.chords.catalog.clear_if_unfocused(
                 &ctx,
-                self.chords_visible() && ui.is_enabled() && self.edit_environment_available(),
+                ViewPanel::Chords.catalog_interactive_in(self.view_mode)
+                    && self.chords_visible()
+                    && ui.is_enabled()
+                    && self.edit_environment_available(),
                 self.chords.drag.is_some(),
             );
             self.instrument_catalog.clear_if_unfocused(
                 &ctx,
-                self.view_mode == ViewMode::Instrument
-                    && self.instrument_catalog_visible
+                ViewPanel::Components.catalog_interactive_in(self.view_mode)
+                    && self.components_visible()
                     && ui.is_enabled()
                     && self.edit_environment_available(),
                 self.component_drag.is_some(),
@@ -4071,12 +4078,10 @@ impl DawUi {
                     .compact_tracks_available()
                     .then_some(self.tracks_panel_visible()),
                 effects: self.effects_catalog_visible(),
-                components: (self.view_mode == ViewMode::Instrument)
-                    .then_some(self.instrument_catalog_visible),
-                chords: self
-                    .view_mode
-                    .has_clip_lanes()
-                    .then_some(self.chords_visible()),
+                components: ViewPanel::Components
+                    .available_in(self.view_mode)
+                    .then_some(self.components_visible()),
+                chords: self.chords_visible(),
             },
             self.effects_lane_visible(),
             (self.view_mode == ViewMode::Timeline).then_some(self.timeline_editor_visible()),
@@ -4088,10 +4093,7 @@ impl DawUi {
                 ViewPanel::Tracks,
                 toggles.tracks.as_ref().is_some_and(|r| r.clicked()),
             ),
-            (
-                ViewPanel::Chords,
-                toggles.chords.as_ref().is_some_and(|r| r.clicked()),
-            ),
+            (ViewPanel::Chords, toggles.chords.clicked()),
             (ViewPanel::EffectsCatalog, toggles.library.clicked()),
             (
                 ViewPanel::Components,
@@ -4109,7 +4111,10 @@ impl DawUi {
         }
         #[cfg(test)]
         {
-            self.chords.bounds.toggle = toggles.chords.as_ref().map_or(Rect::NOTHING, |r| r.rect);
+            self.chords.bounds.toggle = toggles.chords.rect;
+            self.chords.bounds.filter = Rect::NOTHING;
+            self.chords.bounds.folders.clear();
+            self.chords.bounds.entries.clear();
             self.instrument_catalog_bounds = Default::default();
             if let Some(response) = &toggles.components {
                 self.instrument_catalog_bounds.toggle = response.rect;

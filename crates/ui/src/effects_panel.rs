@@ -208,8 +208,8 @@ impl Default for EffectsUiBounds {
 #[derive(Default)]
 pub(super) struct Visibility {
     pub catalog: bool,
-    #[cfg(test)]
     pub chords: bool,
+    pub components: bool,
 }
 
 impl DawUi {
@@ -263,7 +263,8 @@ impl DawUi {
             #[cfg(test)]
             ViewMode::Edit => self.editor_effects.chords,
             ViewMode::Timeline => self.chords.visible,
-            _ => false,
+            ViewMode::Instrument => self.instrument_chords_visible,
+            ViewMode::Mixer => self.mixer_effects.chords,
         }
     }
 
@@ -272,7 +273,28 @@ impl DawUi {
             #[cfg(test)]
             ViewMode::Edit => self.editor_effects.chords = visible,
             ViewMode::Timeline => self.chords.visible = visible,
-            _ => {}
+            ViewMode::Instrument => self.instrument_chords_visible = visible,
+            ViewMode::Mixer => self.mixer_effects.chords = visible,
+        }
+    }
+
+    pub(super) fn components_visible(&self) -> bool {
+        match self.view_mode {
+            ViewMode::Timeline => self.timeline_components_visible,
+            ViewMode::Instrument => self.instrument_catalog_visible,
+            ViewMode::Mixer => self.mixer_effects.components,
+            #[cfg(test)]
+            ViewMode::Edit => false,
+        }
+    }
+
+    pub(super) fn set_components_visible(&mut self, visible: bool) {
+        match self.view_mode {
+            ViewMode::Timeline => self.timeline_components_visible = visible,
+            ViewMode::Instrument => self.instrument_catalog_visible = visible,
+            ViewMode::Mixer => self.mixer_effects.components = visible,
+            #[cfg(test)]
+            ViewMode::Edit => {}
         }
     }
 
@@ -435,9 +457,7 @@ impl DawUi {
         let upper = Rect::from_min_max(bounds.min, Pos2::new(bounds.right(), strip.top()));
         let clip_settings_visible =
             self.view_mode == ViewMode::Timeline && self.clip_settings_visible;
-        let components_visible = self.view_mode == ViewMode::Instrument
-            && self.instrument_catalog_visible
-            && !clip_settings_visible;
+        let components_visible = self.components_visible();
         let chords_visible = self.chords_visible();
         #[cfg(test)]
         let tracks_visible = self.tracks_panel_visible();
@@ -492,8 +512,14 @@ impl DawUi {
                             return;
                         }
                         if chords_visible {
+                            if !ViewPanel::Chords.catalog_interactive_in(self.view_mode) {
+                                ui.disable();
+                            }
                             self.chords_catalog_panel(ui, library, catalog_rect);
                         } else if components_visible {
+                            if !ViewPanel::Components.catalog_interactive_in(self.view_mode) {
+                                ui.disable();
+                            }
                             self.instrument_catalog_panel(
                                 ui,
                                 library,

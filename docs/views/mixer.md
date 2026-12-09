@@ -82,7 +82,8 @@ returns them to the bottom of the full-height toolbar.
 
 ## Effects toolbar
 
-Use the left **Effects** button to open Mixer’s effects catalog. Use the bottom
+Use the left **Effects** button to open Mixer’s effects catalog. Components
+and Chords can also occupy that slot with their controls disabled. Use the bottom
 **Effects lane** button to show the selected track’s or Master’s effect chain.
 The lane starts open and its visibility carries across all views.
 

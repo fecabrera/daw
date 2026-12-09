@@ -450,24 +450,24 @@ fn panel_menu_availability_and_checks_follow_the_current_view() {
     for (view, enabled) in [
         (
             ViewMode::Timeline,
-            [false, false, true, true, true, true, true, true, true, true],
+            [false, true, true, true, true, true, true, true, true, true],
         ),
         (
             ViewMode::Instrument,
             [
-                false, true, true, false, false, true, true, false, false, false,
+                false, true, true, true, false, true, true, false, false, false,
             ],
         ),
         (
             ViewMode::Edit,
             [
-                true, false, true, true, false, false, true, false, false, false,
+                true, true, false, true, false, false, true, false, false, false,
             ],
         ),
         (
             ViewMode::Mixer,
             [
-                false, false, true, false, false, false, true, false, true, true,
+                false, true, true, true, false, false, true, false, true, true,
             ],
         ),
     ] {
@@ -500,6 +500,81 @@ fn panel_menu_availability_and_checks_follow_the_current_view() {
         app.toggle_view_panel(panel, &ctx);
         assert_eq!(app.view_panel_selected(panel), selected);
     }
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+}
+
+#[test]
+fn catalogs_open_in_every_view_and_unsupported_contents_ignore_input() {
+    use super::instrument_catalog::{click, key};
+
+    let (mut app, _) = fixture();
+    let ctx = context();
+    frame(&mut app, &ctx, vec![]);
+    let before = app.session.project.clone();
+    app.instrument_catalog.expand_folders();
+    app.chords.catalog.expand_folders();
+
+    for view in ViewMode::ALL {
+        app.set_view_mode(view, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        assert!(
+            app.effects_bounds.library_toggle.bottom() < app.instrument_catalog_bounds.toggle.top()
+        );
+        assert!(app.instrument_catalog_bounds.toggle.bottom() < app.chords.bounds.toggle.top());
+        let menu = menu_frame(&mut app, &ctx, vec![]);
+        let effects = label(&menu, ViewPanel::EffectsCatalog.label());
+        let components = label(&menu, ViewPanel::Components.label());
+        let chords = label(&menu, ViewPanel::Chords.label());
+        assert!(effects.y < components.y && components.y < chords.y);
+        frame(&mut app, &ctx, vec![]);
+        for panel in [
+            ViewPanel::EffectsCatalog,
+            ViewPanel::Components,
+            ViewPanel::Chords,
+        ] {
+            let toggle = match panel {
+                ViewPanel::EffectsCatalog => app.effects_bounds.library_toggle,
+                ViewPanel::Components => app.instrument_catalog_bounds.toggle,
+                ViewPanel::Chords => app.chords.bounds.toggle,
+                _ => unreachable!(),
+            };
+            assert!(toggle.is_positive());
+            if !app.view_panel_selected(panel) {
+                click(&mut app, &ctx, toggle.center(), false);
+            }
+            assert!(app.view_panel_selected(panel), "{view:?}: {panel:?}");
+            if panel.catalog_interactive_in(view) {
+                continue;
+            }
+            let (folder, entry) = match panel {
+                ViewPanel::Components => (
+                    app.instrument_catalog_bounds.folders[0],
+                    app.instrument_catalog_bounds.entries[0],
+                ),
+                ViewPanel::Chords => (
+                    app.chords.bounds.folders[0].1,
+                    app.chords.bounds.entries[0].1,
+                ),
+                _ => unreachable!(),
+            };
+            assert!(entry.is_positive());
+            click(&mut app, &ctx, folder.center(), false);
+            click(&mut app, &ctx, entry.center(), false);
+            key(&mut app, &ctx, egui::Key::Enter, false, false);
+            assert!(app.instrument_catalog.selected_types().is_empty());
+            assert!(app.chords.catalog.selected_types().is_empty());
+            assert!(app.component_drag.is_none() && app.chords.drag.is_none());
+            assert!(match panel {
+                ViewPanel::Components => app.instrument_catalog_bounds.entries[0].is_positive(),
+                ViewPanel::Chords => !app.chords.bounds.entries.is_empty(),
+                _ => unreachable!(),
+            });
+        }
+    }
+    app.set_view_mode(ViewMode::Timeline, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.view_panel_selected(ViewPanel::Chords));
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
 }
@@ -826,7 +901,7 @@ fn panel_items_have_outer_dividers_between_mixer_and_fullscreen() {
     menu_frame(&mut app, &ctx, vec![]);
     let output = menu_frame(&mut app, &ctx, vec![]);
     let mixer = label(&output, "Mixer");
-    let first = label(&output, ViewPanel::Components.label());
+    let first = label(&output, ViewPanel::EffectsCatalog.label());
     let last = label(&output, ViewPanel::ALL.last().unwrap().label());
     let fullscreen = label(&output, "Enter Full Screen");
     assert!(!output.shapes.iter().any(|item| {

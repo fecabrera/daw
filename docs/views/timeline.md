@@ -518,7 +518,7 @@ the saved durations. Loop seams retain their automatic anti-click fades.
 
 ## Clip settings
 
-In Timeline, use the headphone-file button in the right toolbar to open Clip settings beside it. The panel can stay open with the Effects or Chords catalog on the left. Closing it gives its space back to the timeline. The inspector rail stops above the lower pane when it is open. Leaving Timeline closes this panel and discards any unconfirmed text. Close the right inspector to use the same audio controls under **Clip options** in the [Timeline editor](editor.md).
+In Timeline, use the headphone-file button in the right toolbar to open Clip settings beside it. The panel can stay open with any catalog on the left. The Components catalog is visible with its controls disabled in Timeline. Closing the inspector gives its space back to the timeline. The inspector rail stops above the lower pane when it is open. Leaving Timeline closes this panel and discards any unconfirmed text. Close the right inspector to use the same audio controls under **Clip options** in the [Timeline editor](editor.md).
 
 ### Set channels and polarity
 

@@ -7,6 +7,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Topic | Recorded checks |
 | --- | --- |
 | Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Workspace catalogs | [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
@@ -44,6 +45,25 @@ Formatting, strict workspace Clippy and the CLI smoke check passed. The signed
 macOS debug bundle found both installed plug-ins in embedded scans. Debug and
 release workspace tests passed with the documented native Audio Unit
 registration tests excluded.
+
+## Catalogs in all views
+
+On Apple Silicon macOS, the egui input tests opened Effects, Components,
+and Chords from each view. They checked toolbar and View menu availability,
+the order of Effects, Instrument components, and Chords in both places,
+the shared catalog slot, and the catalog choice after switching views.
+Clicking a folder or entry and pressing Enter in a disabled catalog left
+its folders, selection, and project unchanged. The view-panel suite passed
+20 tests. Native menu and pointer checks were outside this run.
+
+Formatting and strict workspace Clippy passed. The local macOS debug app
+passed signature verification. Both workspace profiles passed with the
+documented native Audio Unit registration tests excluded.
+
+```sh
+cargo test --workspace --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo test --workspace --release --locked --offline --no-fail-fast -- --skip native_audio_component_registration_and_host_calls
+```
 
 ## Loop selection during playback
 

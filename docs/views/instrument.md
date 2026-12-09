@@ -11,7 +11,14 @@ An instrument creates audio from MIDI notes. Effects change audio from an instru
 
 ### Select tracks and subtracks
 
-The track column in Instrument uses the full Timeline track headers. Select a track or beat subtrack there to open its instrument or effects. Groups and beat subtracks appear indented. The track column stays available when you open either catalog.
+The track column in Instrument uses the full Timeline track headers. Select a track or beat subtrack there to open its instrument or effects. Groups and beat subtracks appear indented. The track column stays available when you open a catalog.
+
+The left toolbar and **View** menu list Effects, Instrument components, and
+Chords in the same order in Timeline, Instrument, and Mixer. Open one catalog
+at a time. Each view remembers its choice. Effects works in all three views.
+Components is interactive in
+Instrument and Chords is interactive in Timeline. In other views, the open
+catalog remains visible with its controls disabled.
 
 Click a group chevron to expand or collapse it. Click the name to select the group. Timeline and Instrument use the same disclosure state.
 

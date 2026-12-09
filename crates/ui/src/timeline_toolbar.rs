@@ -31,7 +31,7 @@ pub(super) struct Buttons {
     pub components: Option<egui::Response>,
     pub lane: egui::Response,
     pub editor: Option<egui::Response>,
-    pub chords: Option<egui::Response>,
+    pub chords: egui::Response,
 }
 
 pub(super) struct Catalogs {
@@ -39,7 +39,7 @@ pub(super) struct Catalogs {
     pub tracks: Option<bool>,
     pub effects: bool,
     pub components: Option<bool>,
-    pub chords: Option<bool>,
+    pub chords: bool,
 }
 
 pub(super) fn show(
@@ -64,15 +64,11 @@ pub(super) fn show(
     let catalog_top = top;
     #[cfg(test)]
     let catalog_top = top + Vec2::new(0., if catalogs.tracks.is_some() { step } else { 0. });
-    let effects_at = catalog_top
-        + Vec2::new(
-            0.0,
-            if catalogs.components.is_some() {
-                step
-            } else {
-                0.0
-            },
-        );
+    let chords_row = if catalogs.components.is_some() {
+        2.0
+    } else {
+        1.0
+    };
     let bottom = egui::pos2(top.x, bounds.bottom() - padding - BUTTON_SIZE);
     let mut rail = ui.new_child(
         egui::UiBuilder::new()
@@ -93,10 +89,19 @@ pub(super) fn show(
                 guard,
             )
         }),
+        library: toggle_at(
+            &mut rail,
+            catalog_top,
+            "library",
+            icons::Lucide::Library,
+            "Show effects catalog",
+            catalogs.effects,
+            guard,
+        ),
         components: catalogs.components.map(|selected| {
             toggle_at(
                 &mut rail,
-                catalog_top,
+                catalog_top + Vec2::new(0.0, step),
                 "instrument-components",
                 icons::Lucide::KeyboardMusic,
                 "Show instrument components catalog",
@@ -104,34 +109,15 @@ pub(super) fn show(
                 guard,
             )
         }),
-        library: toggle_at(
+        chords: toggle_at(
             &mut rail,
-            effects_at,
-            "library",
-            icons::Lucide::Library,
-            "Show effects catalog",
-            catalogs.effects,
+            catalog_top + Vec2::new(0.0, chords_row * step),
+            "chords",
+            icons::Lucide::Piano,
+            "Show chords catalog",
+            catalogs.chords,
             guard,
         ),
-        chords: catalogs.chords.map(|selected| {
-            toggle_at(
-                &mut rail,
-                catalog_top
-                    + Vec2::new(
-                        0.0,
-                        if catalogs.components.is_some() {
-                            2.0 * step
-                        } else {
-                            step
-                        },
-                    ),
-                "chords",
-                icons::Lucide::Piano,
-                "Show chords catalog",
-                selected,
-                guard,
-            )
-        }),
         lane: toggle_at(
             &mut rail,
             bottom,

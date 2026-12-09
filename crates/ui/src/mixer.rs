@@ -170,6 +170,7 @@ impl DawUi {
         self.clear_clip_settings_edits();
         self.effects_catalog.clear();
         self.instrument_catalog.clear();
+        self.chords.catalog.clear();
         self.selected_effects.clear();
         self.midi_editor.cancel();
         self.instrument_ui.cancel();

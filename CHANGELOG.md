@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Open the Effects, Instrument components, or Chords catalog from Timeline,
+  Instrument, or Mixer. The toolbar and View menu list them in that order.
+  Components is interactive in Instrument and Chords is interactive in
+  Timeline. Each view remembers its catalog choice.
 - The Beat Editor uses a neutral highlight for the selected On/Off or Velocity
   button. Enabled steps use the full accent color, with a tinted tile behind
   the inset level in Velocity mode. The tint follows the lane background.
