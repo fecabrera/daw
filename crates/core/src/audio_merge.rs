@@ -98,7 +98,7 @@ impl Project {
         fades.fade_out = last.fades.fade_out;
         fades.fade_in.inherit_source = true;
         fades.fade_out.inherit_source = true;
-        let (mut next, id) = self.finish_pattern_merge(track, &clips, asset, false)?;
+        let (mut next, id) = self.finish_pattern_merge(track, &clips, asset, false, 0)?;
         let merged = next.clip_mut(id)?;
         merged.fades = fades;
         merged.gain_db = 0.0;

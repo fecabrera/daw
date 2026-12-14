@@ -1,8 +1,8 @@
 //! Beat Merge retains the common grid, stretch and stable subtrack bindings.
-use crate::split::note_occurrences;
+use crate::split::beat_note_occurrences;
 use crate::{
-    BeatPattern, BeatPatternSource, Clip, Error, Id, MIDI_TICKS_PER_BEAT, MidiNote, MidiPattern,
-    Project, Result,
+    BeatPattern, BeatPatternSource, BeatStep, Clip, Error, Id, MIDI_TICKS_PER_BEAT, MidiNote,
+    MidiPattern, Project, Result,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -30,11 +30,10 @@ impl Project {
         Ok(ticks.round() as u32)
     }
 
-    pub(crate) fn beat_merge_settings(&self, clips: &[&Clip]) -> Result<(Id, u8)> {
+    fn beat_merge_settings(&self, clips: &[&Clip]) -> Result<&BeatPatternSource> {
         let first = clips[0];
         let source = self.merge_beat_source(first)?;
-        let step_ticks = source.pattern.resolution.step_ticks();
-        for clip in clips {
+        for clip in &clips[1..] {
             let current = self.merge_beat_source(clip)?;
             if current.instrument_id != source.instrument_id
                 || current.pattern.resolution != source.pattern.resolution
@@ -42,37 +41,133 @@ impl Project {
             {
                 return Err(Error("Merge requires beat patterns with matching subdivision, stretch and instrument".into()));
             }
-            let mut frames = vec![
-                self.midi_reference_position(first, clip.start_frame),
-                self.midi_reference_position(clip, clip.end()),
-                clip.source_offset_frame,
-            ];
-            if let Some(repeat) = clip.repeat {
-                frames.extend([repeat.length_frames, repeat.phase_frame]);
-            }
-            if frames.into_iter().any(|frames| {
-                self.merge_beat_tick(first, frames)
-                    .map_or(true, |ticks| !ticks.is_multiple_of(step_ticks))
-            }) {
-                return Err(Error("Beat Merge requires grid-aligned clip bounds, source offsets and loops within 16 source bars".into()));
+        }
+        Ok(source)
+    }
+
+    pub(crate) fn beat_merge_eligible(&self, clips: &[&Clip]) -> bool {
+        self.beat_merge_pattern(clips).is_ok()
+    }
+
+    fn beat_merge_pattern(&self, clips: &[&Clip]) -> Result<(Id, u64, BeatPattern)> {
+        let source = self.beat_merge_settings(clips)?;
+        let first = clips[0];
+        let resolution = source.pattern.resolution;
+        let step_ticks = resolution.step_ticks();
+        let length = self.midi_reference_position(first, clips.last().unwrap().end());
+        self.merge_beat_tick(first, length)?;
+        let frame_at_tick = |tick| {
+            first
+                .source_length(self.midi_frame(tick))
+                .ok_or_else(|| Error("Merged beat pattern exceeds timing bounds".into()))
+        };
+
+        let mut hits = Vec::new();
+        for clip in clips {
+            let source = self.merge_beat_source(clip)?;
+            let steps: HashMap<_, _> = source
+                .pattern
+                .visible_steps()
+                .map(|step| (step.id, step))
+                .collect();
+            // Reuse Split's source-window and repeat mapping.
+            let notes = MidiPattern {
+                length_ticks: source.pattern.length_ticks(),
+                notes: steps
+                    .values()
+                    .map(|step| MidiNote {
+                        id: step.id,
+                        start_tick: step.start_tick,
+                        length_ticks: step_ticks,
+                        pitch: 60,
+                        velocity: step.velocity,
+                    })
+                    .collect(),
+            };
+            let window = self.linear_merge_window(clip);
+            let occurrences = beat_note_occurrences(self, &window, &notes, MAX_HITS - hits.len())
+                .map_err(|_| {
+                Error("Beat Merge exceeds the 4,096 hit limit; shorten the selection".into())
+            })?;
+            for occurrence in occurrences {
+                let start = self
+                    .midi_reference_position(first, occurrence.start)
+                    .min(length);
+                let end = self
+                    .midi_reference_position(first, occurrence.end)
+                    .min(length);
+                // A hit cut by the outer left edge still has its original onset.
+                let onset = if occurrence.start == first.start_frame && clip.id == first.id {
+                    i128::from(frame_at_tick(occurrence.note.start_tick)?)
+                        - i128::from(clip.source_offset_frame)
+                        - i128::from(clip.repeat.map_or(0, |repeat| repeat.phase_frame))
+                } else {
+                    i128::from(start)
+                };
+                hits.push((steps[&occurrence.note.id], onset, start, end));
             }
         }
-        let length = self.merge_beat_tick(
-            first,
-            self.midi_reference_position(first, clips.last().unwrap().end()),
-        )?;
-        let mut bars = length.div_ceil(BAR_TICKS).max(1) as u8;
-        let required = self.midi_reference_position(first, clips.last().unwrap().end());
-        while first
-            .source_length(self.midi_frame(u32::from(bars) * BAR_TICKS))
-            .is_none_or(|frames| frames < required)
-        {
+
+        // A leading trim can shift the grid phase. Keep enough source padding to
+        // line up the merged grid with the earliest hit, including a cut onset.
+        let mut offset = 0;
+        if let Some(onset) = hits.iter().map(|&(_, onset, _, _)| onset).min() {
+            if onset < 0 {
+                offset = (-onset) as u64;
+            } else {
+                let onset = onset as u64;
+                let tick = self.merge_beat_tick(first, onset)?;
+                if !tick.is_multiple_of(step_ticks) {
+                    offset =
+                        frame_at_tick(tick.next_multiple_of(step_ticks))?.saturating_sub(onset);
+                }
+            }
+        }
+        let required = length
+            .checked_add(offset)
+            .ok_or_else(|| Error("Merged beat pattern exceeds timing bounds".into()))?;
+        let end_tick = self.merge_beat_tick(first, required)?;
+        let start_tick = self.merge_beat_tick(first, offset)?;
+        let mut bars = end_tick.div_ceil(BAR_TICKS).max(1) as u8;
+        while frame_at_tick(u32::from(bars) * BAR_TICKS)? < required {
             if bars == 16 {
                 return Err(Error("Merged beat pattern exceeds 16 source bars".into()));
             }
             bars += 1;
         }
-        Ok((source.instrument_id, bars))
+
+        let mut positions = HashSet::new();
+        let mut steps = Vec::with_capacity(hits.len());
+        for (step, onset, start, end) in hits {
+            let tick = self.merge_beat_tick(first, (i128::from(offset) + onset) as u64)?;
+            let actual_start = self.merge_beat_tick(first, offset + start)?;
+            let actual_end = self.merge_beat_tick(first, offset + end)?;
+            // The merged clip can still truncate a gate at either outer edge.
+            // An internal truncation or a second grid phase cannot be retained.
+            if !tick.is_multiple_of(step_ticks)
+                || tick.max(start_tick) != actual_start
+                || (tick + step_ticks).min(end_tick) != actual_end
+                || !positions.insert((step.subtrack_id, tick))
+            {
+                return Err(Error(
+                    "Beat Merge cannot preserve these hit times or gate lengths on one grid".into(),
+                ));
+            }
+            steps.push(BeatStep {
+                start_tick: tick,
+                ..step.clone()
+            });
+        }
+        Ok((
+            source.instrument_id,
+            offset,
+            BeatPattern {
+                bars,
+                resolution,
+                steps,
+                ..Default::default()
+            },
+        ))
     }
 
     /// Unfold visible steps into one pattern without changing lane instruments or sources.
@@ -82,69 +177,19 @@ impl Project {
     }
 
     pub(crate) fn merge_beat_targets(&self, track: usize, clips: Vec<&Clip>) -> Result<(Self, Id)> {
-        let (owner, bars) = self.beat_merge_settings(&clips)?;
+        let (owner, offset, mut pattern) = self.beat_merge_pattern(&clips)?;
         let first = clips[0];
-        let resolution = self.merge_beat_source(first)?.pattern.resolution;
-        let mut pattern = BeatPattern {
-            bars,
-            resolution,
-            ..Default::default()
-        };
         let mut used = HashSet::new();
-        let mut remaining = MAX_HITS;
-        for clip in &clips {
-            let source = self.merge_beat_source(clip)?;
-            let steps: HashMap<_, _> = source
-                .pattern
-                .visible_steps()
-                .map(|step| (step.id, step))
-                .collect();
-            // Reuse the same source-window/repeat mapping as MIDI Merge and Split.
-            let notes = MidiPattern {
-                length_ticks: source.pattern.length_ticks(),
-                notes: steps
-                    .values()
-                    .map(|step| MidiNote {
-                        id: step.id,
-                        start_tick: step.start_tick,
-                        length_ticks: resolution.step_ticks(),
-                        pitch: 60,
-                        velocity: step.velocity,
-                    })
-                    .collect(),
-            };
-            let window = self.linear_merge_window(clip);
-            let occurrences = note_occurrences(self, &window, &notes, remaining).map_err(|_| {
-                Error("Beat Merge exceeds the 4,096 hit limit; shorten the selection".into())
-            })?;
-            remaining -= occurrences.len();
-            for occurrence in occurrences {
-                let start = self.merge_beat_tick(
-                    first,
-                    self.midi_reference_position(first, occurrence.start),
-                )?;
-                let end = self
-                    .merge_beat_tick(first, self.midi_reference_position(first, occurrence.end))?;
-                if !start.is_multiple_of(resolution.step_ticks())
-                    || end - start != resolution.step_ticks()
-                {
-                    return Err(Error(
-                        "Beat Merge cannot preserve a partial or off-grid hit".into(),
-                    ));
-                }
-                let mut step = steps[&occurrence.note.id].clone();
-                step.start_tick = start;
-                if !used.insert(step.id) {
-                    step.id = Id::new_v4();
-                }
-                pattern.steps.push(step);
+        for step in &mut pattern.steps {
+            if !used.insert(step.id) {
+                step.id = Id::new_v4();
             }
         }
         pattern
             .steps
             .sort_by_key(|step| (step.start_tick, step.subtrack_id, step.id));
         let asset = self.beat_asset(owner, first.name.clone(), pattern)?;
-        self.finish_pattern_merge(track, &clips, asset, true)
+        self.finish_pattern_merge(track, &clips, asset, true, offset)
     }
 }
 
@@ -608,6 +653,142 @@ mod tests {
         }
         let (p, _, ids, _) = fixture(48_000, 120.0);
         assert!(p.can_merge_pattern_clips(&ids[..1]));
+    }
+
+    #[test]
+    fn merge_preserves_grid_phase_and_partial_outer_gates_after_beat_trims() {
+        for (trim, length, offset, expected) in [
+            (120, 960, 120, vec![(0, 80), (960, 120)]),
+            (420, 960, 180, vec![(720, 120)]),
+            (0, 1080, 0, vec![(0, 80), (960, 120)]),
+        ] {
+            let (mut project, _, ids, _) = fixture(48_000, 120.0);
+            let trim_frames = project.midi_frame(trim);
+            let length_frames = project.midi_frame(length);
+            let clip = &mut project.tracks[0].clips[0];
+            clip.source_offset_frame = trim_frames;
+            clip.length_frames = length_frames;
+            project.validate().unwrap();
+
+            assert!(project.can_merge_clips(&ids[..1]));
+            let (merged, _) = project.merged_clips(&ids[..1]).unwrap();
+            let clip = &merged.tracks[0].clips[0];
+            assert_eq!(clip.source_offset_frame, project.midi_frame(offset));
+            assert_eq!(clip.length_frames, length_frames);
+            assert_eq!(
+                pattern(&merged)
+                    .steps
+                    .iter()
+                    .map(|step| (step.start_tick, step.velocity))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn merge_accepts_trimmed_beat_clips_with_an_off_grid_gap() {
+        let (mut project, _, ids, rows) = fixture(48_000, 120.0);
+        project.tracks[0].clips.truncate(2);
+        let second_pattern = BeatPattern::default()
+            .with_step(rows[1], 960, Some(93))
+            .unwrap();
+        project
+            .edit(Edit::ReplaceBeatPattern {
+                clip_id: ids[1],
+                pattern: second_pattern,
+            })
+            .unwrap();
+        let first_length = project.midi_frame(1200);
+        let second_start = project.midi_frame(1500);
+        let second_offset = project.midi_frame(60);
+        let second_length = project.midi_frame(1150);
+        let clips = &mut project.tracks[0].clips;
+        clips[0].length_frames = first_length;
+        clips[1].start_frame = second_start;
+        clips[1].source_offset_frame = second_offset;
+        clips[1].length_frames = second_length;
+        project.validate().unwrap();
+
+        assert!(project.can_merge_clips(&ids[..2]));
+        let (merged, _) = project.merged_clips(&ids[..2]).unwrap();
+        assert_eq!(merged.tracks[0].clips.len(), 1);
+        let clip = &merged.tracks[0].clips[0];
+        assert_eq!(clip.length_frames, second_start + second_length);
+        assert_eq!(clip.source_offset_frame, 0);
+        assert_eq!(
+            pattern(&merged)
+                .steps
+                .iter()
+                .map(|step| (step.start_tick, step.velocity))
+                .collect::<Vec<_>>(),
+            [(0, 80), (960, 120), (2400, 93)]
+        );
+    }
+
+    #[test]
+    fn merge_unfolds_trimmed_and_phase_shifted_beat_loops() {
+        for (trim, phase, expected) in [
+            (120, 0, vec![(0, 80), (960, 120), (2880, 120)]),
+            (
+                0,
+                120,
+                vec![(0, 80), (960, 120), (1920, 80), (2880, 120), (3840, 80)],
+            ),
+        ] {
+            let (mut project, _, ids, _) = fixture(48_000, 120.0);
+            project.tracks[0].clips.truncate(1);
+            let trim = project.midi_frame(trim);
+            let phase = project.midi_frame(phase);
+            let period = project.midi_frame(1920);
+            let length = project.midi_frame(3900);
+            let clip = &mut project.tracks[0].clips[0];
+            clip.source_offset_frame = trim;
+            clip.length_frames = length;
+            clip.repeat = Some(ClipLoop {
+                length_frames: period,
+                phase_frame: phase,
+            });
+            project.validate().unwrap();
+
+            assert!(project.can_merge_clips(&ids[..1]));
+            let (merged, _) = project.merged_clips(&ids[..1]).unwrap();
+            let clip = &merged.tracks[0].clips[0];
+            assert_eq!(clip.source_offset_frame, trim + phase);
+            assert_eq!(clip.length_frames, length);
+            assert!(clip.repeat.is_none());
+            assert_eq!(
+                pattern(&merged)
+                    .steps
+                    .iter()
+                    .map(|step| (step.start_tick, step.velocity))
+                    .collect::<Vec<_>>(),
+                expected
+            );
+        }
+    }
+
+    #[test]
+    fn merge_rejects_loop_repetitions_that_move_hits_off_the_grid() {
+        let (mut project, _, ids, _) = fixture(48_000, 120.0);
+        project.tracks[0].clips.truncate(1);
+        let period = project.midi_frame(2040);
+        let clip = &mut project.tracks[0].clips[0];
+        clip.length_frames = period * 2;
+        clip.repeat = Some(ClipLoop {
+            length_frames: period,
+            phase_frame: 0,
+        });
+        project.validate().unwrap();
+
+        assert!(!project.can_merge_clips(&ids[..1]));
+        assert!(
+            project
+                .merged_clips(&ids[..1])
+                .unwrap_err()
+                .to_string()
+                .contains("on one grid")
+        );
     }
 
     #[test]

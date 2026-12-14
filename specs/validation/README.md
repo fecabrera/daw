@@ -16,6 +16,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Merge trimmed and looped beat clips
+
+On Apple Silicon macOS, the core regressions checked off-grid trims, an
+off-grid gap, a loop with a trimmed source, and a loop with an initial phase.
+They checked outer gate cuts, preservation of the clip range and hit
+velocities, and rejection when repeat timing needs more than one grid.
+The egui regressions exercised the shortcut and both menus with Undo and Redo.
+The adjacent-clip case adapts the native macOS patch's smoke test to the
+current editor. It checks that merging selects the first clip, creates a
+two-bar beat source, and lets the user add a hit in its second bar after Redo.
+
+- `cargo test -p daw-core --locked --offline` passed. The release run passed
+  with the Cargo override `profile.release.package.daw-core.codegen-units=16`.
+- `cargo test -p daw-ui --lib --locked --offline tests::clip_merge` passed.
+  The built debug UI harness passed 1,187 tests with 3 ignored when run directly.
+- Formatting, workspace Clippy, and `git diff --check` passed.
+- The Ambient Reverb AUv2 registration test still failed in both native
+  harnesses when `AudioComponentRegister` returned null. The workspace test
+  suites remain blocked on this machine.
+
+Native editor and audio device checks remain unverified.
+
 ## Trimmed beat loops in the lower editor
 
 On Apple Silicon macOS, the egui regression checked left and right loop

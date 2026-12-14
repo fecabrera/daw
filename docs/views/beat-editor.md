@@ -200,21 +200,23 @@ the merged pattern's length limit and must preserve the common subdivision.
 ### Rebuild a single clip
 
 Select one beat clip, including a looped or trimmed clip, and use **Merge** to rebuild its visible
-hits into one unlooped pattern. It keeps the same clip start and length, clears
-the source offset and preserves lane assignments, velocities, subdivision and
-stretch. Hits outside the trimmed range stay in the original source. Undo
+hits into one unlooped pattern. It keeps the same clip start and length,
+along with lane assignments, velocities, subdivision and stretch. A trim
+between grid lines can leave a source offset to keep the hits in time.
+Hits outside the trimmed range stay in the original source. Undo
 restores the trim and loop. The grid, length and hit limits below also apply to
 single clips.
 
 ### Merge requirements and limits
 
 The clips must have matching subdivision, stretch, gain, transpose and enabled
-state. Clip bounds, source offsets and loop bounds must align with that
-subdivision.
+state. Trim and loop edges can fall between grid lines when all visible hits
+and their durations fit one grid. A hit can also be cut by the start or end
+of the merged clip.
 
 The result supports up to 16 source bars before stretch and 4,096 visible hit
-occurrences. Merge rejects a partial or off-grid hit, incompatible settings or an
-oversized result and leaves the clips unchanged.
+occurrences. Merge rejects incompatible settings, a result over those limits,
+or hits whose timing or duration would change on the merged grid.
 
 ### What Merge preserves
 
