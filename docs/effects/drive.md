@@ -1,30 +1,38 @@
 # Drive
 
-Drive adds soft-clipping saturation with adjustable tone and pre-clipping color. Add it to an audio/MIDI track or Master from Distortion in the Effects catalog.
-
-Use **Drive** for soft-clipping saturation with simple tone shaping and pre-clipping color.
+Add **Drive** from Distortion in the Effects catalog. Choose Soft, Hard, or Tube clipping, shape the tone and color, and blend the processed signal with the dry signal.
 
 ## Controls
 
-| Control | Range | Default | Behavior |
+| Strip | Control | Range or choices | Default |
 | --- | --- | --- | --- |
-| Volume | Exact silence to +12 dB | 0 dB | Output level after saturation and tone. |
-| Gain | 0–100% | 20% | Soft-clipping intensity. Zero is clean; full gain provides approximately 36 dB of drive. |
-| Tone | 0–100% | 50% | Adjusts high frequencies before clipping. The 2.5 kHz shelf ranges from −12 to +12 dB and is neutral at center. |
-| Color shape | Off, Mid scoop, Mid hump, Mid hump + bass cut | Off | Pre-clipping voicing. Off leaves saturation active. |
-| Color strength | 0–100% | 50% | Depth of the selected curve. Zero leaves a flat color response. |
-| Color frequency | 250 Hz–2 kHz, logarithmic | 750 Hz | Mid center and linked bass-cut position. |
+| Drive | Clip mode | Soft, Hard, Tube | Soft |
+| Drive | Drive Gain | 0–100% | 20% |
+| Drive | Drive Tone | 0–100% | 50% |
+| Color | Power | Off/On | Off |
+| Color | Shape | Mid scoop, Mid hump, Mid hump + bass cut | Mid scoop |
+| Color | Strength | 0–100% | 50% |
+| Color | Frequency | 250 Hz–2 kHz | 750 Hz |
+| Output | Input Gain | Silence to +12 dB | 0 dB |
+| Output | Output Level | Silence to +12 dB | 0 dB |
+| Output | Dry/Wet | 0–100% wet | 100% |
 
-Mid scoop lowers the middle frequencies. Mid hump raises them. Mid hump + bass cut also reduces bass for a tighter sound. Strength controls the depth, and Frequency moves the color's center. Color Off disables that voicing and its controls; Gain, Tone, and Volume remain active.
+Input Gain feeds both dry and processed audio. The processed path runs through Color, Drive Tone, then clipping. Dry/Wet mixes that result with the input-gained dry signal. Output Level controls the complete mix. At 0% wet, Input Gain and Output Level still apply. The header power bypasses the whole effect and returns the original input.
 
-Volume accepts a numeric dB value or `−∞` for exact silence. Very low finite values retain their numeric readout, even when their output is too small to hear.
+Drive Gain sets the distortion intensity. Zero skips distortion, and 100% gives approximately 36 dB of drive. Soft uses the original Drive curve. Tube rounds positive and negative peaks differently, adding even harmonics. Hard clamps peaks at the clipping stage. All three curves receive the signal after Tone. Raising Tone can make high frequencies distort sooner. Output Level can raise peaks after clipping.
 
-Gain zero keeps the signal clean apart from the selected Color and Tone. The signal passes through Color and Tone before clipping. Raising Tone can make high frequencies clip sooner. Existing settings with Tone away from 50% can sound different after this change. Volume adjusts the output after the other controls. Header power bypasses the whole effect.
+Color retains the original pre-clipping responses and frequency mapping. Its separate power button leaves the selected shape and values saved while disabling its controls. The three-way shape knob uses response diagrams. Drive Tone retains the 2.5 kHz high shelf, spanning −12 to +12 dB with a neutral center.
 
 ## Modulation and limits
 
-Volume, Gain, Tone, Color strength, and Color frequency accept shared Envelope, LFO, and Macro sources from the same MIDI instrument. Open the secondary-color header dot and assign connections as described in [modulation](../modulation/README.md). Color shape remains a manual choice. Color modulation affects the sound only when a color shape is enabled.
+Input Gain, Drive Gain, Drive Tone, Color Strength, Color Frequency, Output Level, and Dry/Wet accept shared Envelope, LFO, and Macro sources in the same MIDI instrument. Use the header dot to open the [modulation controls](../modulation/README.md). Input Gain and Output Level amounts span ±24 dB. Drive Gain, Drive Tone, Color Strength, and Dry/Wet span ±100 percentage points. Color Frequency spans ±3 octaves. Base silence stays silent. Color power, Shape, and Clip remain manual controls.
 
-Strong drive on high-frequency material can produce aliasing, heard as additional tones. Higher project processing rates reduce this limitation. Drive is not an exact model of a particular pedal. Export ends at the arranged duration.
+Controls, power, and Clip changes ramp smoothly. Connections, settings, and panel presentation save per effect. Playback and export share processing. Drive runs at the project rate without oversampling and adds no latency. Strong distortion can alias, especially with high-frequency input.
+
+## Opening older projects
+
+Projects saved with the original Drive open with the current Drive. Volume and its modulation connections move to Output Level. The upgrade keeps Gain, Tone, Color settings, and the effect’s power state. It sets Input Gain to 0 dB, Dry/Wet to 100%, and Clip mode to Soft to preserve the original sound. Instances saved as Drive v2 keep their settings and now appear as Drive.
+
+The standalone [Drive v2 plugin](drive-v2-plugin.md) uses the same controls and processing.
 
 SoundDesk uses the [standard stereo output meter](output-meter.md) in the gap after the unit. Standalone editors retain their horizontal output rail. Click a meter to reset its held peaks.

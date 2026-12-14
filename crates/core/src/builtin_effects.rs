@@ -60,7 +60,7 @@ impl EffectDescriptor {
     }
 }
 
-pub const BUILTIN_EFFECTS: [EffectDescriptor; 23] = [
+pub const BUILTIN_EFFECTS: [EffectDescriptor; 22] = [
     EffectDescriptor::new(
         "equalizer",
         EQ_TYPE_ID,
@@ -70,10 +70,10 @@ pub const BUILTIN_EFFECTS: [EffectDescriptor; 23] = [
     ),
     EffectDescriptor::new(
         "drive",
-        DRIVE_TYPE_ID,
+        DRIVE_V2_TYPE_ID,
         "Drive",
         EffectCategory::Distortion,
-        EffectInstance::drive,
+        EffectInstance::drive_v2,
     ),
     EffectDescriptor::new(
         "filter",
@@ -137,13 +137,6 @@ pub const BUILTIN_EFFECTS: [EffectDescriptor; 23] = [
         "Saturator",
         EffectCategory::Distortion,
         EffectInstance::saturator,
-    ),
-    EffectDescriptor::new(
-        "drive-v2",
-        DRIVE_V2_TYPE_ID,
-        "Drive v2",
-        EffectCategory::Distortion,
-        EffectInstance::drive_v2,
     ),
     EffectDescriptor::new(
         "multiband-equalizer",

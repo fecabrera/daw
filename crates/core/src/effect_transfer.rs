@@ -523,7 +523,7 @@ mod inline_order_tests {
         let l = &mut i.layers[0];
         l.macro_module.add();
         l.amplitude.present = true;
-        l.effects = vec![EffectInstance::auto_filter(), EffectInstance::drive()];
+        l.effects = vec![EffectInstance::auto_filter(), EffectInstance::drive_v2()];
         let owner = l.id;
         let a = l.effects[0].id;
         let b = l.effects[1].id;

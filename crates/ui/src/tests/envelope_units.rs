@@ -747,14 +747,18 @@ fn drive_modulation_reuses_strips_markers_and_saved_visibility_in_both_themes() 
         reopened.set_settings(&ctx, app.settings);
         reopened.set_view_mode(ViewMode::Instrument, &ctx);
         frame(&mut reopened, &ctx, vec![]);
-        let daw_core::EffectSettings::Drive(d) =
+        let daw_core::EffectSettings::DriveV2(d) =
             &reopened.session.project.tracks[0].effects[0].unit
         else {
             panic!()
         };
         assert!(d.modulation_open && !reopened.dirty);
+        assert_eq!(
+            d.modulations[0].parameter,
+            daw_core::ModulationParameter::Level
+        );
         assert!(
-            unit_panel(&ctx, reopened.effects_bounds.drive_units[0].header).width()
+            unit_panel(&ctx, reopened.effects_bounds.drive_v2_units[0].header).width()
                 > closed_panel.width()
         );
     }

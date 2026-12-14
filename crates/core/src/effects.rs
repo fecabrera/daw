@@ -209,7 +209,15 @@ mod drive_tests {
         let saved = serde_json::to_string(&project).unwrap();
         let restored: Project = serde_json::from_str(&saved).unwrap();
         restored.validate().unwrap();
-        assert_eq!(restored.tracks[0].effects, vec![effect.clone()]);
+        let migrated = &restored.tracks[0].effects[0];
+        assert_eq!(migrated.id, effect.id);
+        let EffectSettings::DriveV2(settings) = &migrated.unit else {
+            panic!("legacy Drive must load as the current Drive");
+        };
+        assert!(settings.collapsed && settings.color_enabled);
+        assert_eq!(settings.color_shape, DriveV2ColorShape::MidHumpBassCut);
+        assert_eq!(settings.color_frequency_hz, 1250.0);
+        assert_eq!(settings.gain, 0.75);
         for parameter in 0..6 {
             let mut bad = effect.clone();
             let EffectSettings::Drive(settings) = &mut bad.unit else {
@@ -437,7 +445,7 @@ mod master_tests {
         legacy.validate().unwrap();
         let chain = vec![
             EffectInstance::equalizer(),
-            EffectInstance::drive(),
+            EffectInstance::drive_v2(),
             EffectInstance::auto_filter(),
             EffectInstance::compressor(),
             EffectInstance::ott(),
@@ -853,7 +861,7 @@ mod layer_effect_tests {
         let mut p = Project::default();
         let track = p.add_midi_track().unwrap();
         let layer = p.tracks[0].instrument.as_ref().unwrap().layers[0].id;
-        let effect = EffectInstance::drive();
+        let effect = EffectInstance::drive_v2();
         p.edit(Edit::SetLayerEffects {
             track_id: track,
             layer_id: layer,
@@ -902,10 +910,10 @@ mod layer_effect_tests {
             serde_json::to_value(&before).unwrap()
         );
         let mut invalid = effect.clone();
-        let EffectSettings::Drive(s) = &mut invalid.unit else {
+        let EffectSettings::DriveV2(s) = &mut invalid.unit else {
             unreachable!()
         };
-        let mut route = Modulation::new(ModulationParameter::Volume);
+        let mut route = Modulation::new(ModulationParameter::Level);
         route.source = Some(ModulationSourceId {
             layer,
             unit: p.tracks[0].instrument.as_ref().unwrap().layers[0].envelopes[0].id,
@@ -1011,7 +1019,7 @@ fn project_load_moves_output_effects_in_order_and_retains_their_provider_ids() {
     let mut project = Project::default();
     let midi = project.add_midi_track().unwrap();
     let beat_id = project.add_beat_track().unwrap();
-    let moved = EffectInstance::drive();
+    let moved = EffectInstance::drive_v2();
     let track_effect = EffectInstance::filter();
     let layer_effect = EffectInstance::chorus();
     let preset_subtrack_effect = EffectInstance::compressor();

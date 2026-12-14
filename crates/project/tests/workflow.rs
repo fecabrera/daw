@@ -3018,7 +3018,10 @@ fn eq_save_reopen_save_as_rate_change_and_float_export_use_the_same_settings_and
 
 #[test]
 fn drive_save_reopen_save_as_rate_change_and_float_export_preserve_the_effect() {
-    use daw_core::{DriveColorShape, EffectInstance, EffectSettings};
+    use daw_core::{
+        DriveColorShape, DriveV2Clip, DriveV2ColorShape, DriveV2Settings, EffectInstance,
+        EffectSettings,
+    };
     let fixture = Fixture::new();
     let source = fixture.wav("drive-source.wav", 48000, 2, 32, true);
     let bytes = fs::read(&source).unwrap();
@@ -3035,6 +3038,23 @@ fn drive_save_reopen_save_as_rate_change_and_float_export_preserve_the_effect() 
     settings.gain = 0.9;
     settings.tone = 0.3;
     settings.volume_db = -9.0;
+    let migrated = EffectInstance {
+        id: drive.id,
+        unit: EffectSettings::DriveV2(DriveV2Settings {
+            collapsed: true,
+            color_enabled: true,
+            color_shape: DriveV2ColorShape::MidHumpBassCut,
+            color_frequency_hz: 1250.0,
+            color_strength: 0.7,
+            gain: 0.9,
+            tone: 0.3,
+            level_db: -9.0,
+            input_gain_db: 0.0,
+            dry_wet: 1.0,
+            clip: DriveV2Clip::Soft,
+            ..Default::default()
+        }),
+    };
     session
         .project
         .edit(Edit::SetEffects {
@@ -3046,16 +3066,19 @@ fn drive_save_reopen_save_as_rate_change_and_float_export_preserve_the_effect() 
     let first = fixture.0.join("drive-first");
     session.save(&first).unwrap();
     let mut loaded = Session::open(&first).unwrap();
-    assert_eq!(loaded.project.tracks[0].effects, vec![drive.clone()]);
+    assert_eq!(loaded.project.tracks[0].effects, vec![migrated.clone()]);
     assert!(loaded.project.tracks[0].effects_compact);
     let second = fixture.0.join("drive-second");
     loaded.save(&second).unwrap();
     let loaded = Session::open(&second).unwrap();
-    assert_eq!(loaded.project.tracks[0].effects, vec![drive.clone()]);
+    assert_eq!(loaded.project.tracks[0].effects, vec![migrated.clone()]);
     let changed = loaded.with_audio_settings(96000, 128).unwrap();
-    assert_eq!(changed.project.tracks[0].effects, vec![drive]);
+    assert_eq!(changed.project.tracks[0].effects, vec![migrated]);
     let output = fixture.0.join("driven.wav");
     let (rendered, _) = assert_float_export_parity(&loaded, &output);
+    let mut legacy_audio = vec![[0.0; 2]; rendered.len()];
+    daw_engine::Renderer::new(session.plan()).render_offline(&mut legacy_audio);
+    assert_eq!(rendered, legacy_audio);
     let mut dry = loaded.clone();
     dry.project.tracks[0].effects.clear();
     let mut dry_audio = vec![[0.0; 2]; rendered.len()];
@@ -3574,16 +3597,26 @@ fn drive_modulation_round_trips_save_as_and_defaults_legacy_settings() {
             r
         })
         .collect();
+    let mut expected_routes = settings.modulations.clone();
+    expected_routes[0].parameter = ModulationParameter::Level;
+    let effect_id = effect.id;
     session.project.tracks[0].effects.push(effect);
     session.save(&fixture.0.join("drive-modulation")).unwrap();
     let mut reopened = Session::open(&fixture.0.join("drive-modulation")).unwrap();
+    let migrated = &reopened.project.tracks[0].effects[0];
+    assert_eq!(migrated.id, effect_id);
+    let EffectSettings::DriveV2(settings) = &migrated.unit else {
+        panic!("legacy Drive must load as the current Drive");
+    };
+    assert!(settings.modulation_open && !settings.color_enabled);
+    assert_eq!(settings.modulations, expected_routes);
     reopened
         .save(&fixture.0.join("drive-modulation-copy"))
         .unwrap();
     let copied = Session::open(&fixture.0.join("drive-modulation-copy")).unwrap();
     assert_eq!(
         copied.project.tracks[0].effects,
-        session.project.tracks[0].effects
+        reopened.project.tracks[0].effects
     );
     let duplicate = daw_core::Id::new_v4();
     reopened
@@ -4566,7 +4599,16 @@ fn layer_effects_keep_audio_routes_and_missing_units_through_save_as() {
     opened.save(&f.0.join("copy")).unwrap();
     let copy = Session::open(&f.0.join("copy")).unwrap();
     let mut instrument = session.project.tracks[0].instrument.clone().unwrap();
-    let output_effects = std::mem::take(&mut instrument.main.effects);
+    let mut output_effects = std::mem::take(&mut instrument.main.effects);
+    for effect in [&mut instrument.layers[0].effects[0], &mut output_effects[0]] {
+        let mut routes = effect.unit.modulations().to_vec();
+        routes[0].parameter = ModulationParameter::Level;
+        effect.unit = EffectSettings::DriveV2(DriveV2Settings {
+            modulation_open: true,
+            modulations: routes,
+            ..Default::default()
+        });
+    }
     assert_eq!(
         copy.project.tracks[0].instrument.as_ref(),
         Some(&instrument)
@@ -4734,7 +4776,7 @@ fn group_buses_roundtrip_audio_effects_collapse_and_undo_without_changing_source
         .project
         .edit(Edit::SetEffects {
             track_id: group,
-            effects: vec![EffectInstance::drive(), EffectInstance::limiter()],
+            effects: vec![EffectInstance::drive_v2(), EffectInstance::limiter()],
             compact: false,
         })
         .unwrap();

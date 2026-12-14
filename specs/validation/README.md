@@ -16,6 +16,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Built-in Drive replacement
+
+On Apple Silicon macOS, `cargo test --offline --locked -p daw-project --tests`
+passed 271 tests with two ignored. The Drive workflow cases checked
+sample-for-sample audio parity after migration, Save As and rate changes, and
+modulation route identity in track, layer, and Output chains.
+
+- `cargo test --offline --locked -p daw-core --tests` passed the core suites.
+- `cargo test --offline --locked -p daw-drive -p daw-unit-core --lib` passed
+  116 tests. The same suites passed with `--release`.
+- `cargo test --offline --locked -p daw-cli --test namespaced` passed all
+  eight tests. The Drive case checked the sole catalog entry and both add
+  keys. `python3 tools/check_cli.py` passed the CLI smoke checks.
+- `cargo test --offline --locked -p daw-ui --lib` passed 1,187 tests with three
+  ignored. The Drive cases checked the renamed catalog entry, controls,
+  reordering and saved modulation visibility. Formatting and workspace Clippy
+  passed.
+
+The cached debug and release Ambient Reverb AUv2 registration tests reproduced
+the existing macOS failure when `AudioComponentRegister` returned null.
+Native listening and plugin host checks remain unverified.
+
 ## Merge trimmed and looped beat clips
 
 On Apple Silicon macOS, the core regressions checked off-grid trims, an

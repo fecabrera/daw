@@ -95,7 +95,6 @@ pub(crate) struct EffectsUiBounds {
     pub entry: Rect,
     pub external_entry: Rect,
     pub drive_entry: Rect,
-    pub drive_v2_entry: Rect,
     pub auto_filter_entry: Rect,
     pub filter_entry: Rect,
     pub compressor_entry: Rect,
@@ -161,7 +160,6 @@ impl Default for EffectsUiBounds {
             entry: Rect::NOTHING,
             external_entry: Rect::NOTHING,
             drive_entry: Rect::NOTHING,
-            drive_v2_entry: Rect::NOTHING,
             auto_filter_entry: Rect::NOTHING,
             filter_entry: Rect::NOTHING,
             compressor_entry: Rect::NOTHING,
@@ -613,9 +611,6 @@ impl DawUi {
                                         self.effects_bounds.entry = response.rect
                                     }
                                     daw_core::DRIVE_V2_TYPE_ID => {
-                                        self.effects_bounds.drive_v2_entry = response.rect;
-                                    }
-                                    daw_core::DRIVE_TYPE_ID => {
                                         self.effects_bounds.drive_entry = response.rect
                                     }
                                     daw_core::FILTER_TYPE_ID => {

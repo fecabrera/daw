@@ -1,6 +1,6 @@
-# Drive
+# Original Drive
 
-Implementation requirements and design records. For user instructions, see the [user guide](../../docs/effects/drive.md).
+Historical design record for the original built-in effect and its standalone processor. See [current Drive and project migration](drive-v2.md).
 
 ## Catalog and controls
 

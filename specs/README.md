@@ -103,7 +103,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 - [3-band EQ](effects/equalizer.md)
 - [Multiband EQ](effects/multiband-eq.md)
 - [Drive](effects/drive.md)
-- [Drive v2](effects/drive-v2.md)
+- [Drive built-in replacement and migration](effects/drive-v2.md)
 - [Saturator](effects/saturator.md)
 - [Harmonic Lift](effects/harmonic-lift.md)
 - [Multiband Exciter](effects/exciter.md)

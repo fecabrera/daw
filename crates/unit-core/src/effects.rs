@@ -428,9 +428,12 @@ impl<'de> Deserialize<'de> for EffectSettings {
                 .and_then(serde_json::Value::as_u64)
                 .is_none_or(|version| version <= u64::from(DRIVE_STATE_VERSION))
         {
-            serde_json::from_value(stored.state)
-                .map(Self::Drive)
-                .map_err(serde::de::Error::custom)
+            let legacy: DriveSettings =
+                serde_json::from_value(stored.state).map_err(serde::de::Error::custom)?;
+            if !legacy.valid() {
+                return Err(serde::de::Error::custom("invalid legacy Drive settings"));
+            }
+            Ok(Self::DriveV2(DriveV2Settings::from_legacy(legacy)))
         } else if stored.type_id == AUTO_FILTER_TYPE_ID
             && stored
                 .state
@@ -891,6 +894,8 @@ impl EffectInstance {
             unit: EffectSettings::DriveV2(DriveV2Settings::default()),
         }
     }
+    /// Construct the original processor settings for compatibility and parity checks.
+    /// New built-in Drive instances use `drive_v2`.
     pub fn drive() -> Self {
         Self {
             id: uuid::Uuid::new_v4(),

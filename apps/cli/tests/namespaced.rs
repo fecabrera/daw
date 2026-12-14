@@ -464,6 +464,27 @@ fn oscillator_glide_controls_save_time_and_reset_to_zero() {
 }
 
 #[test]
+fn drive_catalog_has_one_entry_and_old_add_key_creates_the_same_effect() {
+    let f = Fixture::new();
+    f.json("project.create", &[]);
+    let catalog = f.run(&["--json", "effect.catalog.list"], 0);
+    let catalog: Value = serde_json::from_slice(&catalog.stdout).unwrap();
+    let keys = catalog["result"].as_array().unwrap();
+    assert_eq!(keys.iter().filter(|key| **key == "drive").count(), 1);
+    assert!(!keys.iter().any(|key| *key == "drive-v2"));
+
+    for key in ["drive", "drive-v2"] {
+        f.json("effect.chain.add", &["--owner", "master", "--type", key]);
+    }
+    let effects = f.json("effect.chain.list", &["--owner", "master"]);
+    let effects = effects.as_array().unwrap();
+    assert_eq!(effects.len(), 2);
+    assert_ne!(effects[0]["id"], effects[1]["id"]);
+    assert_eq!(effects[0]["unit"]["type_id"], "daw.drive-v2");
+    assert_eq!(effects[0]["unit"], effects[1]["unit"]);
+}
+
+#[test]
 fn catalog_edits_persist_and_a_rejected_batch_rolls_back() {
     let f = Fixture::new();
     let created = f.json("project.create", &[]);

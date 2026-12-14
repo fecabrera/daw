@@ -1,10 +1,12 @@
-# Drive v2
+# Built-in Drive
 
-Implementation requirements. User instructions: [Drive v2](../../docs/effects/drive-v2.md).
+Implementation requirements for [Drive](../../docs/effects/drive.md).
 
 ## Identity and ownership
 
-Register Drive v2 once in `effects_catalog.rs::ENTRIES`, under Distortion, with `EffectInstance::drive_v2` and stable type ID `daw.drive-v2`. Retain `daw.drive`, its version-1 state, constructor, controls, and sound. Version-1 `DriveV2Settings` lives in unit-core; unknown future versions use the existing opaque missing-effect fallback. Common effect settings methods own route access, validation, memory estimates and duplication. Normal core transactions apply to all track, group, layer, Output and Master chains.
+Register one built-in Drive under Distortion in `BUILTIN_EFFECTS`. The catalog uses `EffectInstance::drive_v2`, the `drive` command key, and the existing `daw.drive-v2` type ID. The CLI also accepts its historical `drive-v2` add key. Projects with `daw.drive-v2` retain their settings.
+
+When an effect loads with the old `daw.drive` type ID and version-1 settings, validate those settings and migrate to `DriveV2Settings`. Preserve the effect ID, chain position, presentation, and modulation routes. Move Volume and its route destination to Output Level. Copy Gain, Tone, Color Strength, and Color Frequency. Map Color Off to disabled Color with Mid Scoop selected, and keep each active shape. Set Clip to Soft, Input Gain to 0 dB, and Dry/Wet to 100%. Resaving writes `daw.drive-v2`. Unknown future versions use the opaque missing-effect fallback. The common effect deserializer covers tracks, groups, layers, Output, and Master.
 
 The portable `daw-drive::DriveV2` uses the Drive Color/Tone/clipping kernel and the normalized clipper from `daw-dsp-support`. Backend filter types remain private in `daw-drive`.
 
