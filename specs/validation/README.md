@@ -12194,6 +12194,44 @@ All six new interaction tests and the complete 731-test UI suite pass. Coverage 
 
 Native app inventory failed with `Sky Computer Use native pipe startup failed`. Native pointer/device checks and Windows/Linux execution remain unverified; automated input and package checks do not establish native acceptance.
 
+## Multiband Exciter shelf bands
+
+Focused macOS tests cover the three-band defaults, the signed Gain and Level
+settings, and loading legacy crossover settings with preserved band and route
+identities. The DSP tests verify that Mid Shelf follows both neighbors, the
+neutral signal and bypass match the fixed delay, and Solo remains isolated.
+
+- `cargo test --offline --locked -p daw-unit-core -p daw-exciter --lib` passed
+  the unit-core and Exciter suites.
+- `cargo test --offline --locked -p daw-exciter --release --lib` passed all nine
+  DSP tests.
+- `cargo test --offline --locked -p daw-engine -p daw-project --test exciter`
+  passed all six tests, including callback allocation, renderer parity,
+  persistence, and export checks.
+- `cargo test --offline --locked -p daw-ui --lib` passed 1,187 tests with
+  three ignored. The Exciter cases cover strip layout, both dropdowns,
+  context-menu Solo, and reordering with Undo and Redo.
+- Formatting, workspace Clippy, and the diff check passed.
+- The layout follow-up verified standard knob size and spacing, full dropdown
+  captions, and top-of-strip meters in the UI suite. The current UI harness
+  passed 1,187 tests with three ignored. The output suite passed 125 tests with
+  one ignored and checked that Exciter band meter handles survive edits and
+  disappear when a band is removed. The Exciter engine and release DSP suites
+  passed four and nine tests, respectively.
+- `cargo test --offline --locked -p daw-ui --lib exciter` passed all four
+  tests after restoring standard wide-strip geometry and adding the footer
+  Solo buttons. The tests cover toggling Solo in expanded and compact views,
+  soloing multiple bands without a project edit, and fitting the controls,
+  dropdown captions and top meters at both tested scales in all three themes.
+  After adding the dropdown labels, the full `daw-ui` library suite passed
+  1,187 tests with three ignored. The Exciter layout test checked that each
+  label fits between its meter and dropdown. Workspace Clippy passed.
+- The cached Ambient Reverb AUv2 registration test still failed in both the
+  debug and release harnesses when `AudioComponentRegister` returned null.
+  The workspace rebuild was stopped after reproducing this blocker.
+
+Native listening, device, and other platform checks remain unverified.
+
 ## Multiband Exciter — 2026-10-30
 
 Added the built-in `daw.exciter` with variable ordered bands, Soft/Tube/Tape/Hard modes, band Drive/Mix/Level and Power, global Out Level/DryWet, standard output meter/held peak and live-only Solo. Shared OTT LR4 crossovers and Saturator oversampling/static curves are reused without changing existing DSP arithmetic. Ordered crossover changes share one ramp clock. Neutral recombination is flat in magnitude but retains crossover phase.

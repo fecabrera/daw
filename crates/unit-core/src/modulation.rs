@@ -132,6 +132,7 @@ pub enum ModulationParameter {
     DirectionMixerDirection,
     DirectionMixerSpread,
     SaturatorDrive,
+    ExciterGain,
     DriveInput,
     ChorusDelay,
     ChorusDepth,
@@ -267,6 +268,7 @@ impl ModulationParameter {
         Self::Level,
         Self::DryWet,
     ];
+    pub const EXCITER: [Self; 3] = [Self::ExciterGain, Self::Level, Self::DryWet];
     pub const SATURATOR: [Self; 3] = [Self::SaturatorDrive, Self::Level, Self::DryWet];
     pub const OSCILLATOR: [Self; 4] = [
         Self::Pitch,
@@ -450,6 +452,7 @@ impl ModulationParameter {
             Self::DirectionMixerSpread => "Spread",
             Self::DriveInput => "Input gain",
             Self::SaturatorDrive | Self::BitcrusherDrive => "Drive",
+            Self::ExciterGain => "Gain",
             Self::TransientAttack => "Attack",
             Self::TransientPump => "Pump",
             Self::TransientSustain => "Sustain",
@@ -569,6 +572,7 @@ impl ModulationParameter {
             Self::LimiterRelease => 6.0,
             Self::LimiterLookahead => 10.0,
             Self::SaturatorDrive => 36.0,
+            Self::ExciterGain => 1.0,
             Self::TransientAttack | Self::TransientPump | Self::TransientSustain => 12.0,
             Self::TransientSpeed => 1.0,
             Self::BitcrusherDrive => 24.0,
@@ -661,6 +665,7 @@ impl ModulationParameter {
             Self::LimiterRelease => "oct",
             Self::LimiterLookahead => "ms",
             Self::SaturatorDrive | Self::BitcrusherDrive => "dB",
+            Self::ExciterGain => "%",
             Self::TransientAttack | Self::TransientPump | Self::TransientSustain => "dB",
             Self::TransientSpeed => "%",
             Self::BitcrusherResolution => "bits",

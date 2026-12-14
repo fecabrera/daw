@@ -47,6 +47,33 @@ fn click(app: &mut DawUi, ctx: &egui::Context, p: Pos2) {
     }
     frame(app, ctx, vec![]);
 }
+fn band_menu_item(app: &mut DawUi, ctx: &egui::Context, point: Pos2, label: &str) -> Pos2 {
+    for pressed in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(point),
+                egui::Event::PointerButton {
+                    pos: point,
+                    button: egui::PointerButton::Secondary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ],
+        );
+    }
+    frame(app, ctx, vec![])
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == label => {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing Exciter menu item {label}"))
+}
+
 #[test]
 fn exciter_uses_dropdowns_knobs_shared_footers_and_output_meter_in_all_themes_and_scales() {
     for color in [
@@ -66,35 +93,90 @@ fn exciter_uses_dropdowns_knobs_shared_footers_and_output_meter_in_all_themes_an
                     },
                 );
                 app.session.project.tracks[0].effects_compact = compact;
-                frame(&mut app, &ctx, vec![]);
+                let shapes = frame(&mut app, &ctx, vec![]);
                 let b = &app.effects_bounds.exciter_units[0];
-                assert_eq!(b.body.bands.len(), 4);
+                assert_eq!(b.body.bands.len(), 3);
                 assert_eq!(b.body.output.width(), panels::UNIT_STRIP_WIDTH);
                 assert!(b.header.height() > 0.0);
-                for i in 0..4 {
+                for i in 0..3 {
                     let band = b.body.bands[i];
-                    assert_eq!(band.width(), panels::UNIT_STRIP_WIDTH);
+                    let padding = f32::from(daw_unit_ui::layout::PANEL_MARGIN);
+                    assert_eq!(band.width(), panels::unit_columns_width(2));
+                    let meter = b.body.band_meters[i];
+                    assert_eq!(meter, meters::unit_monitor_rail(band, padding as i8));
+                    assert!(shapes.iter().any(|shape| matches!(
+                        &shape.shape,
+                        egui::Shape::Rect(rail) if rail.rect == meter
+                    )));
                     assert!(band.contains_rect(b.body.power[i]));
                     assert!(band.contains_rect(b.body.solo[i]));
                     assert!(b.body.power[i].right() < b.body.solo[i].left());
+                    assert_eq!(b.body.power[i].center().y, b.body.solo[i].center().y);
                     if !compact {
                         assert!(band.contains_rect(b.body.modes[i]));
                         for knob in b.body.knobs[i] {
                             assert!(band.contains_rect(knob));
-                            assert!((knob.width() - 42.0).abs() < 0.01);
+                            assert!((knob.width() - knobs::CHOICE_SIZE).abs() < 0.01);
                         }
-                        assert!(b.body.modes[i].bottom() < b.body.knobs[i][0].top());
-                        assert!(
-                            b.body.knobs[i]
-                                .windows(2)
-                                .all(|p| p[0].bottom() < p[1].top())
-                        );
+                        let [frequency, mix, gain, level] = b.body.knobs[i];
+                        assert!(meter.bottom() < b.body.shapes[i].top());
+                        assert!(meter.bottom() < b.body.modes[i].top());
+                        let gap = f32::from(theme::TOOLBAR_PADDING);
+                        let shape = b.body.shapes[i];
+                        let mode = b.body.modes[i];
+                        assert!((shape.left() - (band.left() + padding)).abs() < 0.01);
+                        assert!((mode.right() - (band.right() - padding)).abs() < 0.01);
+                        assert!((mode.left() - shape.right() - gap).abs() < 0.01);
+                        for (dropdown, label, selected) in [
+                            (shape, "Shape", ["Low Shelf", "Mid Shelf", "High Shelf"][i]),
+                            (mode, "Clip mode", "Soft"),
+                        ] {
+                            let label_area = Rect::from_min_max(
+                                egui::pos2(dropdown.left(), meter.bottom()),
+                                dropdown.right_top(),
+                            );
+                            assert!(
+                                shapes.iter().any(|shape| matches!(
+                                    &shape.shape,
+                                    egui::Shape::Text(text)
+                                        if text.galley.text() == label && !text.galley.elided
+                                            && label_area.contains_rect(
+                                                text.galley.rect.translate(text.pos.to_vec2()),
+                                            )
+                                )),
+                                "{label} must appear above its dropdown"
+                            );
+                            assert!(
+                                shapes.iter().any(|shape| matches!(
+                                    &shape.shape,
+                                    egui::Shape::Text(text)
+                                        if dropdown.contains(text.pos)
+                                            && text.galley.text() == selected
+                                            && !text.galley.elided
+                                )),
+                                "{selected} must fit in its dropdown"
+                            );
+                        }
+                        assert!(b.body.shapes[i].right() < b.body.modes[i].left());
+                        assert!(b.body.shapes[i].bottom() < frequency.top());
+                        assert!(b.body.modes[i].bottom() < mix.top());
+                        let column_step =
+                            knobs::CHOICE_SIZE + daw_unit_ui::layout::unit_column_gap();
+                        assert!((mix.center().x - frequency.center().x - column_step).abs() < 0.01);
+                        assert!((level.center().x - gain.center().x - column_step).abs() < 0.01);
+                        assert_eq!(frequency.top(), mix.top());
+                        assert_eq!(gain.top(), level.top());
+                        assert!(frequency.right() < mix.left());
+                        assert!(gain.right() < level.left());
+                        assert!(frequency.bottom() < gain.top());
+                        assert!(mix.bottom() < level.top());
+                        assert!((gain.top() - frequency.bottom() - gap).abs() < 0.01);
+                        assert!((level.top() - mix.bottom() - gap).abs() < 0.01);
                         assert!(b.body.knobs[i][2].bottom() < b.body.power[i].top());
                         assert!((band.bottom() - b.body.output.bottom()).abs() < 0.01);
                     }
                 }
                 if !compact {
-                    assert_eq!(b.body.crossovers.len(), 3);
                     assert_eq!(b.body.meter, Rect::NOTHING);
                 }
                 assert!(!app.dirty);
@@ -119,6 +201,16 @@ fn solo_is_ui_only_while_band_power_addition_and_removal_use_project_history() {
     );
     assert_eq!(app.session.project, original);
     assert!(!app.dirty);
+    app.session.project.tracks[0].effects_compact = true;
+    frame(&mut app, &ctx, vec![]);
+    let solo = app.effects_bounds.exciter_units[0].body.solo[1].center();
+    click(&mut app, &ctx, solo);
+    assert!(app.exciter_audition.solos.is_empty());
+    let other_solo = app.effects_bounds.exciter_units[0].body.solo[0].center();
+    click(&mut app, &ctx, solo);
+    click(&mut app, &ctx, other_solo);
+    assert_eq!(app.exciter_audition.solos.len(), 2);
+    assert!(!app.dirty);
     let power = app.effects_bounds.exciter_units[0].body.power[1].center();
     click(&mut app, &ctx, power);
     let daw_core::EffectSettings::Exciter(s) = &app.session.project.tracks[0].effects[0].unit
@@ -133,7 +225,7 @@ fn solo_is_ui_only_while_band_power_addition_and_removal_use_project_history() {
     else {
         unreachable!()
     };
-    assert_eq!(s.bands.len(), 5);
+    assert_eq!(s.bands.len(), 4);
     assert!(s.valid());
     // A different project cannot retain audition even when external IDs are reused.
     app.session.project.project_id = Id::new_v4();
@@ -141,7 +233,7 @@ fn solo_is_ui_only_while_band_power_addition_and_removal_use_project_history() {
     assert!(app.exciter_audition.solos.is_empty());
 }
 #[test]
-fn mode_dropdown_and_context_removal_preserve_surviving_band_routes() {
+fn shape_and_clip_mode_dropdowns_and_removal_preserve_surviving_band_routes() {
     let (mut app, ctx, _) = fixture();
     let daw_core::EffectSettings::Exciter(s) = &mut app.session.project.tracks[0].effects[0].unit
     else {
@@ -150,11 +242,23 @@ fn mode_dropdown_and_context_removal_preserve_surviving_band_routes() {
     let removed = s.bands[0].id;
     let retained = s.bands[1].id;
     for id in [removed, retained] {
-        let mut r = daw_core::Modulation::new(daw_core::ModulationParameter::SaturatorDrive);
+        let mut r = daw_core::Modulation::new(daw_core::ModulationParameter::ExciterGain);
         r.target = Some(id);
         s.modulations.push(r);
     }
     frame(&mut app, &ctx, vec![]);
+    let shape = app.effects_bounds.exciter_units[0].body.shapes[0].center();
+    click(&mut app, &ctx, shape);
+    let choice = frame(&mut app, &ctx, vec![])
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Full Range" => {
+                Some(text.pos + text.galley.size() * 0.5)
+            }
+            _ => None,
+        })
+        .expect("Shape must expose Full Range");
+    click(&mut app, &ctx, choice);
     let mode = app.effects_bounds.exciter_units[0].body.modes[0].center();
     click(&mut app, &ctx, mode);
     let shapes = frame(&mut app, &ctx, vec![]);
@@ -172,39 +276,16 @@ fn mode_dropdown_and_context_removal_preserve_surviving_band_routes() {
     else {
         unreachable!()
     };
+    assert_eq!(s.bands[0].shape, daw_unit_core::ExciterShape::FullRange);
     assert_eq!(s.bands[0].mode, daw_core::ExciterMode::Tube);
     let power = app.effects_bounds.exciter_units[0].body.power[0].center();
-    for pressed in [true, false] {
-        frame(
-            &mut app,
-            &ctx,
-            vec![
-                egui::Event::PointerMoved(power),
-                egui::Event::PointerButton {
-                    pos: power,
-                    button: egui::PointerButton::Secondary,
-                    pressed,
-                    modifiers: Default::default(),
-                },
-            ],
-        );
-    }
-    let shapes = frame(&mut app, &ctx, vec![]);
-    let action = shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            egui::Shape::Text(t) if t.galley.text() == "Remove band" => {
-                Some(t.pos + t.galley.size() * 0.5)
-            }
-            _ => None,
-        })
-        .expect("Band controls must expose Remove band");
+    let action = band_menu_item(&mut app, &ctx, power, "Remove band");
     click(&mut app, &ctx, action);
     let daw_core::EffectSettings::Exciter(s) = &app.session.project.tracks[0].effects[0].unit
     else {
         unreachable!()
     };
-    assert_eq!(s.bands.len(), 3);
+    assert_eq!(s.bands.len(), 2);
     assert!(s.valid());
     assert_eq!(s.modulations.len(), 1);
     assert_eq!(s.modulations[0].target, Some(retained));
@@ -212,7 +293,7 @@ fn mode_dropdown_and_context_removal_preserve_surviving_band_routes() {
 }
 
 #[test]
-fn exciter_reorder_commits_on_release_keeps_ranges_and_supports_history() {
+fn exciter_reorder_commits_on_release_moves_shape_and_frequency_and_supports_history() {
     for compact in [false, true] {
         for cancel in [false, true] {
             let (mut app, ctx, _) = fixture();
@@ -221,9 +302,8 @@ fn exciter_reorder_commits_on_release_keeps_ranges_and_supports_history() {
             else {
                 unreachable!()
             };
-            settings.bands[0].drive_db = 6.0;
-            let mut route =
-                daw_core::Modulation::new(daw_core::ModulationParameter::SaturatorDrive);
+            settings.bands[0].gain = 6.0 / 36.0;
+            let mut route = daw_core::Modulation::new(daw_core::ModulationParameter::ExciterGain);
             route.target = Some(settings.bands[0].id);
             settings.modulations.push(route);
             app.session.project.tracks[0].effects_compact = compact;
@@ -233,7 +313,7 @@ fn exciter_reorder_commits_on_release_keeps_ranges_and_supports_history() {
             let before = app.session.project.clone();
             let bounds = &app.effects_bounds.exciter_units[0].body;
             let start = bounds.bands[0].left_center() + Vec2::new(2.0, 0.0);
-            let end = bounds.bands[3].right_center() - Vec2::new(2.0, 0.0);
+            let end = bounds.bands[2].right_center() - Vec2::new(2.0, 0.0);
             let button = |pos, pressed| egui::Event::PointerButton {
                 pos,
                 pressed,
@@ -273,14 +353,15 @@ fn exciter_reorder_commits_on_release_keeps_ranges_and_supports_history() {
             else {
                 unreachable!()
             };
-            let mut moved = old.bands[0].clone();
-            moved.upper_hz = new.bands[3].upper_hz;
-            assert_eq!(new.bands[3], moved);
-            assert_eq!(new.modulations, old.modulations);
             assert_eq!(
-                new.bands.iter().map(|b| b.upper_hz).collect::<Vec<_>>(),
-                old.bands.iter().map(|b| b.upper_hz).collect::<Vec<_>>()
+                new.bands,
+                [
+                    old.bands[1].clone(),
+                    old.bands[2].clone(),
+                    old.bands[0].clone()
+                ]
             );
+            assert_eq!(new.modulations, old.modulations);
             app.session.project.validate().unwrap();
             let after = app.session.project.clone();
             assert_eq!(

@@ -699,6 +699,7 @@ pub(super) fn marker(
         | ModulationParameter::EqLowGain
         | ModulationParameter::EqMidGain
         | ModulationParameter::EqHighGain => offsets.map(|o| (base + o).clamp(-24.0, 24.0)),
+        ModulationParameter::ExciterGain => offsets.map(|o| (base + o).clamp(-1.0, 1.0)),
         ModulationParameter::SaturatorDrive => offsets.map(|o| (base + o).clamp(-36.0, 36.0)),
         ModulationParameter::NoiseColor | ModulationParameter::CompressorCurve => {
             offsets.map(|o| (base + o).clamp(-1.0, 1.0))

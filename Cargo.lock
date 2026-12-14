@@ -2034,7 +2034,6 @@ name = "daw-exciter"
 version = "0.1.0"
 dependencies = [
  "daw-dsp-support",
- "daw-filter",
  "daw-unit-core",
  "serde_json",
 ]

@@ -22,7 +22,7 @@ fn configured() -> EffectInstance {
     };
     for (i, b) in s.bands.iter_mut().enumerate() {
         b.mix = 0.4;
-        b.drive_db = 18.0;
+        b.gain = 18.0 / 36.0;
         b.mode = ExciterMode::ALL[i % 4];
     }
     e
@@ -63,7 +63,7 @@ fn live_solo_never_changes_a_new_offline_renderer_and_callback_updates_do_not_al
     let EffectSettings::Exciter(s) = &mut p.project.tracks[0].effects[0].unit else {
         unreachable!()
     };
-    s.bands[1].drive_db = 24.0;
+    s.bands[1].gain = 24.0 / 36.0;
     s.bands[1].mode = ExciterMode::Tube;
     s.level_db = -3.0;
     let mut next = Renderer::new(p);
@@ -91,7 +91,12 @@ fn every_instrument_bus_receives_the_same_live_only_solo_and_output_meter_bindin
     use std::sync::atomic::AtomicBool;
     for location in 0..4 {
         let mut p = midi_plan(48000);
-        let e = configured();
+        let mut e = configured();
+        let EffectSettings::Exciter(settings) = &mut e.unit else {
+            unreachable!()
+        };
+        // Put the soloed shelf below the fixture's note to check isolation.
+        settings.bands[0].frequency_hz = 20.0;
         let id = e.id;
         let band = e.unit.band_ids().next().unwrap();
         let t = &mut p.project.tracks[0];
@@ -108,6 +113,11 @@ fn every_instrument_bus_receives_the_same_live_only_solo_and_output_meter_bindin
         soloed.bind_exciter_solo(id, band, Arc::new(AtomicBool::new(true)));
         let meter = Arc::new(daw_unit_core::BandMeter::<3>::default());
         soloed.set_band_peak_meter(id, meter.clone());
+        let band_meter = Arc::new(daw_unit_core::BandMeter::<3>::default());
+        soloed.set_target_band_peak_meter(
+            daw_engine::ModulationTarget::EffectBand { effect: id, band },
+            band_meter.clone(),
+        );
         let mut heard = vec![[0.0; 2]; 4096];
         soloed.render_offline(&mut heard);
         let energy = |v: &[[f32; 2]]| {
@@ -124,6 +134,7 @@ fn every_instrument_bus_receives_the_same_live_only_solo_and_output_meter_bindin
         assert!(
             f32::from_bits(meter.current()[0].load(std::sync::atomic::Ordering::Relaxed)) > 0.0
         );
+        assert!(band_meter.readings()[0] > 0.0, "location {location}");
         let mut exported = vec![[0.0; 2]; 4096];
         Renderer::new(p).render_offline(&mut exported);
         assert_eq!(exported, expected);
@@ -143,10 +154,10 @@ fn active_targeted_routes_and_changed_route_amounts_stay_allocation_free() {
     let EffectSettings::Exciter(s) = &mut effect.unit else {
         unreachable!()
     };
-    let mut r = Modulation::new(ModulationParameter::SaturatorDrive);
+    let mut r = Modulation::new(ModulationParameter::ExciterGain);
     r.target = Some(s.bands[0].id);
     r.source = Some(source);
-    r.amount = 12.0;
+    r.amount = 1.0 / 3.0;
     s.modulations.push(r);
     instrument.layers[0].effects.push(effect);
     p.project.validate().unwrap();
@@ -160,7 +171,7 @@ fn active_targeted_routes_and_changed_route_amounts_stay_allocation_free() {
     else {
         unreachable!()
     };
-    s.modulations[0].amount = -12.0;
+    s.modulations[0].amount = -1.0 / 3.0;
     let mut next = Renderer::new(p);
     ALLOCATIONS.with(|c| c.set(0));
     TRACK_ALLOCATIONS.with(|c| c.set(true));

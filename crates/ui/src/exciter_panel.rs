@@ -38,12 +38,14 @@ impl DawUi {
         }
     }
 }
+#[allow(clippy::too_many_arguments)]
 pub(super) fn show(
     ui: &mut egui::Ui,
     settings: &mut ExciterSettings,
     dimensions: (bool, f32),
     sources: &[Source],
     live: impl Fn(Option<Id>) -> Option<daw_engine::ModulationSnapshot>,
+    levels: impl Fn(Id) -> f32,
     audition: (Id, &mut HashSet<(Id, Id)>),
     level: meters::OutputLevel<'_>,
 ) -> (Bounds, egui::Response) {
@@ -63,12 +65,12 @@ pub(super) fn show(
                 .filter(|r| r.target == Some(b.id))
                 .copied()
                 .collect();
-            let bases = [b.drive_db, b.level_db, b.mix];
+            let bases = [b.gain, b.level_db, b.mix];
             std::array::from_fn(|i| {
                 crate::modulation_panel::marker(
                     &routes,
                     sources,
-                    P::SATURATOR[i],
+                    P::EXCITER[i],
                     bases[i],
                     settings.enabled && b.enabled,
                     None,
@@ -77,6 +79,7 @@ pub(super) fn show(
             })
         })
         .collect();
+    let levels: Vec<_> = settings.bands.iter().map(|band| levels(band.id)).collect();
     let bases = [settings.level_db, settings.dry_wet];
     let output_markers = std::array::from_fn(|i| {
         crate::modulation_panel::marker(
@@ -120,6 +123,7 @@ pub(super) fn show(
                             daw_unit_ui::exciter::Controls {
                                 solos: &mut selected,
                                 band_markers: &markers,
+                                band_levels: &levels,
                                 output_markers: &output_markers,
                                 level,
                             },
@@ -153,7 +157,9 @@ pub(super) fn show(
             .is_some_and(|p| {
                 body.power[i].contains(p)
                     || body.solo[i].contains(p)
+                    || body.band_meters[i].contains(p)
                     || body.modes[i].contains(p)
+                    || body.shapes[i].contains(p)
                     || body.knobs[i].iter().any(|r| r.contains(p))
             });
         if !control {
@@ -161,8 +167,6 @@ pub(super) fn show(
         }
         slots.push((band.id, response.rect));
     }
-    let cutoffs: Vec<_> = settings.bands.iter().map(|b| b.upper_hz).collect();
-    let before_ids: Vec<_> = settings.bands.iter().map(|b| b.id).collect();
     if let (Some((_, first)), Some((_, last))) = (slots.first(), slots.last()) {
         crate::strip_reorder::finish_items(
             ui,
@@ -171,13 +175,6 @@ pub(super) fn show(
             &slots,
             first.union(*last).intersect(ui.clip_rect()),
         );
-    }
-    // Ranges owns the ordered crossover topology; strip processing/IDs move to
-    // the destination range without invalidating boundaries or route identities.
-    if settings.bands.iter().map(|b| b.id).ne(before_ids) {
-        for (band, cutoff) in settings.bands.iter_mut().zip(cutoffs) {
-            band.upper_hz = cutoff;
-        }
     }
     let mut solo_changed = false;
     for (id, selected) in ids.into_iter().zip(selected) {
@@ -209,7 +206,7 @@ pub(super) fn modulation_targets(settings: &ExciterSettings) -> Vec<Target> {
         .iter()
         .enumerate()
         .flat_map(|(i, b)| {
-            P::SATURATOR.map(|parameter| {
+            P::EXCITER.map(|parameter| {
                 Target::strip(
                     parameter,
                     b.id,

@@ -49,7 +49,7 @@ mod tests {
             stretched_audio: Default::default(),
         };
         let original = prepare(&plan, &Default::default());
-        assert_eq!(original.len(), 4);
+        assert_eq!(original.len(), 3);
         let key = ModulationTarget::EffectBand { effect: id, band };
         original[&key].store(true, Ordering::Relaxed);
         let daw_core::EffectSettings::Exciter(s) = &mut plan.project.tracks[0].effects[0].unit
@@ -58,13 +58,14 @@ mod tests {
         };
         s.add_band();
         let next = prepare(&plan, &original);
-        assert_eq!(next.len(), 5);
+        assert_eq!(next.len(), 4);
         assert!(Arc::ptr_eq(&original[&key], &next[&key]));
         assert!(next[&key].load(Ordering::Relaxed));
         let meters = band_meters(&plan, &HashMap::new());
-        assert_eq!(meters.len(), 1, "Exciter uses one shared Out meter");
+        assert_eq!(meters.len(), next.len() + 1, "one meter per band plus Out");
+        assert!(next.keys().all(|band| meters.contains_key(band)));
         let parameters = modulation_meters(&plan, &HashMap::new());
-        assert_eq!(parameters.len(), 6);
+        assert_eq!(parameters.len(), next.len() + 1);
         let mut renderer = Renderer::new(plan.clone());
         bind(&mut renderer, &next);
         bind_band_meters(&mut renderer, &meters);
@@ -75,6 +76,11 @@ mod tests {
         };
         s.remove_band(band);
         assert!(!prepare(&plan, &next).contains_key(&key));
+        let retained = band_meters(&plan, &meters);
+        assert!(!retained.contains_key(&key));
+        for (target, handle) in &retained {
+            assert!(Arc::ptr_eq(handle, &meters[target]));
+        }
         plan.project.tracks[0].effects.clear();
         assert!(prepare(&plan, &next).is_empty());
     }

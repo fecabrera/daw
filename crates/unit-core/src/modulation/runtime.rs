@@ -178,14 +178,14 @@ pub struct AmplitudeModulation {
 /// Typed, stack-owned destination inputs. Resolve once for each destination sample.
 #[derive(Clone, Copy, Debug)]
 pub struct ModulationInputs {
-    offsets: [f32; 123],
+    offsets: [f32; 124],
     amplitude: AmplitudeModulation,
 }
 impl ModulationInputs {
     #[inline]
     pub fn neutral() -> Self {
         Self {
-            offsets: [0.0; 123],
+            offsets: [0.0; 124],
             amplitude: AmplitudeModulation::default(),
         }
     }
@@ -255,6 +255,7 @@ impl ModulationParameter {
             Self::TransientPump => Some(120),
             Self::TransientSustain => Some(121),
             Self::TransientSpeed => Some(122),
+            Self::ExciterGain => Some(123),
             Self::CompressorCurve => Some(117),
             Self::HarmonicInput => Some(91),
             Self::HarmonicDrive => Some(92),
