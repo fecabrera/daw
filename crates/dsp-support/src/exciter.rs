@@ -4,6 +4,80 @@ use crate::{
     waveshaping::{Shape, biased_tanh, shape},
 };
 
+use crate::filters::{
+    eq3::MidShelf,
+    parametric::{Filter, FilterParameters, Mode},
+};
+
+/// Select a shelf's contribution by removing its unity component. A fixed
+/// boost of 2× makes the difference unity in the shelf's pass region.
+#[derive(Clone)]
+pub struct ExciterFocus {
+    low: [Filter; 2],
+    mid: MidShelf,
+    high: [Filter; 2],
+    frequency: f32,
+    max_frequency: f32,
+}
+
+impl ExciterFocus {
+    const Q: f32 = std::f32::consts::FRAC_1_SQRT_2;
+    const SHELF_DB: f32 = 6.020_6;
+
+    pub fn new(rate: u32, frequency: f32) -> Self {
+        let max_frequency = (rate as f32 * 0.49).min(20_000.0);
+        let frequency = frequency.min(max_frequency);
+        let params = FilterParameters {
+            sample_rate: f64::from(rate),
+            cutoff: f64::from(frequency),
+            q: f64::from(Self::Q),
+            gain: 2.0,
+        };
+        Self {
+            low: std::array::from_fn(|_| Filter::new(Mode::LowShelf, &params)),
+            mid: MidShelf::new(rate),
+            high: std::array::from_fn(|_| Filter::new(Mode::HighShelf, &params)),
+            frequency,
+            max_frequency,
+        }
+    }
+
+    pub fn sample(
+        &mut self,
+        input: [f32; 2],
+        frequency: f32,
+        mid_edges: [f32; 2],
+        weights: [f32; 4],
+    ) -> [f32; 2] {
+        let frequency = frequency.min(self.max_frequency);
+        if self.frequency != frequency {
+            for filter in self.low.iter_mut().chain(&mut self.high) {
+                filter.configure([2.0, f64::from(frequency), f64::from(Self::Q)]);
+            }
+            self.frequency = frequency;
+        }
+        let [left, right] = mid_edges.map(|edge| [edge.min(self.max_frequency), Self::Q, 0.0, 1.0]);
+        self.mid.configure(left, right, Self::SHELF_DB);
+        let mid = self.mid.sample(input);
+        std::array::from_fn(|ch| {
+            let dry = input[ch];
+            let low = self.low[ch].sample(dry);
+            let high = self.high[ch].sample(dry);
+            weights[0] * (low - dry)
+                + weights[1] * (mid[ch] - dry)
+                + weights[2] * (high - dry)
+                + weights[3] * dry
+        })
+    }
+
+    pub fn reset(&mut self) {
+        for filter in self.low.iter_mut().chain(&mut self.high) {
+            filter.reset();
+        }
+        self.mid.reset();
+    }
+}
+
 #[derive(Clone)]
 pub struct ExciterResidual {
     oversampling: Oversampling,

@@ -3,18 +3,18 @@ use crate::{
     knobs::{self, Knob, ModulationMarker},
     layout as panels, menus, meters, parameter_knobs, rows,
 };
-use daw_unit_core::{ExciterBand, ExciterMode, ExciterSettings, ModulationParameter as P};
+use daw_unit_core::{
+    ExciterBand, ExciterMode, ExciterSettings, ExciterShape, ModulationParameter as P,
+};
 use egui::{Rect, Response, Ui, Vec2};
-const SIZE: f32 = 42.0;
-const GAP: f32 = 3.0;
 pub struct Bounds {
     pub rect: Rect,
-    pub ranges: Rect,
-    pub crossovers: Vec<Rect>,
     pub bands: Vec<Rect>,
+    pub band_meters: Vec<Rect>,
     pub band_responses: Vec<Response>,
     pub modes: Vec<Rect>,
-    pub knobs: Vec<[Rect; 3]>,
+    pub shapes: Vec<Rect>,
+    pub knobs: Vec<[Rect; 4]>,
     pub power: Vec<Rect>,
     pub solo: Vec<Rect>,
     pub add: Rect,
@@ -26,11 +26,11 @@ impl Default for Bounds {
     fn default() -> Self {
         Self {
             rect: Rect::NOTHING,
-            ranges: Rect::NOTHING,
-            crossovers: Vec::new(),
             bands: Vec::new(),
+            band_meters: Vec::new(),
             band_responses: Vec::new(),
             modes: Vec::new(),
+            shapes: Vec::new(),
             knobs: Vec::new(),
             power: Vec::new(),
             solo: Vec::new(),
@@ -44,13 +44,18 @@ impl Default for Bounds {
 pub struct Controls<'a> {
     pub solos: &'a mut [bool],
     pub band_markers: &'a [[Option<ModulationMarker>; 3]],
+    pub band_levels: &'a [f32],
     pub output_markers: &'a [Option<ModulationMarker>; 2],
     pub level: meters::OutputLevel<'a>,
 }
-fn remove_menu(response: &Response, remove: &mut bool, enabled: bool) {
+fn band_menu(response: &Response, solo: &mut bool, remove: &mut bool, removable: bool) {
     menus::ContextMenu::new(response).show(|ui| {
+        if ui.selectable_label(*solo, "Solo band").clicked() {
+            *solo = !*solo;
+            ui.close();
+        }
         if ui
-            .add_enabled(enabled, egui::Button::new("Remove band"))
+            .add_enabled(removable, egui::Button::new("Remove band"))
             .clicked()
         {
             *remove = true;
@@ -58,67 +63,20 @@ fn remove_menu(response: &Response, remove: &mut bool, enabled: bool) {
         }
     });
 }
-fn ranges(ui: &mut Ui, s: &mut ExciterSettings, dimensions: (bool, f32), bounds: &mut Bounds) {
-    let (compact, height) = dimensions;
-    bounds.ranges =
-        panels::unit_strip(ui, height, egui::UiBuilder::new().id_salt("ranges"), |ui| {
-            if !compact {
-                egui::ScrollArea::vertical()
-                    .id_salt("crossovers")
-                    .max_height(height - 26.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = GAP;
-                        for i in 0..s.bands.len() - 1 {
-                            let min = if i == 0 {
-                                20.0
-                            } else {
-                                s.bands[i - 1].upper_hz + 1.0
-                            };
-                            let max = s.bands[i + 1].upper_hz - 1.0;
-                            let reset = [150.0, 2000.0, 6000.0]
-                                .get(i)
-                                .copied()
-                                .unwrap_or((min * max).sqrt())
-                                .clamp(min, max);
-                            let spec = parameter_knobs::destination(P::EqBandFrequency)
-                                .named("Crossover")
-                                .reset_to(reset)
-                                .display_scale(SIZE / knobs::CHOICE_SIZE);
-                            let response = ui
-                                .push_id(s.bands[i].id, |ui| {
-                                    knobs::row(ui, &mut s.bands[i].upper_hz, SIZE, |ui, v| {
-                                        ui.add(Knob::new(v, spec).tooltip_name(&format!(
-                                            "Crossover {}–{}",
-                                            i + 1,
-                                            i + 2
-                                        )))
-                                    })
-                                })
-                                .inner;
-                            s.bands[i].upper_hz = s.bands[i].upper_hz.clamp(min, max);
-                            bounds.crossovers.push(response.rect);
-                        }
-                    });
-            }
-            rows::unit_footer(ui, if compact { height } else { 22.0 }, |ui| {
-                rows::unit_label(ui, "Ranges");
-            });
-        })
-        .response
-        .rect;
-}
 struct BandControls<'a> {
     markers: &'a [Option<ModulationMarker>; 3],
+    mid_frequency: f32,
     open: &'a mut bool,
     solo: &'a mut bool,
+    enabled: bool,
     removable: bool,
 }
 struct BandBounds {
     response: Option<Response>,
     section: Rect,
     mode: Rect,
-    knobs: [Rect; 3],
+    shape: Rect,
+    knobs: [Rect; 4],
     power: Rect,
     solo: Rect,
     remove: bool,
@@ -135,7 +93,8 @@ fn band(
         response: None,
         section: Rect::NOTHING,
         mode: Rect::NOTHING,
-        knobs: [Rect::NOTHING; 3],
+        shape: Rect::NOTHING,
+        knobs: [Rect::NOTHING; 4],
         power: Rect::NOTHING,
         solo: Rect::NOTHING,
         remove: false,
@@ -143,86 +102,190 @@ fn band(
     let strip = ui.scope_builder(
         egui::UiBuilder::new().sense(egui::Sense::click_and_drag()),
         |ui| {
-            panels::unit_strip(
+            panels::unit_strip_with_width(
                 ui,
                 height,
+                panels::unit_columns_width(2),
                 egui::UiBuilder::new()
                     .id_salt(s.id)
                     .sense(egui::Sense::click_and_drag()),
                 |ui| {
-                    ui.spacing_mut().item_spacing.y = GAP;
+                    ui.spacing_mut().item_spacing =
+                        Vec2::splat(f32::from(crate::theme::TOOLBAR_PADDING));
                     if !compact {
-                        let mode = menus::Dropdown::from_id_salt("mode")
-                            .small_items()
-                            .selected_text(
-                                egui::RichText::new(s.mode.label()).size(panels::HEADER_FONT_SIZE),
-                            )
-                            .width(ui.available_width())
-                            .truncate()
-                            .show_ui(ui, |ui| {
-                                for value in ExciterMode::ALL {
-                                    ui.selectable_value(&mut s.mode, value, value.label());
+                        ui.horizontal_top(|ui| {
+                            let spacing = ui.spacing_mut();
+                            spacing.button_padding.x = 2.0;
+                            spacing.icon_width = 8.0;
+                            spacing.icon_spacing = 1.0;
+                            let width = ((ui.available_width() - ui.spacing().item_spacing.x)
+                                * 0.5)
+                                .floor();
+                            b.shape = ui
+                                .allocate_ui_with_layout(
+                                    Vec2::new(width, 0.0),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        rows::selector_row(ui, "Shape", |ui| {
+                                            menus::Dropdown::from_id_salt("shape")
+                                                .small_items()
+                                                .selected_text(
+                                                    egui::RichText::new(s.shape.label()).small(),
+                                                )
+                                                .width(ui.available_width())
+                                                .truncate()
+                                                .show_ui(ui, |ui| {
+                                                    for shape in ExciterShape::ALL {
+                                                        ui.selectable_value(
+                                                            &mut s.shape,
+                                                            shape,
+                                                            shape.label(),
+                                                        );
+                                                    }
+                                                })
+                                                .response
+                                        })
+                                    },
+                                )
+                                .inner
+                                .rect;
+                            b.mode = ui
+                                .allocate_ui_with_layout(
+                                    Vec2::new(ui.available_width(), 0.0),
+                                    egui::Layout::top_down(egui::Align::Min),
+                                    |ui| {
+                                        rows::selector_row(ui, "Clip mode", |ui| {
+                                            menus::Dropdown::from_id_salt("mode")
+                                                .small_items()
+                                                .selected_text(
+                                                    egui::RichText::new(s.mode.label()).small(),
+                                                )
+                                                .width(ui.available_width())
+                                                .truncate()
+                                                .show_ui(ui, |ui| {
+                                                    for value in ExciterMode::ALL {
+                                                        ui.selectable_value(
+                                                            &mut s.mode,
+                                                            value,
+                                                            value.label(),
+                                                        );
+                                                    }
+                                                })
+                                                .response
+                                        })
+                                    },
+                                )
+                                .inner
+                                .rect;
+                        });
+                        panels::unit_columns(ui, 2, |ui, col| {
+                            if col == 0 {
+                                let independent = matches!(
+                                    s.shape,
+                                    ExciterShape::LowShelf | ExciterShape::HighShelf
+                                );
+                                let mut frequency = if s.shape == ExciterShape::MidShelf {
+                                    c.mid_frequency
+                                } else {
+                                    s.frequency_hz
+                                };
+                                let hint = if s.shape == ExciterShape::MidShelf {
+                                    "Mid Shelf follows the frequencies of the strips on either side"
+                                } else {
+                                    "Full Range uses the entire spectrum"
+                                };
+                                let response = knobs::row(
+                                    ui,
+                                    &mut frequency,
+                                    knobs::CHOICE_SIZE,
+                                    |ui, value| {
+                                        ui.add_enabled(
+                                            independent,
+                                            Knob::new(
+                                                value,
+                                                parameter_knobs::destination(P::EqBandFrequency)
+                                                    .reset_to(s.shape.default_frequency()),
+                                            ),
+                                        )
+                                    },
+                                )
+                                .on_disabled_hover_text(hint);
+                                if independent && response.changed() {
+                                    s.frequency_hz = frequency;
                                 }
-                            })
-                            .response;
-                        b.mode = mode.rect;
-                        for (row, target) in [0, 2, 1].into_iter().enumerate() {
-                            let mut spec = parameter_knobs::destination(P::SATURATOR[target])
-                                .display_scale(SIZE / knobs::CHOICE_SIZE);
-                            if target == 2 {
-                                spec = spec.named("Mix").reset_to(0.0);
+                                b.knobs[0] = response.rect;
                             }
-                            let response = knobs::row(ui, s, SIZE, |ui, s| {
-                                let value = match target {
-                                    0 => &mut s.drive_db,
+                            for (row, target) in if col == 0 {
+                                [(2, 0)].as_slice()
+                            } else {
+                                [(1, 2), (3, 1)].as_slice()
+                            } {
+                                let spec = parameter_knobs::destination(P::EXCITER[*target]);
+                                let spec = match *target {
+                                    1 => spec.named("Level"),
+                                    2 => spec.named("Mix").reset_to(0.0),
+                                    _ => spec,
+                                };
+                                let value = match *target {
+                                    0 => &mut s.gain,
                                     1 => &mut s.level_db,
                                     _ => &mut s.mix,
                                 };
-                                ui.add(
-                                    Knob::new(value, spec)
-                                        .modulated(c.markers[target].as_ref(), c.open),
-                                )
-                            });
-                            remove_menu(&response, &mut b.remove, c.removable);
-                            b.knobs[row] = response.rect;
-                        }
-                    }
-                    rows::unit_footer(ui, if compact { height } else { 22.0 }, |ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
-                        let width = (ui.available_width() - 26.0).max(0.0);
-                        b.power = ui
-                            .allocate_ui_with_layout(
-                                Vec2::new(width, 22.0),
-                                egui::Layout::left_to_right(egui::Align::Center),
-                                |ui| {
-                                    let response = rows::power_label(
-                                        ui,
-                                        &format!("B{}", index + 1),
-                                        &format!("Toggle exciter band {}", index + 1),
-                                        s.enabled,
-                                    );
-                                    if response.clicked() {
-                                        s.enabled = !s.enabled;
-                                    }
-                                    remove_menu(&response, &mut b.remove, c.removable);
-                                    response.rect
-                                },
-                            )
-                            .inner;
-                        let response = rows::square_toggle(ui, "S", *c.solo);
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::WidgetType::Button,
-                                ui.is_enabled(),
-                                *c.solo,
-                                format!("Solo exciter band {}", index + 1),
-                            )
+                                let response =
+                                    knobs::row(ui, value, knobs::CHOICE_SIZE, |ui, value| {
+                                        ui.add(
+                                            Knob::new(value, spec)
+                                                .modulated(c.markers[*target].as_ref(), c.open),
+                                        )
+                                    });
+                                band_menu(&response, c.solo, &mut b.remove, c.removable);
+                                b.knobs[*row] = response.rect;
+                            }
                         });
-                        if response.clicked() {
-                            *c.solo = !*c.solo;
-                        }
-                        b.solo = response.rect;
-                    });
+                    }
+                    rows::unit_footer(
+                        ui,
+                        if compact {
+                            height
+                        } else {
+                            panels::COMPACT_BUTTON_SIZE
+                        },
+                        |ui| {
+                            let button_size = panels::COMPACT_BUTTON_SIZE;
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            let width = ui.available_width() - button_size - 8.0;
+                            let response = ui
+                                .allocate_ui_with_layout(
+                                    Vec2::new(width, button_size),
+                                    egui::Layout::left_to_right(egui::Align::Center),
+                                    |ui| {
+                                        rows::power_label(
+                                            ui,
+                                            &format!("B{}", index + 1),
+                                            &format!("Toggle exciter band {}", index + 1),
+                                            s.enabled,
+                                        )
+                                    },
+                                )
+                                .inner;
+                            if response.clicked() {
+                                s.enabled = !s.enabled;
+                            }
+                            band_menu(&response, c.solo, &mut b.remove, c.removable);
+                            b.power = response.rect;
+                            let response = ui
+                                .add_enabled_ui(c.enabled, |ui| {
+                                    rows::band_solo(
+                                        ui,
+                                        &format!("Solo exciter band {}", index + 1),
+                                        c.solo,
+                                    )
+                                })
+                                .inner;
+                            band_menu(&response, c.solo, &mut b.remove, c.removable);
+                            b.solo = response.rect;
+                        },
+                    );
                 },
             )
         },
@@ -257,9 +320,17 @@ fn output(
                 .rect;
             }
         }
-        rows::unit_footer(ui, if compact { height } else { 22.0 }, |ui| {
-            rows::unit_label(ui, "Out");
-        });
+        rows::unit_footer(
+            ui,
+            if compact {
+                height
+            } else {
+                panels::COMPACT_BUTTON_SIZE
+            },
+            |ui| {
+                rows::unit_label(ui, "Out");
+            },
+        );
     })
     .response
     .rect;
@@ -279,14 +350,22 @@ pub fn show(
     b.rect = ui
         .horizontal_top(|ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            ranges(ui, s, dimensions, &mut b);
             for i in 0..s.bands.len() {
                 let mut unused = false;
                 let empty = std::array::from_fn(|_| None);
+                let left = i
+                    .checked_sub(1)
+                    .map_or(20.0, |index| s.bands[index].frequency_hz);
+                let right = s
+                    .bands
+                    .get(i + 1)
+                    .map_or(20_000.0, |band| band.frequency_hz);
                 let controls = BandControls {
+                    mid_frequency: (left * right).sqrt(),
                     markers: c.band_markers.get(i).unwrap_or(&empty),
                     open: &mut s.modulation_open,
                     solo: c.solos.get_mut(i).unwrap_or(&mut unused),
+                    enabled: s.enabled,
                     removable: s.bands.len() > 1,
                 };
                 let band = band(ui, &mut s.bands[i], i, dimensions, controls);
@@ -295,8 +374,18 @@ pub fn show(
                 }
 
                 b.band_responses.push(band.response.unwrap());
+                let rail = meters::unit_monitor_rail(band.section, panels::PANEL_MARGIN);
+                meters::band_level_rail(
+                    ui,
+                    rail,
+                    &format!("Band {}", i + 1),
+                    meters::unit_reading(s.enabled, c.band_levels.get(i).copied().unwrap_or(0.0)),
+                    s.bands[i].enabled,
+                );
+                b.band_meters.push(rail);
                 b.bands.push(band.section);
                 b.modes.push(band.mode);
+                b.shapes.push(band.shape);
                 b.knobs.push(band.knobs);
                 b.power.push(band.power);
                 b.solo.push(band.solo);

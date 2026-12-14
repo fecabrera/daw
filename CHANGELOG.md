@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Multiband Exciter starts with Low Shelf, Mid Shelf, and High Shelf. Wide band
+  strips have a level meter, labeled Shape and Clip mode dropdowns, and knobs
+  for Frequency, Mix, Gain, and Level. Mid Shelf follows its neighboring
+  frequencies, Gain uses −100% to +100%, and Level spans −∞ to +12 dB. Each band
+  has a Solo button for live audition.
+
 ### Fixed
 
 - The lower Beat Editor hides trimmed-out parts of beat clips and starts loops

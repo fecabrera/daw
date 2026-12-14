@@ -11,7 +11,8 @@ fn single(mode: ExciterMode) -> ExciterSettings {
         bands: vec![ExciterBand {
             mode,
             mix: 1.0,
-            drive_db: 18.0,
+            gain: 0.5,
+            shape: ExciterShape::FullRange,
             ..Default::default()
         }],
         ..Default::default()
@@ -30,7 +31,7 @@ fn harmonic(values: &[f32], bin: usize) -> f64 {
     2.0 * re.hypot(im) / values.len() as f64
 }
 #[test]
-fn neutral_crossovers_are_flat_at_every_rate_and_bypass_has_exact_fixed_delay() {
+fn neutral_bands_match_the_delayed_input_at_every_rate_and_bypass_has_exact_fixed_delay() {
     for rate in RATES {
         for count in [1, 4, 6] {
             let mut s = ExciterSettings::default();
@@ -47,6 +48,9 @@ fn neutral_crossovers_are_flat_at_every_rate_and_bypass_has_exact_fixed_delay() 
                     let x = tone(i, bin);
                     let y = unit.process_sample([x, 0.0]);
                     assert_eq!(y[1], 0.0);
+                    if i >= 32 {
+                        assert_eq!(y[0], tone(i - 32, bin));
+                    }
                     if i >= 4096 {
                         power[0] += f64::from(x).powi(2);
                         power[1] += f64::from(y[0]).powi(2);
@@ -117,6 +121,28 @@ fn modes_are_distinct_tube_adds_even_harmonics_and_dc_is_removed() {
     }
 }
 #[test]
+fn mid_shelf_uses_both_adjacent_band_frequencies() {
+    let render = |left, right, mid_frequency| {
+        let mut settings = ExciterSettings::default();
+        settings.bands[0].frequency_hz = left;
+        settings.bands[1].frequency_hz = mid_frequency;
+        settings.bands[2].frequency_hz = right;
+        let mut unit = Exciter::new(context(48000), &settings);
+        unit.set_band_solo(settings.bands[1].id, Arc::new(AtomicBool::new(true)));
+        let low = 26;
+        let high = 256;
+        let samples: Vec<_> = (0..8192)
+            .map(|i| unit.process_sample([tone(i, low) + tone(i, high), 0.0])[0])
+            .skip(4096)
+            .collect();
+        [harmonic(&samples, low), harmonic(&samples, high)]
+    };
+    let wide = render(100.0, 8000.0, 1000.0);
+    assert!(wide[0] > 3.0 * render(1400.0, 8000.0, 1000.0)[0]);
+    assert!(wide[1] > 3.0 * render(100.0, 800.0, 1000.0)[1]);
+    assert_eq!(wide, render(100.0, 8000.0, 5000.0));
+}
+#[test]
 fn solo_is_live_only_includes_dry_mix_and_all_bands_solo_reconstruct_the_full_signal() {
     let s = ExciterSettings {
         dry_wet: 0.0,
@@ -147,7 +173,7 @@ fn solo_is_live_only_includes_dry_mix_and_all_bands_solo_reconstruct_the_full_si
     }
     assert!(harmonic(&samples, 4) > 0.18);
     assert!(
-        harmonic(&samples, 640) < 0.0001,
+        harmonic(&samples, 640) < 0.01,
         "global dry must not leak unsoloed bands"
     );
     let mut snapshot = live.clone();
@@ -171,13 +197,17 @@ fn silence_gain_mix_bypass_monitor_and_compatible_history_survive_updates() {
     let mut unit = Exciter::new(context(48000), &s);
     let meter = Arc::new(daw_unit_core::BandMeter::<3>::default());
     unit.set_output_peak_meter(meter.clone());
+    let band_meter = Arc::new(daw_unit_core::BandMeter::<3>::default());
+    unit.set_band_level_meter(s.bands[0].id, band_meter.clone());
     for i in 0..2048 {
         unit.process_sample([tone(i, 101), -0.1]);
     }
     assert!(f32::from_bits(meter.current()[0].load(Ordering::Relaxed)) > 0.0);
+    assert!(band_meter.readings()[0] > 0.0);
     s.enabled = false;
     unit.retarget(&s);
     assert_eq!(meter.current()[0].load(Ordering::Relaxed), 0);
+    assert_eq!(band_meter.readings(), [0.0; 3]);
     for i in 0..500 {
         unit.process_sample([tone(i, 101), -0.1]);
     }
@@ -213,14 +243,14 @@ fn silence_gain_mix_bypass_monitor_and_compatible_history_survive_updates() {
 fn typed_target_routes_sum_smooth_and_keep_base_settings_unchanged() {
     use daw_unit_core::{Modulation, ModulationBehavior, ModulationRange, ModulationSourceId};
     let mut s = single(ExciterMode::Soft);
-    s.bands[0].drive_db = 0.0;
+    s.bands[0].gain = 0.0;
     s.bands[0].mix = 0.0;
     let source = ModulationSourceId {
         layer: s.bands[0].id,
         unit: daw_unit_core::EffectInstance::exciter().id,
     };
-    for amount in [12.0, 6.0] {
-        let mut r = Modulation::new(P::SaturatorDrive);
+    for amount in [1.0 / 3.0, 1.0 / 6.0] {
+        let mut r = Modulation::new(P::ExciterGain);
         r.target = Some(s.bands[0].id);
         r.source = Some(source);
         r.amount = amount;
@@ -245,12 +275,12 @@ fn typed_target_routes_sum_smooth_and_keep_base_settings_unchanged() {
         unit.process_at([tone(i, 43), 0.0], &shared, Default::default());
     }
     let p = unit.band_parameters(s.bands[0].id).unwrap();
-    assert!((p[0] - 18.0).abs() < 0.01);
+    assert!((p[0] - 0.5).abs() < 0.01);
     assert!((p[2] - 1.0).abs() < 0.001);
     assert_eq!(s, original);
 }
 #[test]
-fn rapid_boundary_retargets_preserve_order_with_one_shared_clock() {
+fn rapid_frequency_and_shape_retargets_keep_stereo_output_finite() {
     let mut s = ExciterSettings::default();
     let mut u = Exciter::new(context(48000), &s);
     for step in 0..64 {
@@ -260,20 +290,20 @@ fn rapid_boundary_retargets_preserve_order_with_one_shared_clock() {
             [9000.0, 9001.0, 15000.0]
         };
         for (b, f) in s.bands.iter_mut().zip(a) {
-            b.upper_hz = f;
+            b.frequency_hz = f;
+            b.shape = ExciterShape::ALL[step % ExciterShape::ALL.len()];
         }
         assert!(s.valid());
         u.retarget(&s);
         for i in 0..(step % 13 + 1) {
             assert!(u.process_sample([tone(i, 43), 0.0])[0].is_finite());
-            assert!(u.crossover.current_log_cutoffs().is_sorted_by(|a, b| a < b));
         }
     }
 }
 #[test]
 fn oversampled_excitation_reduces_folded_harmonics() {
     let mut s = single(ExciterMode::Hard);
-    s.bands[0].drive_db = 30.0;
+    s.bands[0].gain = 30.0 / 36.0;
     let drive = gain(30.0);
     let mut unit = Exciter::new(context(48000), &s);
     let mut actual = Vec::new();
@@ -291,7 +321,8 @@ fn oversampled_excitation_reduces_folded_harmonics() {
 }
 #[test]
 fn per_band_level_and_global_mix_level_have_independent_gain_order() {
-    let mut s = ExciterSettings::default();
+    let mut s = single(ExciterMode::Soft);
+    s.bands[0].mix = 0.0;
     for b in &mut s.bands {
         b.level_db = 6.0;
     }

@@ -406,6 +406,7 @@ fn band_meters(
                 daw_core::EffectSettings::MultibandEq(_)
                     | daw_core::EffectSettings::MultibandCompressor(_)
                     | daw_core::EffectSettings::HarmonicLift(_)
+                    | daw_core::EffectSettings::Exciter(_)
             );
             group
                 .into_iter()
@@ -1437,6 +1438,10 @@ impl AudioOutput {
         self.band_monitor_values(id)
     }
     pub fn eq_individual_band_level(&self, effect: Id, band: Id) -> f32 {
+        self.individual_band_level(effect, band)
+    }
+
+    pub fn individual_band_level(&self, effect: Id, band: Id) -> f32 {
         if !self.status.playing.load(Ordering::Relaxed) {
             return 0.0;
         }

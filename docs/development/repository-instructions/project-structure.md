@@ -28,7 +28,7 @@ The table includes existing unit implementations at their current locations.
 | `crates/equalizer` | Reusable stereo 3-band EQ behind the shared effect API; keep FunDSP types private. |
 | `crates/saturator` | Portable stereo saturation, fixed 4× FIR oversampling, aligned dry/bypass paths, and shared modulation; no SoundDesk, UI, media, or device dependencies. |
 | `crates/harmonic-lift` | Portable six-branch harmonic enhancement, global drive, linked maximization and aligned 2× quality paths; no SoundDesk, UI or device dependencies. |
-| `crates/exciter` | Portable variable-band harmonic excitation, shared LR4 crossovers/oversampling, typed modulation and live-only band audition; no SoundDesk, UI or device dependencies. |
+| `crates/exciter` | Portable shelf-shaped harmonic excitation, shared oversampling, typed modulation and live-only band audition; no SoundDesk, UI or device dependencies. |
 | `crates/chorus` | Portable stereo modulated delays, bounded feedback, phase-continuous sine voices, width and shared modulation/monitoring; no SoundDesk, UI, media, or device dependencies. |
 | `crates/reverb-core`, `crates/plate-reverb`, `crates/ambient-reverb` | Prepared stereo reverb kernels, diffusion and feedback storage, product processing, shared modulation and output monitoring; no SoundDesk, UI, media or device dependencies. |
 | `crates/shimmer-reverb` | Portable stereo vowel processing, bounded two-voice pitch regeneration and contractive late reverb tank, shared modulation and monitoring; no SoundDesk, UI, media or device dependencies. |
@@ -52,7 +52,7 @@ The table includes existing unit implementations at their current locations.
 | `crates/plugin-vst3` | Narrow VST3 binding facade, platform TUID encoding, UTF-16 text and borrowed stream helpers. No concrete unit, SoundDesk, window, or device dependencies. |
 | `plugins/drive-vst3` | Independent Drive VST3 factory, component/audio processor, edit controller, normalized queues, and host/state boundary. Keep COM ownership here; reuse shared parameter/state, publication and DSP. |
 | `plugins/drive-clap` | Independent Drive CLAP entry, lifecycle, host/event/state bridge, and planar audio boundary. Keep unsafe SDK ownership here; reuse shared parameter/state and DSP crates. |
-| `crates/filter` | Portable stereo filtering, parameter/bypass smoothing and shared modulation; owns private FunDSP coefficients and integrators reused by Auto-filter, plus the shared LR4 crossover used by OTT and Exciter. |
+| `crates/filter` | Portable stereo filtering, parameter/bypass smoothing and shared modulation; owns private FunDSP coefficients and integrators reused by Auto-filter, plus the shared LR4 crossover used by OTT. |
 | `crates/auto-filter` | Shared Filter processor plus a transport-locked LFO behind the effect API. |
 | `crates/ott` | Portable three-band upward/downward dynamics, phase-matched crossovers, and signed gain monitoring; keep FunDSP types private. |
 | `crates/limiter` | Portable stereo Peak/True Peak limiter, L/R and M/S dynamics, fixed latency, and gain-reduction monitoring; no SoundDesk/UI/device dependencies. |

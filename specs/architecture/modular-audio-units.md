@@ -262,7 +262,7 @@ Move the complete strip with its stable identity, settings, modulation connectio
 
 Tests must cover release-only commits, identity and connection preservation, persistence, Undo/Redo, cancellation, no-op drops, control exclusions, edge scrolling and applicable host contexts. Reuse the existing interaction tests and retain built-in/plugin editor parity checks.
 
-Current coverage includes Oscillator sources, modulation connections, built-in Multiband EQ bands, DAW Macro controls and Multiband Exciter bands, and standalone Multiband EQ slots. The shared drag primitives and strip lifecycle live in `unit-ui`; DAW adapters retain project transactions and stable UUID mapping. Exciter keeps the Ranges crossover topology fixed while a processing strip moves to another range. Standalone EQ saves a separate slot permutation without changing parameter IDs or the prepared DSP bank order. Native host undo/recall behavior still requires platform acceptance checks.
+Current coverage includes Oscillator sources, modulation connections, built-in Multiband EQ bands, DAW Macro controls and Multiband Exciter bands, and standalone Multiband EQ slots. The shared drag primitives and strip lifecycle live in `unit-ui`; DAW adapters retain project transactions and stable UUID mapping. Exciter moves the complete band and its frequency with the strip. Mid Shelf uses its new neighboring frequencies. Standalone EQ saves a separate slot permutation without changing parameter IDs or the prepared DSP bank order. Native host undo/recall behavior still requires platform acceptance checks.
 
 ### Shared knob base
 

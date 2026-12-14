@@ -39,7 +39,7 @@ fn session() -> Session {
         unreachable!()
     };
     s.bands[1].mode = ExciterMode::Tube;
-    s.bands[1].drive_db = 12.0;
+    s.bands[1].gain = 12.0 / 36.0;
     s.bands[1].mix = 0.3;
     p.edit(Edit::SetEffects {
         track_id: track,
@@ -129,10 +129,10 @@ fn invalid_band_edits_are_atomic_and_copied_bus_effects_remap_targets() {
     let EffectSettings::Exciter(s) = &mut routed.unit else {
         unreachable!()
     };
-    let mut route = Modulation::new(ModulationParameter::SaturatorDrive);
+    let mut route = Modulation::new(ModulationParameter::ExciterGain);
     route.source = Some(source);
     route.target = Some(s.bands[1].id);
-    route.amount = 12.0;
+    route.amount = 1.0 / 3.0;
     s.modulations.push(route);
     p.edit(Edit::SetEffects {
         track_id: track,

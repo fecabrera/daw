@@ -1475,6 +1475,11 @@ impl DawUi {
                                                 ))
                                                 })
                                             },
+                                            |band| {
+                                                self.output.as_ref().map_or(0.0, |output| {
+                                                    output.individual_band_level(effect.id, band)
+                                                })
+                                            },
                                             (effect.id, &mut self.exciter_audition.solos),
                                             output_level,
                                         );

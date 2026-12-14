@@ -250,6 +250,12 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             percent("Decay note duration", 0.0).endpoint_labels("0%", "100%")
         }
 
+        Parameter::ExciterGain => KnobSpec::new("Gain", -1.0..=1.0, 0.0, 0.01)
+            .centered(0.0)
+            .bipolar()
+            .value_label(|v| format!("{:+.0}%", v * 100.0))
+            .format(|v| format!("{:+.0}%", v * 100.0))
+            .endpoint_labels("−100%", "+100%"),
         Parameter::SaturatorDrive => KnobSpec::new("Drive", -36.0..=36.0, 0.0, 0.1)
             .centered(0.0)
             .bipolar()
@@ -602,6 +608,14 @@ pub fn amount(parameter: Parameter) -> KnobSpec {
                 ["−200", "+200"],
             ),
 
+            Parameter::ExciterGain => (
+                AmountMapping::Offset {
+                    origin: 0.0,
+                    direction: 1.0,
+                },
+                signed_percent,
+                ["−100%", "+100%"],
+            ),
             Parameter::SaturatorDrive => (
                 AmountMapping::Offset {
                     origin: 0.0,

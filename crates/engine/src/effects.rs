@@ -1234,6 +1234,9 @@ impl EffectChain {
             Some((_, Some(RuntimeEffect::MultibandCompressor(unit)))) => {
                 unit.set_band_level_meter(band, meter.clone())
             }
+            Some((_, Some(RuntimeEffect::Exciter(unit)))) => {
+                unit.set_band_level_meter(band, meter.clone())
+            }
             _ => {}
         }
     }

@@ -76,7 +76,7 @@ fn all_variable_adapters_keep_output_roots_and_visible_strip_order() {
                 .iter()
                 .map(|t| t.leaf.as_str())
                 .collect::<Vec<_>>(),
-            ["Drive", "Level", "Mix"]
+            ["Gain", "Level", "Mix"]
         );
     }
     assert_eq!(targets.iter().filter(|t| t.group.is_none()).count(), 2);
