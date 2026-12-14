@@ -1217,35 +1217,93 @@ fn compact_beat_steps_share_the_lower_rulers_time_mapping() {
 }
 
 #[test]
-fn beat_source_grid_is_independent_of_clip_position_trim_stretch_and_repeat() {
-    let (mut app, ctx, _, row, _) = setup();
-    let original = app.beat_ui.steps.clone();
-    let fit = app.midi_editor.content.fit_zoom;
-    let clip = &mut app.session.project.tracks[0].clips[0];
-    clip.start_frame = 240000;
-    clip.source_offset_frame = 12000;
-    clip.length_frames = 360000;
-    clip.repeat = Some(daw_core::ClipLoop {
-        length_frames: 96000,
-        phase_frame: 12000,
-    });
-    clip.stretch = Some(daw_core::ClipStretch::new(1, 2).unwrap());
-    app.session.project.validate().unwrap();
-    let before = app.session.project.clone();
-    frame(&mut app, &ctx, vec![]);
-    assert_eq!(app.beat_ui.steps, original);
-    assert_eq!(app.midi_editor.content.fit_zoom, fit);
-    assert_eq!(app.midi_editor.content.start, 0.0);
-    assert_eq!(
-        app.beat_ui
-            .steps
-            .keys()
-            .filter(|(id, _)| *id == row)
-            .count(),
-        16
-    );
-    assert!(app.beat_ui.repeated_steps.is_empty());
-    assert_eq!(app.session.project, before);
+fn trimmed_beat_loops_align_their_ghost_steps_and_playhead() {
+    use daw_core::ClipEdge;
+
+    for (edge, extension, first_tick, primary_start, ghost_start) in [
+        (ClipEdge::Right, 17_000, 960, 0, 12_000),
+        (ClipEdge::Left, -18_000, 1440, 6_000, 0),
+    ] {
+        let (mut app, ctx, _, row, clip_id) = setup();
+        let pattern = BeatPattern::default()
+            .with_step(row, 0, Some(100))
+            .unwrap()
+            .with_step(row, 960, Some(80))
+            .unwrap()
+            .with_step(row, 1440, Some(90))
+            .unwrap();
+        app.session
+            .project
+            .edit(Edit::ReplaceBeatPattern { clip_id, pattern })
+            .unwrap();
+        let clip = &mut app.session.project.tracks[0].clips[0];
+        clip.start_frame = 240_000;
+        clip.source_offset_frame = 12_000;
+        clip.length_frames = 12_000;
+        clip.stretch = daw_core::ClipStretch::new(2, 1);
+        *clip = clip.looped_by(edge, extension);
+        let length = clip.length_frames;
+        let playhead = clip.start_frame + ghost_start + 800;
+        app.session.project.validate().unwrap();
+        app.session.project.transport.playhead_frame = playhead;
+        let before = app.session.project.clone();
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let primary = app.beat_ui.steps[&(row, 960)];
+        assert_eq!(app.beat_ui.steps.len(), 4);
+        assert!(!app.beat_ui.steps.contains_key(&(row, 0)));
+        assert_eq!(app.beat_ui.repeated_steps.len(), 6);
+        assert!(
+            app.beat_ui
+                .repeated_steps
+                .iter()
+                .all(|(_, _, tick, _)| *tick >= 960)
+        );
+        let ghost = app.beat_ui.repeated_steps[0];
+        assert_eq!((ghost.0, ghost.1, ghost.2), (clip_id, row, first_tick));
+
+        let clock = app.midi_editor.content.timeline(&app.session.project);
+        let left = app.midi_editor.content.left;
+        assert!(
+            (primary.left() - left - clock.pixel_at_frame(primary_start) as f32 - 3.0).abs() < 0.1
+        );
+        assert!(
+            (ghost.3.left()
+                - left
+                - clock.pixel_at_frame(ghost_start) as f32
+                - if first_tick == 960 { 3.0 } else { 1.0 })
+            .abs()
+                < 0.1
+        );
+        let last = app.beat_ui.repeated_steps.last().unwrap().3;
+        let final_inset = if edge == ClipEdge::Left { 3.0 } else { 1.0 };
+        assert!(
+            (last.right() - left - clock.pixel_at_frame(length) as f32 + final_inset).abs() < 0.1
+        );
+        let accent = theme::accent_button_colors(&ctx).0;
+        let outline = ctx.global_style().visuals.selection.bg_fill;
+        assert!(shapes.iter().any(|item| matches!(&item.shape,
+            egui::Shape::Rect(shape) if shape.rect == ghost.3
+                && shape.fill == theme::dimmed_repeat_color(&ctx, accent)
+        )));
+        assert!(shapes.iter().any(|item| matches!(&item.shape,
+            egui::Shape::Rect(shape) if shape.rect == ghost.3 && shape.stroke == Stroke::new(1.0, outline)
+        )));
+
+        click(&mut app, &ctx, ghost.3.center());
+        assert_eq!(app.session.project, before);
+        let edited = app.beat_ui.steps[&(row, first_tick)];
+        click(&mut app, &ctx, edited.center());
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        assert!(!shapes.iter().any(|item| matches!(&item.shape,
+            egui::Shape::Rect(shape) if shape.rect == ghost.3
+                && shape.fill == theme::dimmed_repeat_color(&ctx, accent)
+        )));
+        let after = &app.session.project.tracks[0].clips[0];
+        let before = &before.tracks[0].clips[0];
+        assert_eq!(after.source_offset_frame, before.source_offset_frame);
+        assert_eq!(after.repeat, before.repeat);
+        assert_eq!(after.length_frames, before.length_frames);
+    }
 }
 
 #[test]
@@ -4460,7 +4518,7 @@ fn timeline_subtrack_mix_shortcuts_retain_input_guards_and_share_mixer_child_sco
 }
 
 #[test]
-fn full_source_shows_trimmed_steps_once_and_edits_preserve_clip_mapping() {
+fn trimmed_beat_grid_shows_only_visible_steps_and_preserves_hidden_hits() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
@@ -4484,17 +4542,21 @@ fn full_source_shows_trimmed_steps_once_and_edits_preserve_clip_mapping() {
             .edit(Edit::ReplaceBeatPattern { clip_id, pattern })
             .unwrap();
         let clip = &mut app.session.project.tracks[0].clips[0];
-        clip.source_offset_frame = 24000;
-        clip.length_frames = 48000;
+        clip.source_offset_frame = 25_000;
+        clip.length_frames = 46_500;
         clip.start_frame = 192000;
         app.session.project.validate().unwrap();
         frame(&mut app, &ctx, vec![]);
-        assert_eq!(app.beat_ui.clip_steps.len(), 16);
-        assert!(app.beat_ui.clip_steps.contains_key(&(clip_id, row, 0)));
-        assert!(app.beat_ui.clip_steps.contains_key(&(clip_id, row, 3360)));
+        assert_eq!(app.beat_ui.clip_steps.len(), 8);
+        assert!(!app.beat_ui.clip_steps.contains_key(&(clip_id, row, 0)));
+        assert!(!app.beat_ui.clip_steps.contains_key(&(clip_id, row, 3360)));
+        let first = app.beat_ui.clip_steps[&(clip_id, row, 960)];
+        let last = app.beat_ui.clip_steps[&(clip_id, row, 2640)];
+        let ruler = app.midi_editor.content.ruler;
+        assert!((first.left() - ruler.left() - 3.0).abs() < 0.1);
+        assert!((last.right() - ruler.right() + 3.0).abs() < 0.1);
         let before = app.session.project.tracks[0].clips[0].clone();
-        let point = app.beat_ui.clip_steps[&(clip_id, row, 0)].center();
-        click(&mut app, &ctx, point);
+        click(&mut app, &ctx, first.center());
         let after = &app.session.project.tracks[0].clips[0];
         assert_eq!(
             (
@@ -4509,6 +4571,25 @@ fn full_source_shows_trimmed_steps_once_and_edits_preserve_clip_mapping() {
             )
         );
         assert_ne!(after.asset_id, before.asset_id);
+        let source = app
+            .session
+            .project
+            .assets
+            .iter()
+            .find(|asset| asset.id == after.asset_id)
+            .unwrap()
+            .beat_pattern
+            .as_ref()
+            .unwrap();
+        assert_eq!(
+            source
+                .pattern
+                .steps
+                .iter()
+                .map(|step| (step.start_tick, step.velocity))
+                .collect::<Vec<_>>(),
+            [(0, 71), (960, 100), (3360, 91)]
+        );
         assert_eq!(app.selected_track, Some(track));
         assert!(app.beat_ui.repeated_steps.is_empty());
     }
@@ -4586,8 +4667,9 @@ fn beat_trimming_hides_steps_and_expansion_restores_them_in_both_views() {
             );
             assert_eq!(cropped.tracks[0].clips[0].length_frames, 72_000);
             if view == ViewMode::Edit {
+                frame(&mut app, &ctx, vec![]);
                 assert!(
-                    app.beat_ui
+                    !app.beat_ui
                         .clip_steps
                         .contains_key(&(clip_id, row, hidden_tick))
                 );
@@ -4600,6 +4682,8 @@ fn beat_trimming_hides_steps_and_expansion_restores_them_in_both_views() {
             drag_edge(&mut app, if left { -60.0 } else { 60.0 });
             assert_eq!(app.session.project, before);
             if view == ViewMode::Edit {
+                app.midi_editor.content.fitted = true;
+                frame(&mut app, &ctx, vec![]);
                 assert!(
                     app.beat_ui
                         .clip_steps

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The lower Beat Editor hides trimmed-out parts of beat clips and starts loops
+  at the saved loop position. Repeated steps appear as dimmed copies, and the
+  playhead follows the current pass.
+
 ## [0.1.4] - 2026-12-09
 
 ### Added
