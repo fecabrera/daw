@@ -7,16 +7,19 @@ Use beat tracks to build rhythms from independently configured instruments. Mixe
 ### Set up a beat track and pattern
 
 1. Choose **Add beat track** from the Track menu, the Tracks panel Plus menu, or its empty-space context menu.
-2. Double-click empty space on that track to create a pattern. Double-click the clip to open the Timeline editor and fit its full source pattern.
+2. Double-click empty space on that track to create a pattern. Double-click the clip to open the Timeline editor and fit its step grid.
 3. Click the **Plus** button in the Timeline editor’s **Beat subtracks** header, or choose **Add subtrack** from the Track menu with a beat selected. You can also right-click the beat parent and choose **Add subtrack**. New subtracks start with an empty source layer.
 4. Switch to Instrument, open **Tracks**, and select the subtrack. Add Oscillator, Sampler or Granulizer to its layer through the shared component catalog. Each subtrack is an instrument; there is no audio/MIDI type choice.
 5. Return to the beat editor pane in Timeline. Click a step to toggle it, or drag across several steps to edit them together. Press Play to hear the pattern.
 
 ### View a pattern in the editor
 
-While the pane is open, select a beat clip in the arrangement. The grid shows that complete pattern once, including steps outside the clip’s trimmed
-range. Other clips, loop repetitions and empty cells beyond the source are not
-shown. Subtrack controls and audition buttons remain available without a clip selected.
+While the pane is open, select a beat clip in the arrangement. The grid starts
+at the clip’s visible start and hides parts removed by trimming. For a looped
+clip, the grid repeats the loop section through the clip end. Full-color steps
+are editable. Faded copies show the other passes and update when you edit a step.
+The playhead follows the pass that is playing. Subtrack controls and audition
+buttons remain available without a clip selected.
 
 ## Load an audio sample
 
@@ -48,11 +51,10 @@ can have longer visible durations. **Subdivision** shows each source step’s le
 relative to the current time signature. In 4/4 the choices are 1/4, 1/8, 1/16 and
 1/32 bar. Clip stretch does not change the source grid or these captions. New
 sources have a four-quarter-note span with sixteenth-note steps. Changing the
-time signature updates beat grouping and fractions without moving hits. Steps
-outside a clip trim remain editable in the full source grid, but stay silent
-until included in playback. A shorter source length or coarser subdivision keeps
-hidden steps stored; expanding the source or restoring the finer subdivision
-reveals their original positions and velocities.
+time signature updates beat grouping and fractions without moving hits.
+A shorter source length or coarser subdivision keeps hidden steps stored.
+Expand the source or restore the finer subdivision to reveal those steps at
+their original positions and velocities.
 
 ### Add hits and change velocity
 
@@ -82,8 +84,7 @@ Pattern edits affect only the active clip and create a new source. Other clips k
 
 ### Navigate the grid
 
-The lower ruler shows source bars starting at 1.1. Fit and zoom apply to the full
-source, independently of clip position, trim, stretch and loops. Use the upper
+The lower ruler starts at 1.1. Fit shows the clip’s visible step grid. Use the upper
 ruler to seek or select a project loop. Wider gaps separate beats according to the
 project time signature. Steps have no beat-start dots.
 
@@ -228,8 +229,8 @@ same. Undo restores the original clips in one step.
 
 ## Trim and restore beat steps
 
-Trimming either clip edge excludes steps outside that range from playback and
-the arrangement clip thumbnail. The full source grid still shows and edits those steps.
+Trimming either clip edge hides steps outside that range in the arrangement
+thumbnail and the lower Beat Editor. Those steps stay silent.
 Their positions, lane assignments and velocities remain stored. Drag the clip
 edge back to include them in playback, including after saving and reopening.
 Undo/Redo restores the previous clip range without changing the stored steps.

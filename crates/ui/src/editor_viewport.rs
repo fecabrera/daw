@@ -236,12 +236,10 @@ impl DawUi {
                     .iter()
                     .find(|a| a.id == clip.asset_id)
                     .and_then(|a| a.beat_pattern.as_ref())
-                    .map(|source| {
+                    .map(|_| {
                         (
                             clip.id,
-                            self.session
-                                .project
-                                .midi_frame(source.pattern.length_ticks()),
+                            crate::beat_grid::editor_length(&self.session.project, clip),
                         )
                     })
             });

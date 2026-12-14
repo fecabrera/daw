@@ -125,7 +125,7 @@ fn timeline_double_click_opens_and_fits_audio_midi_and_beat() {
                 let mut app = DawUi::default();
                 let track = app.session.project.add_beat_track().unwrap();
                 let clip = app.session.project.add_beat_pattern(track, 0).unwrap();
-                // The source editor fits the full pattern even if the clip is trimmed.
+                // Fit uses the visible clip range, including after a trim.
                 app.session.project.tracks[0].clips[0].length_frames /= 2;
                 (app, track, clip)
             }
@@ -133,12 +133,7 @@ fn timeline_double_click_opens_and_fits_audio_midi_and_beat() {
         let ctx = context();
         let project = app.session.project.clone();
         let clip_data = &project.tracks[0].clips[0];
-        let duration = if kind == daw_core::TrackKind::Beat {
-            let pattern = &project.assets[0].beat_pattern.as_ref().unwrap().pattern;
-            project.seconds(project.midi_frame(pattern.length_ticks()))
-        } else {
-            project.seconds(clip_data.length_frames)
-        };
+        let duration = project.seconds(clip_data.length_frames);
         frame(&mut app, &ctx, vec![]);
         let view = (app.zoom, app.scroll);
         for attempt in 0..2 {

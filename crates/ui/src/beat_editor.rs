@@ -1100,26 +1100,18 @@ impl DawUi {
         .max(1.0);
         let first_frame = clock.frame_at_pixel(0.0).max(0) as u64;
         let last_frame = clock.frame_at_pixel(f64::from(width)).max(0) as u64;
-        // The lower pane is a source editor: one complete selected pattern,
-        // independent of arrangement position, trims, stretch and repetition.
         let mut cells = Vec::new();
+        let mut playhead = None;
         if let (Some(clip), Some(pattern)) = (&active, &pattern) {
             self.beat_ui.step_index.prepare(clip.asset_id, pattern);
-            let step_ticks = pattern.resolution.step_ticks();
-            let slots = crate::beat_grid::visible_slots(
-                pattern.length_ticks() / step_ticks,
-                i128::from(first_frame)..i128::from(last_frame),
-                |slot| i128::from(self.session.project.midi_frame(slot * step_ticks)),
+            cells = crate::beat_grid::editor_cells(
+                &self.session.project,
+                clip,
+                pattern,
+                first_frame..last_frame.saturating_add(1),
+                self.session.project.sample_rate_hz as f64 / f64::from(self.view_zoom()),
             );
-            for slot in slots {
-                let tick = slot * step_ticks;
-                cells.push(crate::beat_grid::Cell {
-                    tick,
-                    start_frame: self.session.project.midi_frame(tick),
-                    end_frame: self.session.project.midi_frame(tick + step_ticks),
-                    step_ticks,
-                });
-            }
+            playhead = crate::beat_grid::editor_playhead(&self.session.project, clip);
         }
         let viewport = ui.available_rect_before_wrap();
         egui::ScrollArea::vertical()
@@ -1337,15 +1329,14 @@ impl DawUi {
                                     start_frame: frame,
                                     end_frame: end,
                                     step_ticks,
-                                    ..
+                                    ghost,
                                 } = *cell_data;
                                 let cell_clip = active.as_ref();
                                 ui.scope(|ui| {
-                                    let timeline = self.musical_timeline();
                                     let left = self.midi_editor.content.left
-                                        + timeline.pixel_at_frame(frame) as f32;
+                                        + clock.pixel_at_frame(frame) as f32;
                                     let right = self.midi_editor.content.left
-                                        + timeline.pixel_at_frame(end) as f32;
+                                        + clock.pixel_at_frame(end) as f32;
                                     let cell = Rect::from_min_max(
                                         Pos2::new(left, top.y),
                                         Pos2::new(right, top.y + height),
@@ -1377,14 +1368,15 @@ impl DawUi {
                                         tile.max.x -= extra;
                                     }
                                     let button_rect = beat_step_button_rect(tile);
+                                    let saved_velocity = step.as_ref().map(|step| step.velocity);
                                     let mut focus_step = false;
-                                    if collect_tiles {
+                                    if collect_tiles && !ghost {
                                         let tile = crate::beat_grid::StrokeTile {
                                             row: row.id,
                                             tick,
                                             bounds: button_rect.intersect(ui.clip_rect()),
                                             button: button_rect,
-                                            velocity: step.as_ref().map(|step| step.velocity),
+                                            velocity: saved_velocity,
                                         };
                                         if tile.bounds.is_positive() {
                                             if !stroke_started
@@ -1408,7 +1400,6 @@ impl DawUi {
                                             stroke_tiles.push(tile);
                                         }
                                     }
-                                    let saved_velocity = step.as_ref().map(|step| step.velocity);
                                     let velocity = self
                                         .beat_ui
                                         .step_stroke
@@ -1416,6 +1407,48 @@ impl DawUi {
                                         .map_or(saved_velocity, |stroke| {
                                             stroke.preview(row.id, tick, saved_velocity)
                                         });
+                                    let paint_playhead = |ui: &egui::Ui, bounds| {
+                                        if playhead.is_some_and(|pos| (frame..end).contains(&pos)) {
+                                            ui.painter().rect_stroke(
+                                                bounds,
+                                                2.0,
+                                                Stroke::new(1.0, current_step_outline),
+                                                egui::StrokeKind::Inside,
+                                            );
+                                        }
+                                    };
+                                    if ghost {
+                                        let fill = if velocity.is_some() {
+                                            ui.visuals().selection.bg_fill
+                                        } else {
+                                            ui.visuals().widgets.inactive.weak_bg_fill
+                                        };
+                                        ui.painter().rect_filled(
+                                            button_rect,
+                                            2.0,
+                                            theme::dimmed_repeat_color(ui.ctx(), fill),
+                                        );
+                                        if velocity_mode && let Some(velocity) = velocity {
+                                            paint_step_velocity(
+                                                ui,
+                                                button_rect,
+                                                velocity,
+                                                theme::dimmed_repeat_color(ui.ctx(), accent),
+                                                theme::dimmed_repeat_color(ui.ctx(), velocity_text),
+                                            );
+                                        }
+                                        paint_playhead(ui, button_rect);
+                                        #[cfg(test)]
+                                        if let Some(clip) = cell_clip {
+                                            self.beat_ui.repeated_steps.push((
+                                                clip.id,
+                                                row.id,
+                                                tick,
+                                                button_rect,
+                                            ));
+                                        }
+                                        return;
+                                    }
                                     let on = velocity.is_some();
                                     let response = beat_step_button(
                                         ui,
@@ -1449,33 +1482,7 @@ impl DawUi {
                                     if focus_step {
                                         response.request_focus();
                                     }
-                                    if let Some(clip) = cell_clip {
-                                        let frame = self.session.project.transport.playhead_frame;
-                                        if frame >= clip.start_frame && frame < clip.end() {
-                                            let position = clip.source_frame(
-                                                self.session
-                                                    .project
-                                                    .midi_reference_position(clip, frame),
-                                            );
-                                            let source = clip
-                                                .stretch
-                                                .map_or(position, |s| s.original_frame(position));
-                                            if source >= self.session.project.midi_frame(tick)
-                                                && source
-                                                    < self
-                                                        .session
-                                                        .project
-                                                        .midi_frame(tick + step_ticks)
-                                            {
-                                                ui.painter().rect_stroke(
-                                                    response.rect,
-                                                    2.0,
-                                                    Stroke::new(1.0, current_step_outline),
-                                                    egui::StrokeKind::Inside,
-                                                );
-                                            }
-                                        }
-                                    }
+                                    paint_playhead(ui, response.rect);
                                     response.widget_info(|| {
                                         egui::WidgetInfo::selected(
                                             egui::WidgetType::Button,
@@ -1526,34 +1533,42 @@ impl DawUi {
                                         && !stroke_started
                                         && let (Some(step), Some(clip)) = (step, cell_clip)
                                     {
-                                        menus::ContextMenu::new(&response)
-                                            .close_behavior(
-                                                egui::PopupCloseBehavior::CloseOnClickOutside,
-                                            )
-                                            .show(|ui| {
-                                                let mut velocity = step.velocity;
-                                                ui.label("Velocity");
-                                                ui.add(
-                                                    egui::DragValue::new(&mut velocity)
-                                                        .range(1..=127),
-                                                );
-                                                if velocity != step.velocity
-                                                    && let Some(pattern) = self
-                                                        .session
-                                                        .project
-                                                        .assets
-                                                        .iter()
-                                                        .find(|a| a.id == clip.asset_id)
-                                                        .and_then(|a| a.beat_pattern.as_ref())
-                                                    && let Ok(next) = pattern.pattern.with_step(
-                                                        row.id,
-                                                        tick,
-                                                        Some(velocity),
-                                                    )
-                                                {
-                                                    changed_pattern = Some((clip.id, next));
-                                                }
-                                            });
+                                        let mut menu = menus::ContextMenu::new(&response);
+                                        if response.secondary_clicked()
+                                            && !response.interact_pointer_pos().is_some_and(|pos| {
+                                                button_rect.contains(pos)
+                                                    && pos.x < button_rect.right()
+                                                    && ui.clip_rect().contains(pos)
+                                            })
+                                        {
+                                            menu = menu.open_memory(None);
+                                        }
+                                        menu.close_behavior(
+                                            egui::PopupCloseBehavior::CloseOnClickOutside,
+                                        )
+                                        .show(|ui| {
+                                            let mut velocity = step.velocity;
+                                            ui.label("Velocity");
+                                            ui.add(
+                                                egui::DragValue::new(&mut velocity).range(1..=127),
+                                            );
+                                            if velocity != step.velocity
+                                                && let Some(pattern) = self
+                                                    .session
+                                                    .project
+                                                    .assets
+                                                    .iter()
+                                                    .find(|a| a.id == clip.asset_id)
+                                                    .and_then(|a| a.beat_pattern.as_ref())
+                                                && let Ok(next) = pattern.pattern.with_step(
+                                                    row.id,
+                                                    tick,
+                                                    Some(velocity),
+                                                )
+                                            {
+                                                changed_pattern = Some((clip.id, next));
+                                            }
+                                        });
                                     }
                                 });
                             }
