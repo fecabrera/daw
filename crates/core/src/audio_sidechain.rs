@@ -180,10 +180,10 @@ impl Project {
 mod tests {
     use super::*;
     fn effect(source: Id) -> EffectInstance {
-        let mut e = EffectInstance::drive();
-        let mut route = Modulation::new(ModulationParameter::Volume);
+        let mut e = EffectInstance::drive_v2();
+        let mut route = Modulation::new(ModulationParameter::Level);
         route.sidechain = Some(daw_unit_core::AudioSidechain::new(source));
-        let EffectSettings::Drive(s) = &mut e.unit else {
+        let EffectSettings::DriveV2(s) = &mut e.unit else {
             unreachable!()
         };
         s.modulations.push(route);

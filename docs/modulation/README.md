@@ -54,7 +54,7 @@ shows the controls available on that instance.
 | [LFO](../instruments/lfo.md) | Depth, Rate |
 | [Macro](../instruments/macro.md) | Value for each strip |
 | [3-band EQ](../effects/equalizer.md) | Low/Mid/High Gain; Low/High Frequency and Q |
-| [Drive](../effects/drive.md) | Volume, Gain, Tone, Color strength, Color frequency |
+| [Drive](../effects/drive.md) | Input Gain, Drive Gain, Drive Tone, Color Strength, Color Frequency, Output Level, Dry/Wet |
 | [Bitcrusher](../effects/bitcrusher.md) | Drive, Resolution, Downsampling, Level, Dry/Wet; Resolution and Downsampling retain whole steps |
 | [Transient Shaper](../effects/transient-shaper.md) | Attack, Pump, Sustain, Speed, Level, Dry/Wet |
 | [Filter](../effects/filter.md), [Auto-filter](../effects/auto-filter.md) | Frequency, Resonance, Level, Dry/Wet |
@@ -64,4 +64,4 @@ shows the controls available on that instance.
 | [Direction Mixer](../effects/direction-mixer.md) | Direction, Spread |
 | [Stereo Spread](../effects/stereo-spread.md) | Lower/Upper Intensity, Lower/Upper Frequency |
 
-Unit power, discrete mode/shape choices, and read-only meters are not destinations. See the [component guides](../README.md#instrument-components) and [effect guides](../README.md#effects) for parameter behavior and limits. Other compatible effects include [Multiband EQ](../effects/multiband-eq.md), [Multiband Compressor](../effects/multiband-compressor.md), [Drive v2](../effects/drive-v2.md), [Saturator](../effects/saturator.md), [Harmonic Lift](../effects/harmonic-lift.md), [Exciter](../effects/exciter.md), [Chorus](../effects/chorus.md), [Plate Reverb](../effects/plate-reverb.md), [Ambient Reverb](../effects/ambient-reverb.md), and [Shimmer Reverb](../effects/shimmer-reverb.md).
+Unit power, discrete mode/shape choices, and read-only meters are not destinations. See the [component guides](../README.md#instrument-components) and [effect guides](../README.md#effects) for parameter behavior and limits. Other compatible effects include [Multiband EQ](../effects/multiband-eq.md), [Multiband Compressor](../effects/multiband-compressor.md), [Saturator](../effects/saturator.md), [Harmonic Lift](../effects/harmonic-lift.md), [Exciter](../effects/exciter.md), [Chorus](../effects/chorus.md), [Plate Reverb](../effects/plate-reverb.md), [Ambient Reverb](../effects/ambient-reverb.md), and [Shimmer Reverb](../effects/shimmer-reverb.md).

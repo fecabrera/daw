@@ -136,7 +136,7 @@ fn solo_opens_ancestor_path_without_overriding_child_mutes() {
 fn copies_have_new_track_and_effect_ids_and_legacy_tracks_remain_flat() {
     let (mut p, ids) = fixture();
     let bus = group(&mut p, &ids[..2]);
-    p.tracks[0].effects.push(EffectInstance::drive());
+    p.tracks[0].effects.push(EffectInstance::drive_v2());
     let copy = Id::new_v4();
     p.edit(Edit::DuplicateTrack {
         track_id: bus,

@@ -13,9 +13,9 @@ fn beat_track_effect_moves_and_copies_keep_local_macro_routes() {
             layer: bus.id,
             unit: bus.macro_module.controls[0].id,
         };
-        let mut effect = EffectInstance::drive();
+        let mut effect = EffectInstance::drive_v2();
         let id = effect.id;
-        let EffectSettings::Drive(settings) = &mut effect.unit else {
+        let EffectSettings::DriveV2(settings) = &mut effect.unit else {
             unreachable!()
         };
         let mut route = Modulation::new(ModulationParameter::DriveGain);
@@ -61,7 +61,7 @@ fn legacy_final_output_load_preserves_effect_order_and_hidden_controls() {
                 };
                 // Catalog additions intentionally leave the optional layout empty.
                 for effect in [
-                    EffectInstance::drive(),
+                    EffectInstance::drive_v2(),
                     EffectInstance::chorus(),
                     EffectInstance::filter(),
                 ] {
@@ -127,7 +127,7 @@ fn legacy_final_output_load_preserves_effect_order_and_hidden_controls() {
                     vec![c, b, a]
                 );
                 // A library copy gets a fresh identity and uses the same inline path.
-                let library = EffectInstance::drive();
+                let library = EffectInstance::drive_v2();
                 let library_id = library.id;
                 project.master.effects.push(library.clone());
                 let transfer = project

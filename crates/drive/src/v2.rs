@@ -102,7 +102,7 @@ impl EffectUnit for DriveV2 {
     fn descriptor(&self) -> UnitDescriptor {
         UnitDescriptor {
             type_id: DRIVE_V2_TYPE_ID,
-            name: "Drive v2",
+            name: "Drive",
             is_source: false,
             inputs: &[PortKind::StereoAudio, PortKind::Modulation],
             outputs: &[PortKind::StereoAudio],

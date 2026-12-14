@@ -1,6 +1,6 @@
 # Drive plugin development builds
 
-Drive has independent CLAP, VST3 and macOS AUv2 development plugins. They use the original built-in Drive sound and the same two-strip editor as built-in Drive. External host and Windows/Linux acceptance checks are not complete, and this is not a release package.
+Drive has independent CLAP, VST3 and macOS AUv2 development plugins. They use the original Drive processor and its two-strip editor. External host and Windows/Linux acceptance checks are not complete, and this is not a release package.
 
 See [build and packaging instructions](../development/plugins.md) to create the development artifacts. Packaging does not install them into a plugin folder.
 
@@ -14,7 +14,7 @@ New macOS development packages are ad-hoc signed after their resources are assem
 
 ## Parameters
 
-The host exposes Volume, Gain, Tone, Color shape, Color strength, Color frequency, and Bypass. Their defaults and audible behavior match [built-in Drive](drive.md). Bypass defaults off. All formats accept stereo 32-bit audio at 44.1, 48, 88.2, 96, 176.4, or 192 kHz. Other rates are rejected.
+The host exposes Volume, Gain, Tone, Color shape, Color strength, Color frequency, and Bypass. Volume controls the output. Gain changes the soft-clipping intensity, and Tone adjusts brightness before clipping. Color shapes the signal before Tone and clipping. Bypass defaults off. All formats accept stereo 32-bit audio at 44.1, 48, 88.2, 96, 176.4, or 192 kHz. Other rates are rejected.
 
 The host can automate all seven parameters. Color Off retains Strength and Frequency, including automated changes. The Drive editor dims Strength and Frequency while Color is Off. A generic host editor may keep those fields editable.
 

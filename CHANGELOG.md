@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Built-in Drive now uses the three-strip Drive v2 controls. Projects upgrade
+  original Drive effects with equivalent settings and preserve their modulation
+  connections. Saved Drive v2 effects keep their settings and appear as Drive.
+
 - Multiband Exciter starts with Low Shelf, Mid Shelf, and High Shelf. Wide band
   strips have a level meter, labeled Shape and Clip mode dropdowns, and knobs
   for Frequency, Mix, Gain, and Level. Mid Shelf follows its neighboring
