@@ -1,5 +1,5 @@
 //! Presentation lookup for immutable beat sources; hidden hits remain indexed.
-use daw_core::{BeatPattern, BeatStep, Id};
+use daw_core::{BeatPattern, BeatStep, Clip, Id, Project};
 use egui::{Event, PointerButton, Pos2, Rect};
 use std::collections::HashMap;
 
@@ -26,12 +26,126 @@ pub(super) fn visible_slots(
     first..last.max(first)
 }
 
-/// A visible cell in the selected full source pattern.
+/// A visible cell mapped back to its source step.
 pub(super) struct Cell {
     pub tick: u32,
     pub start_frame: u64,
     pub end_frame: u64,
     pub step_ticks: u32,
+    pub ghost: bool,
+}
+
+// Keep the unlooped grid at source scale. Repeated passes use the shared loop
+// clock so their wrap positions agree with playback.
+fn editor_stretch(clip: &Clip) -> Option<daw_core::ClipStretch> {
+    clip.stretch.filter(|_| clip.repeat.is_none())
+}
+
+fn editor_frame(clip: &Clip, local: u64) -> u64 {
+    editor_stretch(clip).map_or(local, |stretch| {
+        stretch.original_frame(local).max(u64::from(local > 0))
+    })
+}
+
+pub(super) fn editor_length(project: &Project, clip: &Clip) -> u64 {
+    editor_frame(clip, project.midi_reference_position(clip, clip.end()))
+}
+
+pub(super) fn editor_playhead(project: &Project, clip: &Clip) -> Option<u64> {
+    let frame = project.transport.playhead_frame;
+    if !(clip.start_frame..clip.end()).contains(&frame) {
+        return None;
+    }
+    Some(editor_frame(
+        clip,
+        project.midi_reference_position(clip, frame),
+    ))
+}
+
+pub(super) fn editor_cells(
+    project: &Project,
+    clip: &Clip,
+    pattern: &BeatPattern,
+    visible: std::ops::Range<u64>,
+    frames_per_pixel: f64,
+) -> Vec<Cell> {
+    let mut cells = Vec::new();
+    let step_ticks = pattern.resolution.step_ticks();
+    let count = pattern.length_ticks() / step_ticks;
+    let length = i128::from(project.midi_reference_position(clip, clip.end()));
+    let (period, phase) = clip.repeat.map_or((length.max(1), 0), |repeat| {
+        (
+            i128::from(repeat.length_frames),
+            i128::from(repeat.phase_frame),
+        )
+    });
+    let visible = if let Some(stretch) = editor_stretch(clip) {
+        // Include a sample of margin for rounding when reversing the display scale.
+        stretch
+            .scale(visible.start)
+            .unwrap_or(u64::MAX)
+            .saturating_sub(1)
+            ..stretch
+                .scale(visible.end)
+                .unwrap_or(u64::MAX)
+                .saturating_add(1)
+    } else {
+        visible
+    };
+    let offset = i128::from(clip.source_offset_frame);
+    let visible_end = i128::from(visible.end).min(length);
+    let visible_start = i128::from(visible.start);
+    if visible_start >= visible_end {
+        return cells;
+    }
+    let first = (visible_start + phase) / period;
+    let last = (visible_end - 1 + phase) / period;
+    let first_full = if phase > 0 && length >= 2 * period - phase {
+        1
+    } else {
+        0
+    };
+    let boundary = |slot| {
+        let frame = project.midi_frame(slot * step_ticks);
+        i128::from(
+            clip.stretch
+                .map_or(frame, |s| s.scale(frame).unwrap_or(u64::MAX)),
+        )
+    };
+    // Below half a pixel per pass, sample the ghosts to bound work at fitted zoom.
+    let stride = (0.5 * frames_per_pixel / period as f64).ceil().max(1.0) as usize;
+    for pass in (first..=last.min(1)).chain((first.max(2)..=last).step_by(stride)) {
+        let origin = pass * period - phase;
+        let start = origin.max(0);
+        let end = (origin + period).min(length);
+        let slots = visible_slots(
+            count,
+            (start.max(visible_start) - origin + offset)..(end.min(visible_end) - origin + offset),
+            boundary,
+        );
+        for slot in slots {
+            let source_start = boundary(slot);
+            let source_end = boundary(slot + 1);
+            let left = (origin + source_start - offset).clamp(start, end);
+            let right = (origin + source_end - offset).clamp(start, end);
+            let start_frame = editor_frame(clip, left as u64);
+            let end_frame = editor_frame(clip, right as u64);
+            if start_frame < end_frame {
+                // A short, phase-shifted clip can have only partial passes. In that
+                // case the second pass supplies steps missing from the first.
+                let ghost = pass != first_full
+                    && !(first_full == 0 && pass == 1 && source_end <= offset + phase);
+                cells.push(Cell {
+                    tick: slot * step_ticks,
+                    start_frame,
+                    end_frame,
+                    step_ticks,
+                    ghost,
+                });
+            }
+        }
+    }
+    cells
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]

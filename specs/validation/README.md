@@ -6,7 +6,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 
 | Topic | Recorded checks |
 | --- | --- |
-| Timeline and MIDI | [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Timeline and MIDI | [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
@@ -15,6 +15,38 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Trimmed beat loops in the lower editor
+
+On Apple Silicon macOS, the egui regression checked left and right loop
+extensions of a trimmed, stretched beat clip. It checked the saved source
+offset and phase, a partial final pass, the playhead outline on a ghost, and
+ghost updates after an edit to the source step. Clicking a ghost preserved the
+project. The existing unlooped tests still covered editing steps outside trims.
+
+- `cargo fmt --all --check` and `git diff --check` passed.
+- `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`
+  passed.
+- `cargo test --workspace --locked --offline` stopped at the Ambient Reverb
+  AUv2 registration test when `AudioComponentRegister` returned null.
+- The built release harness reproduced the same AUv2 registration failure.
+  After confirming that blocker, the remaining build for
+  `cargo test --workspace --release --locked --offline` was stopped.
+- The debug and release `daw-ui` test harnesses each passed 1,187 tests
+  with 3 ignored when run directly.
+
+The unlooped trim follow-up supersedes the earlier full-source display. The
+regressions check both trim edges, partial tiles, Fit, restoring steps by
+extending a clip, and preserving hidden step velocities when editing the
+visible range. The loop and ghost regression still passes.
+
+- The rebuilt debug and release `daw-ui` test harnesses each passed 1,187
+  tests with 3 ignored. The release command used the Cargo override
+  `profile.release.package.daw-ui.codegen-units=16` for compilation.
+- Both workspace runs stopped at the same AUv2 registration failure.
+- Formatting, workspace Clippy, and `git diff --check` passed.
+
+Native Editor gestures, audio devices, Windows, and Linux remain unverified.
 
 ## VST3 audio after state recall
 
