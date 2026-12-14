@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Start drawing a MIDI note in a piano-roll gap to preview a new clip. Release
+  to create the clip and its note in one edit.
+
 ### Changed
 
 - Multiband Exciter starts with Low Shelf, Mid Shelf, and High Shelf. Wide band

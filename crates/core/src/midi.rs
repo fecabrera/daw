@@ -374,6 +374,23 @@ impl Project {
         *self = next;
         Ok(id)
     }
+
+    /// Insert a populated MIDI clip without overwriting its neighbors.
+    pub fn insert_midi_pattern(
+        &mut self,
+        track_id: Id,
+        start_frame: u64,
+        pattern: MidiPattern,
+    ) -> Result<Id> {
+        let (asset, clip) = self.midi_clip("MIDI pattern".into(), pattern, start_frame)?;
+        let id = clip.id;
+        let mut next = self.clone();
+        next.assets.push(asset);
+        next.apply_edit(Edit::InsertClip { track_id, clip })?;
+        next.validate()?;
+        *self = next;
+        Ok(id)
+    }
     pub(crate) fn midi_clip(
         &self,
         name: String,

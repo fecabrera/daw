@@ -49,10 +49,11 @@ with only the MIDI track selected. **Fit clip** requires a selected clip.
 1. Add a MIDI track from the Track menu. Its first layer starts with a
    sine-wave Oscillator and an enabled Amplitude Envelope. Open **Instrument**
    to change the sound.
-2. Double-click empty MIDI lane space to create a one-beat pattern.
-3. Double-click the clip to open and fit it in the Timeline editor.
-4. Hold Command on macOS or Ctrl on Windows/Linux and drag in the piano roll to draw a note.
-5. Drag a note body to move it or an edge to change its length. Double-click a note to delete it.
+2. Select the MIDI track and open **Timeline Editor** to show its piano roll.
+3. Hold Command on macOS or Ctrl on Windows/Linux and drag in empty piano-roll space to draw a note. If you start outside an existing clip, the editor previews a clip that grows with the note. Release to create both together. A click draws a grid-sized note. Press Escape to cancel.
+4. Drag a note body to move it or an edge to change its length. Double-click a note to delete it.
+
+You can also double-click an empty MIDI lane in the arrangement to create a one-beat pattern. Double-click that clip to open and fit it in the editor.
 
 ### Use pattern headers and the piano keyboard
 

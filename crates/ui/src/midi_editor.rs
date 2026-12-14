@@ -2,6 +2,7 @@ use super::*;
 use daw_core::{MIDI_TICKS_PER_BEAT, MidiNote, MidiPattern, TrackKind};
 use egui::Color32;
 
+mod gap_draw;
 mod note_actions;
 
 use crate::track_overview::LABEL_WIDTH as KEY_WIDTH;
@@ -137,6 +138,7 @@ pub(super) struct MidiEditor {
     live_pitches: Vec<LivePitchPreview>,
     pending_pitches: Vec<LivePitchPreview>,
     draw: Option<NoteDraw>,
+    gap_draw: Option<gap_draw::GapDraw>,
     pub(super) audition_enabled: bool,
     #[cfg(test)]
     pub(super) audition_bounds: Rect,
@@ -238,6 +240,7 @@ impl Default for MidiEditor {
             live_pitches: Vec::new(),
             pending_pitches: Vec::new(),
             draw: None,
+            gap_draw: None,
             audition_enabled: false,
             #[cfg(test)]
             audition_bounds: Rect::NOTHING,
@@ -306,14 +309,15 @@ impl MidiEditor {
             .collect()
     }
     pub(super) fn editing_note(&self) -> bool {
-        self.draw.is_some() || self.drag.is_some()
+        self.draw.is_some() || self.gap_draw.is_some() || self.drag.is_some()
     }
     pub fn dragging(&self) -> bool {
-        self.drag.is_some() || self.draw.is_some() || self.selection.is_some()
+        self.editing_note() || self.selection.is_some()
     }
     pub fn cancel(&mut self) {
         self.drag = None;
         self.draw = None;
+        self.gap_draw = None;
         self.selection = None;
         self.clear_note_selection();
     }
@@ -496,6 +500,7 @@ impl DawUi {
             if self.midi_editor.draw.take().is_some() {
                 self.midi_editor.clear_note_selection();
             }
+            self.midi_editor.gap_draw = None;
         }
         self.midi_editor.content_active = true;
         self.update_midi_notes(ui);
@@ -763,6 +768,7 @@ impl DawUi {
                 self.piano_keyboard(ui, canvas, track.midi_options, row_height);
                 let grid = Rect::from_min_max(Pos2::new(grid_left, canvas.top()), canvas.max);
                 self.paint_grid(&ui.painter_at(note_viewport), grid);
+                self.update_gap_note_draw(ui, track, grid, note_viewport, row_height);
                 for clip in &track.clips {
                     let Some(pattern) = assets
                         .iter()
@@ -790,6 +796,7 @@ impl DawUi {
             Pos2::new(headers.right(), scrolled.inner_rect.bottom()),
         );
         self.midi_pattern_outlines(&ui.painter_at(outline), track, outline);
+        self.paint_gap_note_clip(ui, track, headers, outline);
         self.editor_scrollbar(ui, ui.max_rect().bottom(), "editor_content_scrollbar");
         if self.drag.is_some() && self.content_clip_drag {
             self.finish_clip_drag(ui);
@@ -804,6 +811,7 @@ impl DawUi {
             });
         }
         if ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
+            self.commit_gap_note_draw(track.id);
             self.sync_live_note_pitches(ui.ctx(), self.is_playing());
             self.finish_live_note_pitches(true);
         }
@@ -1079,6 +1087,10 @@ impl DawUi {
             * clip.stretch.map_or(1.0, |s| s.ratio() as f32)
     }
     fn editor_step(&self, clip: &Clip) -> u32 {
+        self.editor_step_for_stretch(clip.stretch.map_or(1.0, |s| s.ratio()))
+    }
+
+    fn editor_step_for_stretch(&self, ratio: f64) -> u32 {
         (self
             .midi_editor
             .content
@@ -1087,7 +1099,7 @@ impl DawUi {
             .visible_step()
             * 4.0
             / f64::from(self.display_time_signature().denominator)
-            / clip.stretch.map_or(1.0, |s| s.ratio())
+            / ratio
             * f64::from(MIDI_TICKS_PER_BEAT))
         .round()
         .max(1.0) as u32
@@ -1353,7 +1365,7 @@ impl DawUi {
                         .is_some_and(|origin| origin.x >= span.right()))
                 || self.drag.is_some()
                 || self.midi_editor.drag.is_some()
-                || self.midi_editor.draw.is_some()
+                || self.midi_editor.editing_note()
                 || self.midi_editor.selection.is_some()
             {
                 note_ui.disable();
