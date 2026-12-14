@@ -88,6 +88,29 @@ fn non_contiguous_merge_retains_gaps_and_one_undo_step_in_both_views() {
 fn merge_shortcut_selects_result_and_undo_restores_all_clips() {
     for beat in [false, true] {
         let (mut app, ctx, ids) = merge_fixture(beat);
+        let track = app.session.project.tracks[0].id;
+        let row = if beat {
+            let subtrack = daw_core::BeatSubtrack::new("Kick".into());
+            let row = subtrack.id;
+            app.session
+                .project
+                .edit(Edit::Beat {
+                    track_id: track,
+                    edit: daw_core::BeatEdit::Add {
+                        subtrack: Box::new(subtrack),
+                        index: 0,
+                    },
+                })
+                .unwrap();
+            app.session.project.edit(Edit::DeleteClip(ids[2])).unwrap();
+            app.select_clip(ids[0], track, false);
+            app.select_clip(ids[1], track, true);
+            Some(row)
+        } else {
+            None
+        };
+        app.history = None;
+        frame(&mut app, &ctx, vec![]);
         let before = app.session.project.clone();
         assert!(app.clip_action_enabled(ClipAction::Merge, &ctx));
         let shortcut = ClipAction::Merge.shortcut();
@@ -110,6 +133,53 @@ fn merge_shortcut_selects_result_and_undo_restores_all_clips() {
         assert_eq!(app.session.project, before);
         app.perform_history_action(HistoryAction::Redo, &ctx);
         assert_eq!(app.session.project.tracks[0].clips.len(), 1);
+        if let Some(row) = row {
+            let merged = &app.session.project.tracks[0].clips[0];
+            assert_eq!(merged.id, ids[0]);
+            assert_eq!(app.selected_clip, Some(merged.id));
+            let merged_asset = merged.asset_id;
+            let source = app
+                .session
+                .project
+                .assets
+                .iter()
+                .find(|asset| asset.id == merged_asset)
+                .unwrap()
+                .beat_pattern
+                .as_ref()
+                .unwrap();
+            assert_eq!(source.pattern.bars, 2);
+
+            app.set_timeline_editor_visible(true);
+            frame(&mut app, &ctx, vec![]);
+            let tick = 4 * daw_core::MIDI_TICKS_PER_BEAT;
+            let step = app.beat_ui.steps[&(row, tick)].center();
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(step), button(step, true)],
+            );
+            frame(&mut app, &ctx, vec![button(step, false)]);
+            let clip = &app.session.project.tracks[0].clips[0];
+            assert_eq!(clip.id, ids[0]);
+            assert_ne!(clip.asset_id, merged_asset);
+            let hit = &app
+                .session
+                .project
+                .assets
+                .iter()
+                .find(|asset| asset.id == clip.asset_id)
+                .unwrap()
+                .beat_pattern
+                .as_ref()
+                .unwrap()
+                .pattern
+                .steps[0];
+            assert_eq!(
+                (hit.subtrack_id, hit.start_tick, hit.velocity),
+                (row, tick, 100)
+            );
+        }
     }
 }
 
@@ -222,7 +292,7 @@ fn beat_merge_menu_accepts_two_sample_rounding_gap() {
 fn single_looped_or_trimmed_pattern_merges_from_shortcut_and_menus_with_undo() {
     for beat in [false, true] {
         for view in [ViewMode::Timeline, ViewMode::Edit] {
-            for mode in 0..5 {
+            for mode in 0..if beat { 6 } else { 5 } {
                 for dispatch in 0..3 {
                     let (mut app, ctx, ids) = merge_fixture(beat);
                     let track = app.session.project.tracks[0].id;
@@ -247,6 +317,14 @@ fn single_looped_or_trimmed_pattern_merges_from_shortcut_and_menus_with_undo() {
                         3 => {
                             clip.source_offset_frame = base / 4;
                             clip.length_frames = base / 2;
+                        }
+                        5 => {
+                            clip.source_offset_frame = base / 32;
+                            clip.repeat = Some(daw_core::ClipLoop {
+                                length_frames: base / 2,
+                                phase_frame: 0,
+                            });
+                            clip.length_frames = base + base / 32;
                         }
                         _ => {}
                     }

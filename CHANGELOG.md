@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Merge trimmed and looped beat clips across off-grid edges when the visible
+  hits and their durations fit one beat grid. Keep the clip range and hit
+  timing when rebuilding the pattern.
+
 ## [0.1.4] - 2026-12-09
 
 ### Added

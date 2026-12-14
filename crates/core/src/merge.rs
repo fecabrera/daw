@@ -85,7 +85,7 @@ impl Project {
                 .assets
                 .iter()
                 .any(|a| a.id == clips[0].asset_id && a.beat_pattern.is_some())
-                || self.beat_merge_settings(clips).is_ok())
+                || self.beat_merge_eligible(clips))
     }
 
     pub fn can_merge_midi_clips(&self, ids: &[Id]) -> bool {
@@ -168,7 +168,7 @@ impl Project {
             false,
         )?;
         let asset = self.midi_asset(first.name.clone(), pattern)?;
-        self.finish_pattern_merge(track, &clips, asset, false)
+        self.finish_pattern_merge(track, &clips, asset, false, 0)
     }
 
     pub(crate) fn finish_pattern_merge(
@@ -177,12 +177,13 @@ impl Project {
         clips: &[&Clip],
         asset: Asset,
         keep_stretch: bool,
+        source_offset_frame: u64,
     ) -> Result<(Self, Id)> {
         let first = clips[0];
         let mut merged = first.clone();
         merged.asset_id = asset.id;
         merged.length_frames = clips.last().unwrap().end() - first.start_frame;
-        merged.source_offset_frame = 0;
+        merged.source_offset_frame = source_offset_frame;
         merged.repeat = None;
         if !keep_stretch {
             merged.stretch = None;
