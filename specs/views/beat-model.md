@@ -158,18 +158,22 @@ Accept gaps while retaining the exact outer frame range and existing hit times.
 Gaps count toward the 16-source-bar limit and must preserve the common grid.
 Reject overlaps and intervening unselected clips. All sources retain their
 beat container binding. Require matching gain, transpose, mute, channels,
-subdivision and stretch. Validate clip bounds, source offsets and repeat
-length/phase against the common subdivision in source ticks. Convert frame
-coordinates to nearest ticks; reject partial gates or off-grid hits.
+subdivision and stretch. Convert visible hit bounds to the nearest source ticks.
+Allow trim and repeat edges between grid lines if every visible hit fits the
+resulting grid. A gate can intersect either outer clip edge. Reject any
+gate shortened at an internal boundary or hit that needs another grid phase.
 
 Reuse Split/MIDI Merge's bounded occurrence mapping for source windows, phases
-and stretched repetitions. Construct one embedded `BeatPatternSource` containing
+and stretched repetitions. Follow beat playback at repeat seams and skip
+onsets before the repeat base on passes after the first. Construct one
+embedded `BeatPatternSource` containing
 visible hits only. Retain subtrack IDs, velocities and unique step IDs; use fresh
 IDs for additional occurrences of shared steps. Do not awaken hidden hits or
 rewrite existing assets, lane instruments, stop links or mix settings. Preserve
-the earliest clip's ID, name and color. Clear source offset and repeat, retain
-the common stretch, and preserve the exact selected frame range. The source uses
-the common subdivision so each gate retains its one-step duration.
+the earliest clip's ID, name and color. Clear repeat, retain the common stretch,
+and preserve the exact selected frame range. Keep a source offset when the first
+visible hit needs it to preserve the grid phase. The source uses the common
+subdivision so each gate retains its one-step duration.
 
 Round source length up to whole four-quarter-note bars, sufficient to cover the
 retained frame range after stretch. Reject results beyond 16 source bars or 4,096
@@ -181,7 +185,7 @@ context menus, native dispatch and view/text/gesture guards as MIDI Merge.
 Single-clip consolidation uses the same occurrence, grid, length and hit limits
 as group Merge. Materialize only the visible source window and repetitions;
 retain lane IDs, velocities, subdivision and stretch. Preserve clip identity,
-start and length, name/color and mix settings; clear repeat and source offset.
+start and length, name, color and mix settings. Clear repeat.
 Keep original assets and lane instruments unchanged. The shared menu/shortcut
 and preparation/history paths publish one selected clip and restore the original
 trim, repeat and source reference with one undo.

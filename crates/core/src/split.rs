@@ -380,6 +380,25 @@ pub(crate) fn note_occurrences(
     pattern: &MidiPattern,
     budget: usize,
 ) -> Result<Vec<Occurrence>> {
+    unfolded_note_occurrences(project, clip, pattern, budget, false)
+}
+
+pub(crate) fn beat_note_occurrences(
+    project: &Project,
+    clip: &Clip,
+    pattern: &MidiPattern,
+    budget: usize,
+) -> Result<Vec<Occurrence>> {
+    unfolded_note_occurrences(project, clip, pattern, budget, true)
+}
+
+fn unfolded_note_occurrences(
+    project: &Project,
+    clip: &Clip,
+    pattern: &MidiPattern,
+    budget: usize,
+    skip_wrapped_prefix: bool,
+) -> Result<Vec<Occurrence>> {
     let repeat = clip
         .repeat
         .filter(|r| r.length_frames > 0)
@@ -387,10 +406,25 @@ pub(crate) fn note_occurrences(
     let clock = project.musical_clock()?;
     let mut reference_clip = clip.clone();
     reference_clip.length_frames = project.midi_reference_position(clip, clip.end());
+    let repeat_range = |note: &MidiNote, start, end| {
+        let repeats = repetitions(&reference_clip, start, end);
+        if skip_wrapped_prefix {
+            let onset = project.midi_frame(note.start_tick);
+            let onset = clip
+                .stretch
+                .map_or(Some(onset), |stretch| stretch.scale(onset));
+            if onset.is_some_and(|frame| frame < clip.source_offset_frame) {
+                // Beat playback can chase an earlier onset on entry. A loop wrap
+                // starts admitting hits at the saved repeat base.
+                return repeats.start..repeats.end.min(1).max(repeats.start);
+            }
+        }
+        repeats
+    };
     let mut count = 0usize;
     for note in &pattern.notes {
         if let Some((start, end)) = repeat_note_bounds(project, clip, note) {
-            let range = repetitions(&reference_clip, start, end);
+            let range = repeat_range(note, start, end);
             let n = usize::try_from(range.end - range.start).map_err(|_| split_resource_error())?;
             count = count
                 .checked_add(n)
@@ -406,7 +440,7 @@ pub(crate) fn note_occurrences(
         let Some((start, end)) = repeat_note_bounds(project, clip, note) else {
             continue;
         };
-        for repetition in repetitions(&reference_clip, start, end) {
+        for repetition in repeat_range(note, start, end) {
             let shift =
                 repetition * i128::from(repeat.length_frames) - i128::from(repeat.phase_frame);
             let visible_start = (start + shift).max(0) as u64;
