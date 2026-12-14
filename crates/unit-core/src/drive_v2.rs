@@ -89,6 +89,39 @@ impl Default for DriveV2Settings {
     }
 }
 impl DriveV2Settings {
+    pub(crate) fn from_legacy(legacy: crate::DriveSettings) -> Self {
+        use crate::{DriveColorShape, ModulationParameter};
+
+        let mut modulations = legacy.modulations;
+        for route in &mut modulations {
+            if route.parameter == ModulationParameter::Volume {
+                route.parameter = ModulationParameter::Level;
+            }
+        }
+
+        Self {
+            version: DRIVE_V2_STATE_VERSION,
+            enabled: legacy.enabled,
+            collapsed: legacy.collapsed,
+            modulation_open: legacy.modulation_open,
+            modulations,
+            input_gain_db: 0.0,
+            gain: legacy.gain,
+            tone: legacy.tone,
+            color_enabled: legacy.color_shape != DriveColorShape::Off,
+            color_shape: match legacy.color_shape {
+                DriveColorShape::Off | DriveColorShape::MidScoop => DriveV2ColorShape::MidScoop,
+                DriveColorShape::MidHump => DriveV2ColorShape::MidHump,
+                DriveColorShape::MidHumpBassCut => DriveV2ColorShape::MidHumpBassCut,
+            },
+            color_strength: legacy.color_strength,
+            color_frequency_hz: legacy.color_frequency_hz,
+            level_db: legacy.volume_db,
+            dry_wet: 1.0,
+            clip: DriveV2Clip::Soft,
+        }
+    }
+
     pub fn valid(&self) -> bool {
         self.version == DRIVE_V2_STATE_VERSION
             && [self.input_gain_db, self.level_db]

@@ -127,6 +127,7 @@ fn effect(path: &str, args: &ArgMatches, session: &mut Session) -> Result<Value>
     let result = match path {
         "effect.chain.add" => {
             let key = raw(args, "type");
+            let key = if key == "drive-v2" { "drive" } else { key };
             let unit = daw_core::BUILTIN_EFFECTS
                 .iter()
                 .find(|entry| entry.key == key)

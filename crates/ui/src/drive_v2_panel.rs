@@ -3,6 +3,8 @@ use daw_core::{DriveV2Settings, ModulationParameter as P};
 use egui::{Rect, Ui};
 pub(super) struct Bounds {
     #[cfg(test)]
+    pub header: Rect,
+    #[cfg(test)]
     pub meter: Rect,
     pub power: Rect,
     #[cfg(test)]
@@ -61,6 +63,8 @@ fn show_inner(
     let open = s.modulation_open;
     let mut bounds = Bounds {
         #[cfg(test)]
+        header: Rect::NOTHING,
+        #[cfg(test)]
         meter: Rect::NOTHING,
         power: Rect::NOTHING,
         #[cfg(test)]
@@ -79,7 +83,7 @@ fn show_inner(
     }
     .unit_in_lane(
         ui,
-        ("Drive v2", compact),
+        ("Drive", compact),
         height,
         &mut enabled,
         &mut collapsed,
@@ -121,5 +125,9 @@ fn show_inner(
     s.collapsed = collapsed;
     crate::modulation_panel::toggle(ui, &result, s.collapsed, &mut s.modulation_open);
     bounds.power = result.power.rect;
+    #[cfg(test)]
+    {
+        bounds.header = result.header.rect;
+    }
     (bounds, result.header)
 }

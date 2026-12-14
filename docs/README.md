@@ -77,7 +77,6 @@ instrument workspace.
 - [3-band EQ](effects/equalizer.md)
 - [Multiband EQ](effects/multiband-eq.md)
 - [Drive](effects/drive.md)
-- [Drive v2](effects/drive-v2.md)
 - [Bitcrusher](effects/bitcrusher.md)
 - [Transient Shaper](effects/transient-shaper.md)
 - [Saturator](effects/saturator.md)

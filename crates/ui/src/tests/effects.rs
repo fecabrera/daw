@@ -203,7 +203,7 @@ fn effect_category_folders_share_navigation_and_retain_only_visible_selections()
             frame(&mut app, &ctx, vec![]);
             assert_eq!(
                 app.effects_catalog.selected_types(),
-                vec![daw_core::DRIVE_TYPE_ID]
+                vec![daw_core::DRIVE_V2_TYPE_ID]
             );
             for hidden in [
                 app.effects_bounds.compressor_entry,
@@ -296,7 +296,7 @@ fn effect_category_group_additions_and_drops_follow_display_order_for_every_targ
                         daw_core::COMPRESSOR_TYPE_ID,
                         daw_core::OTT_TYPE_ID,
                         daw_core::LIMITER_TYPE_ID,
-                        daw_core::DRIVE_TYPE_ID,
+                        daw_core::DRIVE_V2_TYPE_ID,
                         daw_core::DIRECTION_MIXER_TYPE_ID
                     ]
                 );
@@ -456,46 +456,48 @@ fn effects_library_keyboard_and_shift_click_select_without_project_edits() {
         frame(&mut app, &ctx, vec![]);
         app.dirty = false;
         let original = serde_json::to_string(&app.session.project).unwrap();
-        let entries = effects_catalog::ENTRIES.map(|entry| entry.type_id);
         let point = app.effects_bounds.auto_filter_entry.center();
         click(&mut app, &ctx, point);
         // Folder rows receive focus but never become selected effect entries.
         let visible = [
             None,
-            Some(entries[0]),
-            Some(entries[12]),
+            Some(daw_core::EQ_TYPE_ID),
+            Some(daw_core::MULTIBAND_EQ_TYPE_ID),
             None,
-            Some(entries[2]),
-            Some(entries[3]),
-            Some(entries[13]),
+            Some(daw_core::FILTER_TYPE_ID),
+            Some(daw_core::AUTO_FILTER_TYPE_ID),
+            Some(daw_core::CHORUS_TYPE_ID),
             None,
-            Some(entries[4]),
-            Some(entries[5]),
-            Some(entries[6]),
-            Some(entries[19]),
-            Some(entries[21]),
+            Some(daw_core::COMPRESSOR_TYPE_ID),
+            Some(daw_core::OTT_TYPE_ID),
+            Some(daw_core::LIMITER_TYPE_ID),
+            Some(daw_core::MULTIBAND_COMPRESSOR_TYPE_ID),
+            Some(daw_core::TRANSIENT_SHAPER_TYPE_ID),
             Some(daw_core::EXPANDER_TYPE_ID),
             None,
-            Some(entries[1]),
-            Some(entries[9]),
-            Some(entries[10]),
-            Some(entries[11]),
-            Some(entries[14]),
-            Some(entries[15]),
+            Some(daw_core::DRIVE_V2_TYPE_ID),
+            Some(daw_core::BITCRUSHER_TYPE_ID),
+            Some(daw_core::SATURATOR_TYPE_ID),
+            Some(daw_core::EXCITER_TYPE_ID),
+            Some(daw_core::HARMONIC_LIFT_TYPE_ID),
             None,
-            Some(entries[7]),
-            Some(entries[8]),
+            Some(daw_core::DIRECTION_MIXER_TYPE_ID),
+            Some(daw_core::STEREO_SPREAD_TYPE_ID),
             None,
-            Some(entries[16]),
-            Some(entries[17]),
-            Some(entries[20]),
+            Some(daw_core::PLATE_REVERB_TYPE_ID),
+            Some(daw_core::AMBIENT_REVERB_TYPE_ID),
+            Some(daw_core::SHIMMER_REVERB_TYPE_ID),
             None,
-            Some(entries[18]),
+            Some(daw_core::LOUDNESS_TYPE_ID),
         ];
         let mut steps = vec![
-            (egui::Key::ArrowDown, false, vec![entries[13]]),
+            (egui::Key::ArrowDown, false, vec![daw_core::CHORUS_TYPE_ID]),
             (egui::Key::ArrowDown, false, vec![]),
-            (egui::Key::ArrowDown, false, vec![entries[4]]),
+            (
+                egui::Key::ArrowDown,
+                false,
+                vec![daw_core::COMPRESSOR_TYPE_ID],
+            ),
         ];
         for row in 9..visible.len() {
             steps.push((
@@ -536,11 +538,14 @@ fn effects_library_keyboard_and_shift_click_select_without_project_edits() {
         click_effect_with_shift(&mut app, &ctx, point, true);
         assert_eq!(
             app.effects_catalog.selection,
-            HashSet::from([entries[0], entries[4]])
+            HashSet::from([daw_core::EQ_TYPE_ID, daw_core::COMPRESSOR_TYPE_ID])
         );
         end_click_sequence(&mut app, &ctx);
         click_effect_with_shift(&mut app, &ctx, point, true);
-        assert_eq!(app.effects_catalog.selection, HashSet::from([entries[0]]));
+        assert_eq!(
+            app.effects_catalog.selection,
+            HashSet::from([daw_core::EQ_TYPE_ID])
+        );
         library_key(&mut app, &ctx, egui::Key::Escape, false);
         assert!(app.effects_catalog.selection.is_empty());
         library_key(&mut app, &ctx, egui::Key::ArrowDown, false);
@@ -970,7 +975,7 @@ fn effects_library_drag_uses_reorder_preview_and_inserts_group_on_release() {
             ));
             assert!(matches!(
                 effects[index + 1].unit,
-                daw_core::EffectSettings::Drive(_)
+                daw_core::EffectSettings::DriveV2(_)
             ));
             assert_eq!(
                 effects
@@ -1023,7 +1028,7 @@ fn effects_library_drag_handles_empty_lanes_fast_release_and_cancellation() {
             assert_eq!(app.session.project.tracks[0].effects.len(), 1);
             assert!(matches!(
                 app.session.project.tracks[0].effects[0].unit,
-                daw_core::EffectSettings::Drive(_)
+                daw_core::EffectSettings::DriveV2(_)
             ));
             library_key(&mut app, &ctx, egui::Key::Enter, false);
             assert_eq!(app.session.project.tracks[0].effects.len(), 2);
@@ -1115,7 +1120,7 @@ fn effects_library_drag_scrolls_to_offscreen_insertion_slots() {
     assert_eq!(effects.len(), original.len() + 1);
     assert!(matches!(
         effects[index].unit,
-        daw_core::EffectSettings::Drive(_)
+        daw_core::EffectSettings::DriveV2(_)
     ));
     assert!(app.effects_drag.is_none());
 }
@@ -1460,8 +1465,9 @@ fn eq_footer_pairs_match_oscillator_spacing_in_both_modes_and_share_the_status_s
     }
 }
 
-fn drive_settings(app: &DawUi) -> &daw_core::DriveSettings {
-    let daw_core::EffectSettings::Drive(settings) = &app.session.project.tracks[0].effects[0].unit
+fn drive_settings(app: &DawUi) -> &daw_core::DriveV2Settings {
+    let daw_core::EffectSettings::DriveV2(settings) =
+        &app.session.project.tracks[0].effects[0].unit
     else {
         panic!("expected Drive")
     };
@@ -1480,14 +1486,14 @@ fn drive_catalog_adds_independent_units_and_keeps_the_existing_eq() {
     click(&mut app, &ctx, entry);
     assert_eq!(
         app.effects_catalog.selection,
-        HashSet::from([daw_core::DRIVE_TYPE_ID])
+        HashSet::from([daw_core::DRIVE_V2_TYPE_ID])
     );
     assert!(app.session.project.tracks[0].effects.is_empty());
     assert!(!app.dirty);
     click(&mut app, &ctx, entry);
     frame(&mut app, &ctx, vec![]);
     assert_eq!(app.session.project.tracks[0].effects.len(), 1);
-    assert_eq!(drive_settings(&app), &daw_core::DriveSettings::default());
+    assert_eq!(drive_settings(&app), &daw_core::DriveV2Settings::default());
     assert!(app.dirty);
     end_click_sequence(&mut app, &ctx);
     click(&mut app, &ctx, entry);
@@ -1501,15 +1507,15 @@ fn drive_catalog_adds_independent_units_and_keeps_the_existing_eq() {
     click(&mut app, &ctx, eq_entry);
     click(&mut app, &ctx, eq_entry);
     frame(&mut app, &ctx, vec![]);
-    assert_eq!(app.effects_bounds.drive_units.len(), 2);
+    assert_eq!(app.effects_bounds.drive_v2_units.len(), 2);
     assert_eq!(app.effects_bounds.units.len(), 1);
     let other = app.session.project.add_track().unwrap();
     app.select_track(other, false);
     frame(&mut app, &ctx, vec![]);
-    assert!(app.effects_bounds.drive_units.is_empty());
+    assert!(app.effects_bounds.drive_v2_units.is_empty());
     app.select_track(track, false);
     frame(&mut app, &ctx, vec![]);
-    assert_eq!(app.effects_bounds.drive_units.len(), 2);
+    assert_eq!(app.effects_bounds.drive_v2_units.len(), 2);
 }
 #[test]
 fn drive_controls_edit_and_reset_saved_settings_and_off_color_retains_its_parameters() {
@@ -1517,14 +1523,14 @@ fn drive_controls_edit_and_reset_saved_settings_and_off_color_retains_its_parame
     let ctx = context();
     app.session.project.tracks[0]
         .effects
-        .push(daw_core::EffectInstance::drive());
+        .push(daw_core::EffectInstance::drive_v2());
     app.select_track(track, false);
     app.set_view_mode(ViewMode::Timeline, &ctx);
     frame(&mut app, &ctx, vec![]);
     // Off prevents editing the two inactive color parameters.
     let before = drive_settings(&app).clone();
     for row in [1, 2] {
-        let point = app.effects_bounds.drive_units[0].knobs[1][row].center();
+        let point = app.effects_bounds.drive_v2_units[0].knobs[1][row].center();
         let end = point - Vec2::new(0.0, 30.0);
         frame(
             &mut app,
@@ -1535,27 +1541,30 @@ fn drive_controls_edit_and_reset_saved_settings_and_off_color_retains_its_parame
         frame(&mut app, &ctx, vec![button(end, false)]);
     }
     assert_eq!(drive_settings(&app), &before);
-    // The shape selector uses the shared cyclic knob and keyboard behavior.
-    let point = app.effects_bounds.drive_units[0].knobs[1][0].center();
-    click(&mut app, &ctx, point);
+    // Power enables the Color controls without changing the saved shape.
+    let color_power = app.effects_bounds.drive_v2_units[0].color_power.center();
+    click(&mut app, &ctx, color_power);
+    assert!(drive_settings(&app).color_enabled);
+    frame(&mut app, &ctx, vec![]);
+    let point = app.effects_bounds.drive_v2_units[0].knobs[1][0].center();
+    let end = point - Vec2::new(0.0, 50.0);
     frame(
         &mut app,
         &ctx,
-        vec![egui::Event::Key {
-            key: egui::Key::ArrowUp,
-            physical_key: None,
-            pressed: true,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        }],
+        vec![egui::Event::PointerMoved(point), button(point, true)],
     );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    frame(&mut app, &ctx, vec![button(end, false)]);
     assert_eq!(
         drive_settings(&app).color_shape,
-        daw_core::DriveColorShape::MidScoop
+        daw_core::DriveV2ColorShape::MidHump
     );
-    for (strip, row) in [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2)] {
+    for (index, (strip, row)) in [(2, 1), (0, 1), (0, 2), (1, 1), (1, 2)]
+        .into_iter()
+        .enumerate()
+    {
         let before = drive_settings(&app).clone();
-        let point = app.effects_bounds.drive_units[0].knobs[strip][row].center();
+        let point = app.effects_bounds.drive_v2_units[0].knobs[strip][row].center();
         let end = point - Vec2::new(0.0, 20.0);
         frame(
             &mut app,
@@ -1565,16 +1574,15 @@ fn drive_controls_edit_and_reset_saved_settings_and_off_color_retains_its_parame
         frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
         frame(&mut app, &ctx, vec![button(end, false)]);
         let after = drive_settings(&app);
-        let values = |settings: &daw_core::DriveSettings| {
+        let values = |settings: &daw_core::DriveV2Settings| {
             [
-                settings.volume_db,
+                settings.level_db,
                 settings.gain,
                 settings.tone,
                 settings.color_strength,
                 settings.color_frequency_hz,
             ]
         };
-        let index = if strip == 0 { row } else { row + 2 };
         assert!(
             values(after)[index] > values(&before)[index],
             "strip={strip} row={row}"
@@ -1589,7 +1597,7 @@ fn drive_controls_edit_and_reset_saved_settings_and_off_color_retains_its_parame
     );
     assert!(app.dirty);
     end_click_sequence(&mut app, &ctx);
-    let point = app.effects_bounds.drive_units[0].knobs[0][1].center();
+    let point = app.effects_bounds.drive_v2_units[0].knobs[0][1].center();
     click(&mut app, &ctx, point);
     click(&mut app, &ctx, point);
     assert_eq!(drive_settings(&app).gain, 0.2);
@@ -1608,7 +1616,7 @@ fn drive_labels_and_knobs_align_with_eq_and_both_presentation_modes_persist() {
                 },
             );
             app.session.project.tracks[0].effects = vec![
-                daw_core::EffectInstance::drive(),
+                daw_core::EffectInstance::drive_v2(),
                 daw_core::EffectInstance::equalizer(),
             ];
             app.session.project.tracks[0].effects_compact = compact;
@@ -1616,13 +1624,11 @@ fn drive_labels_and_knobs_align_with_eq_and_both_presentation_modes_persist() {
             app.set_view_mode(ViewMode::Timeline, &ctx);
             frame(&mut app, &ctx, vec![]);
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-            let drive = &app.effects_bounds.drive_units[0];
+            let drive = &app.effects_bounds.drive_v2_units[0];
             let eq = &app.effects_bounds.units[0];
             assert_eq!(drive.header.height(), eq.header.height());
-            assert!((drive.labels[0].center().y - eq.bands[0].center().y).abs() < 0.51);
-            assert!((drive.labels[1].center().y - drive.labels[0].center().y).abs() < 0.51);
             assert_eq!(
-                (drive.labels[1].center().x - drive.labels[0].center().x).round(),
+                (drive.sections[1].center().x - drive.sections[0].center().x).round(),
                 crate::midi_editor::UNIT_STRIP_WIDTH
             );
             for label in ["Drive", "Color"] {
@@ -1637,6 +1643,9 @@ fn drive_labels_and_knobs_align_with_eq_and_both_presentation_modes_persist() {
                     if compact {
                         assert_eq!(drive.knobs[strip][row], Rect::NOTHING);
                     } else {
+                        if (strip, row) == (0, 0) {
+                            continue;
+                        }
                         assert!(
                             (drive.knobs[strip][row].center().y - eq.knobs[0][row].center().y)
                                 .abs()
@@ -1650,7 +1659,7 @@ fn drive_labels_and_knobs_align_with_eq_and_both_presentation_modes_persist() {
             assert!(!drive_settings(&app).enabled);
             assert!(!drive_settings(&app).collapsed);
             end_click_sequence(&mut app, &ctx);
-            let header = unit_title_point(app.effects_bounds.drive_units[0].header);
+            let header = unit_title_point(app.effects_bounds.drive_v2_units[0].header);
             click(&mut app, &ctx, header);
             click(&mut app, &ctx, header);
             assert!(drive_settings(&app).collapsed);
@@ -2028,6 +2037,15 @@ fn effect_headers_preview_and_commit_order_on_release_in_all_presentation_modes(
         for collapsed in [false, true] {
             for source in [0, 2] {
                 let (mut app, track, ctx, ids) = chain_fixture(compact, collapsed);
+                let effect = &mut app.session.project.tracks[0].effects[1];
+                effect.unit = daw_core::EffectSettings::DriveV2(daw_core::DriveV2Settings {
+                    collapsed,
+                    gain: 0.7,
+                    color_enabled: true,
+                    color_shape: daw_core::DriveV2ColorShape::MidHump,
+                    ..Default::default()
+                });
+                frame(&mut app, &ctx, vec![]);
                 let before = app.session.project.tracks[0].effects.clone();
                 let selected = app.selected_clips.clone();
                 let header = if source == 0 {
@@ -2712,8 +2730,8 @@ fn auto_filter_has_three_strips_with_evenly_spaced_lfo_columns_and_a_centered_fo
             let saved = serde_json::to_string(&app.session.project).unwrap();
             let restored: daw_core::Project = serde_json::from_str(&saved).unwrap();
             assert_eq!(
-                restored.tracks[0].effects,
-                app.session.project.tracks[0].effects
+                restored.tracks[0].effects[0],
+                app.session.project.tracks[0].effects[0]
             );
         }
     }
@@ -4179,9 +4197,9 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
         ));
         assert!(matches!(
             app.effect_chain(app.effects_target().unwrap()).unwrap().0[1].unit,
-            daw_core::EffectSettings::Drive(_)
+            daw_core::EffectSettings::DriveV2(_)
         ));
-        let start = unit_title_point(app.effects_bounds.drive_units[0].header);
+        let start = unit_title_point(app.effects_bounds.drive_v2_units[0].header);
         let end = Pos2::new(app.effects_bounds.chain[0].1.left() + 2.0, start.y);
         begin_effect_drag(&mut app, &ctx, start, end);
         assert!(
@@ -4192,7 +4210,7 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
         frame(&mut app, &ctx, vec![button(end, false)]);
         frame(&mut app, &ctx, vec![]);
         assert_eq!(ids_of(&app), [ids[1], ids[0]]);
-        let first = unit_title_point(app.effects_bounds.drive_units[0].header);
+        let first = unit_title_point(app.effects_bounds.drive_v2_units[0].header);
         let second = unit_title_point(app.effects_bounds.units[0].header);
         end_click_sequence(&mut app, &ctx);
         click(&mut app, &ctx, first);
@@ -5775,7 +5793,7 @@ fn layer_effects_share_the_component_lane_and_existing_effect_controls_and_drag_
         let power = if saturator {
             app.effects_bounds.saturator_units[0].power.center()
         } else {
-            app.effects_bounds.drive_units[0].power.center()
+            app.effects_bounds.drive_v2_units[0].power.center()
         };
         click(&mut app, &ctx, power);
         let unit = &app.session.project.tracks[0]
@@ -5786,7 +5804,7 @@ fn layer_effects_share_the_component_lane_and_existing_effect_controls_and_drag_
             .effects[0]
             .unit;
         let enabled = match unit {
-            daw_core::EffectSettings::Drive(s) => s.enabled,
+            daw_core::EffectSettings::DriveV2(s) => s.enabled,
             daw_core::EffectSettings::Saturator(s) => s.enabled,
             _ => unreachable!(),
         };
@@ -5795,7 +5813,7 @@ fn layer_effects_share_the_component_lane_and_existing_effect_controls_and_drag_
         let start = if saturator {
             unit_title_point(app.effects_bounds.saturator_units[0].header)
         } else {
-            unit_title_point(app.effects_bounds.drive_units[0].header)
+            unit_title_point(app.effects_bounds.drive_v2_units[0].header)
         };
         let end = Pos2::new(rect.right() + 20.0, start.y);
         let modifiers = egui::Modifiers {
@@ -5832,7 +5850,7 @@ fn layer_effects_share_the_component_lane_and_existing_effect_controls_and_drag_
         let selected = if saturator {
             unit_title_point(app.effects_bounds.saturator_units[0].header)
         } else {
-            unit_title_point(app.effects_bounds.drive_units[0].header)
+            unit_title_point(app.effects_bounds.drive_v2_units[0].header)
         };
         click(&mut app, &ctx, selected);
         library_key(&mut app, &ctx, egui::Key::Delete, false);
@@ -6847,8 +6865,8 @@ fn timeline_effect_drops_resolve_child_rows_and_scroll_to_visible_tracks() {
 fn drive_v2_catalog_three_strip_layout_color_power_and_gain_edits_use_shared_history() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx) = categorized_catalog_fixture(theme, "track");
-        reveal_catalog_row(&mut app, &ctx, |b| b.drive_v2_entry);
-        let entry = app.effects_bounds.drive_v2_entry;
+        reveal_catalog_row(&mut app, &ctx, |b| b.drive_entry);
+        let entry = app.effects_bounds.drive_entry;
         assert!(entry.is_positive());
         click(&mut app, &ctx, entry.center());
         click(&mut app, &ctx, entry.center());

@@ -1,6 +1,6 @@
 # Drive v2 plugins
 
-Drive v2 has separate CLAP, VST3 and macOS AUv2 development plugins. They use the built-in [Drive v2](drive-v2.md) DSP and the same three-strip controls. They have separate identities from original Drive, so both products can be installed together. The exports do not load original Drive plugin state.
+Drive v2 has separate CLAP, VST3 and macOS AUv2 development plugins. They use the built-in [Drive](drive.md) DSP and the same three-strip controls. They have separate identities from original Drive, so both products can be installed together. The exports do not load original Drive plugin state.
 
 For build and package instructions, use the [plugin development guide](../development/plugins.md).
 These are development previews without notarization or distribution signatures.
