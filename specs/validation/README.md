@@ -17,6 +17,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native Themes folder row
+
+An isolated SwiftUI render checked short and long paths at widths of 230,
+340, and 500 points. Each pair had the same row height. The narrow render
+showed the label, middle-truncated path, and both compact action buttons on
+one line. The egui settings row already truncates the path beside its actions.
+The rebuilt Native Preview passed the project smoke check and strict signature
+verification.
+
+## Native piano roll Root and Scale controls
+
+The signed Native Preview build and its project and playback smoke checks
+passed. The playback check applies Root, Scale, and Snap to scale and reads
+back the saved track options. The egui test for enabling Scale when a root
+is selected also passed. The native menu appearance remains visually unverified.
+
 ## Recent projects and desktop updates merge (2026-12-15)
 
 - Formatting, workspace Clippy, and Git whitespace checks passed on macOS.

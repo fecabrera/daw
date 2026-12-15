@@ -446,6 +446,8 @@ struct TimelinePianoRoll: View {
                             .disabled(options.root == nil)
                         }
                     }
+                    .pickerStyle(.menu)
+                    .tint(.primary)
                     .disabled(!noteEditsAvailable || trackingVelocity)
                     Toggle("Snap to scale", isOn: Binding(get: { options.snap == true }, set: { snap in
                         changeScale(\.snap, to: snap)

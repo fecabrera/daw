@@ -224,6 +224,9 @@ then custom entries by case-insensitive name and ID.
 Join the Theme dropdown and the Refresh themes icon in a shared input group.
 Show the directory directly below the Appearance controls on its own row.
 Place the square-text path-copy icon and folder-open icon at the row's right edge.
+In Native Preview, keep the label, path, and actions on one line. Truncate
+the middle of the path when space runs short. Use the Fit Arrangement button
+style for the two folder actions.
 Use the standard toolbar icon size for all three theme actions. Create
 the directory if needed before opening it in the desktop
 file manager. Show the current fallback and file diagnostics in Appearance.

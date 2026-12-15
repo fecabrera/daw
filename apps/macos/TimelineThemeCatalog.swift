@@ -114,17 +114,26 @@ struct TimelineThemeSettings: View {
     var body: some View {
         Section {
             picker
-            LabeledContent("Themes folder") {
+            HStack {
+                Text("Themes folder")
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(catalog.folder.path)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .layoutPriority(-1)
+                    .help(catalog.folder.path)
+                    .accessibilityLabel("Themes folder path")
+                    .accessibilityValue(catalog.folder.path)
                 HStack {
-                    Text(catalog.folder.path).lineLimit(1).truncationMode(.middle)
-                        .foregroundStyle(.secondary)
-                        .help(catalog.folder.path)
-                    icon("Copy Themes Folder Path", "document.on.document") {
+                    folderButton("Copy Themes Folder Path", "document.on.document") {
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(catalog.folder.path, forType: .string)
                     }
-                    icon("Open Themes Folder", "folder") { Task { await catalog.openFolder() } }
+                    folderButton("Open Themes Folder", "folder") { Task { await catalog.openFolder() } }
                 }
+                .fixedSize(horizontal: true, vertical: false)
             }
             HStack {
                 Button("Import…") { importing = true }
@@ -173,5 +182,17 @@ struct TimelineThemeSettings: View {
     private func icon(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(label, systemImage: symbol, action: action).labelStyle(.iconOnly)
             .help(label).disabled(catalog.busy)
+    }
+
+    private func folderButton(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 28, height: 24)
+        }
+        .buttonStyle(TimelineControlStyle())
+        .accessibilityLabel(label)
+        .help(label)
+        .disabled(catalog.busy)
     }
 }
