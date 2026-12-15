@@ -24,6 +24,7 @@ mod sidechain;
 mod themes;
 mod track_move;
 mod transients;
+mod updates;
 mod waveforms;
 
 #[unsafe(no_mangle)]

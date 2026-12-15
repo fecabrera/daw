@@ -17,6 +17,16 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Desktop updates (2026-12-15)
+
+- The updater and egui library tests passed. The updater tests check stable-version ordering, exact edition matching, SHA-256 rejection, and replacement of portable package files while a project beside the app stays intact. The compiled native bridge read the public GitHub release endpoint and returned **SoundDesk is up to date** for the installed version.
+- The updater crate passed a Windows x64 cross-check with the pinned Rust compiler. Disposable Ubuntu 24.04 tarball and AppImage fixtures passed installation with the production shell helper. A failed move during the tarball update restored the old launcher, library, and version file.
+- Native SwiftUI and egui screenshots cover the same nine sample update states. Each pane places **Download only** and **Download and install** beside the available status, and **Install and restart** beside **Update ready.** The egui pane uses the shared Settings rows and a divider. The SwiftUI pane uses native grouped fields.
+- The updater regression tests passed in debug and release. They cover a manual download that skips automatic installation on quit and a combined download and install that requests one guarded restart. The egui library suite and Clippy for the affected targets passed. The signed Native Preview rebuilt with the final choices and passed the Timeline project smoke checks.
+- Formatting, Clippy for the affected targets, shell and Python syntax checks, and the six corresponding-source packaging tests passed.
+- The debug and release workspace suites passed for the initial updater with `--skip native_audio_component_registration_and_host_calls`, which excludes the known sandbox restriction on macOS Audio Unit registration. The focused checks above cover the final download choices and layout.
+- Live upgrades from a published Native Preview release, execution of the installer on Windows, and the Flatpak system installer handoff remain unverified.
+
 ## Native Preview 0.1.5 integration
 
 Both shelves were restored against the existing 0.1.5 checkout. The Preview

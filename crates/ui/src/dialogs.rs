@@ -227,7 +227,7 @@ pub(super) fn footer<T: Copy>(ui: &mut egui::Ui, actions: &[FooterAction<'_, T>]
     footer.inner
 }
 
-fn accent_button(ctx: &Context, label: &str) -> egui::Button<'static> {
+pub(super) fn accent_button(ctx: &Context, label: &str) -> egui::Button<'static> {
     let (fill, text) = crate::theme::accent_button_colors(ctx);
     egui::Button::new(RichText::new(label).color(text)).fill(fill)
 }

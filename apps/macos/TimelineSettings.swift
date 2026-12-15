@@ -29,6 +29,9 @@ struct TimelineSettings: View {
     let showRecovery: () -> Void
     let separationPreferences: TimelineSeparationPreferences
     let separating: Bool
+    @Binding var autoUpdate: Bool
+    let updates: TimelineUpdates
+    let restartToUpdate: () -> Void
 
     @State private var catalog: TimelineAudioPreferences.Catalog?
     @State private var refreshing = false
@@ -53,9 +56,64 @@ struct TimelineSettings: View {
             TimelineSeparationSettings(preferences: separationPreferences)
                 .disabled(separating)
                 .tabItem { Label("Stem Separation", systemImage: "waveform.path") }
+            updateSettings
+                .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
         }
         .frame(width: 530, height: 520)
         .task { draftQuality = quality }
+    }
+
+    private var updateSettings: some View {
+        let status = updates.status
+        return Form {
+            Section {
+                LabeledContent("Version", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
+                Toggle("Automatically update SoundDesk", isOn: $autoUpdate)
+                    .help("Check for updates at launch and install verified updates when SoundDesk quits.")
+            } header: {
+                Text("Updates")
+            } footer: {
+                if status?.message.isEmpty != false {
+                    checkForUpdates(status)
+                }
+            }
+            if let status, !status.message.isEmpty {
+                Section {
+                    HStack {
+                        Text(status.message).foregroundStyle(status.failed ? .red : .secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if status.busy { ProgressView().controlSize(.small) }
+                        if status.available {
+                            Button("Download only") { updates.send(.downloadOnly) }
+                                .buttonStyle(.bordered)
+                                .tint(.primary)
+                            Button("Download and install") { updates.send(.downloadAndInstall) }
+                                .buttonStyle(.borderedProminent)
+                        }
+                        if status.ready {
+                            if status.can_install {
+                                Button("Install and restart", action: restartToUpdate)
+                                    .buttonStyle(.borderedProminent)
+                            } else {
+                                Button("Open update package") { updates.send(.openPackage) }
+                            }
+                        }
+                    }
+                } footer: {
+                    checkForUpdates(status)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func checkForUpdates(_ status: TimelineUpdates.Status?) -> some View {
+        Button("Check for updates") { updates.send(.check) }
+            .buttonStyle(.bordered)
+            .tint(.primary)
+            .controlSize(.regular)
+            .disabled(status?.busy == true || status?.ready == true)
+            .padding(.top, 8)
     }
 
     private var midiSettings: some View {

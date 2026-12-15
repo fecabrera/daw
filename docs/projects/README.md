@@ -144,7 +144,7 @@ opens inside the main window.
 
 Choose a group in the left sidebar. The right panel shows only that group’s settings. The selected group is remembered during the app session; switching groups does not change preferences or modify the project.
 
-Settings groups controls into seven categories:
+Settings groups controls by task:
 
 - **Appearance**: titlebar style where supported, theme, and accent color.
 - **Playback**: input/output devices, audio quality defaults, and seek cache profile.
@@ -153,8 +153,19 @@ Settings groups controls into seven categories:
 - **Recording**: count-in, recording offset, Panic, and retained-take retry.
 - **Stem Separation**: local model selection and validation.
 - **Plugins**: default and additional VST3/CLAP folders, scan/rescan, retry/cancel, and scan status.
+- **Updates**: check for new versions and choose whether SoundDesk downloads updates automatically.
 
 Changes apply on this computer and are retained across restarts. Close retains your choices. These preferences are separate from Project Settings.
+
+### Update SoundDesk
+
+1. Open **Settings > Updates** and choose **Check for updates**.
+2. If a newer release is available, choose **Download and install** to install it as soon as it is ready. Use the normal save prompt if you have unsaved changes.
+3. To stage the update and continue working, choose **Download only** instead. Choose **Install and restart** beside **Update ready** when you want to apply it.
+
+Enable **Automatically update SoundDesk** to check at launch, download the matching package, and install it at the next normal quit. The next launch uses the new version. SoundDesk keeps the native and egui editions on their own release packages.
+
+Flatpak finishes installation in the system installer. After **Download only**, choose **Open update package** to continue. This also applies when SoundDesk runs from a read-only location or an unpackaged build.
 
 ### Choose a theme and accent
 

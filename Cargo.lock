@@ -1684,6 +1684,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "daw-desktop-update"
+version = "0.1.0"
+dependencies = [
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "ureq",
+]
+
+[[package]]
 name = "daw-direction-mixer"
 version = "0.1.0"
 dependencies = [
@@ -2418,6 +2430,7 @@ name = "daw-macos-audio"
 version = "0.1.0"
 dependencies = [
  "daw-core",
+ "daw-desktop-update",
  "daw-dsp-support",
  "daw-engine",
  "daw-equalizer",
@@ -3239,6 +3252,7 @@ version = "0.1.0"
 dependencies = [
  "audio-analysis",
  "daw-core",
+ "daw-desktop-update",
  "daw-engine",
  "daw-equalizer",
  "daw-media",

@@ -24,7 +24,7 @@ folder choosers use GTK and attach to that window.
 
 Download `SoundDesk-linux-x64.tar.gz` from the [GitHub Actions build](ci.md#download-packages),
 extract it, and run `SoundDesk/sounddesk`. Keep the extracted directory together.
-The tarball and AppImage target Ubuntu 24.04 Desktop. Both include GTK and ALSA
+The tarball and AppImage target Ubuntu 24.04 Desktop. Both include GTK, ALSA, and OpenSSL
 and use the system's graphics drivers and desktop services. The tarball launcher
 and the AppImage's extract-and-run mode passed the GTK smoke test under Xvfb on
 Ubuntu 24.04. Launch on a clean Ubuntu 24.04 Desktop installation remains
@@ -56,7 +56,7 @@ permissions and includes dependency notices.
 On Ubuntu 24.04, install `patchelf` and the build prerequisites before packaging.
 For distribution builds, enable the corresponding Ubuntu source repositories
 (`deb-src`) so the packager can download the source that matches each bundled
-library. Builds on other Linux distributions use their host's GTK and ALSA.
+library. Builds on other Linux distributions use their host's GTK, ALSA, and OpenSSL.
 
 The archive includes `VERSION.txt` beside `sounddesk`.
 
