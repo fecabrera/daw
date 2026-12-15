@@ -603,18 +603,7 @@ private struct TimelineEffectControls: View {
     }
 
     private func settings(applying edit: TimelineEffectEdit?) -> [String: TimelineEffectValue] {
-        var settings = effect.unit.state
-        guard let edit, let parameters = edit.parameters else { return settings }
-        if let index = edit.band {
-            guard var bands = settings["bands"]?.array, bands.indices.contains(index),
-                  var band = bands[index].object else { return settings }
-            band.merge(parameters) { _, proposed in proposed }
-            bands[index] = .object(band)
-            settings["bands"] = .array(bands)
-        } else {
-            settings.merge(parameters) { _, proposed in proposed }
-        }
-        return settings
+        edit?.applyingParameters(to: effect.unit.state) ?? effect.unit.state
     }
     private var type: String { effect.unit.typeId }
     private var bands: [[String: TimelineEffectValue]] { state["bands"]?.array?.compactMap(\.object) ?? [] }
@@ -729,7 +718,8 @@ private struct TimelineEffectControls: View {
             } else {
                 plotStrip("Response", width: 266) {
                     TimelineEffectPlot(kind: .crossover, accent: accent, monitor: monitor,
-                                       bands: frequencyBands, enabled: unitEnabled, controls: crossoverControls,
+                                       bands: frequencyBands, enabled: unitEnabled, liveCurve: plotPreview != nil,
+                                       controls: crossoverControls,
                                        draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
                                        preview: previewPlot, commit: commitPlot, removeBand: removeBand)
                         .equatable()
@@ -917,7 +907,7 @@ private struct TimelineEffectControls: View {
         let bandState = band.flatMap { id in responseBands.first { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id } }
         let enabled = unitEnabled && bandState?["enabled"]?.flag != false
         let settings = bandState ?? responseState
-        let immediateCurve = dynamicsCurve
+        let immediateCurve = kind == .dynamics
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
         let markers: [TimelineEffectPlot.Marker] = switch kind {

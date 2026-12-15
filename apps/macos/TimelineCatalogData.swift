@@ -151,6 +151,23 @@ struct TimelineEffectEdit: Encodable, Equatable {
     var value: TimelineEffectValue?
     var modulation: TimelineModulationEdit?
     var parameters: [String: TimelineEffectValue]?
+
+    func applyingParameters(to authored: [String: TimelineEffectValue]) -> [String: TimelineEffectValue] {
+        guard let parameters else { return authored }
+        var settings = authored
+        if let index = band {
+            guard var bands = settings["bands"]?.array, bands.indices.contains(index),
+                  var values = bands[index].object,
+                  values["id"]?.choice.flatMap(UUID.init(uuidString:)) == bandId else { return authored }
+            values.merge(parameters) { _, proposed in proposed }
+            bands[index] = .object(values)
+            settings["bands"] = .array(bands)
+        } else {
+            guard bandId == nil else { return authored }
+            settings.merge(parameters) { _, proposed in proposed }
+        }
+        return settings
+    }
 }
 
 struct TimelineModulationEdit: Encodable, Equatable {

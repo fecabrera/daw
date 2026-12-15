@@ -54,6 +54,23 @@ egui dynamics curve tests passed. Physical pointer gestures remain unverified.
 Formatting, strict workspace Clippy, and debug and release workspace suites
 passed with the documented native Audio Unit registration exclusion.
 
+## Native Multiband Compressor drag preview
+
+The Native Preview playback smoke test compares knob and plot drafts with
+the shared response after reordering band strips. It checks that other
+bands and the saved curve remain unchanged, and that a stale band index
+is rejected. The signed native build and project smoke check passed, as
+did seven egui Multiband Compressor tests. Native pointer gestures remain
+unverified.
+
+Formatting, strict workspace Clippy, and the debug workspace suite passed.
+Both workspace runs excluded the documented native Audio Unit registration
+test.
+
+The release workspace run hit a failure in an oscillator amplitude test.
+That test passed when rerun alone, and all 119 tests in its MIDI test target
+passed on rerun.
+
 ## Recent projects and desktop updates merge (2026-12-15)
 
 - Formatting, workspace Clippy, and Git whitespace checks passed on macOS.

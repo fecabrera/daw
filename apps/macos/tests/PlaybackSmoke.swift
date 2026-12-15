@@ -1103,13 +1103,31 @@ struct PlaybackSmoke {
                 try check(moved == Array(bands.dropFirst()) + [bands[0]], "Move the Exciter band's settings with its ID")
             }
             if type == "daw.multiband-compressor" {
+                guard let updated else { throw Failure(message: "Missing Multiband Compressor settings") }
                 let bandCurve = await playback.effectResponse(unit.id, band: first)
                 try check(bandCurve.points.count == 161 && bandCurve.points[160] < 12, "Read the selected compressor band's curve")
-                let control = TimelineEffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
-                                                  parameters: ["threshold_db": .number(-48), "ratio": .number(8)])
-                let bandDraft = await playback.effectResponse(unit.id, band: first, preview: control)
-                try check(bandDraft.dynamics?.knee.count == 1 && bandDraft.points[160] < bandCurve.points[160],
-                          "Preview the selected compressor band's threshold and ratio by ID")
+                let drafts = [
+                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
+                                       parameters: ["threshold_db": .number(-48), "ratio": .number(8)]),
+                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
+                                       parameters: ["knee_db": .number(24)])
+                ]
+                for draft in drafts {
+                    let proposed = draft.applyingParameters(to: updated)["bands"]?.array?.compactMap(\.object) ?? []
+                    guard let firstBand = proposed.first else { throw Failure(message: "Missing previewed band") }
+                    let immediate = TimelinePlayback.dynamicsCurve(firstBand, expanding: false)
+                    let fromEngine = await playback.effectResponse(unit.id, band: first, preview: draft)
+                    try check(immediate.points != bandCurve.points && immediate.points == fromEngine.points &&
+                              immediate.dynamics == fromEngine.dynamics, "Sample the band draft with the shared curve")
+                    try check(proposed.dropFirst() == moved.dropFirst(), "Preview touches only the band with the matching ID")
+                }
+                var stale = drafts[0]
+                stale.band = moved.count - 1
+                try check(stale.applyingParameters(to: updated) == updated,
+                          "Reject a stale band index in the preview")
+                let afterPreview = await playback.effectResponse(unit.id, band: first)
+                try check(afterPreview.points == bandCurve.points && afterPreview.dynamics == bandCurve.dynamics,
+                          "Band previews leave the saved curve intact")
             } else if type == "daw.multiband-eq" {
                 let saved = await playback.effectResponse(unit.id)
                 let control = TimelineEffectEdit(operation: .parameter, id: unit.id, band: moved.count - 1, bandId: first,
