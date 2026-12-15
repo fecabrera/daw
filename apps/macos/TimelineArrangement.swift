@@ -22,6 +22,11 @@ struct TimelineArrangement: View {
     typealias Lane = TimelineArrangementEdit.Lane
     typealias Key = TimelineArrangementEdit.Item
 
+    private enum ClickTarget: Equatable {
+        case event(Key)
+        case space(Lane)
+    }
+
     struct Event: Identifiable {
         let id: Key
         var frame: UInt64
@@ -81,6 +86,7 @@ struct TimelineArrangement: View {
     let playhead: () -> UInt64
     let frameLimit: UInt64
     let editable: Bool
+    let addButtonsAvailable: Bool
     let shiftHeld: Bool
     let cancellation: Int
     @Binding var selection: Set<Key>
@@ -92,6 +98,7 @@ struct TimelineArrangement: View {
     @State private var renameKey: Key?
     @State private var hover: (lane: Lane, x: CGFloat)?
     @State private var drag: Drag?
+    @State private var lastClick: (target: ClickTarget, time: TimeInterval)?
     @GestureState private var pointerDragging = false
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
 
@@ -132,11 +139,13 @@ struct TimelineArrangement: View {
                         Text(lane.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         Spacer()
                         Button { add(lane, at: playhead(), editValue: false) } label: {
-                            Image(systemName: "plus").frame(width: 24, height: 24)
+                            Image(systemName: "plus")
+                                .font(.system(size: 10, weight: .semibold))
+                                .frame(width: 22, height: 22)
                         }
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.primary)
-                        .disabled(!editable || dragging)
+                        .buttonStyle(TimelineControlStyle(cornerRadius: TimelineMixToggle.cornerRadius))
+                        .disabled(!addButtonsAvailable || dragging)
+                        .allowsHitTesting(editable)
                         .help("Add \(lane.eventName) at playhead")
                         .accessibilityLabel("Add \(lane.eventName) at playhead")
                     }
@@ -160,7 +169,10 @@ struct TimelineArrangement: View {
             }
         }
         .background(laneBackground)
-        .onChange(of: cancellation) { _, _ in cancelDrag() }
+        .onChange(of: cancellation) { _, _ in
+            lastClick = nil
+            cancelDrag()
+        }
         .onChange(of: editable) { _, enabled in if !enabled { cancelDrag() } }
         .onChange(of: pointerDragging) { _, active in if !active { cancelDrag() } }
         .onDisappear { cancelDrag() }
@@ -186,10 +198,13 @@ struct TimelineArrangement: View {
         return ZStack(alignment: .topLeading) {
             Color.clear
                 .contentShape(Rectangle())
-                .onTapGesture(count: 2, coordinateSpace: .local) { point in
-                    addAtPointer(lane, x: point.x)
+                .onTapGesture(coordinateSpace: .local) { point in
+                    if registerDoubleClick(on: .space(lane), event: NSApp.currentEvent) {
+                        addAtPointer(lane, x: point.x)
+                    } else {
+                        selection.removeAll()
+                    }
                 }
-                .onTapGesture { selection.removeAll() }
                 .contextMenu {
                     Button("Add \(lane.eventName.capitalized)") {
                         if let hover, hover.lane == lane { addAtPointer(lane, x: hover.x) }
@@ -228,7 +243,7 @@ struct TimelineArrangement: View {
         return ZStack(alignment: .leading) {
             if !tempo {
                 RoundedRectangle(cornerRadius: 3)
-                    .fill(selected ? accent.opacity(0.26) : trackBorder.opacity(0.35))
+                    .fill(selected ? Color.primary.opacity(0.16) : trackBorder.opacity(0.35))
             }
             if renameKey == event.id {
                 TimelineInlineNameField(label: "Section name", name: event.name, fontSize: 11,
@@ -255,10 +270,14 @@ struct TimelineArrangement: View {
         .accessibilityValue("Frame \(event.frame)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(event.id, extending: false) }
-        .onTapGesture(count: 2) { edit(original) }
         .onTapGesture {
-            let modifiers = NSApp.currentEvent?.modifierFlags ?? NSEvent.modifierFlags
-            select(event.id, extending: !modifiers.intersection([.shift, .command]).isEmpty)
+            let event = NSApp.currentEvent
+            if registerDoubleClick(on: .event(original.id), event: event) {
+                edit(original)
+            } else {
+                let modifiers = event?.modifierFlags ?? NSEvent.modifierFlags
+                select(original.id, extending: !modifiers.intersection([.shift, .command]).isEmpty)
+            }
         }
         .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(event.id.lane))
             .updating($pointerDragging) { _, active, _ in active = true }
@@ -367,6 +386,15 @@ struct TimelineArrangement: View {
         }
     }
 
+    private func registerDoubleClick(on target: ClickTarget, event: NSEvent?) -> Bool {
+        // Let the first click complete without waiting for a second SwiftUI gesture.
+        guard let event, event.type == .leftMouseUp else { return false }
+        let previous = lastClick
+        lastClick = (target, event.timestamp)
+        guard event.clickCount == 2, let previous, previous.target == target else { return false }
+        return event.timestamp - previous.time <= NSEvent.doubleClickInterval
+    }
+
     private func edit(_ event: Event) {
         guard editable else { return }
         select(event.id, extending: false)
@@ -396,6 +424,7 @@ struct TimelineArrangement: View {
     private func move(_ event: Event, events: [Event], gesture: DragGesture.Value) {
         guard editable else { return }
         if drag == nil {
+            lastClick = nil
             let tempo = event.id.lane == .tempo
             let left = x(at: event.frame)
             let right = event.end.map(x(at:))

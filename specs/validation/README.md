@@ -44,6 +44,24 @@ debug and release builds. The rebuilt Preview passed strict signature
 verification and the project and playback smoke checks. Live menu
 interaction remains unverified.
 
+## Native Preview arrangement clicks (2026-12-15)
+
+An offscreen SwiftUI fixture reproduced the single-click wait with separate
+single- and double-click gestures. Synthetic AppKit events in the corrected
+arrangement view verified immediate selection, Shift-click selection, rapid
+clicks on adjacent signatures, double-click editing, drag commits, and the
+Signature Add button. The render showed the shared neutral button style on
+all three lanes. A separate fixture verified that selected Marker and Signature
+blocks stay neutral and distinct from unselected blocks in light and dark
+appearances with green and pink accents. The rebuilt Preview passed the project
+smoke check and strict signature verification.
+
+The ruler scrub fixture reproduced the Add button color change with the old
+edit gate. It verified that all three buttons render identically during a
+scrub, block edits until release, and add at the new playhead position. The
+rebuilt Preview passed the project smoke check and strict signature
+verification.
+
 ## Native Preview source maintenance (2026-12-15)
 
 The offscreen SwiftUI fixture showed copy progress with Cancel and a failure

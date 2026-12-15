@@ -22,9 +22,15 @@ Use a combination of ASD-STE100 principles and Plain Language (PL) for project d
 
 Build a small multitrack audio editor for macOS, Linux, and Windows. A user must be able to import recordings, arrange clips, adjust the mix, save and reopen a project, and export a stereo or mono WAV, MP3 or AAC file.
 
-Use Rust with egui for the desktop interface. Keep the audio engine independent of the interface. Future targets are iPadOS and Android; mobile delivery is outside the MVP.
+Use egui for the cross-platform desktop app and SwiftUI for the native macOS app. Keep the audio engine independent of both interfaces. Future targets are iPadOS and Android. Mobile delivery is outside the MVP.
 
 Provide a headless command-line mode from the start, using the same project model and audio engine as the desktop interface.
+
+## Desktop feature parity
+
+The egui app and the native macOS app must support the same features on macOS. Users must be able to complete equivalent workflows and get the same results in either app. Both apps use the shared project model and audio engine.
+
+Both apps must match in overall layout, including where users find the main views, panels, and toolbars. The layout within a panel, control design, and visual styling can vary between apps.
 
 ## Required features
 

@@ -9,32 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Native Preview is a native SwiftUI app for macOS built on top of the existing audio engine. It will ship once it reaches feature parity with the egui app.
-- Import, edit, and refresh custom themes in Native Preview using the same
-  theme files as the egui app.
-- Package Native Preview as a signed macOS app and disk image with
-  corresponding source and relinking instructions.
+- Native Preview is a native SwiftUI app for macOS built on top of the existing
+  audio engine. Native Preview is packaged as a signed macOS app and disk image
+  with corresponding source and relinking instructions.
 
 ### Changed
 
-- Show cancellable progress for source collection and cleanup in Native
-  Preview. Keep the dialog open only when an error occurs.
-- Match the egui Beat Editor, MIDI gap drawing, Drive, and Multiband Exciter in
-  Native Preview.
-- Match the egui export range controls in Native Preview, save the Timeline
-  layout, and add Effects menu commands and detailed stem-separation status.
-- In Native Preview, undo plug-in presets in one step, show live read-only
-  plug-in values, and switch drag direction on tempo points. Dialog controls
-  use the selected accent.
-- Start a piano-roll selection rectangle over a loop repeat and drag into the first cycle to select its notes.
+- Start a piano-roll selection rectangle over a loop repeat and drag into the
+  first cycle to select its notes.
 - Close the stem separation dialog after a clean success. Choosing CPU
   directly completes without a warning.
 
 ### Fixed
-
-- Show the generated stem tracks and the disabled original clip in Native
-  Preview when separation completes. Center the loading label and spinner
-  together in the status dialog.
 
 ## [0.1.5] - 2026-12-14
 

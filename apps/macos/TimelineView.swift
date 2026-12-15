@@ -516,6 +516,7 @@ struct TimelineView: View {
                         visibility: arrangementVisibility, grid: grid, headerWidth: headerWidth, gutter: gutter,
                         trackBackground: trackBackground, laneBackground: laneBackground, trackBorder: trackBorder,
                         accent: accent, playhead: { playhead }, frameLimit: lastSeekFrame, editable: canEditTracks && !playing,
+                        addButtonsAvailable: appearsActive && !playing && timelineEditingAvailable(ignoringRulerDrag: true),
                         shiftHeld: shiftHeld, cancellation: arrangementCancellation, selection: $arrangementSelection,
                         dragging: $arrangementDragging, apply: { requestTimingEdit(.arrangement($0)) }, seek: { seek(to: $0) }
                     )
@@ -2493,7 +2494,11 @@ struct TimelineView: View {
     }
 
     private var canEditTimeline: Bool {
-        canEditTimelineControls && pendingTrackMove == nil && pendingTimingEdit == nil
+        timelineEditingAvailable()
+    }
+
+    private func timelineEditingAvailable(ignoringRulerDrag: Bool = false) -> Bool {
+        timelineControlsAvailable(ignoringRulerDrag: ignoringRulerDrag) && pendingTrackMove == nil && pendingTimingEdit == nil
     }
 
     // Focus and short edit requests gate input separately from the controls' appearance.
@@ -2501,8 +2506,9 @@ struct TimelineView: View {
         timelineControlsAvailable()
     }
 
-    private func timelineControlsAvailable(showingPendingBeatSteps: Bool = false) -> Bool {
-        !recordingBusy && !documentExclusive && !memoryDetailsVisible && audioReady && playbackError == nil && trackRename == nil && rulerPointer == nil
+    private func timelineControlsAvailable(showingPendingBeatSteps: Bool = false, ignoringRulerDrag: Bool = false) -> Bool {
+        !recordingBusy && !documentExclusive && !memoryDetailsVisible && audioReady && playbackError == nil && trackRename == nil
+            && (ignoringRulerDrag || rulerPointer == nil)
             && !trackEditBlocksControls && (pendingTimingEdit == nil || isEffectEditPending)
             && (pendingClipEdit == nil || showingPendingBeatSteps) && preparingFinderDrop == nil
             && trackDragSelection == nil && clipDrag == nil && selectionDrag == nil
