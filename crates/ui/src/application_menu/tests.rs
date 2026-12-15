@@ -146,6 +146,7 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
             for label in [
                 "New project",
                 "Open…",
+                "Open recent",
                 "Save",
                 "Save as…",
                 "Export…",
@@ -168,13 +169,17 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
             let hovered = frame(&mut app, &ctx, vec![Event::PointerMoved(open)]);
             let open_row = highlight(&hovered, crate::theme::TOOLBAR_HOVER_FILL, "Open…").rect;
             assert!(open_row.width() >= 220.0);
+            let recent = text_rect(&hovered, "Open recent");
+            let recent_offset = recent.center().y - open.y;
+            assert!((recent_offset - open_row.height() - menus::ITEM_SPACING).abs() < 0.1);
+            let recent_bottom = open_row.bottom() + recent_offset;
             let save = text_rect(&hovered, "Save");
             let divider_y = hovered
                 .shapes
                 .iter()
                 .find_map(|shape| match &shape.shape {
                     egui::Shape::LineSegment { points, .. }
-                        if points[0].y > open_row.bottom()
+                        if points[0].y > recent_bottom
                             && points[0].y < save.top()
                             && points[0].x >= open_row.left() =>
                     {
@@ -183,7 +188,7 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
                     _ => None,
                 })
                 .expect("File group divider");
-            assert!((divider_y - 0.5 - open_row.bottom() - menus::ITEM_SPACING).abs() < 0.1);
+            assert!((divider_y - 0.5 - recent_bottom - menus::ITEM_SPACING).abs() < 0.1);
             let project_row = text_rect(&hovered, "Project").center();
             frame(&mut app, &ctx, vec![Event::PointerMoved(project_row)]);
             let project_menu = frame(&mut app, &ctx, vec![]);
