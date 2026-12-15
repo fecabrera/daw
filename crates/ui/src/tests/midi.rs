@@ -4031,6 +4031,138 @@ fn shift_pattern_resize_is_free_and_focus_loss_cancels_the_pending_edit() {
 }
 
 #[test]
+fn drawing_in_empty_piano_roll_space_previews_and_commits_one_clip() {
+    for cancel in [false, true] {
+        let mut app = DawUi::default();
+        let track = app.session.project.add_midi_track().unwrap();
+        let neighbor = app.session.project.add_midi_pattern(track, 48_000).unwrap();
+        let ctx = context();
+        app.select_track(track, false);
+        app.set_timeline_editor_visible(true);
+        frame(&mut app, &ctx, vec![]);
+        let viewport = app.midi_editor.content.bounds;
+        let timeline = app.midi_editor.content.timeline(&app.session.project);
+        let at = |frame| {
+            Pos2::new(
+                viewport.left() + timeline.pixel_at_frame(frame) as f32,
+                viewport.center().y,
+            )
+        };
+        let start = at(24_000);
+        let end = at(60_000);
+        assert!(viewport.contains(start) && viewport.contains(end));
+        let original = app.session.project.clone();
+        app.dirty = false;
+        draw_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), button(start, true)],
+        );
+        assert!(app.midi_editor.dragging());
+        let shapes = frame_shapes(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(end)],
+            Vec2::new(1280.0, 800.0),
+        );
+        let right = at(48_000).x;
+        assert!(shapes.iter().any(|shape| matches!(
+            &shape.shape, egui::Shape::Rect(rect)
+                if rect.stroke.color == theme::accent(&ctx)
+                    && (rect.rect.left() - start.x).abs() < 1.0
+                    && (rect.rect.right() - right).abs() < 1.0
+                    && rect.rect.height() >= viewport.height()
+        )));
+        assert_eq!(app.session.project, original);
+        assert!(!app.dirty);
+        if cancel {
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+        }
+        frame(&mut app, &ctx, vec![button(end, false)]);
+        assert!(!app.midi_editor.dragging());
+        if cancel {
+            assert_eq!(app.session.project, original);
+            assert!(!app.dirty);
+            continue;
+        }
+        let clips = &app.session.project.tracks[0].clips;
+        let clip = clips.iter().find(|clip| clip.id != neighbor).unwrap();
+        assert_eq!(clips.len(), 2);
+        assert_eq!((clip.start_frame, clip.end()), (24_000, 48_000));
+        assert!(clips.contains(&original.tracks[0].clips[0]));
+        let pattern = app
+            .session
+            .project
+            .assets
+            .iter()
+            .find(|asset| asset.id == clip.asset_id)
+            .unwrap()
+            .midi_pattern
+            .as_ref()
+            .unwrap();
+        assert_eq!(pattern.notes.len(), 1);
+        assert_eq!(pattern.notes[0].start_tick, 0);
+        assert_eq!(pattern.notes[0].length_ticks, pattern.length_ticks);
+        assert_eq!(app.selected_clip, Some(clip.id));
+        assert!(app.dirty);
+        app.perform_history_action(HistoryAction::Undo, &ctx);
+        assert_eq!(app.session.project, original);
+    }
+}
+
+#[test]
+fn fast_note_click_and_backward_draw_create_clips_on_an_empty_track() {
+    for target in [24_000, 12_000] {
+        let mut app = DawUi::default();
+        let track = app.session.project.add_midi_track().unwrap();
+        let ctx = context();
+        app.select_track(track, false);
+        app.set_timeline_editor_visible(true);
+        frame(&mut app, &ctx, vec![]);
+        let viewport = app.midi_editor.content.bounds;
+        let timeline = app.midi_editor.content.timeline(&app.session.project);
+        let at = |frame| {
+            Pos2::new(
+                viewport.left() + timeline.pixel_at_frame(frame) as f32,
+                viewport.center().y,
+            )
+        };
+        let start = at(24_000);
+        let end = at(target);
+        draw_frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(start),
+                button(start, true),
+                egui::Event::PointerMoved(end),
+                button(end, false),
+            ],
+        );
+        let clips = &app.session.project.tracks[0].clips;
+        assert_eq!(clips.len(), 1);
+        assert_eq!(clips[0].start_frame, target);
+        if target < 24_000 {
+            assert_eq!(clips[0].end(), 24_000);
+        }
+        let pattern = pattern(&app);
+        assert_eq!(pattern.notes.len(), 1);
+        assert_eq!(pattern.notes[0].length_ticks, pattern.length_ticks);
+        assert!(!app.midi_editor.dragging());
+    }
+}
+
+#[test]
 fn drawing_notes_previews_same_pitch_trims_and_commits_only_on_release() {
     let (mut app, track, clip, note_id) = fixture();
     let mut content = pattern(&app).clone();
