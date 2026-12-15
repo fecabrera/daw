@@ -1,3 +1,4 @@
+use daw_ui::settings::{RECENT_PROJECT_LIMIT, RecentProject};
 use daw_ui::{
     ClipMenuAction, ClipboardAction, DawUi, EffectsMenuAction, EffectsMenuAvailability, FileAction,
     HistoryAction, TrackAction, TransportAction, ViewMode, ViewPanel, take_select_all_shortcut,
@@ -17,12 +18,14 @@ use objc2_foundation::{
     NSString, ns_string,
 };
 use std::cell::{Cell, RefCell};
+use std::ffi::OsString;
 use std::sync::mpsc;
 
 struct MenuTargetIvars {
     sender: mpsc::Sender<MenuAction>,
     context: egui::Context,
     effects_actions: RefCell<Vec<EffectsMenuAction>>,
+    recent_projects: RefCell<Vec<RecentProject>>,
 }
 
 enum MenuAction {
@@ -32,6 +35,7 @@ enum MenuAction {
     Transport(TransportAction, bool),
     ProjectSettings,
     File(FileAction),
+    OpenRecent(OsString),
     Clipboard(ClipboardAction),
     SelectAll,
     ClipMenu(ClipMenuAction),
@@ -160,6 +164,17 @@ define_class!(
                 && let Some(action) = FileAction::ALL.get(index)
             {
                 let _ = self.ivars().sender.send(MenuAction::File(*action));
+                self.ivars().context.request_repaint();
+            }
+        }
+
+        // SAFETY: The selector takes an NSMenuItem sender and returns void.
+        #[unsafe(method(performOpenRecent:))]
+        fn perform_open_recent(&self, item: &NSMenuItem) {
+            if let Ok(index) = usize::try_from(item.tag())
+                && let Some(project) = self.ivars().recent_projects.borrow().get(index)
+            {
+                let _ = self.ivars().sender.send(MenuAction::OpenRecent(project.folder.clone()));
                 self.ivars().context.request_repaint();
             }
         }
@@ -380,6 +395,8 @@ pub struct NativeMenu {
     // NSMenuItem does not retain its target. Keep it alive until targets are detached.
     target: Retained<DawMenuTarget>,
     items: Vec<(MenuAction, Retained<NSMenuItem>)>,
+    open_recent: Retained<NSMenuItem>,
+    recent_items: Vec<Retained<NSMenuItem>>,
     effects: NativeEffectsMenu,
     receiver: mpsc::Receiver<MenuAction>,
 }
@@ -392,6 +409,7 @@ impl NativeMenu {
             sender,
             context,
             effects_actions: RefCell::default(),
+            recent_projects: RefCell::default(),
         });
         // SAFETY: NSObject's init has this signature and initializes the allocated target.
         let target: Retained<DawMenuTarget> = unsafe { msg_send![super(allocated), init] };
@@ -442,6 +460,32 @@ impl NativeMenu {
         let project_title = NSString::from_str(FileAction::PROJECT_MENU);
         let project_menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &project_title);
         project_menu.setAutoenablesItems(false);
+        let recent_title = NSString::from_str(FileAction::OPEN_RECENT_MENU);
+        let recent_menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &recent_title);
+        recent_menu.setAutoenablesItems(false);
+        let open_recent = NSMenuItem::new(mtm);
+        open_recent.setTitle(&recent_title);
+        open_recent.setSubmenu(Some(&recent_menu));
+        open_recent.setEnabled(false);
+        let recent_items = (0..RECENT_PROJECT_LIMIT)
+            .map(|index| {
+                // SAFETY: The selector is defined above, with an NSMenuItem argument.
+                let item = unsafe {
+                    NSMenuItem::initWithTitle_action_keyEquivalent(
+                        NSMenuItem::alloc(mtm),
+                        ns_string!(""),
+                        Some(sel!(performOpenRecent:)),
+                        ns_string!(""),
+                    )
+                };
+                item.setTag(index as isize);
+                item.setHidden(true);
+                // SAFETY: NativeMenu retains the target until items are detached.
+                unsafe { item.setTarget(Some(&target)) };
+                recent_menu.addItem(&item);
+                item
+            })
+            .collect();
         for (index, action) in FileAction::ALL
             .into_iter()
             .enumerate()
@@ -502,6 +546,9 @@ impl NativeMenu {
                 file_menu.addItem(&item);
             }
             items.push((MenuAction::File(action), item));
+            if action == FileAction::Open {
+                file_menu.addItem(&open_recent);
+            }
         }
         let file_item = NSMenuItem::new(mtm);
         file_item.setTitle(ns_string!("File"));
@@ -749,6 +796,8 @@ impl NativeMenu {
         Self {
             target,
             items,
+            open_recent,
+            recent_items,
             effects: NativeEffectsMenu {
                 menu: effects,
                 revision: Cell::default(),
@@ -781,6 +830,7 @@ impl NativeMenu {
                 }
                 MenuAction::ProjectSettings => ui.open_project_settings(),
                 MenuAction::File(action) => ui.perform_file_action(action),
+                MenuAction::OpenRecent(folder) => ui.open_recent_project(folder),
                 MenuAction::Clipboard(action) => {
                     action.take_forwarded_shortcut(ctx);
                     ui.perform_clipboard_action(action, ctx);
@@ -838,6 +888,7 @@ impl NativeMenu {
 
     pub fn update_enabled(&self, ui: &DawUi, ctx: &egui::Context) {
         self.effects.update(&self.target, ui, ctx);
+        self.update_open_recent(ui);
         for (action, item) in &self.items {
             if let MenuAction::File(action) = action {
                 item.setToolTip(Some(&NSString::from_str(
@@ -878,6 +929,7 @@ impl NativeMenu {
                 MenuAction::Transport(action, _) => ui.transport_action_enabled(*action),
                 MenuAction::ProjectSettings => ui.project_settings_enabled(),
                 MenuAction::File(action) => ui.file_action_enabled(*action),
+                MenuAction::OpenRecent(_) => ui.file_action_enabled(FileAction::Open),
                 MenuAction::Clipboard(action) => ui.clipboard_action_enabled(*action, ctx),
                 MenuAction::SelectAll => ui.select_all_enabled(ctx),
                 MenuAction::ClipMenu(action) => ui.clip_menu_action_enabled(*action, ctx),
@@ -889,12 +941,38 @@ impl NativeMenu {
             });
         }
     }
+
+    fn update_open_recent(&self, ui: &DawUi) {
+        let projects = ui.recent_projects();
+        self.open_recent
+            .setEnabled(!projects.is_empty() && ui.file_action_enabled(FileAction::Open));
+        let mut shown = self.target.ivars().recent_projects.borrow_mut();
+        if shown.as_slice() == projects {
+            return;
+        }
+        shown.clear();
+        shown.extend_from_slice(projects);
+        for (index, item) in self.recent_items.iter().enumerate() {
+            let project = shown.get(index);
+            if let Some(project) = project {
+                item.setTitle(&NSString::from_str(&project.name));
+                item.setToolTip(Some(&NSString::from_str(&project.folder.to_string_lossy())));
+                item.setEnabled(true);
+            }
+            item.setHidden(project.is_none());
+        }
+    }
 }
 
 impl Drop for NativeMenu {
     fn drop(&mut self) {
         self.effects.detach_items();
-        for (_, item) in &self.items {
+        for item in self
+            .items
+            .iter()
+            .map(|(_, item)| item)
+            .chain(&self.recent_items)
+        {
             // SAFETY: Removing the target prevents callbacks after it is released.
             unsafe { item.setTarget(None) };
         }

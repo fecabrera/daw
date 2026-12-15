@@ -10,12 +10,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timeline and MIDI | [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
-| Projects and recovery | [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
+| Projects and recovery | [Open recent projects](#open-recent-projects-2026-12-15), [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Recent projects and desktop updates merge (2026-12-15)
+
+- Formatting, workspace Clippy, and Git whitespace checks passed on macOS.
+- The merged debug build passed the egui recent-project and application-menu tests and the updater test for a single guarded restart.
+- Xcode type-checked the merged Native Preview sources. Manual menu and update-install checks remain open in both desktop apps.
+
+## Open recent projects (2026-12-15)
+
+- `cargo test --locked --offline -p daw-ui --lib` passed on macOS. The recent-project test opened six projects and checked the five-entry limit, order, settings round trip, recording handoff, unsaved-changes prompt, successful reopening, and failure after removing a project folder. The application menu test checked the new row and the following divider.
+- `sh apps/macos/build.sh --check` built and verified the signed Native Preview bundle and passed the Timeline project smoke checks. Xcode's SwiftUI compiler plug-ins required the build to run outside the sandbox.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings`, and `git diff --check` passed.
+- The debug and release workspace suites passed with `--skip native_audio_component_registration_and_host_calls`. The 22 excluded Audio Unit registration tests passed outside the sandbox in both profiles. The sandbox blocked the macOS component registrar in the unfiltered workspace runs.
+- Manual submenu interaction and restart checks in both apps, and desktop checks on Windows and Linux, remain open.
 
 ## Desktop updates (2026-12-15)
 
