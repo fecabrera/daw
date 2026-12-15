@@ -293,6 +293,10 @@ project seeking and loop selection. Show the playhead in the current loop pass.
 Subdivision captions and beat spacing follow source ticks and the project time
 signature.
 
+The macOS editor uses the same visible clip range and editable pass rules.
+Repeated steps use dimmed active and inactive cells. The ruler, step grid,
+and playhead share a horizontal origin and scroll offset.
+
 Index immutable steps by asset ID, prepare only the selected source and cull
 rows/slots before creating widgets. Source edits update playback repetitions of
 that clip; other users retain their previous content. Keep the selected clip and
@@ -455,6 +459,12 @@ underlying source once and preserves dormant off-grid hits. The toolbar’s
 **Clip length** monitor retains its existing visible-clip duration and resize
 transaction. The grid follows the clip’s visible bounds.
 
+The native preview uses the signature at the playhead for Clip length,
+subdivision labels, the lower ruler, and source beat gutters. The Clip length
+readout uses the same vertical drag behavior as the native transport readouts.
+Release applies the shared right-edge trim or repeat transaction. Pointer
+strokes use the same tile bounds as the painted grid.
+
 ## Subtrack audition column and step spacing
 
 The beat editor pane places one standalone audition cell per subtrack inside the existing
@@ -493,6 +503,41 @@ MIDI previews retain their existing duration policies. Keep
 all decoding/preparation/rendering on the shared worker path. New requests replace
 older previews through the existing latest-request queue. Require a visible beat editor pane, a matching project, track, and revision, and the existing focus, enabled UI, and job and dialog guards.
 
+The native preview pins the audition cells between the subtrack headers and
+the source grid. Each header uses the Timeline color strip and inherits the
+parent beat track's color. Keep the strip in the header during reorder.
+Beat Editor headers share subtrack selection with the other
+workspaces and retain the active clip selection when a row is selected.
+Inline rename uses the native track name field. The context menu duplicates
+one row, and the Track shortcut duplicates the selected group in one edit.
+Native headers use the shared track Pan and Gain controls and resettable
+stereo meter. Native Beat Editor knob drags use the instrument parameter
+preview path and commit on release. The editor monitors its subtracks even
+if the Timeline beat folder is collapsed. The subtrack header and ruler
+share the same fixed height. Dragging a name uses the native strip reorder gesture.
+Move the selected rows as a block, animate the other rows, and keep the
+headers, steps and repeat previews aligned. Scroll only the editor at its
+vertical edges. Commit once at release in the same panel. Escape, focus loss
+and outside release cancel the preview.
+
+Use the same fixed row height for each subtrack header, step row and lifted
+preview. Keep source steps and repeat drawings in one step row so they use the
+same vertical position. Reserve the pinned horizontal scrollbar below the
+vertically scrolling rows and align it with the step grid. In the native
+editor, reveal it on horizontal scroll or pointer hover and hide it when idle.
+Carry the released step preview through the engine response. Keep both the
+source and repeat tiles consistent and keep the surrounding controls visually
+stable while the step edit is pending.
+Draw step cells and repeat previews for the visible horizontal range with a
+buffer on both sides. Update that range in pages so a scroll event can move the
+existing drawing. Keep the ruler, playhead and scrollbar aligned to the exact
+offset. Playback updates the step grid only when the active clip or time
+signature changes. Keep step editing and accessibility actions on the grid.
+
+The native context popovers expose Trigger pitch and Velocity directly. Drag
+the value or click to enter text. Commit once on drag release, Enter, or valid
+field focus loss. Escape cancels the draft. Each committed velocity edit changes
+only the hit on the active clip.
 
 ## Timeline beat hierarchy — 2026-11-08
 
@@ -572,3 +617,12 @@ Do not add Timeline child reordering or change clip selection/model data.
 
 Validate full-name-area hover/click, plain selection, one Shift toggle, unchanged
 project/dirty state and no single-click Rename in the arrangement and the beat editor pane in all themes.
+
+## SwiftUI subtrack editing and audition
+
+The native editor uses the shared BeatEdit trigger pitch and Stops
+edits. Use the shared Sampler preparation path for a single audio file
+or arranged audio clip dropped on a subtrack. Preserve the clip's visible
+source mapping and publish the assignment with its prepared audio.
+Use the common beat audition renderer for added hits and a direct subtrack
+preview. The direct preview stays available when no pattern is selected.

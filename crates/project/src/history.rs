@@ -316,6 +316,10 @@ impl SessionHistory {
         std::mem::take(&mut self.removed_for_memory)
     }
 
+    pub fn is_grouping(&self) -> bool {
+        self.grouping
+    }
+
     pub fn can_undo(&self) -> bool {
         !self.undo.is_empty()
     }

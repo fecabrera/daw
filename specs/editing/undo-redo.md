@@ -40,6 +40,14 @@ Regular Save and blocking Save As capture `Session::save_snapshot(history)` and 
 
 Project actions respect text editing, window focus, active edit gestures, jobs, and dialogs. Text fields retain egui's text undo. Native menus use the same availability and dispatch methods as the application menu.
 
+The SwiftUI Timeline Preview uses the same session history on its playback
+worker. Track and clip edits, loop range, timing, and mix changes enter that
+history. Keep a live tempo drag in one group through its last committed
+update. Effect knob and plot drags preview sound during playback. Record
+one edit on release if the value changed. Cancelling restores the saved
+settings and audio. Use the standard Edit menu shortcuts and leave seeks
+and preview navigation outside edit history.
+
 ## Source cleanup
 
 **File > Project > Clean up sources** replaces the current history snapshot after it removes unused source entries. It keeps existing Undo and Redo snapshots and the saved comparison. Earlier snapshots can restore source entries, and their files remain protected during desktop mix export. See the [cleanup contract](../projects/source-bundling.md#clean-up-sources).

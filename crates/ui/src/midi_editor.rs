@@ -781,7 +781,7 @@ impl DawUi {
                 }
                 self.midi_pattern_edges(ui, track, note_viewport);
                 self.update_midi_notes(ui);
-                self.editor_note_selection(ui, note_viewport, track);
+                self.editor_note_selection(ui, note_viewport);
                 let x = self.project_playhead_x(grid_left, self.view_scroll(), self.view_zoom());
                 if x >= grid_left && x <= canvas.right() {
                     paint_project_playhead(&p, x, canvas.top(), canvas.bottom());
@@ -940,7 +940,7 @@ impl DawUi {
             self.midi_editor.live_pitches.clear();
         }
     }
-    fn editor_note_selection(&mut self, ui: &egui::Ui, viewport: Rect, track: &daw_core::Track) {
+    fn editor_note_selection(&mut self, ui: &egui::Ui, viewport: Rect) {
         if !self.midi_editor.dragging()
             && self.drag.is_none()
             && ui.is_enabled()
@@ -949,7 +949,6 @@ impl DawUi {
             && let Some((origin, modifiers)) = primary_press(ui)
             && !modifiers.command
             && viewport.contains(origin)
-            && !self.editor_repeat_at(track, viewport, origin)
             && !self
                 .midi_editor
                 .note_regions
@@ -967,7 +966,6 @@ impl DawUi {
             && let Some(pointer) = ui.input(|i| i.pointer.latest_pos())
         {
             let rect = Rect::from_two_pos(selection.origin, viewport.clamp(pointer));
-            // Deduplicate repeats before toggling against the selection at the initial press.
             let hits: HashSet<_> = self
                 .midi_editor
                 .note_regions

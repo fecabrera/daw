@@ -5000,6 +5000,43 @@ fn looped_trimmed_patterns_show_repetitions_but_only_edit_the_first_cycle() {
         "repeated notes and empty rows are read-only"
     );
     assert!(app.midi_editor.selected_notes().is_empty());
+
+    let notes = &app.midi_editor.track_note_bounds[&(clip, note)];
+    let start = notes[1].center() + Vec2::new(0.0, 5.0);
+    let within_repeat = notes[1].center() - Vec2::splat(5.0);
+    let within_source = notes[0].center() - Vec2::new(0.0, 5.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(within_repeat)],
+    );
+    assert!(app.midi_editor.selecting());
+    assert!(app.midi_editor.selected_notes().is_empty());
+
+    // Extend the same rectangle into the first cycle to select the source note.
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(within_source)],
+    );
+    assert_eq!(
+        app.midi_editor.selected_notes(),
+        &HashSet::from([(clip, note)]),
+        "{start:?} to {within_source:?}, note regions {:?}",
+        app.midi_editor.note_regions
+    );
+    frame(&mut app, &ctx, vec![button(within_source, false)]);
+    assert_eq!(
+        app.midi_editor.selected_notes(),
+        &HashSet::from([(clip, note)])
+    );
+    assert_eq!(app.session.project, before);
+
     draw_click(&mut app, &ctx, original_point);
     let added = pattern(&app)
         .notes
@@ -8518,7 +8555,7 @@ fn noise_catalog_controls_layout_power_and_collapse_follow_source_conventions() 
 }
 
 #[test]
-fn scrolled_stretched_midi_repeats_keep_dimmed_colors_and_reject_note_drags() {
+fn scrolled_stretched_midi_repeats_keep_dimmed_colors_and_reject_note_edits() {
     for theme in [
         settings::ColorTheme::Dark,
         settings::ColorTheme::Light,
@@ -8589,7 +8626,8 @@ fn scrolled_stretched_midi_repeats_keep_dimmed_colors_and_reject_note_drags() {
                 vec![egui::Event::PointerMoved(origin), button(origin, true)],
             );
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-            assert!(!app.midi_editor.dragging());
+            assert!(app.midi_editor.selecting());
+            assert!(app.midi_editor.selected_notes().is_empty());
             assert!(app.drag.is_none());
             frame(&mut app, &ctx, vec![button(end, false)]);
             assert_eq!(app.session.project, before);

@@ -232,23 +232,17 @@ impl DawUi {
             return;
         }
         self.ensure_history();
-        let clock = match self.session.project.musical_clock() {
-            Ok(c) => c,
-            Err(e) => {
-                self.fail(e);
+        let frames = match daw_recording::count_in_frames(
+            &self.session.project,
+            self.session.project.transport.playhead_frame,
+            self.settings.midi.count_in_bars,
+        ) {
+            Ok(value) => value,
+            Err(error) => {
+                self.fail(error);
                 return;
             }
         };
-        let start = self.session.project.transport.playhead_frame;
-        let signature = clock.signature_at(start);
-        let bars = u64::from(self.settings.midi.count_in_bars);
-        let frames = (60.0 / f64::from(clock.tempo_at(start))
-            * f64::from(self.session.project.sample_rate_hz)
-            * f64::from(signature.numerator)
-            * 4.0
-            / f64::from(signature.denominator)
-            * bars as f64)
-            .round() as u64;
         let audio_take = audio.is_some();
         if self.midi_send(Command::Record(
             self.session.clone(),
@@ -274,7 +268,10 @@ impl DawUi {
         let Some(service) = &self.midi.service else {
             return;
         };
-        service.rx.register(ctx);
+        let context = ctx.clone();
+        service
+            .rx
+            .register(move || context.request_repaint_of(egui::ViewportId::ROOT));
         self.midi.repoll = false;
         let focused = ctx.input(|i| i.focused);
         if self.midi.focused
@@ -552,11 +549,10 @@ impl DawUi {
             .iter()
             .filter(|track| {
                 track.kind == daw_core::TrackKind::Midi
-                    && match track.midi_options.monitor {
-                        daw_core::MidiMonitor::On => true,
-                        daw_core::MidiMonitor::Off => false,
-                        daw_core::MidiMonitor::Auto => targets.contains(&track.id),
-                    }
+                    && track
+                        .midi_options
+                        .monitor
+                        .allows_live_input(targets.contains(&track.id))
             })
             .map(|track| track.id)
             .collect::<Vec<_>>();

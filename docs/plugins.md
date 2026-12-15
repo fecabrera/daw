@@ -46,14 +46,17 @@ dormant while an external instrument owns the layer.
 
 Mapped parameters and audio inputs use the standard unit control layout. Search
 by parameter name or module, and use the page buttons to see more controls. Knobs
-use the plugin's value range, steps and labels. Read-only controls display output
-values. Hidden parameters stay out of the panel. Power fades the bypass transition.
+use the plugin's value range, steps and labels. Read-only controls display live
+output values while the plug-in runs. Hidden parameters stay out of the panel.
+Power fades the bypass transition.
 
 ### Open the native editor
 
 Click the maximize icon labeled **Open plugin editor** below Power in the unit
 header to open the plugin's own interface. Mapped and native edits use the same
 project history. Ordinary parameter changes take effect during playback.
+Loading a preset in the plug-in editor groups its parameter changes into one
+Undo step. Undo and Redo also restore the opaque preset state after capture.
 SoundDesk captures their settings in the background after you pause or stop.
 Save and export can request a capture immediately.
 

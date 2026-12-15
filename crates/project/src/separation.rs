@@ -32,6 +32,12 @@ impl PreparedSeparation {
             .as_deref()
             .expect("Unpublished stem directory")
     }
+    pub fn session(&self) -> &Session {
+        self.session
+            .as_ref()
+            .expect("Unpublished separation has a session")
+    }
+
     pub fn publish(mut self) -> Session {
         self.directory = None;
         self.session

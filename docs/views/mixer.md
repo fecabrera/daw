@@ -2,6 +2,11 @@
 
 Mixer controls track levels and the final project output. It uses the same track settings as Timeline, so edits in either view apply to playback and export.
 
+In the native macOS app, click **Mixer** in the glass workspace control
+or press Command+3. Press Command+1 to return to **Timeline**. **Effects**
+opens the selected channel's Effects Lane in either workspace. **Editor**
+returns to Timeline and opens its lower editor.
+
 ## Track controls
 
 ### Identify tracks and recording controls
@@ -13,6 +18,21 @@ Selected tracks use a highlighted strip background without a selection outline.
 Audio track headers show a waveform icon. MIDI track headers show a keyboard icon. Master shows a boom box icon. Each header centers its icon and semibold name together. In Light mode, header names and icons use the standard dark text color. In Dark and Silver modes, they use white. Selected strips use the selection background. The icon-to-label gap matches the vertical padding around the icon. Master uses the neutral unit-header background color.
 
 Nested tracks have a colored gutter above their headers. Each gutter connects to its parent header and uses that parent’s color. Deeper groups add another gutter, up to three visible nesting levels. Header sizes stay the same, and the lower output controls remain aligned.
+
+In the native macOS Mixer, drag a header left or right to reorder its
+strip. Command-click or Shift-click to select several strips. Drag any
+selected header to move the selection together in its original order.
+Drop on the center of a group header to add tracks at the end of the group.
+Drag into the gap between an expanded group header and its first child to
+add tracks at the start. To move out,
+drop in the empty space to the right of the last strip, or drag up to the
+top gutter and drop between top-level strips. A group or beat track moves
+with its children. Beat subtracks reorder within their beat track.
+Neighboring strips slide aside with haptic feedback at each new position.
+Dragged strips lift away from their parent gutters. The gutters expand and
+shrink with the strips as you drag into and out of a group drop target.
+The destination gutter expands from left to right.
+Release to commit the move, or press Escape to cancel.
 
 Each non-Master strip shows its output destination just below its header, with a right-arrow icon and a bordered label with rounded corners. Its horizontal and vertical spacing matches the send controls. A track or nested group shows its immediate parent group’s name. Root tracks, root groups and Returns show **Master**. The same labels appear in Timeline’s Track mixer. These labels are read-only.
 
@@ -42,7 +62,7 @@ instrument-layer and Master meters in every view. Each L/R bar has a held-peak m
 
 ## Track groups
 
-[Track groups](../editing/track-groups.md) have the same controls and meters as tracks. Select a group to edit its shared effects. Group and Master center their icons and labels together. Its borderless arrow hides or shows child strips; hidden children keep playing. Create or ungroup through the Track menu or context menu. Use Timeline to drag tracks between groups.
+[Track groups](../editing/track-groups.md) have the same controls and meters as tracks. Select a group to edit its shared effects. Group and Master center their icons and labels together. A group's borderless arrow hides or shows child strips. Hidden children keep playing. Create or ungroup through the Track menu or context menu. Drag tracks between groups in Timeline or the native macOS Mixer.
 
 ## Beat tracks
 
@@ -64,7 +84,7 @@ controls and effects.
 
 ## Sends and Returns
 
-Send rows always appear above Pan, with a grouped power button and Return dropdown on the left and a small level knob on the right. Send stacks align at the bottom of their section, with **+ Send** aligned above the output divider. The stack grows upward with its rows; scroll Mixer vertically if needed. Add a send to an existing Return or create an empty Return with **+ Send > New Return**. Use the **Return tracks** arrow icon at the bottom of the right toolbar to show or hide the Return strips. It starts enabled and remembers your choice while you switch views. Hidden Returns keep processing audio. Use the **Master track** boom box icon after the Return toggle to show or hide Master. Both toggles start enabled, remember their state across view switches, and are also available in the View menu. Hidden strips keep processing audio. Returns stay at the right, immediately left of Master when it is shown. Their bank expands to fit all Returns when space permits, with standard strip widths and independent scrolling for overflow. Master stays pinned and source tracks retain a usable viewport. See [track sends and Returns](../editing/track-sends.md) for routing, defaults and Solo behavior.
+Send rows always appear above Pan, with a grouped power button and Return dropdown on the left and a small level knob on the right. Send stacks align at the bottom of their section, with **+ Send** aligned above the output divider. The stack grows upward with its rows; scroll Mixer vertically if needed. Add a send to an existing Return or create an empty Return with **+ Send > New Return**. Use the **Return Tracks** arrow icon in the Mixer toolbar to show or hide the Return strips. It starts enabled and remembers your choice while you switch views. Hidden Returns keep processing audio. Use the **Master Track** toggle next to it to show or hide Master. Both toggles start enabled, remember their state across view switches, and are also available in the View menu. Hidden strips keep processing audio. Returns stay at the right, immediately left of Master when it is shown. Their bank expands to fit all Returns when space permits, with standard strip widths and independent scrolling for overflow. Master stays pinned and source tracks retain a usable viewport. See [track sends and Returns](../editing/track-sends.md) for routing, defaults and Solo behavior.
 
 ## Master
 
@@ -76,7 +96,10 @@ The project Master is separate from [Instrument Output](../instruments/main.md),
 
 Master stays at the right while tracks scroll, unless you hide it with its toolbar toggle.
 
-The Return and Master toggles stay at the bottom of the upper right toolbar.
+In the native macOS app, the **Return Tracks** and **Master Track**
+toggles share one glass control at the top right of the Mixer window.
+
+In egui, the Return and Master toggles stay at the bottom of the upper right toolbar.
 Opening the effects lane places them just above its toolbar. Closing the lane
 returns them to the bottom of the full-height toolbar.
 

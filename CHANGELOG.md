@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Native Preview is a native SwiftUI app for macOS built on top of the existing
+  audio engine. Native Preview is packaged as a signed macOS app and disk image
+  with corresponding source and relinking instructions.
+
+### Changed
+
+- Start a piano-roll selection rectangle over a loop repeat and drag into the
+  first cycle to select its notes.
+- Close the stem separation dialog after a clean success. Choosing CPU
+  directly completes without a warning.
+
+### Fixed
+
 ## [0.1.5] - 2026-12-14
 
 ### Added

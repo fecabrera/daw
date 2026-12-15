@@ -121,64 +121,7 @@ impl AccentColor {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ColorTheme {
-    #[default]
-    Dark,
-    Light,
-    Silver,
-    Midnight,
-    Graphite,
-}
-
-impl ColorTheme {
-    pub const ALL: [Self; 5] = [
-        Self::Dark,
-        Self::Light,
-        Self::Silver,
-        Self::Midnight,
-        Self::Graphite,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Dark => "Dark",
-            Self::Light => "Light",
-            Self::Silver => crate::theme::SILVER_THEME_NAME,
-            Self::Midnight => "Midnight",
-            Self::Graphite => "Graphite",
-        }
-    }
-
-    pub(super) const fn index(self) -> usize {
-        match self {
-            Self::Dark => 0,
-            Self::Light => 1,
-            Self::Silver => 2,
-            Self::Midnight => 3,
-            Self::Graphite => 4,
-        }
-    }
-
-    pub(super) const fn id(self) -> &'static str {
-        match self {
-            Self::Dark => "dark",
-            Self::Light => "light",
-            Self::Silver => "silver",
-            Self::Midnight => "midnight",
-            Self::Graphite => "graphite",
-        }
-    }
-
-    pub(super) const fn parent(self) -> Self {
-        match self {
-            Self::Silver => Self::Light,
-            Self::Midnight | Self::Graphite => Self::Dark,
-            _ => self,
-        }
-    }
-}
+pub use daw_theme::ColorTheme;
 
 /// Window presentation; Linux custom controls require a GTK host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

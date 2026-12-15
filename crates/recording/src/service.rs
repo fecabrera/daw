@@ -1,5 +1,5 @@
-//! Device/broker/capture worker. No input or recording loop runs in egui painting.
-use crate::midi_writer::{Request as WriteRequest, Status as WriteStatus, Writer};
+//! Device/broker/capture worker. No input or recording loop runs on the UI thread.
+use crate::writer::{Request as WriteRequest, Status as WriteStatus, Writer};
 use daw_core::Id;
 use daw_output::recording::InputRequest;
 use daw_output::{MidiAction, MidiSender};
@@ -82,10 +82,17 @@ impl MidiIngress {
         }
     }
 }
-pub(super) enum Command {
+pub enum Command {
     Connect(Option<String>, Option<u8>, i16),
+    Configure(
+        Option<String>,
+        Option<u8>,
+        i16,
+        mpsc::SyncSender<Result<(), MidiConnectError>>,
+    ),
     RefreshDevices,
     Output(MidiSender),
+    DetachOutput,
     Routes(Vec<Id>, Vec<Id>),
     Record(Session, u64, u64, Option<AudioTake>),
     Boundary(MidiAction),
@@ -94,17 +101,18 @@ pub(super) enum Command {
     Acknowledge,
     Retry,
     Recover(RecoveryEntry),
+    AdoptRecovery(RecoveryEntry, Session, mpsc::SyncSender<Result<(), String>>),
     OpenSaved(RecoveryEntry),
     Discard(RecoveryEntry),
     LeaveProject(Id),
     Shutdown,
 }
-pub(super) struct AudioTake {
+pub struct AudioTake {
     pub input: InputRequest,
     pub tracks: Vec<(Id, usize)>,
     pub midi_targets: Vec<Id>,
 }
-pub(super) enum Message {
+pub enum Message {
     StorageReady,
     TakeRetained(bool),
     Devices(Vec<MidiDevice>),
@@ -117,28 +125,28 @@ pub(super) enum Message {
     Recoveries(Vec<RecoveryEntry>),
     Recovered(Session),
     AudioPeak(Vec<(Id, Arc<std::sync::atomic::AtomicU32>)>),
-    RecordingPreview(Box<crate::recording_preview::TakePreview>),
+    RecordingPreview(Box<crate::preview::TakePreview>),
 }
 #[derive(Clone, Default)]
-pub(super) struct Inbox(Arc<Mutex<InboxState>>);
+pub struct Inbox(Arc<Mutex<InboxState>>);
 
 #[derive(Default)]
 struct InboxState {
     queue: VecDeque<Message>,
-    context: Option<egui::Context>,
+    wake_ui: Option<Arc<dyn Fn() + Send + Sync>>,
     notifier: Option<std::thread::Thread>,
 }
 impl Inbox {
-    pub fn register(&self, ctx: &egui::Context) {
+    pub fn register(&self, wake_ui: impl Fn() + Send + Sync + 'static) {
         if let Ok(mut state) = self.0.lock()
-            && state.context.is_none()
+            && state.wake_ui.is_none()
         {
-            state.context = Some(ctx.clone());
+            state.wake_ui = Some(Arc::new(wake_ui));
         }
         // The registering frame immediately drains retained messages.
     }
 
-    pub(super) fn send(&self, message: Message) -> Result<(), ()> {
+    pub fn send(&self, message: Message) -> Result<(), ()> {
         let mut state = self.0.lock().map_err(|_| ())?;
         let queue = &mut state.queue;
         let wake = queue.is_empty();
@@ -179,15 +187,15 @@ impl Inbox {
             if stopped.load(Ordering::Acquire) {
                 return;
             }
-            let context = self.0.lock().ok().and_then(|state| {
+            let wake_ui = self.0.lock().ok().and_then(|state| {
                 (!state.queue.is_empty())
-                    .then(|| state.context.clone())
+                    .then(|| state.wake_ui.clone())
                     .flatten()
             });
-            if let Some(context) = context {
-                context.request_repaint_of(egui::ViewportId::ROOT);
+            if let Some(wake_ui) = wake_ui {
+                wake_ui();
             }
-            // No egui lock or platform wake belongs on the live-input broker.
+            // No UI lock or platform wake belongs on the live-input broker.
             std::thread::park();
         }
     }
@@ -218,7 +226,7 @@ impl Work {
         }
     }
 }
-pub(super) enum SendError {
+pub enum SendError {
     Full,
     Stopped,
 }
@@ -232,7 +240,7 @@ impl std::fmt::Display for SendError {
     }
 }
 
-pub(super) struct Service {
+pub struct Service {
     tx: mpsc::SyncSender<Box<Control>>,
     sequence: Arc<AtomicU64>,
     pub rx: Inbox,
@@ -296,6 +304,12 @@ impl Service {
             mpsc::TrySendError::Full(_) => SendError::Full,
             mpsc::TrySendError::Disconnected(_) => SendError::Stopped,
         })
+    }
+
+    pub fn is_stopped(&self) -> bool {
+        self.worker
+            .as_ref()
+            .is_none_or(|worker| worker.is_finished())
     }
 
     pub fn attach_output(&self, pending: &mut Option<MidiSender>) -> Result<bool, &'static str> {
@@ -501,64 +515,91 @@ fn run(
                     Command::LeaveProject(id) => writer.request(WriteRequest::LeaveProject(id))?,
                     Command::Shutdown => return Err("__shutdown__".into()),
                     Command::RefreshDevices => refresh_devices = true,
-                    Command::Connect(device, filter, offset) => {
-                        if take_busy {
-                            return Err("Finish the MIDI take before changing the input".into());
-                        }
-                        backend.disconnect();
-                        selected_device = None;
-                        let _ = messages.send(Message::Connected(false));
-                        connection = connection.wrapping_add(1);
-                        fault_handled = false;
-                        if let Some(o) = &mut output {
-                            o.reset_input();
-                            o.send(MidiAction::Panic)?;
-                            for track in &routes {
-                                o.send(MidiAction::Route {
-                                    track: *track,
-                                    enabled: false,
-                                })?;
+                    command @ (Command::Connect(..) | Command::Configure(..)) => {
+                        let (device, filter, offset, reply) = match command {
+                            Command::Connect(device, filter, offset) => {
+                                (device, filter, offset, None)
                             }
-                        }
-                        performance.disconnect();
-                        let (tx, rx) = RingBuffer::new(8192);
-                        ingress = tx;
-                        raw = rx;
-                        channel = filter;
-                        recording_offset_ms = offset;
-                        if let Some(sender) = &mut output {
-                            sender.set_recording_offset_ms(offset);
-                        }
-                        if let Some(id) = &device
-                            && let Err(error) = backend.connect(
-                                id,
-                                MidiIngress {
-                                    tx: std::mem::replace(&mut ingress, RingBuffer::new(1).0),
-                                    sequence: input_sequence.clone(),
-                                    connection,
-                                    overflow: overflow.clone(),
-                                    emergency: output.as_ref().map(MidiSender::emergency_handle),
-                                },
-                            )
-                        {
-                            match error {
-                                MidiConnectError::Other(error) => return Err(error),
-                                missing => {
-                                    let _ = messages.send(missing.message(id.clone()));
-                                    return Ok(());
+                            Command::Configure(device, filter, offset, reply) => {
+                                (device, filter, offset, Some(reply))
+                            }
+                            _ => unreachable!(),
+                        };
+                        let requested = device.clone();
+                        let result = (|| {
+                            if take_busy {
+                                return Err(MidiConnectError::Other(
+                                    "Finish the take before changing the input".into(),
+                                ));
+                            }
+                            backend.disconnect();
+                            selected_device = None;
+                            let _ = messages.send(Message::Connected(false));
+                            connection = connection.wrapping_add(1);
+                            fault_handled = false;
+                            if let Some(o) = &mut output {
+                                o.reset_input();
+                                o.send(MidiAction::Panic).map_err(MidiConnectError::Other)?;
+                                for track in &routes {
+                                    o.send(MidiAction::Route {
+                                        track: *track,
+                                        enabled: false,
+                                    })
+                                    .map_err(MidiConnectError::Other)?;
                                 }
                             }
+                            performance.disconnect();
+                            let (tx, rx) = RingBuffer::new(8192);
+                            ingress = tx;
+                            raw = rx;
+                            channel = filter;
+                            recording_offset_ms = offset;
+                            if let Some(sender) = &mut output {
+                                sender.set_recording_offset_ms(offset);
+                            }
+                            if let Some(id) = &device
+                                && let Err(error) = backend.connect(
+                                    id,
+                                    MidiIngress {
+                                        tx: std::mem::replace(&mut ingress, RingBuffer::new(1).0),
+                                        sequence: input_sequence.clone(),
+                                        connection,
+                                        overflow: overflow.clone(),
+                                        emergency: output
+                                            .as_ref()
+                                            .map(MidiSender::emergency_handle),
+                                    },
+                                )
+                            {
+                                return Err(error);
+                            }
+                            selected_device = device;
+                            if let Some(o) = &mut output {
+                                for track in &routes {
+                                    o.send(MidiAction::Route {
+                                        track: *track,
+                                        enabled: selected_device.is_some(),
+                                    })
+                                    .map_err(MidiConnectError::Other)?;
+                                }
+                            }
+                            let _ = messages.send(Message::Connected(selected_device.is_some()));
+                            Ok(())
+                        })();
+                        if let Some(reply) = reply {
+                            let _ = reply.try_send(result);
+                        } else if let Err(error) = result {
+                            let _ = messages.send(error.message(requested.unwrap_or_default()));
                         }
-                        selected_device = device;
-                        if let Some(o) = &mut output {
-                            for track in &routes {
-                                o.send(MidiAction::Route {
-                                    track: *track,
-                                    enabled: selected_device.is_some(),
-                                })?;
+                    }
+                    Command::DetachOutput => {
+                        if let Some(previous) = output.take() {
+                            previous.panic();
+                            if take_busy {
+                                cancelled = true;
+                                writer.interrupt(last_frame);
                             }
                         }
-                        let _ = messages.send(Message::Connected(selected_device.is_some()));
                     }
                     Command::Output(mut sender) => {
                         sender.set_recording_offset_ms(recording_offset_ms);
@@ -633,6 +674,9 @@ fn run(
                                 "Wait for playback and recovery storage before recording".into()
                             );
                         };
+                        if audio.is_none() && selected_device.is_none() {
+                            return Err("Connect a MIDI input before recording".into());
+                        }
                         if audio.is_none() && routes.is_empty() {
                             return Err(
                                 "Select a MIDI track or arm a track before recording".into()
@@ -686,6 +730,9 @@ fn run(
                     Command::Acknowledge => writer.request(WriteRequest::Acknowledge)?,
                     Command::Retry => writer.request(WriteRequest::Retry)?,
                     Command::Recover(entry) => writer.request(WriteRequest::Recover(entry))?,
+                    Command::AdoptRecovery(entry, session, reply) => {
+                        writer.request(WriteRequest::AdoptRecovery(entry, session, reply))?
+                    }
                     Command::OpenSaved(entry) => writer.request(WriteRequest::OpenSaved(entry))?,
                     Command::Discard(entry) => writer.request(WriteRequest::Discard(entry))?,
                 }
@@ -723,10 +770,10 @@ fn run(
                                 });
                             }
                         }
-                        selected_device = None;
+                        let missing = selected_device.take().unwrap();
                         connection = connection.wrapping_add(1);
                         let _ = messages.send(Message::Connected(false));
-                        let _=messages.send(Message::Error("MIDI input disconnected; held notes released and recording interrupted.".into()));
+                        let _ = messages.send(Message::MissingDevice { device: missing, error: "MIDI input disconnected; held notes released and recording interrupted.".into() });
                     }
                     if (refresh_requested || known_devices.as_ref() != Some(&devices))
                         && messages.send(Message::Devices(devices.clone())).is_ok()
@@ -800,12 +847,10 @@ mod tests {
     fn inbox_retains_early_messages_and_wakes_root_after_each_drain() {
         let inbox = Inbox::default();
         inbox.send(Message::StorageReady).unwrap();
-        let context = egui::Context::default();
         let (wake, wakes) = mpsc::channel();
-        context.set_request_repaint_callback(move |event| {
-            let _ = wake.send(event.viewport_id);
+        inbox.register(move || {
+            let _ = wake.send(());
         });
-        inbox.register(&context);
         assert!(matches!(inbox.try_recv(), Ok(Message::StorageReady)));
         let stopped = Arc::new(AtomicBool::new(false));
         let notifier = {
@@ -817,19 +862,8 @@ mod tests {
 
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             for connected in [true, false] {
-                // Let egui consume both frames from the preceding immediate request.
-                for _ in 0..3 {
-                    context
-                        .run_ui(Default::default(), |_| {})
-                        .textures_delta
-                        .clear();
-                }
-                while wakes.try_recv().is_ok() {}
                 inbox.send(Message::Connected(connected)).unwrap();
-                assert_eq!(
-                    wakes.recv_timeout(Duration::from_secs(2)),
-                    Ok(egui::ViewportId::ROOT)
-                );
+                assert_eq!(wakes.recv_timeout(Duration::from_secs(2)), Ok(()));
                 assert!(
                     matches!(inbox.try_recv(), Ok(Message::Connected(value)) if value == connected)
                 );

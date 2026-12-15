@@ -58,7 +58,12 @@ their original positions and velocities.
 
 ### Add hits and change velocity
 
-Use the two mode buttons beside **Fit Clip**. A neutral highlight marks the
+In the native macOS Beat Editor, the toolbar starts with **On/Off** and
+**Velocity**, followed by **Clip length** and **Resolution**. After the divider,
+**Edit** comes before the audition button and applies to whole clips. The Resolution labels,
+beat gaps, and lower ruler follow the time signature at the playhead.
+
+Choose a mode with the two toolbar buttons. A neutral highlight marks the
 selected mode. Enabled steps use the current accent color.
 
 - **On/Off** toggles the step you press and every step you drag across. Each step changes once per drag. New hits start at velocity 100.
@@ -134,6 +139,18 @@ switch to Instrument. Click the parent explicitly to select the whole beat track
 
 - Click a name to select one subtrack; Shift-click headers to toggle group membership. In the beat editor, clicking any part of a subtrack header, including its controls or empty space, selects that subtrack. Press Escape to clear subtrack selection in the beat editor or Instrument. Escape first cancels an active rename or drag.
 
+In the native Beat Editor, the audition column stays beside the subtrack
+headers during horizontal scrolling. Its buttons leave the clip and subtrack
+selection alone. Each header has a color strip that follows its parent beat
+track's color and moves with the subtrack when you reorder it. Click a header
+to select its subtrack without losing the clip selection. The header menu can
+rename or duplicate one row, or delete the
+current selection. Command+D duplicates all selected subtracks in one edit.
+Pan and Gain use the same knobs as Timeline, including a snap at center or
+0 dB. Listen to changes as you drag. Release to apply the new value, or press
+Escape to restore the previous value. The stereo meter keeps its held peaks
+after playback stops, even when the beat track is collapsed in Timeline.
+
 ### Rename or duplicate subtracks
 
 - Right-click anywhere in a subtrack header, including its controls, meters or empty space, to open its context menu. Opening or dismissing the menu does not change controls or pattern content.
@@ -149,6 +166,13 @@ Track duplication copies processing settings into fresh subtrack identities and 
   the selected subtracks in the Timeline or Beat Editor. One Undo restores the
   group. You can also use the context menu, or press plain Delete/Backspace when a
   subtrack name has keyboard focus. Text fields keep their editing keys.
+
+In the native editor, the dragged headers, steps and repeated steps move
+together. Other rows slide into place, with haptic feedback as the drop position
+changes. One Undo restores the previous order.
+The horizontal scrollbar stays below the step grid while subtracks scroll
+vertically. It appears when you scroll or hover at the bottom of the step grid
+and hides when idle. It scrolls the Beat Editor without moving the arrangement.
 
 Deleting a subtrack removes its stop links. Its old pattern steps remain dormant and do not transfer to a newly added subtrack.
 

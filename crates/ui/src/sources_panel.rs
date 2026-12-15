@@ -2,7 +2,7 @@ use crate::{
     ClipPreview, DawUi, ViewMode, drag, musical_time, panels::ControlPanel, placement_start,
     selection_focus::SelectionFocus,
 };
-use daw_core::{Asset, Clip, ClipPlacement, Id, Project};
+use daw_core::{Asset, Id, Project};
 use egui::{CursorIcon, Pos2, Rect, RichText, Ui};
 use std::collections::HashSet;
 
@@ -319,73 +319,30 @@ impl DawUi {
         start: u64,
         assets: &[&Asset],
     ) -> Option<SourcePlacement> {
-        let current = &self.session.project;
-        let clock = current.musical_clock().ok()?;
-        let mut position = start;
-        let mut new_project;
-        let (destination, track) = if let Some(track) = target {
-            (current, track)
-        } else {
-            new_project = current.clone();
-            let track = if assets.first()?.is_audio() {
-                new_project.add_track().ok()?
-            } else {
-                new_project.add_midi_track().ok()?
-            };
-            (&new_project, track)
-        };
-        let mut placements = Vec::with_capacity(assets.len());
-        for asset in assets {
-            let end = if asset.is_audio() {
-                position.checked_add(asset.decoded_frame_count)?
-            } else {
-                clock
-                    .frame_for_reference(position, asset.decoded_frame_count, current.tempo_bpm)
-                    .ok()?
-            };
-            let clip = Clip {
-                channels: Default::default(),
-                fades: Default::default(),
-                reversed: false,
-                muted: false,
-                stretch: None,
-                id: Id::new_v4(),
-                asset_id: asset.id,
-                name: asset.name.clone(),
-                color: None,
-                start_frame: position,
-                source_offset_frame: 0,
-                length_frames: end.checked_sub(position)?,
-                repeat: None,
-                gain_db: 0.0,
-                transpose: 0,
-            };
-            placements.push(ClipPlacement {
-                track_id: track,
-                clip,
-            });
-            position = end;
-        }
-        let incoming: Vec<_> = placements
-            .iter()
-            .map(|placement| placement.clip.id)
-            .collect();
-        let project = destination.placed_clips(&placements).ok()?;
+        let sources = assets.iter().map(|asset| asset.id).collect::<Vec<_>>();
+        let (project, track, incoming) = self
+            .session
+            .project
+            .place_catalog_sources(target, None, start, &sources)
+            .ok()?;
         let track_index = project
             .tracks
             .iter()
             .position(|candidate| candidate.id == track)?;
-        let mut previews: Vec<_> = placements
-            .into_iter()
-            .map(|placement| ClipPreview {
+        let incoming_set = incoming.iter().copied().collect::<HashSet<_>>();
+        let mut previews: Vec<_> = project.tracks[track_index]
+            .clips
+            .iter()
+            .filter(|clip| incoming_set.contains(&clip.id))
+            .map(|clip| ClipPreview {
                 track,
                 track_index,
-                clip: placement.clip,
+                clip: clip.clone(),
                 valid: true,
                 removed: false,
             })
             .collect();
-        previews.extend(self.placement_neighbors(&project, &incoming.iter().copied().collect()));
+        previews.extend(self.placement_neighbors(&project, &incoming_set));
         Some(SourcePlacement {
             target,
             track,

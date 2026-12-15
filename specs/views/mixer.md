@@ -70,7 +70,7 @@ project, history and dirty state. Text editors and active gestures retain
 precedence; reuse existing focus, popup, dialog and job guards. Remember Mixer
 text focus across frames so cancelling a text field does not also deselect tracks.
 
-## Right toolbar
+## egui right toolbar
 
 Reserve the standard Timeline toolbar width at the right of Mixer, outside strip
 scrolling and hit bounds. Paint the standard panel fill and left divider. Place
@@ -132,3 +132,65 @@ pinned Return/Master banks, output alignment and narrow-layout behavior.
 The 2026-11-16 request supersedes the earlier parent-only Mixer restriction in
 the beat design. It changes presentation and control access, not beat audio
 routing, instrument ownership, callback work or project format.
+
+## Native macOS Mixer
+
+Group Timeline and Mixer with the Editor and Effects toggles in a single
+glass capsule. Place the workspace buttons first, followed by a divider
+and the two lower-panel buttons. Keep one project and playhead across
+both views. Preserve track selection and scroll state when switching.
+The Effects Lane follows the selected Mixer channel. The Editor button
+returns to Timeline. Mixer exposes Command+3 and Timeline exposes
+Command+1 in the View menu.
+
+Use 120-point strips with native fields, menus, and vertical sliders.
+Align pan, fader, stereo meters, and M/S/R across the source, Return, and
+Master banks. Snap fader drags at 0 dB only. Give a haptic tick when the
+fader reaches 0 dB or passes a gain scale mark. Share the Timeline meter
+readings and reset actions. Place Returns to the right of the scrolling
+source bank with their own scroll position. Keep Master pinned and
+remember both visibility toggles.
+Place the Return and Master toggles in one glass capsule at the trailing
+edge of the native Mixer window toolbar. Use neutral selection highlights
+in both glass switchers. Draw a single divider between adjacent strips
+and along the exposed right edge of the last strip.
+
+Use the parent header’s tint for each ancestor gutter. Each gutter is half
+the header height and continues across its descendants. Start the leading
+strip divider at the nested header and draw a divider along that header’s
+top edge. Keep the controls visually steady during Group, Ungroup, and
+disclosure edits for groups and beat tracks. Keep the project status from
+resizing the transport as the edit commits. Show committed values in idle
+Mixer fields and keep a draft only during editing. Update native control
+appearance only when a displayed property changes. Keep Mixer and Effects
+Lane controls visually steady when the window loses focus. Use focus to
+gate editing input.
+
+Drag source headers horizontally to reorder tracks or move them into or
+out of groups. Dragging a selected header moves the selection in project
+order. Keep the grabbed strip under the pointer. Selected groups and beat
+tracks carry all descendants, including hidden descendants, and each strip
+moves once. Beat subtrack selections stay within their beat track. The
+center of a group header appends to the group. The slot between an expanded
+group header and its first child inserts at the start of that group. Header
+edges and ancestor gutters target insertion at their nesting level. The
+floating strips omit their original ancestor gutters and keep the gutters
+within each moving group or beat branch. Paint uninterrupted destination
+ancestor colors across the full snapped gap, including for a collapsed
+destination. Animate the source and destination gutter transitions
+with the strip snap curve. Anchor the destination bands at the left edge so
+they expand from left to right. Keep the floating strips below
+these gutters and cap the combined depth at three levels. Empty space after
+the last source strip targets the end of the top-level track list at any
+height in the bank. Reuse the Effects Lane drag motion, midpoint snapping,
+haptic feedback, edge scrolling, and Escape cancellation. Honor Reduce
+Motion. Commit one project history edit on release.
+
+Send controls target saved Return IDs. Use shared send validation and
+defaults. Group each send's power toggle and Return menu on one rounded
+surface with a divider. Place the gain knob beside the group. Use the
+primary text color for the Return and Add Send menus. Keep mixer controls
+visually steady while the audio worker applies a send edit. Creating a Return
+from its send menu publishes both changes in one history edit. Drag a
+Return header to reorder the bank. Catalog effect
+drops target channel strips or the shared lower Effects Lane.

@@ -170,7 +170,7 @@ you choose a new one.
 To edit a theme while the app is running:
 
 1. Open **Settings > Appearance** and click the **Open folder** icon. Use the adjacent square-text icon to copy the folder path.
-2. Edit a JSON file in the folder, or save a copy of a [stock theme template](../../crates/ui/assets/themes/) there. Change its `colors` using six-digit hex values such as `"#0D1117"`. Keep the stock `id`, `name`, and `base` to override the existing menu item. Silver starts from Light and applies its own colors on top. An existing file with ID `user.midnight` overrides the built-in Midnight theme.
+2. Edit a JSON file in the folder, or save a copy of a [stock theme template](../../crates/theme/assets/) there. Change its `colors` using six-digit hex values such as `"#0D1117"`. Keep the stock `id`, `name`, and `base` to override the existing menu item. Silver starts from Light and applies its own colors on top. An existing file with ID `user.midnight` overrides the built-in Midnight theme.
 3. Save the file and click the **Refresh themes** icon beside the Theme dropdown. The running app updates the active theme. If a file has a problem, see **Theme file issues** in Appearance.
 
 Set `button_background` inside `colors` to change the idle button fill. The stock values are `#2B2B2B` for Dark, `#F0F0F0` for Light, `#E5E5E5` for Silver, `#2B2C2E` for Midnight, and `#3B3B3B` for Graphite.
@@ -335,6 +335,10 @@ warning. No automatic normalization is applied.
 Click **Export** to open the system file picker. Close the Export window to cancel.
 
 Progress and completion appear in the **Export status** window with a system title bar. An existing destination opens the **Replace export?** window. Select **Replace** to continue, or close the confirmation to cancel. The status window can close after the export finishes. Failure leaves the previous destination intact.
+
+Native Preview displays the same range controls in **Export Audio**. The
+macOS save panel confirms replacement, and the **Export Status** sheet shows
+the destination, output settings, progress, and completion report.
 
 ## Command line
 

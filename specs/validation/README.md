@@ -6,15 +6,1175 @@ Dated records that name the standalone Editor describe the layout tested at the 
 
 | Topic | Recorded checks |
 | --- | --- |
+| macOS Timeline Preview | [SwiftUI Timeline Preview](#swiftui-timeline-preview-2026-12-09) |
 | Timeline and MIDI | [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
-| Projects and recovery | [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
+| Projects and recovery | [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Native Preview 0.1.5 integration
+
+Both shelves were restored against the existing 0.1.5 checkout. The Preview
+Build and upload steps matched the original working-tree file byte for byte.
+The draft workflow verified six fixture packages and attached
+`SoundDesk-Native-v0.1.5-macos-arm64.dmg`. It rejected a missing or corrupt
+Preview image. All 13 macOS packaging and corresponding-source tests passed.
+Both locked offline workspace profiles passed 4,026 tests and doctests with
+25 ignored after the restore.
+
+For the subsequent Native Preview parity changes, formatting, strict workspace
+Clippy, the ten native audio bridge tests, and both native smoke checks passed.
+The project check covers partial beat cells, a phase-shifted editable pass,
+repeat ghosts, and MIDI draws clamped to the gap. The playback check verifies
+new clip and note publication, overlap rejection, one-step Undo, the shared
+Drive catalog entry, and the Exciter settings after a band reorder. Strict
+signature verification passed on the rebuilt 0.1.5 Preview. Hosted release
+upload and live pointer interaction remain unverified.
+
+An offscreen SwiftUI render put Multiband Exciter beside Saturator. Both
+Exciter selectors matched Saturator's native picker height and appearance.
+The fixture verified that Power, the band label, and Solo form one centered
+group in each footer. The four egui Exciter tests passed in both existing
+debug and release builds. The rebuilt Preview passed strict signature
+verification and the project and playback smoke checks. Live menu
+interaction remains unverified.
+
+## Native Preview arrangement clicks (2026-12-15)
+
+An offscreen SwiftUI fixture reproduced the single-click wait with separate
+single- and double-click gestures. Synthetic AppKit events in the corrected
+arrangement view verified immediate selection, Shift-click selection, rapid
+clicks on adjacent signatures, double-click editing, drag commits, and the
+Signature Add button. The render showed the shared neutral button style on
+all three lanes. A separate fixture verified that selected Marker and Signature
+blocks stay neutral and distinct from unselected blocks in light and dark
+appearances with green and pink accents. The rebuilt Preview passed the project
+smoke check and strict signature verification.
+
+The ruler scrub fixture reproduced the Add button color change with the old
+edit gate. It verified that all three buttons render identically during a
+scrub, block edits until release, and add at the new playhead position. The
+rebuilt Preview passed the project smoke check and strict signature
+verification.
+
+## Native Preview source maintenance (2026-12-15)
+
+The offscreen SwiftUI fixture showed copy progress with Cancel and a failure
+report with Close. The rebuilt Native Preview passed both smoke checks and
+strict signature verification. The playback fixture checked that collection
+saves the Timeline layout and copies external audio. It also checked that
+cleanup preserves clipboard sources, media files, and the saved manifest. A
+missing Undo source blocks collection and reports the file path.
+Strict workspace Clippy passed. Both locked workspace suites, debug and
+release, passed 4,027 tests and doctests with 25 ignored. Both verified
+cancellation before collection preflight. Live progress dialog dismissal
+remains unverified.
+
+## Stem separation publication and native disk image (2026-12-14)
+
+The native playback smoke test imports a clip into an unsaved project.
+Separation reports an arrangement update and new waveforms, publishes four
+aligned stem clips in a group, and disables the original clip. Undo restores
+the original and Redo restores the stem group. The CPU run returns an empty
+warning list. The supplied six-stem ONNX model also passed separation on a
+one-second clip using the packaged audio library.
+
+The egui regression verifies that a clean CPU result closes the report
+and a CoreML failure followed by CPU fallback keeps the warning visible.
+The native project and playback smoke checks, CLI smoke check, strict
+workspace Clippy, and locked debug and release suites passed. Both
+workspace suites passed 4,017 tests with 25 ignored.
+
+The seven macOS packaging tests and six corresponding-source tests passed.
+The clean-project fixture verifies the signed native executable and audio
+library checksums, the source archive, and the separate egui output.
+An Apple Silicon native local disk image passed image verification and a
+read-only mount check of its signature, Applications link, notices, and audio
+library. The clean-source guard rejected this working tree for distribution.
+
+The usual Native Preview bundle passed both smoke checks and strict
+signature verification after the loading layout change. An offscreen SwiftUI
+check measured the spinner and its label at the center of the status dialog.
+The playback smoke check linked to that bundle and verified six aligned
+stem tracks, clean CPU completion, and Undo and Redo with the supplied
+six-stem model.
+
+The macOS Build job uses the distribution packager to upload the Native
+Preview disk image. The local packaging check reproduced the missing
+SwiftUI macros with Command Line Tools. The Preview step selects full
+Xcode. The local rebuild with that toolchain passed strict bundle signature
+and disk image verification. All 13 macOS packaging and corresponding-source
+tests passed.
+
+A local check parsed the workflow YAML, checked the shell syntax, and ran
+the draft commands with six fixture artifacts. The commands verified each
+digest and attached the versioned Preview image. They rejected a missing
+or corrupt Preview image. The CI summary showed download links for both
+macOS images. A hosted workflow run and release upload remain unverified.
+
+## Native custom themes and production CPU models (2026-12-14)
+
+The shared theme test installs a valid theme, rejects conflicts and invalid
+contrast, and checks that opening an existing override preserves its edits.
+The nine egui theme tests passed. The native playback smoke test imports a
+theme, resolves its editable file, refreshes it after an edit, and checks the
+resolved panel and pressed piano key colors.
+
+Native model validation and separation passed for the supplied
+`htdemucs.onnx` and `htdemucs_6s.onnx` CPU models on a one-second demo clip
+in temporary projects. The test checked four and six aligned output tracks
+respectively, preserved the source clip, and verified Undo and Redo.
+
+Swift 6 compilation, both native smoke checks, and strict signature
+verification passed for the build with native Settings tabs restored.
+Desktop automation could not connect to inspect the Settings layout or the
+import panel visually.
+
+An offscreen SwiftUI render reproduced the capsule fill regression.
+Applying the palette to the parent changed the sample from `#353535` to
+`#8C8C8C`. Applying the color to the text label restored `#353535`.
+The transport readouts and zoom controls use the original capsule style.
+
+Formatting, strict workspace Clippy, and the locked debug and release
+workspace suites passed. Both suites ran 4,016 passing tests with 25 ignored.
+
+## Native preset history, tempo dragging, and dialog accent (2026-12-14)
+
+The native worker regression test applies two writable preset values and
+rejects a read-only value and a non-finite value. A single Undo restores the
+original plug-in settings. Redo restores both preset values and the opaque
+state supplied by the matching capture receipt. The owned CLAP fixture also
+checks that the broker emits preset boundaries around the values and captures
+the new state. The CLAP and VST3 processing fixtures passed.
+
+The native project smoke check covers the 12-point tempo drag axis switch
+in both directions and checks that the first tempo point only moves
+vertically. The playback smoke check exercises a combined time and BPM edit.
+
+Both Swift smoke checks, Swift 6 compilation, formatting, strict workspace
+Clippy, and strict bundle signature verification passed. The locked debug
+and release workspace suites each passed 4,015 tests with 25 ignored.
+Desktop automation could not connect to the signed Native Preview to
+inspect the Settings tab and sheet colors or check live plug-in readouts.
+
+## Native export and workflow parity (2026-12-14)
+
+The playback smoke check covers export range priority and editable bounds.
+It exports the edited interval to WAV, checks the sample rate and exact
+frame count, and confirms that an empty interval leaves no output file.
+It also reopens layouts written by Save and Save As, collapses and expands a
+chain without changing its effect IDs or order, and checks the completed
+stem names and warning field with the four-stem CPU fixture.
+
+The locked debug and release workspace suites each passed 4,014 tests with
+25 ignored. Formatting, strict workspace Clippy, Swift 6 compilation, both
+native smoke checks, and strict bundle signature verification passed.
+Desktop automation could not connect to the Native Preview to check the
+export readout gestures, file picker, or menu interactions live.
+
+## Piano-roll selection from loop repeats (2026-12-14)
+
+An egui pointer test starts a selection rectangle on a repeated note. It checks
+that the rectangle selects nothing inside the repeat and selects the source note
+when it reaches the first cycle. The selection persists on release and the
+project stays unchanged. A second test covers stretched and scrolled repeats,
+including read-only note drawing and clip edges.
+
+`cargo test --locked --workspace` passed 4,014 tests with 25 ignored.
+`cargo test --locked --workspace --release` passed 4,014 tests with 25 ignored.
+Formatting, strict workspace Clippy, and the signature check for the local
+macOS debug bundle passed. Desktop automation could not connect to the app
+to check the gesture live.
+
+## Native seek and cache settings (2026-12-14)
+
+The playback smoke adds Chorus to an audio fixture and holds the
+pointer-interaction flag past the Light profile's idle delay. It releases
+the flag to build checkpoints before first playback, then changes to
+Responsive and starts Exact playback from the chosen frame. It changes to
+Fast and Balanced during playback. It checks all three checkpoint limits,
+reuse of the idle checkpoints, and that Undo still removes the effect.
+
+Both native smoke checks, Swift 6 type checking, strict workspace Clippy,
+and signed-bundle verification passed. The locked debug and release
+workspace suites each passed 4,014 tests with 25 ignored. Desktop
+automation could not open the Settings window to check the secondary
+button tint.
+
+## Native piano-roll track switches and ruler loop clicks (2026-12-14)
+
+The project smoke checks that changing MIDI tracks skips the clip reveal
+while selecting another clip on the same track still requests it. The
+shared loop band checks both handles and the range body for toggle clicks,
+empty-space clicks for seeking, and a drag that returns to its starting
+position for range editing without toggling.
+
+Both native smoke checks passed for these changes. The locked debug and
+release workspace tests each passed 4,014 tests with 25 ignored. Desktop
+automation failed to connect, so live scroll retention and ruler clicking
+remain unverified.
+
+## Native Beat Editor step handoff and MIDI clip creation (2026-12-14)
+
+The project smoke checks that removing and adding steps produces the same
+displayed values during the stroke and while its request is pending. It
+checks empty-lane MIDI placement with grid and clip-boundary snaps, Shift
+bypass, and rejection inside an existing clip. The playback smoke checks
+that the shared create command selects an empty one-beat clip at the snapped
+frame and that one Undo restores the previous clips.
+
+Both native smoke checks, Swift 6 type checking, Rust formatting, and strict
+workspace Clippy passed. The locked debug and release workspace suites each
+passed 4,014 tests with 25 ignored. The rebuilt native bundle passed strict
+signature verification. Desktop automation failed to connect, so the visual
+stability, scrollbar fade, and actual double-click dispatch remain unverified.
+
+## Native MIDI loop snapping and pitch feedback (2026-12-14)
+
+The project smoke checks both loop handles, priority over nearby grid marks,
+the six-point radius, grouped limits, Shift bypass, and feedback deduplication
+when a pitch or snap target stays the same. The playback smoke checks the
+loop bounds from the shared engine, source preservation, and agreement between
+the preview and the committed loop, then undoes the edit.
+
+`cargo test --locked --workspace` and `cargo test --locked --workspace --release`
+each passed 4,014 tests with 25 ignored. Rust formatting, strict workspace
+Clippy, Swift 6 type checking, both native smoke checks, and strict verification
+of the signed app passed.
+The desktop automation connection failed to start. Live drag gestures and
+physical trackpad feedback remain unverified.
+
+## Native plot band deletion (2026-12-13)
+
+The AppKit project smoke selects plot controls in a test window and exercises
+Delete and Forward Delete. It verifies band IDs, focus changes, key repeats,
+modified Delete, held pointer gestures, pending edits, and protected bands.
+The Swift 6 app type check and both native smoke checks passed. The rebuilt
+bundle passed strict signature verification.
+
+## Native macOS build path (2026-12-13)
+
+The Native Preview now builds from `apps/macos`. Locked Cargo metadata resolves
+the `daw-macos-audio` bridge from that directory. Shell syntax, Rust formatting,
+and strict workspace Clippy checks passed. `sh apps/macos/build.sh --check-playback`
+passed both native smoke checks, and the signed bundle under `target/macos`
+passed strict signature verification. Earlier validation records retain the paths
+used when those checks ran.
+
+## Native Preview autosave and recovery (2026-12-13)
+
+The native playback smoke uses a separate recovery directory for each test
+process and interrupts each process after it writes an automatic snapshot. It
+checks Recover, Open Last Saved, Discard Snapshot, and preservation of the manual
+manifest. It also checks that an unavailable manual save leaves its snapshot
+available for retry and that Save As retires the adopted recovery checkpoint.
+The Save As check reproduced the stale checkpoint on the earlier build.
+
+`cargo test --workspace` and `cargo test --workspace --release` each passed
+4,009 tests with 25 ignored. Rust formatting and strict workspace Clippy passed.
+The final native audio bridge tests also passed in both profiles. The signed
+bundle passed strict verification and both native smoke tests.
+
+The toolbar and blank-area track creation menus use the same SwiftUI command
+builder. The About window uses AppKit’s option for hiding the extra build number.
+Desktop UI access was unavailable for a visual check of the menu and About window.
+
+## SwiftUI plug-ins, stem separation, and editors (2026-12-13)
+
+The signed Native Preview passed strict bundle verification, Swift 6
+typechecking, both native smoke checks, Rust formatting, and strict
+workspace Clippy. The debug and release workspace suites each passed
+4,009 tests with 25 ignored. The playback smoke exercised the shared track scale
+options, beat trigger pitch and Stops, and Sampler assignment from both a
+file and an arranged clip. It validated the four-stem CPU fixture and
+published four aligned stems with one Undo and Redo step. The source
+project and bundled demo stayed intact.
+
+The preview's embedded scanner loaded the owned VST3 and CLAP Drive
+fixtures and rejected a damaged module. The shared host fixtures passed
+native processing, recall, modulation, and PCM sidechain checks. The
+owned editor fixtures verified AppKit attach, resize, focus, close,
+reopening, and retirement for both formats. An end-to-end bridge check
+installed the owned Drive VST3, played the demo
+through it, previewed and committed a parameter, saved the captured
+state, and exported audio from a temporary project. The checks used
+owned plug-ins and a synthetic separation model. Manual editor gestures,
+third-party plug-in windows, and production separation model output
+were outside these checks.
+
+## SwiftUI Timeline Preview (2026-12-09)
+
+On December 10, the macOS app launched into an empty Untitled project. The
+native File menu displayed the project commands and the Project submenu.
+Project Settings displayed an editable name above the location caption.
+The caption showed `Unsaved project` on launch and the project folder after
+reopening a saved project. The dark sheet background was inspected visually.
+Command+W prompted to save a renamed project. Saving created a project
+manifest, and closing returned the window to the no-project view.
+After removal of the no-project view, native testing confirmed that Cancel
+keeps an edited project open and Don’t Save returns to an empty Untitled
+timeline with the editing controls visible.
+
+With a red frame tint in Dark appearance, the native Project Settings sheet
+showed the tint across its background. It opened with the editable name and
+path in a separate section above the audio controls, with no visible title.
+Native inspection confirmed that all four dropdowns and the buffer duration
+value share the same right edge.
+
+Native inspection confirmed that the empty timeline keeps its grid and Add
+Track control. The adjacent toolbar toggles switched between the Timeline
+Editor, Effects Lane, and a hidden lower panel. The Effects Lane followed an
+audio track selection and restored the Master chain when Master was selected.
+Adding Multiband EQ displayed its native controls and response graph. Editing
+the gain field updated the dial and retained the new value on return to Master.
+Playback smoke covered the shared EQ response, gain edit, bypass, duplicate,
+reorder, and remove operations. Focused bridge Clippy and strict app signature
+verification passed. Hosted plugin editors and external devices were outside
+this verification.
+
+Native inspection of two expanded EQ units and a collapsed EQ unit checked
+the rounded borderless shell, gutter spacing, vertical titles, and the left
+and right cap controls. Double-clicking a name collapsed and reopened its
+unit. Clicking the power dot bypassed the unit and kept it expanded. The
+modulation dot opened the native assignment popover. Both Swift smoke checks
+passed on the updated build.
+
+After the popover was replaced, native inspection confirmed the modulation
+dot expanded a connection strip within Multiband EQ. Adding a connection,
+choosing an audio track source, and typing an amount updated the native
+controls. The sidechain strip displayed its saved tap and detector settings.
+The SwiftUI knob face appeared on the EQ and modulation amount. Playback
+smoke covered shared destinations, assigning a source and destination,
+changing amount and power, and removing the route. Focused bridge Clippy
+passed.
+
+The fixed-height Effects Lane and shared glass toolbar group were inspected
+on macOS. The native Multiband EQ showed the combined and individual
+responses, numbered bands, and a changing spectrum during playback.
+Selecting the Auto-filter high-pass diagram committed the filter shape.
+The compressor displayed its live detector and reduction history, and the
+Loudness Meter displayed measured values during playback. The EQ band
+context menu changed the strip order. Playback smoke checked the EQ traces,
+shared transient preview, selected compressor-band curve, and three band
+reorder operations, including preserved crossovers. All 91 shared unit UI
+tests passed.
+
+A native fixture showed both Saturator and Shimmer Reverb with aligned control
+rows, formatted values, and range labels. Shimmer Reverb displayed its saved
++12-semitone setting and switched the Pre-delay row from milliseconds to the
+saved note division when Mode changed to Sync. Dragging a Multiband EQ band
+by its title moved 100 Hz from the first to the third strip. Dragging the top
+grip restored the order. Dropping beyond the band bank preserved the order.
+The Swift project smoke checks cover round trips for all Shimmer pitch steps,
+formatted percentages, localized dB input, and invalid text. Strict workspace
+Clippy and all 95 tests for the shared unit UI and Timeline audio bridge
+passed. The sandboxed workspace debug run stopped at the existing Ambient
+Reverb Audio Unit registration test. That test passed on its own with native
+Audio Component access. The workspace release suite was still building
+when the final Swift checks finished. A signed preview built with the
+already compiled release audio library passed both Swift smoke checks
+and strict signature verification.
+
+On December 11, the native layout fixture loaded all 23 built-in effects.
+The egui implementation supplied the strip order, parameter readouts, and
+meter layout for the comparison. The Harmonic Lift fixture matched the
+reference settings and displayed the frequency and gain in each band, the
+Maximizer controls, and the output gain above Dry/Wet. Native inspection of
+Multiband EQ moved the 100 Hz band from the first to the third strip by
+dragging empty space. A knob drag changed frequency and preserved the strip
+order. The Solo button updated the selected band, and the selection outline
+followed the shell corners. Native blank-space drags also changed the order
+of Multiband Compressor and Exciter strips, retained the auditioned band, and
+preserved crossover positions. Dragging empty space in the Filter audio
+sidechain moved its modulation route and attached controls together.
+The Swift smoke checks cover strip offsets and snap points for equal and
+unequal widths, preserving audition through reorder, moving a modulation
+route with its sidechain, and resetting the two effect output peaks.
+Physical haptic feedback requires a supported trackpad and was outside the
+native UI automation check.
+The workspace debug and release test suites passed with native Audio
+Component access. Strict workspace Clippy and the focused Rust bridge and
+unit UI tests passed.
+
+The native whole-effect drag check moved a collapsed Drive v2 to the end
+of a mixed-width chain and moved an expanded Bitcrusher to the front.
+Undo from the Edit menu restored the original order. A drop outside the
+lane preserved the order, and a knob drag did not reorder the chain.
+The Swift project smoke check covers the title hit area, snap threshold,
+and destination offsets for mixed effect widths. Both Swift smoke checks
+and strict app signature verification passed. Physical haptic feedback
+remains a device check.
+
+The same Master chain with 3-band EQ and Multiband EQ showed live spectra
+in the native and egui apps during playback. Scrolling the native Effects
+Lane brought the next plot and its meter into view. The collapsed EQ kept
+its stereo meter. Swift smoke checks cover viewport boundaries, continuous
+spectrum interpolation after a new reading, and meter-only snapshots from
+the running audio engine. Native inspection also confirmed a uniform fill
+behind the collapsed EQ's power dot and title with the selection outline
+visible. Strict workspace Clippy, workspace debug and release tests, both
+Swift smoke checks, and strict signature verification passed. Five-second
+Instruments traces collected during playback flagged late native window
+updates. The traces did not measure the spectrum layer independently or
+establish frame pacing parity between the two renderers.
+
+The Effects Lane playback follow-up profiled the same four-effect Master
+chain in both apps. Native samples showed SwiftUI layout and repeated
+arrangement waveform drawing. The optimized native build moved spectrum
+animation to Core Animation and isolated live readings from layout. In the
+same 4.5-second window, main-thread samples in Canvas updates fell from 276
+to 21. Instruments recorded 254 late-update entries before the change and
+241 in the final build. Separate native
+inspection verified active spectra, the collapsed unit's meter, and
+repeated scrolling between both ends of the chain during playback.
+These checks do not measure physical trackpad momentum or establish
+frame pacing parity with egui's Metal renderer.
+The Swift project smoke check verifies that the spectrum display receives
+new readings and clears on signal loss. It also checks that a detached
+display receives no updates and that reattaching delivers the current
+reading. `cargo test --workspace` and `cargo test --workspace --release`
+both passed with native Audio Component access. Strict workspace Clippy,
+both Swift smoke checks, and strict signature verification passed.
+
+On December 13, the macOS playback smoke check reproduced lost spectrum
+replies when Effects Lane requests overlapped. With the fix, Multiband EQ
+and Multiband Compressor returned 512 samples each in a shared request,
+and both spectra kept changing during three seconds of overlapping requests.
+Native inspection of the rebuilt app showed both plots change in the same
+Master Effects Lane across a loop boundary. Both Swift smoke checks and
+strict bundle signature verification passed.
+`cargo fmt --all --check` and `cargo clippy --workspace --all-targets -- -D warnings`
+passed. `cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Later on December 13, the macOS sidechain playback smoke check verified the
+shared dB and Amplitude curves with Invert, saved detector and filter edits,
+live input and mapped values, and the disabled feedback source in the
+Instrument picker. Native Effects Lane inspection confirmed the four strips,
+live readings, Filter power, and the Invert button. Pausing cleared the live
+readouts. Native Instrument inspection confirmed live readings in Oscillator
+after horizontal scrolling and switching the mapping to Amplitude during playback.
+Both Swift smoke checks and strict bundle signature verification
+passed. `cargo fmt --all --check` and strict workspace Clippy passed.
+`cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Native inspection confirmed that effect-band Solo matches the 18-point
+sidechain Invert button and uses the same active fill as track Solo. The
+Layers footer uses 18-point Mute and Solo segments and retains the track
+group, divider, and active colors. Both layer toggles responded in the
+preview. The Swift project smoke check and strict bundle signature
+verification passed. `cargo fmt --all --check` and strict workspace Clippy
+passed. `cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Native inspection confirmed that the Instrument Tracks toolbar and tabs
+align with the 44-point Timeline header and its bottom divider. The first
+Instrument track opened its context menu below the divider. The Swift
+project smoke check, strict bundle signature verification, formatting, and
+strict workspace Clippy passed. `cargo test --workspace` passed with 4,009
+tests and 25 ignored. `cargo test --workspace --release` passed with 4,009
+tests and 25 ignored.
+
+The Swift project smoke check verified the Instrument Layers drag geometry
+for single layers, nonadjacent selections, and cancelled drops. The native
+playback smoke check moved two layers together, preserved their effects,
+and restored the original order in one Undo step. Native UI checks moved a
+single layer into the first slot and two Shift-selected layers to the end.
+A drop outside the lane kept the order, Undo restored the original order,
+and double-click opened the selected layer. Strict bundle signature
+verification passed. Physical haptic output was outside these checks.
+Rust formatting and
+strict workspace Clippy passed. `cargo test --workspace` and
+`cargo test --workspace --release` each passed with 4,009 tests and 25 ignored.
+
+The macOS Instrument header used the shared strip drag geometry to move
+one numbered tab or two Shift-selected tabs. Native checks verified the
+active layer stayed open, a drop onto a layer strip updated both orders,
+the header Plus appended the dragged layer, and a drop outside kept the
+order. A 22-layer instrument accepted a reorder at the edge of the tab
+viewport. Undo restored the original order. Both Swift smoke checks and
+strict bundle signature verification passed. Physical haptic output was
+outside these checks. Rust formatting and strict workspace Clippy passed.
+`cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Swift smoke checks verified that the Instrument drag projects the same
+grouped order into the tab and strip widths. Native checks moved a layer
+from each row and confirmed both rows showed the committed order. The
+layer number and Mute/Solo group were centered. In Multiband Compressor,
+native drags on a numbered selector button and on a strip changed both
+orders and retained the selected curve. An outside drop kept the order,
+and Undo restored the previous order in both views. Both Swift smoke
+checks and strict bundle signature verification passed. Physical haptic
+output was outside these checks. Rust formatting and strict workspace
+Clippy passed. `cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Native inspection confirmed the neutral Add Layer segment stayed at the
+end of the Layer Pages group with three and 22 layers. It added a layer
+when clicked and appended an existing layer when used as a drop target.
+The Layers and Macros header plus buttons used neutral glyphs and added a
+layer and a macro respectively. Both Swift smoke checks and strict bundle
+signature verification passed. AppKit resolved `sparkles.rectangle.stack`
+for the Effects Lane toggle and both lane headers. The build passed with
+the shared symbol. The native automation session failed to open for a
+visual check of that icon. Rust formatting and strict workspace Clippy
+passed. `cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Offscreen SwiftUI renders showed matching Add icon bounds in the Layers,
+Layer, and Layer Effects headers. The Swift project smoke check covered
+vertical motion, fine tempo steps, reversal at the 1 BPM limit, and
+signature steps from standard and typed values. The Swift playback smoke
+check and strict bundle signature verification passed. Native window
+automation could not start, so menu clicks and inline editing were not
+checked interactively. Rust formatting and strict workspace Clippy passed.
+`cargo test --workspace` passed with 4,009 tests and 25 ignored.
+`cargo test --workspace --release` passed with 4,009 tests and 25 ignored.
+
+Native inspection confirmed that the Timeline Editor toggle shows the SF
+Symbols waveform with a pencil at the lower right. The toggle opened the
+editor and closed it when clicked outside the icon. Both Swift smoke checks
+and strict signature verification passed.
+
+The native playback smoke check verified effect transfer eligibility,
+stale insertion rejection, and unchanged chains during hover. It moved
+effects between tracks and layers, copied them to a track and another
+layer, checked move and copy identities, and restored both chains with one
+Undo. Playback stayed active. Swift 6 typechecking, Rust formatting, and
+strict workspace Clippy passed. The native build, Swift project smoke
+check, and strict bundle signature verification passed. The debug and
+release workspace suites each passed 4,009 tests with 25 ignored.
+Native window automation could not start. Pointer interaction and
+physical haptic feedback remain unverified.
+
+The native group-drag geometry smoke check covered nonadjacent effects
+with mixed widths, alignment of the grabbed effect, stationary offsets,
+and an unchanged insertion when the whole chain is selected. The native
+playback test moved and copied a nonadjacent group in chain order, checked
+fresh copy IDs and retained settings, and verified atomic rejection of a
+group with a missing effect. It also checked local reorder, selection
+removal, and one-step Undo during playback. The signed native build, both
+Swift smoke checks, and strict signature verification passed. The debug
+and release workspace suites each passed 4,009 tests with 25 ignored.
+Rust formatting and strict workspace Clippy passed. Native UI automation
+could not start, so pointer interaction and physical haptics remain
+unverified.
+
+The native Settings smoke checks exercised the saved MIDI channel and
+offset bounds, missing input handling, Panic during arrangement playback,
+and both MIDI note split choices. An isolated virtual CoreMIDI source
+verified discovery, channel filtering, stopped instrument monitoring, Panic,
+and disconnect handling. The signed build and both workspace test profiles
+passed. An initial debug run hit the existing oscillator peak assertion.
+The full debug rerun passed. These checks used no physical MIDI controller.
+
+The native recording smoke checks used a temporary virtual CoreMIDI source.
+They verified a stopped count-in, exclusion of pre-count-in and
+wrong-channel notes, two armed destinations, live held-note previews,
+publication as one undoable edit, selected-track fallback during playback,
+Pause finalization, and rejection of a missing audio device without changing
+the project. The signed native build, the project smoke check, and the
+corrected playback smoke step passed. Strict signature verification passed.
+The bundle icon and asset catalog matched the egui macOS assets byte for byte,
+and its version matched `APP_VERSION` at 0.1.4.
+
+Rust formatting, strict workspace Clippy, and Swift 6 typechecking passed.
+Both workspace test profiles passed 4,009 tests with 25 ignored. The existing
+shared recording tests covered simulated audio alignment, mixed-take source
+ownership and save, and recovery publication. Native window automation
+could not connect. Microphone permission prompts, physical audio recording
+and physical MIDI devices remain unverified.
+
+The native per-track MIDI input check used a virtual CoreMIDI source. It
+verified channel filtering, Auto monitoring on a target, On monitoring
+while stopped with no target, and Off recording with a silent monitor.
+Switching one track to Off released its held note while another track
+kept sounding. The two track settings persisted through Save As and reopen.
+The macOS icon resolver returned identical non-generic pixels for the
+renamed SoundDesk (Native Preview) bundle and the installed egui app.
+The build publishes a newly signed bundle with a fresh directory.
+Bundle signature verification, Swift 6 typechecking, Rust formatting,
+strict workspace Clippy, and both native smoke checks passed. The debug
+and release workspace suites each passed 4,009 tests with 25 ignored.
+Window automation could not connect. Physical MIDI input and the Finder
+Quick Look view remain unverified.
+
+The Swift project smoke check verifies that dragging an unselected catalog
+entry excludes the old selection, dragging a selected entry keeps the
+selection in catalog order, and mixed-width chains resolve each insertion
+boundary. A standalone native render showed the Saturator ghost and marker
+between Drive and Bitcrusher. The playback smoke check verified default
+preview controls and that the engine inserts a group before the indicated
+effect. Live project edits were blocked by automatic review in the native
+UI check. Physical haptic feedback was outside these checks.
+Strict workspace Clippy, `cargo test --workspace`, both Swift smoke checks,
+and strict app signature verification passed. `cargo test --workspace
+--release` passed on a full retry after an oscillator test failed on its
+first run. The isolated release oscillator test also passed.
+
+The native catalog drag preview now follows the pointer above the installed
+effects. An offscreen SwiftUI render showed the Saturator ghost at two
+positions over Drive within the same drop position. Bitcrusher stayed
+shifted to make room, and the lane showed only the gap and the ghost outline.
+The project smoke check compares the insertion and reorder thresholds across
+a chain with mixed unit widths. The native build, both Swift smoke checks,
+and strict signature verification passed.
+Physical haptic feedback and scrolling with a trackpad were outside this check.
+
+The native effects plot smoke checks cover EQ axis changes and Q mode,
+Shift sensitivity, dynamics axis locks, and crossover limits. A disposable
+AppKit fixture checked hover, tooltip values, selection, clicking away,
+mid-drag modifiers, release, and Escape. The playback smoke check used
+shared draft responses for 3-band EQ, Multiband EQ, Compressor, Expander,
+and Multiband Compressor. It verified that one Undo restores all parameters
+changed in an EQ drag. A generated 120 Hz tone confirmed that native output
+levels follow the temporary EQ, return on cancel, and retain the committed
+settings until Undo. The signed native build and both Swift smoke checks
+passed. Workspace formatting, strict Clippy, `cargo test --workspace`,
+and `cargo test --workspace --release` passed.
+
+The native Mixer render checked 120-point channels, vertical AppKit
+faders, aligned Master and track outputs, and an independent source
+scroll position in a narrow viewport. It verified the workspace symbols,
+slider actions, Master pinning, and hiding the Return and Master banks.
+The playback smoke check verified fader and pan changes during playback,
+send destination and tap changes, Return reordering, and atomic Undo and
+Redo for a new Return with its send. The signed app passed strict
+signature verification. Both Swift smoke checks, workspace formatting,
+strict Clippy, `cargo test --workspace`, and
+`cargo test --workspace --release` passed.
+
+The native Mixer fixture verified that Master reaches the right edge
+after the Return and Master controls moved to the window toolbar. The
+fixture also verified bank visibility, Master pinning, and source
+scrolling in a narrow window. A dark render with a bright app accent
+showed neutral Add Send and Return menus. Each send's power toggle and
+Return menu shared a rounded group in both power states.
+The rebuilt macOS app passed strict signature verification and both
+Swift smoke checks.
+
+The Mixer fixture sampled the exposed right divider on the last source
+strip. Native glass button renders checked neutral selection highlights
+and symbol contrast in dark appearance. The rebuilt project smoke check
+included the updated stepped knob code and exercised the snap helper.
+Physical haptic feedback was outside these checks.
+
+Native macOS renders matched pixel for pixel before and during a pending
+effect or send edit. Committing a bypass state changed only the affected
+unit or send. Eight power button centers aligned across the Drive v2
+Color strip, Harmonic Lift bands, and Multiband EQ. The optimized build,
+strict signature verification, Swift project and playback smoke checks,
+workspace formatting, and diff checks passed. Live window interaction
+remains unverified.
+
+An offscreen macOS render measured the power glyph and its circle
+separately at 2× scale. Both centers matched for all eight buttons,
+including enabled and bypassed strips. The button rings kept their
+prior bounds.
+
+Swift project smoke checks covered default detents on linear and
+logarithmic controls, both endpoints, fine adjustment, and haptic
+triggers when crossing a mark. A native AppKit fixture dragged a Mixer
+fader into and out of the 0 dB detent, then passed +3 dB at the raw drag
+positions. The optimized app, strict signature verification, and both
+Swift smoke checks passed. Physical haptic feedback remains unverified.
+Workspace formatting and strict Clippy passed. The debug and release
+workspace suites passed with native Audio Unit registration available.
+
+Native Mixer renders confirmed that parent tints continue across beat
+subtracks and nested groups. Dividers start at the nested headers.
+Collapsing the parents removes their descendant gutters. Mixer and
+Timeline controls matched their idle frames while Group or Ungroup was
+pending. The signed macOS build, both Swift smoke checks, and the four
+track-edit tests in each Rust profile passed. Live window interaction
+remains unverified.
+
+Actual Group and Ungroup commands ran in offscreen SwiftUI windows. Each
+captured stopped Mixer frame matched either the layout before the edit or
+the committed layout. The toolbar outside the project status held steady
+as the project switched between Ready and Unsaved changes. An AppKit check
+confirmed that reassigning unchanged slider and segmented-button properties
+marks the controls for redraw. The Mixer field fixture displayed its
+committed value and submitted a typed value once on focus loss. The signed
+build, both Swift smoke checks, workspace formatting, and strict Clippy
+passed. The user's live window remains unverified.
+
+An offscreen Mixer with a Limiter reproduced the dimming of Send buttons,
+numeric fields, faders, and effect labels when the active-window flag
+changed. After the fix, active and inactive captures matched pixel for
+pixel with Group or Ungroup pending. The fixture also completed both
+commands and matched the expected committed layouts. Focus changes in the
+user's live window remain unverified.
+
+The offscreen disclosure fixture expanded and collapsed a group and a
+beat track through the audio worker. Their child strips hid and returned
+as expected. Pending disclosure renders matched idle in both window focus
+states. The prior pending appearance differed from idle in the same fixture.
+
+An offscreen AppKit fixture passed mouse events through the native Mixer
+drag handler and the shared audio worker. It verified pointer-following
+previews, release-only commits, Escape cancellation, root and beat subtrack
+reordering, and moves of expanded and collapsed group branches. It also
+checked dropping into a collapsed group and moving out of a group with and
+without a change in strip position. A narrow-window render confirmed that
+the dragged branch stays visible after edge scrolling. The committed Mixer
+render showed the new output destinations. The project smoke check covered
+branch and sibling offsets. The playback smoke check preserved the beat
+pattern asset when reordering subtracks. The signed build, strict signature
+verification, both Swift smoke checks, workspace formatting, strict Clippy,
+and both the debug and release workspace suites passed. Physical haptic
+feedback remains unverified.
+
+A later native Mixer fixture dragged nonadjacent selected tracks together,
+reordered them, moved them into a group, and dropped them in empty space to
+return them to Master. It repeated the empty-space drop with the only child
+of the final group at the same header height. It checked collapsed group
+entry, moving a group with a selected child only once, Escape cancellation,
+and restoring the batch with one Undo after either a reorder or a change of
+group. The batch stayed visible during edge scrolling in a narrow window.
+The project smoke check covered the
+grabbed strip's position and neighboring strip offsets during a batch drag.
+The signed build, strict signature verification, both Swift smoke checks,
+workspace formatting, and strict Clippy passed. The debug workspace suite
+passed (`cargo test --locked --offline --workspace`). The release workspace
+suite passed (`cargo test --locked --offline --workspace --release`).
+Physical haptic feedback remains unverified.
+
+Native Mixer render checks compared the idle, dragged, cancelled, and
+committed layouts for tracks and groups. A detached strip omitted its old
+parent gutters. A dragged group kept the gutters of its own children.
+The drop gap showed both ancestor colors and their divider across the full
+width of single-track and two-track insertions. This also worked for a
+collapsed group. Escape restored the original render pixel for pixel, and
+release applied the previewed nesting. The fader thumb kept its vertical
+position as the drop gutters appeared. The idle render matched the previous
+build pixel for pixel. The multi-selection, last-child exit, edge scrolling,
+and Undo regression fixture passed. The signed build and both Swift smoke
+checks passed. The project smoke check covered the separate branches of a
+nonadjacent selection. Workspace formatting and strict Clippy passed. The
+debug workspace suite passed (`cargo test --locked --offline --workspace`).
+The release workspace suite passed
+(`cargo test --locked --offline --workspace --release`).
+
+Successive native Mixer renders measured intermediate gutter widths. During
+left-to-right group entry, the gutter filled the space exposed by the moving
+strip. Exiting the target and lifting a nested track both contracted through
+intermediate widths. Retargeting a nested drop opened from the opposite edge
+as the adjacent strip moved. The expanded bands had no divider, including
+where the gutter met the last stationary strip. Nested, collapsed, and
+two-track drop targets rendered at the expected positions. Escape restored
+the idle render pixel for pixel. The native drag regression passed group exit,
+multi-selection, Undo, and edge scrolling. The signed build, strict signature
+verification, both Swift smoke checks, formatting, and strict Clippy passed.
+The debug workspace suite passed (`cargo test --locked --offline --workspace`).
+The release workspace suite passed
+(`cargo test --locked --offline --workspace --release`).
+
+Native Mixer renders measured the destination gutter extending to the right
+while its left edge stayed fixed. A drag from the left of an expanded group
+previewed its first slot, then committed the track before a nested group.
+A drag from the other side committed before an existing child track.
+The fixture also checked exit from the first slot and appending by dropping
+on the center of the group header. The signed build, strict signature
+verification, both Swift smoke checks, formatting, and strict Clippy passed.
+The debug workspace suite passed (`cargo test --locked --offline --workspace`).
+The release workspace suite passed
+(`cargo test --locked --offline --workspace --release`).
+
+Native effect knob checks covered continuous and discrete drags, a single
+release commit, Escape with a focused readout, and returning to the starting
+value. The playback smoke check measured Filter output during an audible preview,
+confirmed that the authored value held during the drag, and verified
+cancellation, release, and one-step Undo. Compressor plot renders confirmed
+that the detector dot follows the curve at two input levels and stays in
+place while applied gain reduction changes. The signed build, strict signature
+verification, both Swift smoke checks, formatting, and strict Clippy passed.
+The debug workspace suite passed (`cargo test --locked --offline --workspace`).
+The release workspace suite passed
+(`cargo test --locked --offline --workspace --release`).
+
+The native response loader smoke check held a curve calculation open while
+new knob values arrived. It published the finished curve, skipped superseded
+values, and restored the authored curve on cancellation. Native renders covered
+the Instrument overview, selected layer, LFO, and Envelope pages. Playback
+smoke checks covered layer add, reorder, copy, and removal, source and
+provider placement, layer gain, isolated effect chains, and effect
+modulation lookup. The signed native build passed strict verification.
+Formatting and strict Clippy passed. The debug and release workspace suites
+passed (`cargo test --locked --offline --workspace` and
+`cargo test --locked --offline --workspace --release`).
+
+`sh apps/timeline-macos/build.sh --check-playback` passed. The smoke checks
+also covered startup defaults, project settings and resampling, Save As,
+source collection and cleanup, WAV export, and playhead persistence after Save.
+The native app passed strict signature verification. MP3 and AAC exports were
+outside this verification.
+
+The zoom smoke checks cover vertical wheel input, Shift-wheel with either
+reported axis, horizontal swipe passthrough, and pointer-anchored zoom with
+offset clamping. They also cover pinch in and out with and without Shift
+and ignore magnification events with no valid scale change. Both compact sliders were rendered and inspected against
+the supplied reference. The SwiftUI app built and passed strict signature
+verification. Physical wheel and trackpad gestures were outside these checks.
+
+`sh apps/timeline-macos/build.sh --check` passed on Apple Silicon with Xcode
+27.2. The smoke check loads the bundled tracks and clips, extracts nonzero
+waveform peaks from the four WAV files, loads a manifest without accessing its
+sources, restores a saved loop range, checks nested group and beat disclosure,
+and rejects a zero sample rate. Pattern checks cover trim, stretch, repeat
+phase, mapped tempo, beat row order, and hidden hits. Grid checks cover
+subdivision and label spacing, scrolling, and a tempo change. The app
+signature passed strict verification. The executable
+declares the macOS 27.2 SDK and macOS 26.0 deployment target.
+
+On macOS 27.2.1, the native window displayed all four demo waveforms. Clip
+selection highlighted the matching track. Ruler dragging and the accessibility
+increment action updated the playhead time. Track height and zoom responded to
+their sliders, and the ruler and playhead stayed aligned after horizontal
+scrolling. The native picker loaded a project from disk and **File > Open Demo**
+restored the bundled project. Clips filled their lanes. Mute, Solo, Record Arm,
+and Command+L changed preview state. The loop band highlighted the ruler
+numbers and supported moving the range and resizing an endpoint. A click on
+the number row moved the playhead. A group could hide its tracks and clips.
+Reopening it restored the beat disclosure state, and the beat track could
+show or hide its own child rows independently. A test arrangement displayed
+MIDI pitches and beat hits in repeated clips. Note marks and grid lines stayed
+aligned at the default zoom and after zooming and scrolling. The title bar
+showed the glass group beside the window controls, with Play, Stop, Loop,
+and Record in that order. Stop returned the playhead to the start.
+Command+L toggled Loop. Play and Record appeared disabled. Fit Arrangement
+worked from the right of the title bar beside the sliders. Command+O
+opened the native picker. The title bar showed 120 BPM and 4/4 at the start
+and 96.5 BPM and 7/8 after the mapped changes. Elapsed time and bar/beat
+appeared in one capsule and updated together when the playhead returned to
+the start. The smoke check also covered bar numbering at a signature change.
+Metronome and Count-in toggled in a glass group between those readouts. Loop,
+Metronome, and Count-in showed light icons on gold when active, and the
+enabled loop band used the same gold tint. A divider separated the timing
+buttons from the playhead readout. Track height and timeline zoom worked
+inside one capsule with vertical and horizontal arrows. The rounded Fit
+button adjusted the zoom. Mute, Solo, and Record Arm used the
+same flat style at track control size. Mute and Solo toggled independently
+on one flat, rounded surface with a short vertical divider. Record Arm
+remained separate. Only
+bar lines extended into the loop band. macOS 26 and Intel were outside the
+native check. The track toolbar opened the Add Track menu, created a MIDI
+track, duplicated a selected audio track without its clip, and showed the
+Markers, Tempo, and Signature lanes. The expanded Drums and subtrack rows
+displayed solid gutters separated by one-point borders. The smoke check
+verified saved track colors and mix settings, and native accessibility
+actions adjusted Snare Pan and Kick Gain independently.
+The native fixture showed a shared border color across track headers and
+colored gutters. Leaf track icons sat beside their gutters with no disclosure
+space. Each track showed two idle meter rails to the right of Pan and Gain.
+Accessibility reported “No signal” for each meter.
+The native fixture showed timeline grid lines through the four audio clip
+bodies and solid title bars. The tracks header displayed the panel outline
+and down arrow on the collapsed Arrangement Lanes button. AppKit rendered
+the standard down and up SF Symbols used by the button.
+The Master Gain knob and stereo meter aligned with their track counterparts.
+Accessibility exposed gain adjustment and reported “No signal” for Master.
+
+Rust workspace formatting and Clippy passed. Debug and release workspace
+tests passed in separate runs with access to macOS services. The initial
+sandboxed run could not register a native Audio Unit.
+
+### Shared engine playback
+
+On Apple Silicon with macOS 27.2.1, the Swift playback smoke check opened
+the default output, observed the engine playhead and stereo peaks, and
+verified seeking, loop wrap, pause, both Stop positions, and the metronome
+over silence. It checked that Master Gain and track Mute changed the
+corresponding meter readings and that playback preserved the manifest.
+The smoke check also passed with a renamed manifest and relative WAV sources.
+The native Play button changed to Pause, the time readout advanced, and the
+track and Master rails showed signal. Native Stop returned the playhead to
+its playback start and cleared the rails.
+With Markers, Tempo, and Signature expanded, the native window showed one
+playhead from the ruler through the arrangement and clips. The header divider
+continued through all three arrangement lanes.
+The Swift scroll-routing smoke checks passed for precise vertical and
+horizontal scroll events, including Shift. Mouse-wheel and pinch zoom checks
+also passed. Physical trackpad gestures were outside these checks.
+Workspace formatting passed. Focused Clippy and debug tests passed for
+`daw-project` and `daw-timeline-macos-audio` after the manifest-loader change.
+The full release workspace suite also passed.
+
+### Playhead follow and loop snapping
+
+`sh apps/timeline-macos/build.sh --check-playback` passed. The Swift smoke
+checks covered the right follow margin, scroll bounds, manual navigation
+suspension, loop wrap, and restart. They checked grid snapping at two zoom
+levels and across tempo and signature changes, including the free-placement
+path. In the native preview, Play scrolled the timeline to the advancing
+playhead. Dragging a loop handle snapped its end to a grid line. Dragging
+the band snapped its start and preserved the frame length.
+
+### Ruler seeks and clip placement
+
+The native timeline snapped a ruler click and drag to grid lines. Shift-click
+placed the playhead between lines. A cross-track clip move trimmed the
+destination clip and retained the full selected border. Shift-click selected
+two clips, and a single drag moved both to new lanes. Dropping above the
+lanes kept the clip and selection in place.
+
+The playback smoke check compared a copy preview with the committed clip
+ranges, checked the cropped waveform, rejected audio placement on a MIDI
+track, and read audio signal on the new track after a move. The manifest
+stayed intact.
+The rebuilt native toolbar displayed the double arrow with end bars on
+Fit Arrangement.
+
+### Clip edges and crossfade presentation
+
+The playback smoke check exercised trim, stretch, a shared audio boundary,
+fade length, and crossfade length and shape through the SwiftUI playback
+bridge and the shared Rust engine. In a disposable native preview, dragging
+a fade handle outward created a crossfade. Dragging its midpoint changed
+the curve. Trimming the adjacent clip updated its duration.
+
+In the native preview, both clips kept the same border, corner radius, and
+header style as the clips beside them. The owner's header and outline
+extended to the far edge of the blend, where the adjacent title and outline
+began. Selecting each clip put the blue outline around its visible bounds.
+The grid stayed visible in the blend and out of the titles. Clicking the
+blend selected the owner. Both clip durations stayed at 2.00 seconds.
+
+The signed app passed the project and playback smoke checks. Cargo format,
+workspace Clippy, and debug and release workspace tests passed.
+
+### Stereo waveform previews and crossfade shading
+
+`sh apps/timeline-macos/build.sh --check-playback` passed on macOS.
+The project smoke check confirmed distinct left and right peaks in the Keys
+source and in a cropped blend range. The playback smoke check measured the
+shade coverage on both sides of the crossover for fade-in and fade-out.
+In the native preview, both stereo waveform rows continued through an audio
+crossfade. The darker area lay toward the extended edge of the selected clip.
+
+### Opened-project waveforms and loop-band divider
+
+`sh apps/timeline-macos/build.sh --check-playback` passed on macOS. The
+playback smoke check opened a separate manifest and checked an absolute stereo
+source, a relative stereo source, a shorter mono replacement, and a missing
+source. It confirmed distinct channel peaks through a blend range and checked
+that waveform preparation left the manifest intact.
+
+In the native Open Project dialog, a separate manifest with relative and
+absolute sources showed two waveform rows before playback. The divider
+spanned the bottom of the loop band with Loop off and on. Clicking the
+lower ruler snapped the playhead to bar 2.
+
+Cargo format, workspace Clippy, and the debug and release workspace tests
+passed. The workspace tests used native Audio Unit registration.
+
+### Timeline Preview appearance settings
+
+In the native preview, Command+, opened Settings with System selected on a
+fresh profile. Dark and Light changed the appearance immediately. System
+returned to the current macOS appearance. Light stayed selected after
+quitting and relaunching. The signed build passed the project and playback
+smoke checks.
+
+### Tabbed Timeline Preview settings and page frame
+
+The native Settings window displayed separate Appearance and Audio tabs.
+Amber changed the playhead while Add Track retained the primary text color.
+Graphite changed the timeline surfaces and grid. The Audio tab listed hardware
+inputs and outputs, accepted the MacBook Pro speakers, and saved 44.1 kHz and
+256 samples as defaults. Opening a fresh demo used 529,200 frames for a
+12-second clip.
+
+The page frame started enabled at 8 points with 10-point corners on a clean
+profile. The frame and top toolbar shared one material in Light and Dark.
+Dragging each slider changed its displayed measurement. Hide frame removed
+the inset in full screen. Option+Command+F toggled the frame, and an explicit
+Off choice persisted after relaunch.
+
+`sh apps/timeline-macos/build.sh --check-playback` passed. The playback check
+verified the demo quality, unchanged playback after saving an input choice,
+and continued playback after rejecting an unavailable output. Cargo format,
+workspace Clippy, and the debug and release workspace tests passed.
+
+### Timeline Preview mix colors
+
+With Bass muted, changing the native preview accent to Red left Mute Blue
+Grey and changed the Pan, Gain, and Master Gain arcs to Red. The project and
+playback smoke checks passed on the signed build.
+
+### Timeline Preview zoom and frame tint
+
+With Pink selected in the native preview, both zoom slider fills turned Pink.
+The tint switch defaulted to off. Turning it on tinted the toolbar and frame.
+Turning it off returned them to neutral while the slider fills stayed Pink.
+The project smoke check and strict app signature verification passed.
+
+### Timeline Preview tint strength and knob arcs
+
+In the native preview, Tint strength started at 18 percent and became
+available when frame tint was on. A 45 percent Pink tint changed the frame
+and toolbar together. At zero percent the frame returned to neutral.
+Track Pan and Gain and Master Gain showed a dark inactive arc and an
+accented arc that met the knob face. The signed build passed the project
+smoke check.
+
+### Timeline Preview track control sizes and colors
+
+The native preview showed the track and Master knob arcs in the same idle
+color as the meter rails in Light and Dark. The knob dimensions follow egui's
+22-point control and 28-point slot. Mute, Solo, and Record Arm showed the
+egui 22-point square layout. Clicking each control changed its own toggle
+state. The signed build passed the project smoke check and strict signature
+verification.
+
+After restoring the original button styling, the rebuilt native preview
+showed 22-point buttons with the original lettering, corners, short Mute
+and Solo divider, and gap before Record Arm. The project smoke check and
+strict signature verification passed again.
+
+Pixel measurements of the side-by-side screenshot showed outer knob diameters
+of about 42 pixels in both apps. The SwiftUI knob face was about 28 pixels
+wide and the egui face about 32 pixels wide at 2×. The SwiftUI face radius
+increased to match the visible egui face. The signed rebuild and project
+smoke check passed.
+
+### Timeline Preview Graphite meter rails
+
+The egui Graphite palette and the reference screenshot both gave
+`#282828` for idle meter rails. In the rebuilt macOS preview, selecting
+Graphite applied that color to track and Master rails and their inactive
+knob arcs. The project smoke check and strict signature verification passed.
+
+### Timeline Preview theme rails and transport readouts
+
+Compared the five SwiftUI rail colors with the input swatches in the egui
+theme files. All five matched. Native uses the Dark or Light swatch for the
+current macOS appearance.
+
+In the macOS preview, a beat drag moved the playhead and a signature
+denominator drag stepped from 4 to 6. Double-clicking opened a native editor.
+Entering 100 BPM updated the readout and retimed the loop. Entering 7 for the
+signature numerator preserved that tempo. A tempo drag increased it to
+105 BPM. Escape cancelled an unsubmitted denominator edit.
+
+The signed project and playback smoke checks passed, including mapped beat
+seeking, tempo edits, loop retiming, and signature edits. Workspace format
+and strict Clippy checks passed. Workspace debug and release tests passed with
+access to the macOS Audio Unit registrar. The initial sandboxed runs stopped
+at native Audio Unit registration.
+
+### Timeline Preview Master divider
+
+The native Graphite preview showed the same themed line above Master and
+between tracks. Selecting Keys confirmed that lane shading continued through
+the gap for selected and unselected rows. The project smoke check and strict
+signature verification passed.
+
+### Timeline Preview multi-selection and track dragging
+
+In the native preview, Shift-click and Command-click selected two tracks.
+Dragging reordered both together and dropped both into a collapsed group.
+Dragging that group moved its children with it. A track dragged back out
+stayed visible when the group closed. Shift-click selected audio clips on
+different tracks, and a single drag moved both clips one beat.
+The track move tests covered ordering and rejection of a cyclic group drop.
+The project and playback smoke checks passed, and the app signature verified.
+
+The live preview smoke check confirmed that proposed rows and clip lanes
+retain their clips, reflect the new order and nesting, and leave the original
+layout intact. After enabling live preview, native drag tests still committed
+track reordering and drops into a collapsed group on release.
+Workspace format, strict Clippy, debug tests, and release tests passed.
+
+### Timeline Preview track commands, history, and dragging
+
+In the native preview, Command+G grouped two nonadjacent tracks and selected
+the new group. Command+Shift+G removed the group and selected its children.
+Right-clicking a selected audio header retained the multi-selection and
+showed the audio actions. Group also worked from this menu. The group menu
+added a MIDI child, and the Rename dialog changed its name. Contextual
+Ungroup selected all three children after removing the group. Input and
+Bounce appeared disabled. The grouping transaction test and signed project and
+playback smoke checks passed.
+
+The native Track menu displayed the commands in the reference order. In the
+demo, Command+Z and Command+Shift+Z reversed and reapplied both Group and
+Ungroup. A tempo drag from 120 to 135 BPM took one undo step. Redo restored
+135 BPM. The playback smoke check also confirmed that seeking creates no
+history entry and that Redo restores the original group ID and children
+without moving the playhead.
+
+With the floating drag preview, native drags from the control-row gap and
+the colored gutter reordered tracks and their clip lanes. An empty-header
+drag into a group added a child, which disappeared when the group collapsed.
+Undo restored the row order, and dragging a Gain knob still adjusted gain.
+On the native demo's 70-point rows, a 28.5-point drag kept the order and a
+40.5-point drag swapped neighboring rows in both directions. Dropping into
+the center of a group still nested the track.
+The signed macOS build passed its project and playback smoke checks.
+`cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`,
+`cargo test --workspace`, and `cargo test --workspace --release` passed.
+
+Native Escape cleared multiple selected track headers and a mixed selection
+of clips and a track. Escape dismissed the Rename dialog and kept its track
+selected. The rebuilt app signature and project and playback smoke checks
+passed.
+
+Clicking below the track headers in the native preview cleared a mixed
+track and clip selection. The track height slider snapped to 2 during
+click and drag, accepted 2.28 outside the snap zone, and advanced from 2
+to 2.01 with the Right Arrow key. The Swift smoke check covered both snap
+boundaries, and the signed build and playback smoke check passed.
+
+The native track height slider reached 1, 2, 3, and 4. The Swift project
+smoke check verified heights of 42, 70, 98, and 126 points and snapping at
+the top of the range. Signature verification and playback smoke passed.
+
+In Graphite, the Markers, Tempo, and Signature headers matched the track
+panel, and their grid used the timeline colors. With haptic feedback wired,
+native gestures still snapped the ruler, loop end, track height, track
+reorder, clip move, and clip trim. Shift allowed a free ruler seek. The
+Swift project smoke check covered feedback on new targets and suppression
+on repeats. The signed build and playback smoke check passed. The tactile
+pulse requires a physical trackpad check.
+
+Native checks added and renamed a marker, moved and deleted it, and restored
+it with Undo. A tempo point moved horizontally and rose to 132 BPM on a
+vertical drag. A time signature changed to 7/4 in its editor and moved to a
+new frame. The playback smoke check exercised all four operations for each
+arrangement lane, including a batch delete, protection of the starting
+tempo and signature, and Undo restoring the event IDs.
+
+With Lime selected, the Settings pickers, Refresh Devices, and Cancel used
+neutral colors. Frame width and Page corners each stepped one point. Tactile
+feedback for those sliders still requires a physical trackpad check.
+
+Native double-click, Command+R, and the track context menu opened the inline
+name field and selected its current text. Return applied the new name,
+Escape cancelled a draft, and Undo restored the original name. The same
+field focused and selected the marker name without an extra click.
+The final build passed strict signature verification and both Swift smoke
+checks. Workspace formatting, strict Clippy, debug tests, and release tests
+passed for the arrangement worker changes.
+
+### Timeline Preview stereo peak and clipping indicators
+
+The native preview showed separate held lines for the two channels and red
+caps on both Bass rails after clipping. Pause cleared the live fills and
+retained the held lines and caps. Clicking the gap reset both Bass channels
+while Keys retained its peaks. Clicking one Keys rail reset both Keys
+channels. Stop retained both the held peaks and the clip latch in Graphite.
+The playback smoke check also verified the Master reset and that Bass stayed
+latched after its live levels fell below clipping. Project smoke checks,
+strict signature verification, workspace formatting, strict Clippy, and
+debug and release workspace tests passed.
 
 ## Draw a MIDI clip in a piano-roll gap
 
@@ -19378,3 +20538,717 @@ Formatting and strict workspace Clippy passed. The debug and release workspace
 runs each passed 3,968 tests and doctests, with 25 ignored and 22 native Audio
 Unit registration tests excluded. The release run used
 `CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+## Native Timeline Catalogs — 2026-12-10
+
+The SwiftUI Timeline Preview has four catalogs in a separate frame. The native
+segmented control stays within the same width as tree folders open and close.
+Tree labels use 11-point text. Catalog insertion uses the shared unit
+registrations and the same Timeline placement preview as clip moves.
+
+- In an isolated macOS window, opened and closed catalog folders, checked all
+  switcher labels, and confirmed the Catalogs footer was absent. Dropped an
+  audio source and a C major chord into the empty timeline area. Each drop
+  created a clip on a new track. Undo removed each addition. Return inserted a
+  second chord on the selected MIDI track.
+- The preview bundle passed strict signature verification. Its project and
+  playback smoke checks passed. The playback check covers shared catalog
+  entries, invalid chord destinations, preview history, source references,
+  inserted chord notes, addition of a Master effect and an oscillator, and Undo.
+- Formatting and strict workspace Clippy passed. The debug and release workspace
+  test suites passed separately. Audible chord audition and hardware haptics
+  were outside this check.
+
+### Catalogs page frame setting
+
+In an isolated macOS preview, turned off **Frame around the page** in
+Appearance and confirmed that the sidebar joined the timeline without a
+border or gap. Set **Frame width** to 16 pt and turned the frame back on.
+Both frames returned, with the 16 pt gap matching the outer inset.
+The signed preview rebuilt and passed the project and playback smoke checks.
+
+### Catalogs and project readout
+
+In native macOS checks, the active tab used the Lime accent. With the page
+frame off, a divider matched the track borders without adding a gap. The
+switcher and track headers aligned. The Chords root note picker appeared
+below the tree and filtered it to D when selected. The project name and status
+appeared beside the sidebar button, with a separator before the playback
+controls. Muting a track changed Ready to Unsaved changes. Undo restored Ready.
+
+The playback smoke test checks that seeking leaves the project clean, editing
+marks it as modified, Undo restores the opened state, and Redo marks it as
+modified again.
+Both native smoke checks and strict signature verification passed.
+Formatting and strict workspace Clippy passed. The debug and standard release
+workspace suites each passed 4,009 tests and doctests, with 25 ignored.
+
+The native Chords footer now uses the Master row height. In the macOS
+preview, the two rows and their top dividers aligned with the page frame
+enabled and disabled.
+
+### Native Clip and Transport menus — 2026-12-10
+
+In the macOS Timeline Preview, verified the Root note label on the left and
+its picker on the right of the row aligned with Master. The native Clip menu
+matches the main app's grouping and shortcuts. Ran Split from the menu and
+Merge with Command+J. The Transport menu showed Pause during playback, Stop
+returned to Play, and both the Loop menu item and Command+L updated the
+toolbar. Edit, Separate stems, Record, and Panic are disabled in the preview.
+
+The native playback smoke checks passed for Clip command eligibility, Split,
+Merge, Reverse, Disable, Delete, Undo, Normalize, Bounce, import, and MIDI
+pattern creation. The signed preview passed strict signature verification.
+
+The native Timeline Preview showed a boundary after extending a looped Bass
+clip. The project smoke tests cover repeat phase, viewport culling, a tempo
+change across a pattern repeat, and hidden marks at low zoom. Selected two
+adjacent beat patterns and merged them with Command+J in the native app.
+The playback smoke test checks that beat Merge creates a two-bar source
+and retains selection on the merged clip.
+
+Formatting and strict workspace Clippy passed. The debug and release
+workspace suites passed. The final signed preview and both native smoke
+checks passed after the loop marker change.
+
+### Native clip context menu and merged waveforms
+
+In macOS, split Bass 1 and right-clicked a selected half. Merge used both
+selected clips and displayed stereo waveform peaks in the merged clip.
+Right-clicking and disabling an unselected Keys clip left Bass selected.
+The Keys context menu then showed Enable.
+
+Both native smoke checks passed. The playback check also verifies that a
+merged audio source has two channels, displays peaks on both sides of a gap,
+and displays silence inside the gap. The preview passed strict signature
+verification.
+
+Workspace formatting, strict Clippy, and the debug and release test suites
+passed.
+
+### Native track context menu
+
+The audio track menu displayed the Track menu shortcuts for Rename,
+Duplicate, Bounce, Group, Ungroup, and Delete. Used the context menu below
+the track headers to create a group, verified its child creation commands,
+and undid the test edit. The rebuilt preview passed both native smoke
+checks and strict signature verification.
+
+### Native Track Bounce, time selection, and lower editor
+
+In the signed macOS preview, bounced Bass from its context menu and with
+Shift+Command+B. Undo removed the rendered track. Dragged a box upward
+from below the tracks and verified that it selected Keys, Pulse, and Lead
+without selecting Bass.
+
+Verified the glass editor toggle after BPM and the separately framed audio
+editor with stereo waveforms. Opened the MIDI and Beat editors in a
+temporary project. Deleted a MIDI note and toggled a beat hit through the
+native controls. Verified the editor divider exposes resize actions.
+
+The project and playback smoke checks passed. Playback coverage includes
+bouncing two tracks during playback, undoing the bounce, copying and
+deleting an interior time range, pasting captured source offsets, editing
+audio gain, replacing MIDI notes, and retaining hidden beat steps after
+a resolution change. The native input check could not generate a drag
+while holding Command. Strict signature verification passed.
+
+Workspace formatting, strict Clippy, and the debug and release test suites
+passed.
+
+### Native editor controls and timeline wheel gestures
+
+In the signed macOS preview, enabled transient markers over the demo's stereo
+waveform. Opened a fixture with two MIDI clips on one track, zoomed out, and
+used Command+A and Delete Notes to remove both visible notes in one edit.
+Undo restored both notes. Box selection in the piano roll remains unverified
+with native input automation.
+
+Verified the Subtracks header and Add Subtrack button share a row. Added and
+undid a subtrack from that button. Incrementing
+the beat editor's loop start also moved the arrangement loop start to frame
+1,500. Checked the arrangement ruler, track headers, and Master row alignment
+with visible scrollbars. Vertical scroll moved the arrangement without changing
+either zoom value.
+
+In the rebuilt preview, zoomed and panned the beat grid. The themed subtrack
+headers stayed fixed as the steps and ruler moved. The vertical divider ran
+to the bottom of the editor. The arrangement and beat scrollbars were hidden
+while idle. The native input tool could not verify hover-only reveal or pinch.
+
+Project smoke checks covered all four wheel mappings and unmodified trackpad
+swipes. Modified wheel gestures were checked at the input mapping level.
+Playback smoke checks covered transient analysis and a multi-clip MIDI edit
+with Undo. Strict Swift compilation, app signature verification, workspace
+formatting, strict Clippy, and debug and release workspace test suites passed.
+
+### Native scrollbar hover and revised wheel modifiers
+
+The project smoke check verified plain wheel for vertical pan, Shift-wheel
+for horizontal pan, Command-wheel for horizontal zoom, and Shift+Command-wheel
+for vertical zoom. An isolated AppKit check verified repeated scrollbar reveal
+requests while the pointer stays over the rail. Moving away or detaching the
+view stopped the requests. Strict Swift compilation and signature verification
+passed. Physical wheel input and visual hover timing remain unverified.
+
+### Native beat velocity, MIDI ruler, and catalog scrolling
+
+An AppKit check verified that horizontal hover masks the vertical scroller,
+vertical hover masks the horizontal scroller, and the vertical rail owns the
+shared corner. A separate SwiftUI check verified that the catalog keeps its
+overlay scroller and hover tracking from initial layout through window resizes.
+The native catalog outline could abort during relayout. With the shared scroll
+container, expanded and scrolled overflowing folders, resized the editor four
+times, and switched through all catalog tabs without reproducing that abort.
+
+In the macOS fixture, clicked an empty beat step in Velocity mode and dragged
+across Kick and Snare. One Undo restored all four changed values. The context
+menu showed the numeric velocity command. The MIDI editor showed the two-band
+ruler, continuous keyboard divider, and note and key alignment. Incrementing
+the lower loop start updated both rulers to frame 1,500. The input tool has no
+modifier argument for wheel events, so the Shift-wheel check is limited to
+the gesture mapping and explicit two-axis scroll update.
+
+Both native smoke checks passed, including beat velocity batch edits and Undo.
+Strict Swift compilation and app signature verification passed.
+Workspace formatting and strict Clippy passed. The debug and release workspace
+test suites passed with host access for native Audio Unit registration.
+
+### Native catalog row spacing and editor toggle
+
+An isolated SwiftUI layout check measured 32 points between row centers with
+folders collapsed or expanded. The previous collapsed spacing was 40 points.
+Strict Swift compilation, both native smoke checks, and app signature
+verification passed.
+
+In the signed preview, clicked the outer right edge of the glass toolbar
+toggle to open the lower editor and its outer left edge to close it.
+Workspace formatting, strict Clippy, and the debug and release test suites passed.
+
+### Native transport and timing hit areas
+
+In the signed preview, clicked the glass padding outside each glyph to
+activate Play, Stop, Loop, Metronome, and Count-in. Each click activated its
+own control. Record remained disabled in the preview. Both native smoke
+checks and strict app signature verification passed.
+Workspace formatting, strict Clippy, and the debug and release test suites passed.
+
+### Native active Mute colors
+
+In the signed preview, activated Mute in Light with a Lime accent and in
+Graphite with a Red accent. Both used a Blue Grey fill, with dark text in Light
+and light text in Graphite. Turning Mute off cleared the fill. Both native smoke
+checks and strict app signature verification passed.
+Workspace formatting, strict Clippy, and the debug and release test suites passed.
+
+### Native Audio Editor and narrow clips
+
+In the signed preview, checked the audio toolbar and stereo waveform. Fit Clip
+reset horizontal zoom and kept the waveform height. Moving the audio loop
+handle updated the arrangement loop. Clip title bands stayed visible at 24
+points wide. In Graphite with a Lime accent, the L/R pair matched the M/S
+geometry and used the selected accent.
+
+Renamed the focused clip in its text field, entered a gain value, and used the
+native gain and fade duration steppers. The fade shape and position fields
+became enabled as the duration increased. The native Invert checkbox changed
+state. The fade pop-up disabled Crossfade for the demo clip without an
+available overlap. Strict Swift compilation, app signature verification, and
+both native smoke checks passed. Workspace formatting, strict Clippy, and the
+debug and release workspace tests passed for the audio editor backend.
+
+In the rebuilt signed macOS preview, the Name field, Fade mode pop-up, and
+numeric steppers reached the same right edge beside the scrollbar. The
+Clip options header used the shared Subtracks header layout. Strict Swift
+compilation, app signature verification, and both smoke checks passed.
+
+An isolated native layout check confirmed that the audio zoom input spans the
+ruler and waveform. The project smoke check passed the shared wheel and pinch
+mapping assertions. Strict Swift compilation, app signature verification, and
+the playback smoke check passed. Physical trackpad gestures were not tested.
+
+### Native loop previews in the lower editors
+
+In a signed macOS preview, opened an isolated project with looped audio, MIDI,
+and beat clips. Scrolled each lower editor horizontally into its repeated
+sections. Both audio channels, MIDI notes, and beat hits remained visible at
+lower contrast. The MIDI header tint changed at the first repeat boundary.
+The project smoke check covered a nonzero repeat phase. Strict Swift
+compilation, app signature verification, and both smoke checks passed.
+
+In the rebuilt Beat Editor, the ruler and step grid started at the same
+divider. After scrolling across a loop boundary, the bar line aligned with
+the first repeated step and dimmed inactive cells filled the repeated row.
+Strict Swift compilation, signature verification, and both smoke checks passed.
+
+Reproduced the reported timing at 80 BPM with a three-bar beat source and a
+two-bar clip loop. The project smoke check asserts that the editable span
+ends at bar three and the preview ends at bar five. In the signed macOS
+preview, horizontal scrolling showed the dimmed repeat starting at bar
+three, aligned with the ruler and playhead. Both smoke checks passed.
+
+### Native editor follow, panel restoration, and clip cursors
+
+In a signed macOS preview, played a looped audio, MIDI, and beat project
+and observed each editor scroll into the repeated region. In MIDI, saw
+the viewport return to the start on transport wrap and retain its pitch
+scroll position. Checked the shared subdivision and beat label layout
+against the Beat grid during playback.
+
+Verified drag resizing on both panel dividers and the sidebar divider
+with and without the page frame. Relaunched the test app and confirmed the
+366-point sidebar width and 357-point editor height. Also verified that
+closed panels stayed closed on relaunch and retained their saved sizes.
+
+An isolated AppKit check rasterized distinct trim, repeat, stretch, fade,
+and Shift cursor images. Strict Swift compilation, app signature verification,
+and both smoke checks passed.
+
+Rasterized the updated loop and stretch cursors with AppKit and checked
+their distinct shapes, black glyphs, white outlines, transparent backgrounds,
+and centered hotspots. Strict Swift compilation, signature verification,
+and both smoke checks passed.
+
+## Native Instrument component strips — 2026-12-13
+
+Compared the nine built-in component units with the egui layouts. Rendered
+native macOS fixtures for all nine, including both envelope plots, the
+oscillator waveform variants, the Macro power and name footer, and sample
+waveforms with a selected region. Checked the Instrument toolbar groups and
+the Layers overview in native fixtures.
+
+The native project and playback smoke checks passed. Playback tests cover
+targeted oscillator modulation through a strip reorder, Macro power and
+reorder, and undoing a two-parameter envelope edit in one step. Strict
+signature verification passed for the native preview bundle.
+
+Formatting, strict workspace Clippy, and `git diff --check` passed. The
+debug and release workspace suites each passed 4,009 tests and doctests,
+with 25 ignored.
+Physical trackpad haptics and audible device output remain manual checks.
+
+The expanded modulation fixture shows regular-width strips with shared Source
+and Destination menus, signed amount readouts, and power and name footers.
+Checked the same circular add button in the Layers bank, Oscillator, and
+modulation, plus aligned Layer and Output meters and knobs. Native project
+smoke coverage checks percentage and time-ratio entry, neutral zero, and
+signed gain scale round trips.
+
+## Native Finder drops and workflow parity — 2026-12-14
+
+The native Rust bridge tests compare a prepared Finder drop preview with
+the committed clip ranges. They check source offsets on the retained
+neighbors, rejection on MIDI tracks, new audio-track placement, and reuse
+of decoded PCM. The component transfer test checks move and copy, placement
+before an existing unit, the pinned source, and the merged Macro module.
+
+Strict workspace Clippy, Swift 6 type checking with warnings as errors, and
+both Git diff whitespace checks passed. The debug and release workspace
+suites each passed 4,011 tests and doctests, with 25 ignored.
+The signed native bundle passed strict signature verification. Project and
+playback smoke checks passed. Playback checked the Finder waveform probe,
+overwrite and its Undo, exact seeking, and the current cache report.
+
+Native UI automation could not connect to Finder. Physical Finder drags,
+component drag animations, and trackpad haptics still need a native session.
+At this stage, the native inspector showed single-clip fade fields and
+Timeline Returns shared the arrangement scroll region.
+
+## Native Timeline panels, Returns, and group fades — 2026-12-14
+
+Swift project smoke checks cover Return bank height, independent scroll
+offsets, row hit testing, boundaries above Master, and shared clip edge
+snapping. Native Rust bridge tests cover relative group fade changes,
+independent clipping, and ordered cleanup of a competing crossfade. The
+playback smoke check reorders Returns, applies group fade settings to two
+clips, and restores both fades with one Undo.
+
+The rebuilt preview passed strict signature verification and both smoke
+checks. Swift 6 type checking with warnings as errors, formatting, strict
+workspace Clippy, and Git diff whitespace checks passed.
+The debug and release workspace suites each passed 4,012 tests and doctests,
+with 25 ignored. Native UI automation could not connect to the preview.
+Toolbar layout, drag animation, and physical trackpad haptics still need
+an interactive macOS check.
+
+## Native inspector headers and Audio Editor clip gestures — 2026-12-14
+
+The project smoke check covers the marquee bounds, replacement selection,
+and Shift toggling. The playback smoke check previews a group move and copy
+on the clips' original tracks, compares the move with the committed result,
+and restores both clips with one Undo. It also checks the matching crossfade
+header extension and overlap.
+
+The local macOS symbol catalog returned no `waveform.badge.gearshape` symbol.
+It returned both system symbols used to compose the fallback. Swift 6 type
+checking, workspace formatting, strict Clippy, and Git whitespace checks
+passed. Debug and release workspace tests each passed 4,012 tests and
+doctests, with 25 ignored.
+
+The rebuilt preview passed strict signature verification and both smoke
+checks. Native UI
+automation could not connect to the window. Header alignment, pointer
+gestures, and haptics still need an interactive macOS check.
+
+## Native MIDI editor clip gestures — 2026-12-14
+
+The native playback smoke check covers MIDI group moves with shared grid
+snapping and Shift bypass. It checks that Option copies preserve the
+original clips and share the correct pattern sources. It compares the
+committed move with the preview, restores both clips with one Undo, and
+checks that a trim preview includes the expanded MIDI pattern asset.
+The project smoke check covers the marquee geometry shared with Audio
+Editor, including replacement selection and Shift toggling. It also checks
+that a marquee cannot start on a MIDI repetition and that cancellation
+restores the previous selection.
+
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+workspace Clippy, and Git whitespace checks passed. The locked debug and
+release workspace suites each passed 4,012 tests and doctests, with 25
+ignored.
+
+The rebuilt native preview passed both smoke checks and strict signature
+verification. Native UI automation could not connect to the window.
+Physical pointer gestures and trackpad haptics still need an interactive
+macOS check.
+
+## Native clip clipboard and Finder preview — 2026-12-14
+
+The playback smoke check copies and cuts staggered clips on different tracks,
+pastes them at the requested frame, and checks fresh clip IDs, source settings,
+relative timing, and the gap between tracks. One Undo restores the cut
+selection. The time-range check still verifies source slicing and paste.
+The Finder check moves a prepared ghost across an audio clip and checks stable
+preview IDs, overwrite geometry, and Undo after import.
+
+Swift 6 type checking, Cargo formatting, strict workspace Clippy, and Git
+whitespace checks passed. The locked debug and release workspace suites both
+passed. The signed native preview passed strict verification and both smoke
+checks. Native UI automation could not connect. The Finder drag animation and
+keyboard focus switching between clip titles and MIDI notes still need an
+interactive macOS check.
+
+## Native Edit menu clipboard commands — 2026-12-14
+
+Project smoke coverage checks command order, the Paste Replace key
+equivalent, clip and note focus routing, and native text selection. It also
+checks that a note paste rejects the full group when any note extends
+beyond the editable pattern range. Playback smoke checks that Paste accepts
+the current clip token and rejects foreign and superseded tokens.
+
+The Swift 6 type check, Cargo formatting, strict Clippy, and both native
+smoke checks passed. The rebuilt bundle passed strict signature verification.
+The locked debug and release workspaces each passed 4,012 tests and doctests,
+with 25 ignored. The first release run failed an oscillator output-bound
+assertion at `crates/engine/tests/midi.rs:233`. That test passed in isolation
+and in the complete release rerun. Native UI automation could not connect,
+so live menu and keyboard focus switching still need an interactive check.
+
+## Native lower editor toolbar and focus — 2026-12-14
+
+Project smoke coverage checks focus requests when opening or restoring the
+editor, closing either lower pane, and leaving the Timeline. Switching to
+Effects Lane leaves focus to that lane. MIDI and Beat use the same toolbar
+view. The native playback smoke checks passed.
+
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+Clippy, and Git whitespace checks passed. The locked debug and release
+workspace suites each passed 4,012 tests and doctests, with 25 ignored. The
+rebuilt native bundle passed strict signature verification. Native UI
+automation could not connect, so the toolbar appearance and live keyboard
+focus switching still need an interactive macOS check.
+
+## Native editor toolbar alignment — 2026-12-14
+
+Offscreen AppKit rendering of the shared toolbar placed the MIDI Edit/Draw
+and Beat On/Off–Velocity switchers at the same 8-point leading inset at
+both 440- and 1,000-point toolbar widths.
+
+Swift 6 type checking, Cargo formatting, strict Clippy, and both native
+smoke checks passed. The rebuilt bundle passed strict signature verification.
+The locked debug and release workspace suites each passed 4,012 tests and
+doctests, with 25 ignored.
+Native UI automation could not connect to the app window.
+
+## Native editor Edit menus and Beat step parity — 2026-12-14
+
+Audio, MIDI, and Beat render Edit from the shared toolbar menu. Project
+smoke checks cover clipboard focus routing, subdivision labels in 4/4 and
+7/8, and the source tick positions of beat boundaries. Playback smoke
+coverage includes Beat clip paste at the playhead and Undo, plus adding
+and removing hits on different rows in one On/Off edit.
+
+Both native smoke checks passed against the rebuilt preview. Swift 6 type
+checking with warnings as errors, Cargo formatting, strict Clippy, Git
+whitespace checks, and strict bundle signature checks passed. The locked
+debug and release workspace suites each passed 4,012 tests and doctests
+with 25 ignored.
+The first sandboxed run could not register the macOS Audio Unit, so the
+passing run used macOS host service access. Native UI automation could not
+connect. Live Edit menu clicks and pointer strokes still need an interactive
+macOS check.
+
+## Native Beat toolbar order and clip length — 2026-12-14
+
+The Beat toolbar places Edit before Audition, as in MIDI. The project
+smoke check covers zero-based duration display, bar and beat steps in
+7/8, sample rounding, and length bounds. The playback smoke check
+exercises the shared trim bounds, preview without changing the project,
+source growth, Undo, and shortening repetitions to one cycle.
+
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+Clippy, Git whitespace checks, and strict bundle signature verification
+passed. Both native smoke checks passed against the signed preview. The
+locked debug and release suites each passed 4,012 tests and doctests,
+with 25 ignored.
+Native UI automation could not connect to the preview. A live check of
+the toolbar and readout drag remains open.
+
+## Native Beat Editor subtrack controls — 2026-12-14
+
+The native preview uses a fixed audition column, joined M/S controls,
+shared subtrack selection, and inline names in the Beat Editor. The
+playback smoke check verifies rename, grouped duplication in source order
+with fresh IDs, rollback for an invalid selection, and grouped deletion.
+It checks that duplication and deletion each take one Undo step and
+retain the Beat clip's pattern source.
+
+The rebuilt signed preview passed both native smoke checks. Swift 6 type
+checking, Cargo formatting, strict Clippy, Git whitespace checks, and
+bundle signature verification passed. The locked debug and release
+suites each passed 4,012 tests and doctests, with 25 ignored. Native UI
+automation could not connect. Subtrack selection, text entry, and
+scrolling still need an interactive macOS check.
+
+## Native Beat Editor mixing and reorder — 2026-12-14
+
+The Beat Editor uses the shared ruler height, track knobs, meter, and
+strip reorder gesture. The project smoke check verifies that a MIDI
+velocity edit across clips preserves the selected notes' differences and
+stops at the MIDI limits. The playback smoke check exercises grouped Beat
+subtrack reordering, Undo, mix snapshots, parameter preview and commit,
+and held stereo peaks with reset.
+
+Both native smoke checks passed against the signed preview. Swift 6 type
+checking with warnings as errors, Cargo formatting, strict Clippy, Git
+whitespace checks, and strict bundle signature verification passed.
+`cargo test --locked --workspace` passed 4,012 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,012 tests
+and doctests with 25 ignored. Native window automation could not connect.
+Ruler appearance, drag motion, and haptic feedback still need an interactive
+macOS check.
+
+## Native Beat layout and MIDI pitch previews — 2026-12-14
+
+The native Beat Editor uses fixed-height drag rows for headers, steps and
+repeats. Its horizontal scrollbar stays below the vertical viewport.
+Project smoke coverage checks the project ID, MIDI note names, both sharp
+spellings, and drag and text limits for trigger pitch and step velocity.
+Playback smoke coverage uses the track spectrum to check the original
+440 Hz note, the audible 880 Hz preview, cancellation, commit and Undo.
+The preview leaves the saved note unchanged until release.
+
+The native project and playback smoke checks passed against the rebuilt
+preview, and strict bundle signature verification passed. Swift 6 type
+checking with warnings as errors, Cargo formatting, strict Clippy, and
+Git whitespace checks passed. `cargo test --locked --workspace` and
+`cargo test --locked --release --workspace` each passed 4,012 tests and
+doctests with 25 ignored. Native window automation could not connect.
+The drag layout, pointer controls and scrollbar still need an interactive
+macOS check.
+
+## Native Beat Editor scrolling — 2026-12-14
+
+The step grid and repeat preview use a buffered horizontal range. The ruler,
+playhead and scrollbar use the exact offset. Subtrack hit-testing coordinates
+update without invalidating layout during vertical scrolling.
+Project smoke coverage checks that adjacent ranges cover the same visible
+cells at a page boundary and that the grid stays bounded for a long clip.
+
+Both native smoke checks passed against the rebuilt preview. Swift 6 type
+checking with warnings as errors, strict bundle signature verification,
+Cargo formatting, strict Clippy and Git whitespace checks passed.
+`cargo test --locked --workspace` passed 4,012 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,012 tests
+and doctests with 25 ignored. Native window automation could not connect.
+Trackpad scrolling and scrolling during playback still need an interactive
+macOS check.
+
+## Native MIDI Options and Beat Editor gutters — 2026-12-14
+
+The MIDI Options panel stays to the left of the piano roll and uses the Audio
+Editor sidebar width. Root, Scale and Snap to scale use the track's saved MIDI
+options. Selected-note velocity changes apply one bounded offset in one edit on
+release. With no selected notes, the same control sets the velocity for new
+notes. The native Beat Editor uses Timeline color strips on subtrack headers.
+The strips inherit the parent beat track's color and move with the headers.
+Scale dimming also applies to repeated MIDI notes. The piano key highlights
+while an audition note is held.
+
+Both native smoke checks passed. The project check covers grouped velocity
+limits and note selection at the trim and repeat boundaries of a stretched
+clip. The Swift 6 build with warnings as errors, strict bundle signature
+verification, Cargo formatting, strict Clippy and Git whitespace checks passed.
+`cargo test --locked --workspace` passed 4,012 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,012 tests
+and doctests with 25 ignored. Native window automation could not connect.
+Panel layout, slider input and gutter motion still need an interactive
+macOS check.
+
+## Native piano-key accessibility — 2026-12-14
+
+The native piano keyboard exposes all MIDI pitches as named buttons.
+VoiceOver focus reveals keys vertically. Activation uses the existing
+short audition with the track instrument and effects. Placed notes have
+pitch and velocity labels and audible previews clamp clip transpose to the
+MIDI range.
+
+Both native smoke checks and strict bundle signature verification passed.
+The project smoke check covers all 128 names, black and white key hit
+regions, keyboard scroll bounds, and the low and high preview pitch limits.
+The Swift 6 type check with warnings as errors, Cargo formatting, and
+strict Clippy passed. `cargo test --locked --workspace` passed 4,012 tests
+and doctests with 25 ignored. `cargo test --locked --release --workspace`
+passed 4,012 tests and doctests with 25 ignored. Native window automation
+could not connect. VoiceOver navigation and activation still need an
+interactive macOS check.
+
+## Native MIDI draw audition — 2026-12-14
+
+Drawing starts a held note preview on press. The draft captures pitch,
+velocity, and its source anchor. Release commits one MIDI edit, and Escape
+or loss of focus cancels the draft. The audio bridge keeps the short-press
+minimum gate and release tail when the matching note edit publishes.
+Shift-clicking empty space in Edit mode retains the note selection.
+
+The Swift 6 type check, Cargo formatting, and strict Clippy passed.
+`cargo test --locked --workspace` passed 4,013 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,013
+tests and doctests with 25 ignored. The new bridge test checks that only
+the matching released note can keep its audition through the commit.
+Both native smoke checks and strict bundle signature verification passed.
+The project smoke check covers the default tap length, left and right
+bounds, and stable note identity.
+Native window automation could not connect. The press, release, and
+cancellation gestures still need an interactive macOS check.
+
+## Native MIDI draw overlap preview — 2026-12-14
+
+The native piano roll uses the shared overwrite rule for its draw preview.
+It shows same-pitch trims, splits, and removals in the source pass and loop
+repeats. One release edit replaces the clip's pattern. The draft remains
+visible while that edit is pending. Move, resize, copy, paste, and velocity
+edits preserve overlaps, as in egui.
+
+The bridge test checks both trims, a split, a covered note, an adjacent
+note, and an unaffected pitch. The test confirms the project remains
+unchanged during preview and compares the projected geometry with the
+release edit. It also checks a batch that must preserve overlaps. The Swift
+6 type check, Cargo formatting, strict Clippy, and Git whitespace checks
+passed.
+
+Both native smoke checks and strict bundle signature verification passed.
+The playback check covers the split preview across the Swift-to-Rust bridge
+and confirms that moving the draft away restores the original note. Native
+window automation could not connect. Preview motion, loop repeats, and
+release continuity still need an interactive macOS check.
+
+`cargo test --locked --workspace` passed 4,014 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,014 tests
+and doctests with 25 ignored.
+
+## Native MIDI note audition and copy selection — 2026-12-14
+
+An existing MIDI note starts held audition on press. Pointer release ends the
+audition, and keyboard and accessibility activation retain short audition.
+Option-drag highlights copies and selects their published note IDs. Drag
+previews stay visible through publication. Right-click selects the target
+note or retains its selected group. Shift-double-click retains the note.
+
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+Clippy, and Git whitespace checks passed. Native window automation could
+not connect. The pointer press, release, and selection gestures still need
+an interactive macOS check.
+
+Both native smoke checks and strict bundle signature verification passed.
+The playback check covers two copied notes across clips that share a
+source. It verifies that the result contains the new selection IDs and
+that the overlapping originals remain. It also checks that a move does
+not supply copy IDs.
+
+`cargo test --locked --workspace` passed 4,014 tests and doctests with
+25 ignored. `cargo test --locked --release --workspace` passed 4,014 tests
+and doctests with 25 ignored.
+
+## Native MIDI cursors and Page Frame — 2026-12-14
+
+Note hover and drag start share the same edge and body regions. AppKit
+supplies the open hand, closed hand, copy, and horizontal resize cursors.
+Option updates a move's cursor and copy preview without pointer motion.
+It keeps the resize cursor during edge drags. A click on a selected note
+retains the group.
+
+The native top bar counts toward the Page Frame width. Add only the
+positive difference above the content after measuring the top bar. A
+hidden frame adds no padding. Side and bottom padding use the frame width.
+
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+Clippy, shell syntax, and Git whitespace checks passed.
+
+Both native smoke checks and strict bundle signature verification passed.
+The project check covers both note edges, the grab region on narrow notes,
+the copy cursor transition, and frame widths below, equal to, and above
+the top bar height. It also covers hidden frames and the initial layout
+before the top bar is measured.
+
+`cargo test --locked --workspace` and
+`cargo test --locked --release --workspace` each passed 4,014 tests and
+doctests with 25 ignored.
+Native window automation could not connect. Cursor transitions during
+live drags and the frame spacing in windowed and full-screen modes still
+need an interactive macOS check.
+
+## Native MIDI note grid snapping — 2026-12-14
+
+Draw, move, and resize snap within six logical points of the visible ruler
+grid. Bars take priority over beats and subdivisions. Shift bypasses
+snapping during the gesture and on release. A click creates a note one
+visible subdivision long after conversion to source ticks. When the draw
+edit publishes, the new note becomes selected.
+
+The native project smoke check covers target priority, nearest and tied
+targets at the same priority, the radius boundary, Shift bypass, and
+clamping. It also checks a time-signature change and a trimmed, stretched
+repeat, including how the click length changes with zoom. Both native
+smoke checks and strict bundle signature verification passed. Swift 6
+type checking with warnings as errors, Cargo formatting, strict Clippy,
+and Git whitespace checks passed. Native window automation could not
+connect. Live note gestures still need an interactive macOS check.
+
+`cargo test --locked --workspace` and
+`cargo test --locked --release --workspace` each passed 4,014 tests and
+doctests with 25 ignored.
+
+## Native MIDI clip snap priority and haptic feedback — 2026-12-14
+
+The native Timeline and lower editor compare both ends of each moving
+or duplicated clip in bar, beat, then subdivision order. Each candidate
+must be within six logical points. Destination edges provide fallback
+targets. A single MIDI trim uses the shared source limits before applying
+grid priority. Shift bypasses snapping in previews and on release.
+
+Native alignment feedback follows the active snap target for note draws,
+moves, duplicates, resizes, clip editing, and Finder audio placement.
+The feedback clears when the target is left or the gesture ends.
+
+Both native smoke checks passed. The project check covers group edge
+priority, Option-copy, Shift bypass, destination-edge fallback, clamping,
+and feedback re-entry. The playback check verifies a single MIDI clip's
+trim bounds through the native bridge and confirms that clamping reports
+no snap target.
+Swift 6 type checking with warnings as errors, Cargo formatting, strict
+Clippy, bundle signature verification, and Git whitespace checks passed.
+`cargo test --locked --workspace` and
+`cargo test --locked --release --workspace` each passed 4,014 tests and
+doctests with 25 ignored. Native window automation could not connect.
+Live snap gestures and physical trackpad feedback still need verification.

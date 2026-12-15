@@ -100,6 +100,11 @@ hosts can continue callbacks while stopped.
 
 The combined curve and unselected band points use `palette.secondary`, matching unselected unit-header text. Selected enabled points retain the accent color. Disabled bands and units use `palette.secondary`.
 
+In the macOS preview, a selected plot point owns the unmodified Delete key
+while the plot has keyboard focus. Use the strip's existing removal transaction
+with the point's stable band ID. Consume held-key repeats and block removal
+during a pointer gesture or pending edit. Fixed-band plots cannot remove strips.
+
 `equalizer::band_response` derives a portable `FrequencyResponse` from the actual private FunDSP SVF coefficients. Test it against the backend transfer response for every mode, Q range and supported sample rate. Effective modulation snapshots drive curves outside active edits; active drafts show their proposed base settings. The graph does not alter DSP or persist display state.
 
 `audio-analysis` evaluates the response from the supplied coefficients.

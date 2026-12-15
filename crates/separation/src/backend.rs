@@ -87,10 +87,6 @@ fn run_models(
     let cpu = models.cpu.as_ref().ok_or_else(|| {
         Error("Select and validate a supported HTDemucs ONNX model in Settings".into())
     })?;
-    #[cfg(target_os = "macos")]
-    if models.coreml.is_none() {
-        warnings.push("No CoreML model selected; used CPU".into());
-    }
     let stems = config_for(ModelKind::Cpu, cpu).and_then(run).map_err(|e| {
         Error(if warnings.is_empty() {
             e.to_string()

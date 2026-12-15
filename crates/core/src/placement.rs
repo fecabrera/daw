@@ -20,6 +20,84 @@ pub struct ClipPlacement {
 }
 
 impl Project {
+    /// Place full existing sources end-to-end in project order.
+    pub fn place_catalog_sources(
+        &self,
+        track: Option<Id>,
+        new_track: Option<Id>,
+        start_frame: u64,
+        sources: &[Id],
+    ) -> Result<(Self, Id, Vec<Id>)> {
+        let assets: Vec<_> = self
+            .assets
+            .iter()
+            .filter(|asset| sources.contains(&asset.id))
+            .collect();
+        if assets.is_empty() || assets.len() != sources.len() {
+            return Err(Error("Select existing project sources".into()));
+        }
+        let mut candidate = self.clone();
+        let track = if let Some(track) = track {
+            track
+        } else {
+            let added = if assets[0].is_audio() {
+                candidate.add_track()?
+            } else {
+                candidate.add_midi_track()?
+            };
+            if let Some(id) = new_track {
+                candidate.tracks.last_mut().expect("track was added").id = id;
+            }
+            new_track.unwrap_or(added)
+        };
+        let kind = candidate
+            .tracks
+            .iter()
+            .find(|entry| entry.id == track)
+            .ok_or_else(|| Error("Track not found".into()))?
+            .kind;
+        if assets.iter().any(|asset| !kind.accepts_asset(asset)) {
+            return Err(Error("Sources must match the destination track".into()));
+        }
+        let clock = self.musical_clock()?;
+        let mut start = start_frame;
+        let mut clips = Vec::with_capacity(assets.len());
+        for asset in assets {
+            let end = if asset.is_audio() {
+                start
+                    .checked_add(asset.decoded_frame_count)
+                    .ok_or_else(|| Error("Source placement exceeds timeline bounds".into()))?
+            } else {
+                clock.frame_for_reference(start, asset.decoded_frame_count, self.tempo_bpm)?
+            };
+            clips.push(ClipPlacement {
+                track_id: track,
+                clip: Clip {
+                    id: Id::new_v4(),
+                    asset_id: asset.id,
+                    name: asset.name.clone(),
+                    color: None,
+                    start_frame: start,
+                    length_frames: end
+                        .checked_sub(start)
+                        .ok_or_else(|| Error("Invalid source duration".into()))?,
+                    source_offset_frame: 0,
+                    repeat: None,
+                    stretch: None,
+                    fades: Default::default(),
+                    channels: Default::default(),
+                    reversed: false,
+                    muted: false,
+                    gain_db: 0.0,
+                    transpose: 0,
+                },
+            });
+            start = end;
+        }
+        let ids = clips.iter().map(|placement| placement.clip.id).collect();
+        Ok((candidate.placed_clips(&clips)?, track, ids))
+    }
+
     /// Moves retain IDs; new placements use new IDs. Incoming clips win overlaps.
     pub fn placed_clips(&self, clips: &[ClipPlacement]) -> Result<Self> {
         self.edited(Edit::OverwriteClips(clips.to_vec()))

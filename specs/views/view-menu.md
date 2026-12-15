@@ -68,6 +68,41 @@ Retain existing dialog, preparation and active-gesture guards, catalog selection
 cleanup, catalog exclusivity and effects-lane selection cleanup. No panel toggle
 changes project history, audio routing or processing.
 
+### SwiftUI Timeline Preview
+
+Use a native segmented switcher and 11-point tree text for the four catalogs.
+Use the app accent color for the selected segment.
+Match the switcher row to the track header height. Place the Chords root note
+picker below the tree in a row that matches the Master row height. Put the
+label on the left and the picker on the right.
+When the page frame is visible, draw a separate frame around the sidebar
+with the configured page corners and frame width as the gap to the timeline.
+When the page frame is hidden, place the sidebar flush against the timeline
+with a divider that matches the timeline borders.
+Use the shared effect and component registrations and chord presets. Effects
+target a track or Master. Components target regular instrument layers or
+their registered modulation lanes. Audition chords through the selected MIDI
+instrument. Source and chord drags use the Timeline placement preview and
+shared overlap transactions. Commit a compatible drop once on release and
+record one Undo entry.
+Start a catalog drag from the row under the initial press. A drag from an
+unselected row carries that entry. A drag from a selected row carries the
+selected entries in catalog order.
+
+Finder audio drops use the same Timeline geometry, ghost, and overwrite
+rules. Decode and build the waveform on a worker. Hold the preview's decoded
+audio through import so the shared cache can reuse it. A release before
+preparation finishes retains its target and Shift state, then resolves the
+snap using the decoded length. The project changes once, on import.
+
+Place Clip Options and Track Mixer, a divider, then Returns and Master
+in one glass group in the Timeline title bar. Separate the group from
+Fit Arrangement and zoom. Both inspectors sit inside the Timeline frame,
+outside its input and drop geometry. Both share the ruler and track toolbar's
+header height and bottom divider position. Instrument uses its own glass Track
+Mixer toggle. The native View menu mirrors these controls. Timeline
+Returns use a resizable, independently scrolling bank above Master.
+
 Native AppKit items use bounded enum tags, no new key equivalents, and the
 existing main-thread command queue. Revalidate queued actions against the current
 view before toggling. Keep the two panel-section separators before AppKit adds
@@ -201,9 +236,11 @@ modulation buttons for audio tracks, groups, and beat parents.
   padding from the left edge and use the full available width.
 
 Instrument uses the Timeline track header controls, including a pinned Master,
-with shared vertical scroll. Both views use the same track height in the
-transport toolbar. The horizontal slider and Fit All Clips remain visible and
-disabled in Instrument.
+with shared vertical scroll. In the macOS preview, the Instrument Tracks
+toolbar and subview tabs share the Timeline ruler height. The Instrument
+and Effects lanes use the same frame and Add control geometry. Both views
+use the same track height in the transport toolbar. The horizontal slider
+and Fit All Clips remain visible and disabled in Instrument.
 
 Tab switches change presentation state. Use layer tabs for group selection
 and reordering and as cross-layer drop targets.

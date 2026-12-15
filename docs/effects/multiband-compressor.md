@@ -102,8 +102,14 @@ real-time recording captures what you hear.
 Plus splits the widest range. Right-click anywhere in a band for **Enable band**
 or **Disable band**, checked **Solo**, and **Remove band**. Removal merges its
 range with a neighbor. At least one band remains in SoundDesk.
+In SoundDesk (Native Preview), select a threshold or crossover in Response or
+the point in a band's Curve and press Delete to remove its band. A crossover
+belongs to the band on its left.
 Drag a footer or unused band space to change its visual position. Its frequency
 range, settings and connections stay with it. Escape cancels a drag.
+In the macOS preview, you can also drag a numbered band view button. The
+buttons and strips slide into the same order during either drag. Release to
+apply the new order.
 
 ## Output and monitoring
 

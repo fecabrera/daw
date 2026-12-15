@@ -1,0 +1,970 @@
+import AppKit
+import SwiftUI
+
+enum TimelineMixerHeader {
+    static let height: CGFloat = 28
+    static let gutterHeight = height / 2
+    static let maximumDepth = 3
+
+    static func inset(for depth: Int) -> CGFloat {
+        CGFloat(min(depth, maximumDepth)) * gutterHeight
+    }
+}
+
+@MainActor
+final class TimelineMixerDropArea {
+    enum Bank: Hashable { case sources, returns, master }
+    enum Target: Hashable {
+        case track(TimelineProject.Row.ID)
+        case master
+    }
+
+    var viewport = CGRect.zero
+    var banks: [Bank: CGRect] = [:]
+    var channels: [Target: (bank: Bank, frame: CGRect)] = [:]
+
+    func target(at point: CGPoint) -> Target? {
+        guard viewport.contains(point) else { return nil }
+        return channels.first {
+            banks[$0.value.bank]?.contains(point) == true && $0.value.frame.contains(point)
+        }?.key
+    }
+}
+
+struct TimelineMixer<Strip: View>: View {
+    static var stripWidth: CGFloat { 120 }
+
+    private struct GutterTarget: Hashable {
+        let slot: Int
+        let parent: UUID?
+    }
+
+    let tracks: [TimelineProject.Track]
+    let rows: [TimelineProject.Row]
+    let selection: Set<TimelineProject.Row.ID>
+    let background: Color
+    let border: Color
+    let headerTint: (TimelineProject.RGB?) -> Color
+    let returnsVisible: Bool
+    let masterVisible: Bool
+    let dropArea: TimelineMixerDropArea
+    let editable: Bool
+    let editPending: Bool
+    let catalogDragging: Bool
+    let updateDrop: () -> Void
+    let clearSelection: () -> Void
+    let moveTracks: ([UUID], TimelineMixerTrackDrop) -> Void
+    let reorderSubtracks: (UUID, [UUID], Int) -> Void
+    let reorderReturns: ([UUID]) -> Void
+    @Binding var sourceScroll: ScrollPosition
+    @Binding var returnScroll: ScrollPosition
+    @ViewBuilder let strip: (TimelineProject.Row?, [Color], CGFloat, CGFloat) -> Strip
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var sourceDrag: TimelineEffectStripDragPreview?
+    @State private var sourceDragOrder: [TimelineProject.Row.ID] = []
+    @State private var returnDrag: TimelineEffectStripDragPreview?
+    @State private var returnDragOrder: [UUID] = []
+
+    var body: some View {
+        GeometryReader { space in
+            let returnIDs = Set(tracks.filter { $0.kind == "return" }.map(\.id))
+            let sources = rows.filter { !returnIDs.contains($0.id.track) }
+            let returns = returnsVisible ? rows.filter { returnIDs.contains($0.id.track) } : []
+            let gutter = TimelineMixerHeader.inset(for: sources.map(\.depth).max() ?? 0)
+            let fader = min(250, max(104, space.size.height * 0.35))
+            let visibleSources = Set(sources.map(\.id.track))
+            let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
+            let inputHeight: CGFloat = sources.contains(where: \.canArm) ? 24 : 0
+            let height = max(space.size.height, gutter + fader + 197 + inputHeight + CGFloat(sends) * 30)
+            let masterWidth = masterVisible ? Self.stripWidth : 0
+            let available = max(0, space.size.width - masterWidth)
+            let sourceReserve = sources.isEmpty ? 0 : min(Self.stripWidth, available * 0.5)
+            let returnsWidth = min(CGFloat(returns.count) * Self.stripWidth, max(0, available - sourceReserve))
+            let sourceWidth = available - returnsWidth
+
+            ScrollView(.vertical) {
+                HStack(spacing: 0) {
+                    sourceBank(sources, width: sourceWidth, height: height, fader: fader, gutter: gutter,
+                               adjoiningBank: returnsWidth > 0 || masterVisible)
+                    if returnsWidth > 0 {
+                        returnBank(returns, width: returnsWidth, height: height, fader: fader, gutter: gutter,
+                                   adjoiningBank: masterVisible)
+                    }
+                    if masterVisible {
+                        channel(nil, bank: .master, height: height, fader: fader, gutter: gutter, endDivider: true)
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                                dropArea.banks[.master] = $0
+                            }
+                    }
+                }
+                .frame(height: height)
+            }
+            .defaultScrollAnchor(.bottom, for: .initialOffset)
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .background { TimelineOverlayScrollers().accessibilityHidden(true) }
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.viewport = $0 }
+        }
+        .background(background)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Mixer")
+    }
+
+    private func sourceBank(_ rows: [TimelineProject.Row], width: CGFloat, height: CGFloat,
+                            fader: CGFloat, gutter: CGFloat, adjoiningBank: Bool) -> some View {
+        let ids = rows.map(\.id)
+        let trackIndices = Dictionary(uniqueKeysWithValues: tracks.enumerated().map { ($0.element.id, $0.offset) })
+        let layout = TimelineEffectStripDragLayout(widths: Array(repeating: Self.stripWidth, count: rows.count), gap: 0)
+        let orderMatches = sourceDragOrder == ids
+        let drag = orderMatches && (sourceDrag?.held == true || editPending) ? sourceDrag : nil
+        let scope = drag?.scope
+        let destination = drag.map { destinationAncestors(for: $0, rows: rows) } ?? []
+        let gutterTarget = destination.isEmpty ? nil : drag?.target.map { GutterTarget(slot: $0, parent: drag?.trackDrop?.parent) }
+        let emptyWidth = max(0, width - CGFloat(rows.count) * Self.stripWidth)
+        let last = rows.last?.id
+        let drawsEndDivider = emptyWidth > 0 || !adjoiningBank
+        return ScrollView(.horizontal) {
+            LazyHStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    let moving = scope?.mixerOrder?.containsMovingRow(index) == true
+                    let offset = scope?.offset(forStationaryRow: index, target: drag?.target) ?? 0
+                    channel(row, bank: .sources, height: height, fader: fader, gutter: gutter,
+                            endDivider: row.id == last && drawsEndDivider, trimGutterDivider: drag != nil)
+                        .overlay(alignment: .top) {
+                            if let drop = drag?.trackDrop, drop.entersGroup,
+                               row.id.subtrack == nil, row.id.track == drop.parent {
+                                Rectangle().fill(.tint.opacity(0.3)).frame(height: TimelineMixerHeader.height)
+                                    .padding(.top, TimelineMixerHeader.inset(for: row.depth))
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .opacity(moving ? 0 : 1)
+                        .background(alignment: .topLeading) {
+                            if !row.ancestorColors.isEmpty {
+                                TimelineMixerGutters(colors: row.ancestorColors.prefix(TimelineMixerHeader.maximumDepth)
+                                    .map { headerTint($0) })
+                                    .scaleEffect(x: moving ? 0 : 1, y: 1, anchor: .leading)
+                                    .animation(reduceMotion || drag == nil ? nil : .timelineStripSnap, value: moving)
+                                    .allowsHitTesting(false)
+                            }
+                        }
+                        .timelineStripOffset(offset, animate: !reduceMotion && orderMatches)
+                        .zIndex(moving ? -1 : 0)
+                }
+                Color.clear.frame(width: emptyWidth, height: height)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform: clearSelection)
+                    .accessibilityHidden(true)
+            }
+            .background(alignment: .topLeading) {
+                ZStack(alignment: .topLeading) {
+                    Color.clear.frame(width: 0, height: 0)
+                    if let gutterTarget, let scope, let order = scope.mixerOrder {
+                        let start = CGFloat(order.firstRow + gutterTarget.slot) * Self.stripWidth
+                        TimelineMixerGutters(colors: destination.map { headerTint($0) })
+                            .frame(width: scope.layout.widths[order.source])
+                            .alignmentGuide(.leading) { _ in -start }
+                            .id(gutterTarget)
+                            .transition(TimelineMixerGutterTransition())
+                    }
+                }
+                .animation(reduceMotion || drag == nil ? nil : .timelineStripSnap, value: gutterTarget)
+                .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topLeading) {
+                if let drag, let scope {
+                    dragOverlay(drag, scope: scope, rows: rows, height: height, fader: fader,
+                                gutter: gutter, destinationDepth: destination.count, endDivider: drawsEndDivider)
+                }
+            }
+            .timelineEffectStripMonitor(enabled: editable && !catalogDragging,
+                                        strips: ids.map { $0.subtrack ?? $0.track }, layout: layout,
+                                        scopeAtPress: { index, point in
+                let top = TimelineMixerHeader.inset(for: rows[index].depth)
+                guard (top..<(top + TimelineMixerHeader.height)).contains(point.y),
+                      let order = TimelineMixerTrackOrder(at: index, in: rows, selected: selection) else { return nil }
+                return .init(order: order, stripWidth: Self.stripWidth)
+            }, resolveDrop: { point, drag in
+                resolveTrackDrop(at: point, drag: drag, rows: rows, trackIndices: trackIndices)
+            }, catalogDragActive: catalogDragging) { preview in
+                if preview != nil { sourceDragOrder = ids }
+                sourceDrag = preview
+            } commit: { _, _, drop in
+                guard let order = drop.scope?.mixerOrder else { return }
+                if let track = drop.trackDrop {
+                    moveTracks(order.selection.map(\.track), track)
+                } else if let source = order.selection.first, source.subtrack != nil, let target = drop.target {
+                    reorderSubtracks(source.track, order.selection.compactMap(\.subtrack), target)
+                }
+            }
+        }
+        .scrollPosition($sourceScroll)
+        .frame(width: width)
+        .background { TimelineOverlayScrollers().accessibilityHidden(true) }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.banks[.sources] = $0 }
+        .onChange(of: ids) { _, _ in sourceDrag = nil }
+        .onChange(of: editable && !catalogDragging) { _, active in
+            if !active && sourceDrag?.held == true { sourceDrag = nil }
+        }
+        .onChange(of: editPending) { _, pending in
+            if !pending && sourceDrag?.held == false { sourceDrag = nil }
+        }
+    }
+
+    private func dragOverlay(_ drag: TimelineEffectStripDragPreview, scope: TimelineEffectStripDragScope,
+                             rows: [TimelineProject.Row], height: CGFloat, fader: CGFloat,
+                             gutter: CGFloat, destinationDepth: Int, endDivider: Bool) -> some View {
+        let inset = TimelineMixerHeader.inset(for: destinationDepth)
+        let remainingLevels = TimelineMixerHeader.maximumDepth - destinationDepth
+        return HStack(spacing: 0) {
+            ForEach(scope.mixerOrder?.movingBranches ?? [], id: \.lowerBound) { branch in
+                let rootDepth = rows[branch.lowerBound].depth
+                ForEach(rows[branch]) { row in
+                    let internalAncestors = Array(row.ancestorColors.dropFirst(rootDepth).prefix(remainingLevels))
+                    channelStrip(row, ancestors: internalAncestors, height: height - inset, fader: fader,
+                                 gutter: max(0, gutter - inset), endDivider: endDivider && row.id == rows.last?.id,
+                                 trimGutterDivider: true)
+                }
+            }
+        }
+        .fixedSize(horizontal: true, vertical: false)
+        .padding(.top, inset)
+        .animation(reduceMotion ? nil : .timelineStripSnap, value: inset)
+        .offset(x: scope.movingOrigin)
+        .timelineEffectStripOffset(drag, index: drag.source, layout: scope.layout, animate: !reduceMotion)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func destinationAncestors(for drag: TimelineEffectStripDragPreview,
+                                      rows: [TimelineProject.Row]) -> [TimelineProject.RGB] {
+        guard let order = drag.scope?.mixerOrder else { return [] }
+        let limit = TimelineMixerHeader.maximumDepth
+        if let parent = drag.trackDrop?.parent,
+           let row = rows.first(where: { $0.id == .init(track: parent) }), let color = row.color {
+            return Array((row.ancestorColors + [color]).prefix(limit))
+        }
+        let pressed = rows[order.pressedRow]
+        if pressed.id.subtrack != nil, let target = drag.target, order.changesOrder(at: target) {
+            return Array(pressed.ancestorColors.prefix(limit))
+        }
+        return []
+    }
+
+    private func resolveTrackDrop(at point: CGPoint, drag: TimelineEffectStripDragPreview,
+                                  rows: [TimelineProject.Row], trackIndices: [UUID: Int]) -> TimelineEffectStripDragPreview {
+        guard let order = drag.scope?.mixerOrder, let target = drag.target,
+              rows[order.pressedRow].id.subtrack == nil else { return drag }
+        var preview = drag
+        func changesParent(to parent: UUID?) -> Bool {
+            order.selection.contains { row in trackIndices[row.track].map { tracks[$0].groupId != parent } == true }
+        }
+        // The empty area after the bank accepts a top-level drop at header height or below.
+        if point.x >= CGFloat(rows.count) * Self.stripWidth {
+            preview.target = order.remainingRows.count
+            if order.changesOrder(at: order.remainingRows.count) || changesParent(to: nil) {
+                preview.trackDrop = .init(parent: nil, before: nil, entersGroup: false)
+            }
+            return preview
+        }
+        let hovered = Int(max(0, point.x) / Self.stripWidth)
+        let fraction = point.x / Self.stripWidth - CGFloat(hovered)
+        let desiredDepth = Int(max(0, point.y) / TimelineMixerHeader.gutterHeight)
+        var after = target > order.source || (target == order.source && drag.translation >= 0)
+        var anchorRow = target == order.source ? order.pressedRow : order.remainingRows[after ? target - 1 : target]
+        var entersGroup = false
+        var insertsFirstChild = false
+        if rows.indices.contains(hovered), rows[hovered].id.subtrack == nil,
+           let index = trackIndices[rows[hovered].id.track], tracks[index].kind == "group",
+           (0.25...0.75).contains(fraction) {
+            let top = TimelineMixerHeader.inset(for: rows[hovered].depth)
+            if (top..<(top + TimelineMixerHeader.height)).contains(point.y) {
+                guard !order.containsMovingRow(hovered) else {
+                    preview.target = nil
+                    return preview
+                }
+                anchorRow = hovered
+                after = true
+                entersGroup = true
+            }
+        }
+
+        if !entersGroup, target != order.source, target > 0 {
+            let preceding = order.remainingRows[target - 1]
+            let group = rows[preceding]
+            if group.id.subtrack == nil, let index = trackIndices[group.id.track], tracks[index].kind == "group",
+               rows.indices.contains(preceding + 1), rows[preceding + 1].depth > group.depth {
+                let top = TimelineMixerHeader.inset(for: group.depth)
+                let childBottom = TimelineMixerHeader.inset(for: group.depth + 1) + TimelineMixerHeader.height
+                if (top..<childBottom).contains(point.y) {
+                    anchorRow = preceding
+                    entersGroup = true
+                    insertsFirstChild = true
+                }
+            }
+        }
+
+        if !entersGroup {
+            if rows[anchorRow].id.subtrack != nil,
+               let beat = rows[..<anchorRow].lastIndex(where: { $0.id.track == rows[anchorRow].id.track && $0.id.subtrack == nil }) {
+                // Beat children move as part of their parent when placing a project track.
+                anchorRow = beat
+            }
+            while min(rows[anchorRow].depth, TimelineMixerHeader.maximumDepth) > desiredDepth,
+                  let parent = rows[..<anchorRow].lastIndex(where: { $0.depth < rows[anchorRow].depth }) {
+                anchorRow = parent
+            }
+        }
+        guard !order.containsMovingRow(anchorRow), let anchor = trackIndices[rows[anchorRow].id.track] else {
+            preview.target = nil
+            return preview
+        }
+        let parent = entersGroup ? tracks[anchor].id : tracks[anchor].groupId
+        let boundary: Int
+        let visibleBoundary: Int
+        if insertsFirstChild {
+            boundary = anchor + 1
+            visibleBoundary = anchorRow + 1
+        } else {
+            boundary = after ? TimelineProject.Track.subtreeEnd(at: anchor, in: tracks) : anchor
+            visibleBoundary = after ? TimelineMixerTrackOrder.branchEnd(at: anchorRow, in: rows) : anchorRow
+        }
+        let placement = order.remainingRows.firstIndex { $0 >= visibleBoundary } ?? order.remainingRows.count
+        preview.target = placement
+        if order.changesOrder(at: placement) || changesParent(to: parent) {
+            let before = tracks.indices.contains(boundary) ? tracks[boundary].id : nil
+            preview.trackDrop = .init(parent: parent, before: before, entersGroup: entersGroup)
+        }
+        return preview
+    }
+
+    private func returnBank(_ rows: [TimelineProject.Row], width: CGFloat, height: CGFloat,
+                            fader: CGFloat, gutter: CGFloat, adjoiningBank: Bool) -> some View {
+        let ids = rows.map(\.id.track)
+        let layout = TimelineEffectStripDragLayout(widths: Array(repeating: Self.stripWidth, count: rows.count), gap: 0)
+        let drag = returnDragOrder == ids && (returnDrag?.held == true || editPending) ? returnDrag : nil
+        return ScrollView(.horizontal) {
+            HStack(spacing: 0) {
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    channel(row, bank: .returns, height: height, fader: fader, gutter: gutter,
+                            endDivider: index == rows.count - 1 && !adjoiningBank)
+                        .timelineEffectStripOffset(drag, index: index, layout: layout, animate: !reduceMotion)
+                }
+            }
+            .timelineEffectStripMonitor(enabled: editable, strips: ids, layout: layout,
+                                        handle: CGRect(x: 0, y: 0, width: Self.stripWidth, height: TimelineMixerHeader.height + 1),
+                                        catalogDragActive: catalogDragging) { preview in
+                if preview != nil { returnDragOrder = ids }
+                returnDrag = preview
+            } commit: { _, source, drop in
+                guard let target = drop.target else { return }
+                var order = ids
+                let moved = order.remove(at: source)
+                order.insert(moved, at: target)
+                reorderReturns(order)
+            }
+        }
+        .scrollPosition($returnScroll)
+        .frame(width: width)
+        .background { TimelineOverlayScrollers().accessibilityHidden(true) }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.banks[.returns] = $0 }
+        .onChange(of: ids) { _, _ in returnDrag = nil }
+        .onChange(of: editPending) { _, pending in
+            if !pending && returnDrag?.held == false { returnDrag = nil }
+        }
+        .onDisappear { dropArea.banks[.returns] = nil; returnDrag = nil }
+    }
+
+    private func channel(_ row: TimelineProject.Row?, bank: TimelineMixerDropArea.Bank, height: CGFloat,
+                         fader: CGFloat, gutter: CGFloat, endDivider: Bool, trimGutterDivider: Bool = false) -> some View {
+        let target = row.map { TimelineMixerDropArea.Target.track($0.id) } ?? .master
+        return channelStrip(row, height: height, fader: fader, gutter: gutter,
+                            endDivider: endDivider, trimGutterDivider: trimGutterDivider)
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                dropArea.channels[target] = (bank, $0)
+                if catalogDragging { updateDrop() }
+            }
+            .onDisappear { dropArea.channels[target] = nil }
+    }
+
+    private func channelStrip(_ row: TimelineProject.Row?, ancestors: [TimelineProject.RGB]? = nil,
+                              height: CGFloat, fader: CGFloat,
+                              gutter: CGFloat, endDivider: Bool, trimGutterDivider: Bool = false) -> some View {
+        let colors = (ancestors ?? row?.ancestorColors ?? []).prefix(TimelineMixerHeader.maximumDepth)
+        let inset = TimelineMixerHeader.inset(for: colors.count)
+        return strip(row, colors.map { headerTint($0) }, fader, gutter)
+            .frame(width: Self.stripWidth, height: height)
+            .overlay(alignment: .leading) {
+                Rectangle().fill(border).frame(width: 1)
+                    .padding(.top, inset)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .trailing) {
+                if endDivider {
+                    Rectangle().fill(border).frame(width: 1)
+                        .padding(.top, trimGutterDivider ? inset : 0)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+private struct TimelineMixerGutters: View {
+    let colors: [Color]
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
+                Rectangle().fill(color).frame(height: TimelineMixerHeader.gutterHeight)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+private struct TimelineMixerGutterTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content.scaleEffect(x: phase.isIdentity ? 1 : 0, y: 1, anchor: .leading)
+    }
+}
+
+struct TimelineMixerStrip<Header: View, Rack: View, Pan: View, Footer: View>: View {
+    let name: String
+    let destination: String?
+    let ancestors: [Color]
+    let headerTint: Color
+    let panel: Color
+    let selected: Bool
+    let dropTarget: Bool
+    let accent: Color
+    let border: Color
+    let rail: Color
+    let faderHeight: CGFloat
+    let gutter: CGFloat
+    let editable: Bool
+    let acceptsEdits: Bool
+    let gain: Double
+    let gainChanged: (Double) -> Void
+    let gainGesture: (Bool) -> Void
+    let levels: () -> TimelinePlayback.Levels
+    let resetPeaks: () -> Void
+    let select: () -> Void
+    @ViewBuilder let header: () -> Header
+    @ViewBuilder let rack: () -> Rack
+    @ViewBuilder let pan: () -> Pan
+    @ViewBuilder let footer: () -> Footer
+
+    var body: some View {
+        VStack(spacing: 0) {
+            TimelineMixerGutters(colors: ancestors)
+            header()
+                .padding(.horizontal, 5)
+                .frame(maxWidth: .infinity)
+                .frame(height: TimelineMixerHeader.height)
+                .background(headerTint)
+                .overlay(alignment: .top) {
+                    if !ancestors.isEmpty {
+                        Rectangle().fill(border).frame(height: 1).allowsHitTesting(false)
+                    }
+                }
+            if let destination {
+                Label(destination, systemImage: "arrow.right")
+                    .labelStyle(.titleAndIcon)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 21)
+                    .background(.quaternary, in: .rect(cornerRadius: 5))
+                    .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(border, lineWidth: 1) }
+                    .padding(.horizontal, 8)
+                    .padding(.top, 7)
+                    .help("Output to \(destination)")
+                    .accessibilityLabel("Output to \(destination)")
+            }
+            Spacer(minLength: max(6, gutter - TimelineMixerHeader.inset(for: ancestors.count)))
+            rack().padding(.horizontal, 7).padding(.bottom, 7)
+            Rectangle().fill(border).frame(height: 1)
+            Color.clear.frame(height: 58).overlay { pan() }
+            HStack(alignment: .bottom, spacing: 6) {
+                VStack(spacing: 6) {
+                    TimelineMixerNumber(label: "Gain for \(name)", value: gain,
+                                        style: destination == nil ? .master : .gain, commit: gainChanged)
+                        .frame(width: 43)
+                        .disabled(!editable)
+                        .allowsHitTesting(acceptsEdits)
+                    HStack(spacing: 0) {
+                        TimelineMixerScale(gain: true)
+                            .frame(width: 25)
+                        TimelineMixerFader(name: name, gain: gain, enabled: editable, accent: accent,
+                                           change: gainChanged, gesture: gainGesture)
+                            .frame(width: 20)
+                            .allowsHitTesting(acceptsEdits)
+                    }
+                    .frame(height: faderHeight)
+                }
+                TimelineLiveView {
+                    TimelineMixerMeter(name: name, levels: levels(), height: faderHeight, rail: rail, reset: resetPeaks)
+                }
+            }
+            .padding(.horizontal, 6)
+            Color.clear.frame(height: 34).overlay { footer() }
+        }
+        .frame(maxHeight: .infinity)
+        .background {
+            Rectangle()
+                .fill(dropTarget ? panel.mix(with: accent, by: 0.24)
+                      : selected ? panel.mix(with: accent, by: 0.12) : panel)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: select)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(name) channel strip")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct TimelineMixerMeter: View {
+    let name: String
+    let levels: TimelinePlayback.Levels
+    let height: CGFloat
+    let rail: Color
+    let reset: () -> Void
+
+    var body: some View {
+        let peak = max(levels.heldLeft, levels.heldRight)
+        Button(action: reset) {
+            VStack(spacing: 6) {
+                Text(peak > 0 ? (20 * log10(peak)).formatted(.number.precision(.fractionLength(1))) : "−∞")
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(levels.clipped ? Color.red : .secondary)
+                    .frame(width: 46, height: 20)
+                    .background(.quaternary, in: .rect(cornerRadius: 5))
+                HStack(spacing: 3) {
+                    TimelineMixerScale(gain: false).frame(width: 23)
+                    TimelineStereoMeterBars(levels: levels, height: height, rail: rail, width: 7, spacing: 3)
+                }
+                .frame(height: height)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Reset held peaks and clipping")
+        .accessibilityLabel("Stereo meter for \(name)")
+        .accessibilityValue(peak > 0 ? (20 * log10(peak)).formatted(.number.precision(.fractionLength(1))) + " dBFS" : "Silence")
+    }
+}
+
+struct TimelineTrackHeaderMeter: View {
+    static let width: CGFloat = 20
+
+    let name: String
+    let levels: TimelinePlayback.Levels
+    let height: CGFloat
+    let rail: Color
+    let reset: () -> Void
+
+    var body: some View {
+        let left = "Left \(decibels(levels.left)), peak \(decibels(levels.heldLeft))"
+        let right = "Right \(decibels(levels.right)), peak \(decibels(levels.heldRight))"
+        let description = "\(left)\n\(right)" + (levels.clipped ? "\nClipping" : "")
+        Button(action: reset) {
+            TimelineStereoMeterBars(levels: levels, height: height, rail: rail)
+                .frame(width: Self.width)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("\(description)\nClick to reset peaks and clipping")
+        .accessibilityLabel("Stereo level meter for \(name)")
+        .accessibilityValue(description)
+        .accessibilityHint("Resets held peaks and clipping")
+    }
+
+    private func decibels(_ amplitude: Float) -> String {
+        guard amplitude > 0 else { return "−∞ dBFS" }
+        let value = 20 * log10(amplitude)
+        return value.formatted(.number.precision(.fractionLength(1)).sign(strategy: .always(includingZero: false)))
+            + " dBFS"
+    }
+}
+
+struct TimelineStereoMeterBars: View {
+    let levels: TimelinePlayback.Levels
+    let height: CGFloat
+    let rail: Color
+    var width: CGFloat = 8
+    var spacing: CGFloat = 4
+
+    static func position(db: Double) -> Double { min(1, max(0, 1 + db / 60)) }
+
+    private func fraction(_ amplitude: Float) -> CGFloat {
+        amplitude > 0 ? Self.position(db: Double(20 * log10(amplitude))) : 0
+    }
+
+    var body: some View {
+        HStack(spacing: spacing) {
+            bar(levels.left, peak: levels.heldLeft)
+            bar(levels.right, peak: levels.heldRight)
+        }
+    }
+
+    private func bar(_ amplitude: Float, peak: Float) -> some View {
+        ZStack(alignment: .top) {
+            rail
+            Rectangle()
+                .fill(levels.clipped ? .red : .green)
+                .frame(height: height * fraction(amplitude))
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            if levels.clipped { Rectangle().fill(.red).frame(height: 3) }
+            if peak > 0 {
+                Rectangle().fill(.secondary).frame(height: 1)
+                    .offset(y: min(height - 1, max(0, height * (1 - fraction(peak)) - 0.5)))
+            }
+        }
+        .frame(width: width, height: height)
+        .clipShape(.rect(cornerRadius: 2))
+    }
+}
+
+private struct TimelineMixerScale: View {
+    let gain: Bool
+
+    var body: some View {
+        Canvas { context, size in
+            let marks: [Double] = gain
+                ? TimelineMixerGain.scaleValues
+                : [0, -3, -6, -9, -12, -15, -18, -21, -24, -30, -35, -40, -45, -50, -60]
+            let inset = gain ? 7.0 : 4.0
+            var last = -16.0
+            for db in marks {
+                let position = gain ? TimelineMixerGain.position(db) : TimelineStereoMeterBars.position(db: db)
+                let y = inset + (size.height - inset * 2) * (1 - position)
+                let tick = Path {
+                    $0.move(to: CGPoint(x: size.width - 5, y: y))
+                    $0.addLine(to: CGPoint(x: size.width - 1, y: y))
+                }
+                context.stroke(tick, with: .color(.secondary.opacity(0.65)), lineWidth: db == 0 ? 1.5 : 1)
+                if y - last >= 13 || position == 0 {
+                    let label = db == -1000 ? "−∞" : db > 0 ? "+\(Int(db))" : "\(Int(db))"
+                    let text = Text(label).font(.system(size: 8, design: .monospaced)).foregroundStyle(.secondary)
+                    context.draw(text, at: CGPoint(x: size.width - 7, y: y), anchor: .trailing)
+                    last = y
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+struct TimelineMixerNumber: View {
+    enum Style { case pan, gain, master }
+
+    let label: String
+    let value: Double
+    let style: Style
+    let commit: (Double) -> Void
+    @FocusState private var focused: Bool
+    @State private var draft: String?
+
+    var body: some View {
+        TextField(label, text: Binding(get: { draft ?? formatted }, set: { draft = $0 }))
+            .textFieldStyle(.roundedBorder)
+            .controlSize(.small)
+            .font(.system(size: 11, design: .monospaced))
+            .multilineTextAlignment(.center)
+            .focused($focused)
+            .focusedValue(\.timelineTextEditing, true)
+            .help(label)
+            .timelineStripDragControl()
+            .onSubmit { focused = false }
+            .onChange(of: focused) { _, editing in
+                guard !editing, let input = draft else { return }
+                draft = nil
+                if input != formatted, let adjusted = parse(input), value != adjusted {
+                    commit(adjusted)
+                }
+            }
+            .onExitCommand {
+                draft = nil
+                focused = false
+            }
+    }
+
+    private var formatted: String {
+        if style != .pan && value <= -1000 { return "−∞" }
+        if style != .pan && value < -999.9 { return value.formatted(.number.precision(.fractionLength(5))) }
+        return value.formatted(.number.precision(.fractionLength(style == .pan ? 2 : 1)))
+    }
+
+    private func parse(_ text: String) -> Double? {
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "−", with: "-")
+        if style != .pan && ["-∞", "-inf", "-infinity"].contains(input.lowercased()) { return -1000 }
+        guard let number = (try? Double(input, format: .number)) ?? Double(input), number.isFinite else { return nil }
+        switch style {
+        case .pan: return min(1, max(-1, number))
+        case .master: return TimelineMixerGain.finite(min(12, max(-1000, number)))
+        case .gain:
+            let value = Float(number)
+            guard value.isFinite, powf(10, value / 20).isFinite else { return nil }
+            return TimelineMixerGain.finite(number)
+        }
+    }
+}
+
+struct TimelineMixerSendRack: View {
+    let sends: [TimelineProject.Send]
+    let returns: [TimelineProject.Track]
+    let accent: Color
+    let rail: Color
+    let edit: (TimelineMixerSendEdit) -> Void
+
+    var body: some View {
+        VStack(spacing: 5) {
+            ForEach(sends) { send in
+                let name = returns.first { $0.id == send.returnId }?.name ?? "Return"
+                HStack(spacing: 4) {
+                    sendRoutingControls(send, name: name)
+                    SendGain(send: send, name: name, accent: accent, rail: rail) {
+                        edit(.init(operation: .update, id: send.id, gainDb: $0))
+                    }
+                    .disabled(!send.enabled)
+                    .allowsHitTesting(send.enabled)
+                }
+                .frame(height: 25)
+            }
+            Menu {
+                ForEach(returns) { route in
+                    Button(route.name) { edit(.init(operation: .add, returnId: route.id)) }
+                        .disabled(sends.contains { $0.returnId == route.id })
+                }
+                if !returns.isEmpty { Divider() }
+                Button("New Return") { edit(.init(operation: .add)) }
+            } label: {
+                Label("Send", systemImage: "plus")
+            }
+            // Match the Mixer controls when window focus changes.
+            .environment(\.appearsActive, true)
+            .tint(.primary)
+            .fixedSize()
+            .help("Add Send")
+            .accessibilityLabel("Add Send")
+        }
+        .controlSize(.small)
+        .font(.system(size: 10))
+    }
+
+    private func sendRoutingControls(_ send: TimelineProject.Send, name: String) -> some View {
+        HStack(spacing: 0) {
+            Toggle(isOn: Binding(get: { send.enabled }, set: {
+                edit(.init(operation: .update, id: send.id, enabled: $0))
+            })) {
+                Image(systemName: "power")
+                    .frame(width: 21, height: 22)
+                    .contentShape(Rectangle())
+                    .background(send.enabled ? accent.opacity(0.21) : .clear)
+            }
+            .toggleStyle(.button)
+            .buttonStyle(.plain)
+            .help(send.enabled ? "Bypass send to \(name)" : "Enable send to \(name)")
+            .accessibilityLabel("Send to \(name)")
+
+            Rectangle().fill(.secondary.opacity(0.35))
+                .frame(width: 1, height: 12)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+
+            Menu {
+                ForEach(returns) { route in
+                    Button {
+                        edit(.init(operation: .update, id: send.id, returnId: route.id))
+                    } label: {
+                        if route.id == send.returnId { Label(route.name, systemImage: "checkmark") }
+                        else { Text(route.name) }
+                    }
+                    .disabled(sends.contains { $0.id != send.id && $0.returnId == route.id })
+                }
+                Divider()
+                Picker("Send Tap", selection: Binding(get: { send.tap }, set: {
+                    edit(.init(operation: .update, id: send.id, tap: $0))
+                })) {
+                    ForEach(TimelineProject.Send.Tap.allCases, id: \.self) { tap in
+                        Text(tap.title).tag(tap)
+                    }
+                }
+                Button("Remove Send", role: .destructive) { edit(.init(operation: .remove, id: send.id)) }
+            } label: {
+                Text(name).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .tint(.primary)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 3)
+            .help("Route send to \(name)")
+            .accessibilityLabel("Send destination \(name)")
+        }
+        .frame(height: 22)
+        .background(.quaternary)
+        .clipShape(.rect(cornerRadius: 5))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Send routing to \(name)")
+    }
+
+    private struct SendGain: View {
+        let send: TimelineProject.Send
+        let name: String
+        let accent: Color
+        let rail: Color
+        let change: (Double) -> Void
+        @State private var draft: Double?
+
+        var body: some View {
+            TimelineTrackKnob(kind: .gain, trackName: "send to \(name)", accent: accent, railColor: rail,
+                              value: Binding(get: { draft ?? send.gainDb }, set: { draft = $0 }), onCommit: change)
+                .onChange(of: send.gainDb) { _, _ in draft = nil }
+        }
+    }
+}
+
+enum TimelineMixerGain {
+    static let scaleValues: [Double] = [12, 6, 3, 0, -3, -6, -10, -15, -20, -30, -40, -1000]
+    static let indicators = scaleValues.map(position)
+    static let unity = position(0)
+
+    private static let marks: [(db: Double, position: Double)] = [
+        (-60, 0.08), (-40, 0.16), (-30, 0.28), (-20, 0.40), (-15, 0.48),
+        (-10, 0.56), (-6, 0.64), (-3, 0.72), (0, 0.8), (12, 1)
+    ]
+
+    static func finite(_ db: Double) -> Double {
+        db > -1000 ? max(Double(Float(-1000).nextUp), db) : db
+    }
+
+    static func position(_ db: Double) -> Double {
+        if db <= -1000 { return 0 }
+        if db < -60 { return 0.08 * pow(10, (db + 60) / 20) }
+        for (lo, hi) in zip(marks, marks.dropFirst()) where db <= hi.db {
+            return lo.position + (hi.position - lo.position) * (db - lo.db) / (hi.db - lo.db)
+        }
+        return 1
+    }
+
+    static func value(_ position: Double) -> Double {
+        if position <= 0 { return -1000 }
+        if position < 0.08 { return max(Double(Float(-1000).nextUp), -60 + 20 * log10(position / 0.08)) }
+        for (lo, hi) in zip(marks, marks.dropFirst()) where position <= hi.position {
+            return lo.db + (hi.db - lo.db) * (position - lo.position) / (hi.position - lo.position)
+        }
+        return 12
+    }
+}
+
+private struct TimelineMixerFader: NSViewRepresentable {
+    let name: String
+    let gain: Double
+    let enabled: Bool
+    let accent: Color
+    let change: (Double) -> Void
+    let gesture: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Fader {
+        let slider = Fader()
+        slider.isVertical = true
+        slider.controlSize = .small
+        slider.isContinuous = true
+        slider.minValue = 0
+        slider.maxValue = 1
+        slider.target = slider
+        slider.action = #selector(Fader.changed)
+        return slider
+    }
+
+    func updateNSView(_ slider: Fader, context: Context) {
+        if !slider.tracking { slider.displayPosition(TimelineMixerGain.position(gain)) }
+        slider.change = change
+        slider.gesture = gesture
+        if slider.isEnabled != enabled { slider.isEnabled = enabled }
+        let tint = NSColor(accent)
+        if slider.trackFillColor != tint { slider.trackFillColor = tint }
+        let label = "Gain fader for \(name)"
+        if slider.accessibilityLabel() != label { slider.setAccessibilityLabel(label) }
+        let toolTip = TimelineTrackKnob.Kind.gain.description(of: gain)
+        if slider.toolTip != toolTip { slider.toolTip = toolTip }
+    }
+
+    final class Fader: NSSlider {
+        var change: ((Double) -> Void)?
+        var gesture: ((Bool) -> Void)?
+        private(set) var tracking = false
+        private var displayedPosition = 0.0
+
+        func displayPosition(_ position: Double) {
+            if doubleValue != position { doubleValue = position }
+            displayedPosition = position
+        }
+
+        @objc func changed() { setPosition(doubleValue) }
+
+        override func mouseDown(with event: NSEvent) {
+            guard isEnabled, let window else { return }
+            if event.clickCount == 2 {
+                setPosition(TimelineMixerGain.unity)
+                return
+            }
+            window.makeFirstResponder(self)
+            let point = convert(event.locationInWindow, from: nil)
+            var previous = point.y
+            let initial = doubleValue
+            var rawPosition = initial
+            let knob = (cell as? NSSliderCell)?.knobRect(flipped: isFlipped) ?? .zero
+            let inset = max(5, knob.height / 2)
+            let travel = max(1, bounds.height - 2 * inset)
+            let direction: Double = isFlipped ? -1 : 1
+            func move(to position: Double, sensitivity: Double = 1) {
+                rawPosition = min(1, max(0, position))
+                setPosition(TimelineControlDetents.snappedPosition(rawPosition, to: TimelineMixerGain.unity,
+                                                                  travel: travel / sensitivity))
+            }
+            tracking = true
+            gesture?(true)
+            defer {
+                tracking = false
+                gesture?(false)
+            }
+            if !knob.contains(point) && !event.modifierFlags.contains(.shift) {
+                let relative = (point.y - bounds.minY - inset) / travel
+                move(to: isFlipped ? 1 - relative : relative)
+            }
+            while window.isKeyWindow {
+                guard let next = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp, .keyDown],
+                                                   until: Date(timeIntervalSinceNow: 0.15), inMode: .eventTracking,
+                                                   dequeue: true) else {
+                    if NSEvent.pressedMouseButtons & 1 == 0 { break }
+                    continue
+                }
+                if next.type == .keyDown {
+                    if next.keyCode == 53 {
+                        setPosition(initial, feedback: false)
+                        break
+                    }
+                    continue
+                }
+                let y = convert(next.locationInWindow, from: nil).y
+                let fine = next.modifierFlags.contains(.shift) ? 0.1 : 1.0
+                move(to: rawPosition + direction * (y - previous) * fine / travel, sensitivity: fine)
+                previous = y
+                if next.type == .leftMouseUp { break }
+            }
+        }
+
+        private func setPosition(_ position: Double, feedback: Bool = true) {
+            guard displayedPosition != position else { return }
+            if feedback, TimelineControlDetents.reachesIndicator(from: displayedPosition, to: position,
+                                                                 at: TimelineMixerGain.indicators) {
+                TimelineSnapFeedback<Double>.pulse()
+            }
+            displayPosition(position)
+            change?(TimelineMixerGain.value(position))
+        }
+    }
+}

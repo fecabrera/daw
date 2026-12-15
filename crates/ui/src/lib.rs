@@ -4,11 +4,10 @@ mod plugin_settings;
 pub use daw_project::recovery::default_root as midi_recovery_root;
 pub use hosting::{PluginRequest, PluginSnapshot};
 mod midi;
-mod midi_service;
-mod midi_writer;
+use daw_recording as midi_service;
 pub use midi::Preferences as MidiPreferences;
 pub const APP_NAME: &str = "SoundDesk";
-pub use midi_service::{MidiBackend, MidiConnectError, MidiDevice, MidiIngress};
+pub use daw_recording::{MidiBackend, MidiConnectError, MidiDevice, MidiIngress};
 pub use transport_controls::TransportAction;
 mod bounce;
 mod graph_preview;
@@ -1988,9 +1987,13 @@ impl DawUi {
                         {
                             status.state = job_report::State::Cancelled;
                         } else {
-                            status.stems = Some(prepared.stems);
-                            status.warnings = prepared.warnings.clone();
-                            status.state = job_report::State::Complete;
+                            if prepared.warnings.is_empty() {
+                                self.separation_status = None;
+                            } else {
+                                status.stems = Some(prepared.stems);
+                                status.warnings = prepared.warnings.clone();
+                                status.state = job_report::State::Complete;
+                            }
                             let mut session = prepared.publish();
                             session.project.transport = self.session.project.transport.clone();
                             self.session = session;

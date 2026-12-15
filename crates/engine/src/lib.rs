@@ -1581,23 +1581,26 @@ impl Renderer {
             }
         }
         for (index, runtime) in self.midi.iter_mut().enumerate() {
-            let id = self.plan.project.tracks[index].id;
-            if let Some(&previous) = old.track_index.get(&id)
-                && let Some((next, previous)) = runtime.as_mut().zip(old.midi[previous].as_ref())
-            {
-                next.live_route(previous.live_enabled());
-            }
-            if let Some(&previous) = old.track_index.get(&id)
-                && runtime
-                    .as_ref()
-                    .zip(old.midi[previous].as_ref())
-                    .is_some_and(|(a, b)| resize_delays || a.compatible(b))
-            {
-                if let Some((next, previous)) = runtime.as_mut().zip(old.midi[previous].as_mut()) {
-                    if resize_delays {
-                        previous.inherit_live_edit_delays(next, removal, resize_clocks);
-                    }
-                    previous.retarget_controls(next, moving);
+            let track = &self.plan.project.tracks[index];
+            let Some(&previous) = old.track_index.get(&track.id) else {
+                continue;
+            };
+            let Some((next, previous_runtime)) = runtime.as_mut().zip(old.midi[previous].as_mut())
+            else {
+                continue;
+            };
+            next.live_route(previous_runtime.live_enabled());
+            if resize_delays || next.compatible(previous_runtime) {
+                if resize_delays {
+                    previous_runtime.inherit_live_edit_delays(next, removal, resize_clocks);
+                }
+                previous_runtime.retarget_controls(next, moving);
+                if Self::midi_input_changed(
+                    track,
+                    &old.plan.project.tracks[previous],
+                    previous_runtime.live_enabled(),
+                ) {
+                    previous_runtime.release_live();
                 }
                 std::mem::swap(runtime, &mut old.midi[previous]);
             }
@@ -1914,12 +1917,32 @@ impl Renderer {
     pub fn inherit_live_midi(&mut self, old: &mut Self) {
         for (index, track) in self.plan.project.tracks.iter().enumerate() {
             if let Some(&previous) = old.track_index.get(&track.id)
-                && let Some((next, previous)) =
+                && let Some((next, previous_runtime)) =
                     self.midi[index].as_mut().zip(old.midi[previous].as_mut())
             {
-                next.inherit_live(previous);
+                next.inherit_live(previous_runtime);
+                if Self::midi_input_changed(
+                    track,
+                    &old.plan.project.tracks[previous],
+                    next.live_enabled(),
+                ) {
+                    next.release_live();
+                }
             }
         }
+    }
+    /// A routing edit invalidates held attacks on this track. Scheduled notes
+    /// and the live voices on other tracks keep their existing state.
+    fn midi_input_changed(
+        track: &daw_core::Track,
+        previous: &daw_core::Track,
+        targeted: bool,
+    ) -> bool {
+        let next = track.midi_options;
+        let old = previous.midi_options;
+        next.input_channel != old.input_channel
+            || (old.monitor.allows_live_input(targeted)
+                && !next.monitor.allows_live_input(targeted))
     }
     pub fn has_live_midi_routes(&self) -> bool {
         self.midi.iter().flatten().any(|r| r.live_enabled())

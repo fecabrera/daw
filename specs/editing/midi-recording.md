@@ -57,6 +57,14 @@ captured data for retry. No storage work runs on the input broker or audio threa
 Any journal error stops accepting later receipts, interrupts audio and retains
 the accepted prefix. See [recovery](../projects/autosave-recovery.md).
 
+## Native macOS presentation
+
+Use the same shared MIDI and capture workers as egui. Keep native Settings
+and transport controls bound to one count-in preference. Render the
+shared note preview on the Timeline. Expose retry and recovery in Settings
+and publish a whole take as one project edit. During an audio or mixed take,
+losing window focus releases MIDI without ending the take.
+
 ## Deferred features
 
 Loop overdub, punch, controller editing, MPE, MIDI files and clock sync remain

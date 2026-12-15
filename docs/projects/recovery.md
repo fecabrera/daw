@@ -14,11 +14,13 @@ recovery slots.
 
 ## Recover or discard a project
 
-After an interrupted session, the app offers Recover, Open last saved when a
-saved location exists, or Discard recovery. Recovery opens a separate working
-copy. Save asks for a permanent destination. The original saved project remains
-unchanged. Recovery can restore unnamed projects. It skips corrupt generations
-and offers the latest valid one. Another running instance's data stays private.
+After an interrupted session, the app offers Recover, Open Last Saved when a
+saved location exists, or Discard Snapshot. In SoundDesk (Native Preview), you
+can also open **File > Project > Project Recovery** or use the Recording settings.
+Recover opens a separate working copy. Save As asks for a permanent destination.
+Open Last Saved loads the manual save and dismisses the recovered snapshot.
+Recovery can restore unnamed projects. It skips corrupt generations and offers
+the latest valid one. Another running instance's data stays private.
 
 Project-owned sources stay with recovery copies. External recordings remain
 external; restore missing files before retrying. Recovery cannot replace a deleted

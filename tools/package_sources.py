@@ -63,7 +63,7 @@ def digest(path):
     return value.hexdigest()
 
 
-def write_receipt(destination, binary, archive, expected_revision, profile):
+def write_receipt(destination, binary, archive, expected_revision, profile, *, native_macos=False):
     destination.mkdir(parents=True, exist_ok=True)
     archive_name = Path(os.path.relpath(archive, destination)).as_posix()
     manifest = {'revision': expected_revision, 'profile': profile,
@@ -72,11 +72,18 @@ def write_receipt(destination, binary, archive, expected_revision, profile):
     binary_path = Path(os.path.relpath(binary, destination)).as_posix()
     if binary_path != binary.name:
         manifest['binary_path'] = binary_path
+    library_note = ''
+    if native_macos:
+        library = binary.parent.parent / 'Frameworks/libdaw_macos_audio.dylib'
+        library_path = Path(os.path.relpath(library, destination)).as_posix()
+        manifest['library_path'] = library_path
+        manifest['library_sha256'] = digest(library)
+        library_note = f"Audio library SHA-256: {manifest['library_sha256']} ({library_path})\n"
     (destination / 'source-manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
     (destination / 'SOURCE-ACCESS.txt').write_text(f'''SoundDesk corresponding source and relinking materials
 Build commit: {expected_revision}
 Binary SHA-256: {manifest['binary_sha256']}
-
+{library_note}
 The exact application source and locked Rust/native media dependency sources are
 provided in {archive_name} (SHA-256 {manifest['source_sha256']}).
 Unzip it and read SoundDesk/SOURCE-BUILD.txt for build/relink steps and the immutable
@@ -86,7 +93,7 @@ Keep these source materials with the binary when redistributing this package.
 ''')
 
 
-def refresh_receipt(destination, binary, archive, expected_revision, profile):
+def refresh_receipt(destination, binary, archive, expected_revision, profile, *, native_macos=False):
     """Finalize an external receipt after signing, without changing sealed resources."""
     if destination.resolve() == archive.parent.resolve():
         raise RuntimeError('Final signing receipts must be outside the sealed source directory.')
@@ -96,10 +103,10 @@ def refresh_receipt(destination, binary, archive, expected_revision, profile):
     if (previous['revision'] != expected_revision or previous['profile'] != profile
             or previous['source_sha256'] != digest(archive)):
         raise RuntimeError('Corresponding source archive changed during application signing.')
-    write_receipt(destination, binary, archive, expected_revision, profile)
+    write_receipt(destination, binary, archive, expected_revision, profile, native_macos=native_macos)
 
 
-def source_archive(destination, expected_revision, profile):
+def source_archive(destination, expected_revision, profile, *, native_macos=False):
     if revision() != expected_revision:
         raise RuntimeError('Source revision changed before creating the source archive.')
     destination.mkdir(parents=True, exist_ok=True)
@@ -138,12 +145,14 @@ def source_archive(destination, expected_revision, profile):
             output.writestr('SoundDesk/SOURCE-LICENSES/index.json', json.dumps([e for e, _ in notices], indent=2)+'\n')
             # Retain the local Charon patch already present in the committed vendor tree.
             output.writestr('SoundDesk/.cargo/config.toml', original_config + '\n' + config)
+            rebuild = (f'sh tools/package_macos.sh {profile} --native --local' if native_macos
+                       else 'cargo build --locked -p daw-desktop' + (' --release' if profile == 'release' else ''))
             output.writestr('SoundDesk/SOURCE-BUILD.txt', f'''Corresponding application source for SoundDesk commit {expected_revision}.
 Build profile: {profile}. See docs/development for native platform prerequisites.
 This archive contains the committed application, local vendor patches, Cargo.lock,
 and the exact registry/Git Rust dependency sources, including bundled LAME and
 Rubber Band sources. The generated .cargo/config.toml selects cargo-vendor, separate from local vendor patches.
-Run cargo build --locked -p daw-desktop{' --release' if profile == 'release' else ''} to rebuild/relink.
+Run {rebuild} to rebuild/relink.
 Modify the application or LGPL libraries and rebuild with the same command to relink.
 For plugins, use the product package, target and profile from the binary ZIP's
 build.json. Run cargo build --locked --lib --target <target> -p <package> and add
@@ -167,20 +176,23 @@ GPL/LGPL dependency grants and notices.
     return archive
 
 
-def bundle(destination, binary, expected_revision, profile, *, receipt_destination=None):
-    archive = source_archive(destination, expected_revision, profile)
+def bundle(destination, binary, expected_revision, profile, *, receipt_destination=None, native_macos=False):
+    archive = source_archive(destination, expected_revision, profile, native_macos=native_macos)
     receipts = receipt_destination if receipt_destination is not None else destination
-    write_receipt(receipts, binary, archive, expected_revision, profile)
+    write_receipt(receipts, binary, archive, expected_revision, profile, native_macos=native_macos)
     if receipts.resolve() != destination.resolve():
         # A binary hash inside its own signed bundle creates a circular seal.
         # This stable note travels with the app; the final binary receipt stays outside.
+        receipt_name = 'SoundDesk-Native-source-metadata' if native_macos else 'SoundDesk-source-metadata'
+        app_name = 'SoundDesk (Native Preview).app' if native_macos else 'SoundDesk.app'
+        checks = 'executable and audio library checksums are' if native_macos else 'executable checksum is'
         (destination / 'SOURCE-ACCESS.txt').write_text(f'''SoundDesk corresponding source and relinking materials
 Build commit: {expected_revision}
 Corresponding source: SoundDesk-source.zip (SHA-256 {digest(archive)})
 
 Read SoundDesk/SOURCE-BUILD.txt inside the archive for build and relinking instructions.
-The final signed executable checksum is in SoundDesk-source-metadata/source-manifest.json
-beside SoundDesk.app in the distribution package. Keep the source archive and notices
+The final signed {checks} in {receipt_name}/source-manifest.json
+beside {app_name} in the distribution package. Keep the source archive and notices
 with the app; keep the companion receipts when redistributing the disk image.
 ''')
 
@@ -193,6 +205,7 @@ def main():
     parser.add_argument('--destination', type=Path)
     parser.add_argument('--receipt-destination', type=Path)
     parser.add_argument('--refresh-receipt', action='store_true')
+    parser.add_argument('--native-macos', action='store_true')
     parser.add_argument('--binary', type=Path)
     parser.add_argument('--profile', choices=['debug', 'release'], default='debug')
     args = parser.parse_args()
@@ -201,16 +214,17 @@ def main():
     elif args.archive_only:
         if args.destination is None or args.revision is None:
             parser.error('--archive-only requires --destination and --revision')
-        print(source_archive(args.destination, args.revision, args.profile))
+        print(source_archive(args.destination, args.revision, args.profile, native_macos=args.native_macos))
     elif args.destination and args.binary and args.revision:
         if args.refresh_receipt:
             if args.receipt_destination is None:
                 parser.error('--refresh-receipt requires --receipt-destination')
             refresh_receipt(args.receipt_destination, args.binary,
-                            args.destination / 'SoundDesk-source.zip', args.revision, args.profile)
+                            args.destination / 'SoundDesk-source.zip', args.revision, args.profile,
+                            native_macos=args.native_macos)
         else:
             bundle(args.destination, args.binary, args.revision, args.profile,
-                   receipt_destination=args.receipt_destination)
+                   receipt_destination=args.receipt_destination, native_macos=args.native_macos)
     else:
         parser.error('bundle requires --destination, --binary and --revision')
 

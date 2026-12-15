@@ -292,6 +292,26 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: Build and package Native Preview
+        id: macos_native_package
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        env:
+          # SwiftUI macros require full Xcode.
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+        run: |
+          bash tools/capture_ci_log.sh work/ci-logs/native-preview-package.log \
+            sh tools/package_macos_dmg.sh release --native
+
+      - name: Upload Native Preview disk image
+        id: macos_native_artifact
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/release/SoundDesk-Native-macos-arm64.dmg
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Check the tarball and AppImage on Ubuntu
         id: linux_package_smoke
         if: runner.os == 'Linux'

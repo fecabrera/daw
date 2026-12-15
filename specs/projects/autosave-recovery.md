@@ -7,6 +7,11 @@ with project/revision identity. Snapshot capture retains immutable source owners
 and Undo/Redo sources; serialization and media copying run on the worker. Manual
 Save and its clean revision remain independent.
 
+The macOS Native Preview passes committed project and navigation revisions to
+the shared storage worker. An active edit group defers capture until the edit
+ends. The preview uses its existing recovery subdirectory for project snapshots
+and interrupted takes.
+
 Each app instance owns a UUID directory under the platform's private DAW recovery
 root and holds an exclusive OS file lease. Startup scans only marked UUID owner
 directories and ignores live leases. Hash-checked versioned generations contain
@@ -47,6 +52,12 @@ Recover to a separate marked working copy. Restore a before/after history pair
 only for an unpublished take; ordinary snapshots are baselines. Keep source leases
 until the working session releases them. Save from a private working copy uses
 Save As. Recovery never overwrites the original manual manifest.
+
+The Native Preview offers the recovery sheet at startup and from File > Project
+or Recording settings. It prepares a recovered project and checkpoints it with
+the shared writer before publishing it to the editor. Open Last Saved requires a
+known save location. It loads and prepares the manual save before discarding the
+selected snapshot. A failed choice leaves the snapshot available for retry.
 
 Discard writes durable project tombstones and removes only recognized owned data
 under an acquired lease. Clean exit cleans acknowledged ordinary recovery data.

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from zipfile import ZipFile
 
 from desktop_packaging_fixtures import stage_notice_sources
 
@@ -18,7 +19,7 @@ NATIVE = sys.platform == 'darwin' and shutil.which('codesign') and shutil.which(
 
 
 @contextmanager
-def fixture():
+def fixture(native=False):
     with tempfile.TemporaryDirectory(prefix='signed DAW package ') as temporary:
         base = Path(temporary)
         root = base / 'repository'
@@ -32,6 +33,26 @@ def fixture():
         (root / 'fixture.c').write_text('int main(void) { return 0; }\n')
         seed = base / 'native executable'
         subprocess.run(['cc', str(root / 'fixture.c'), '-o', str(seed)], check=True, capture_output=True)
+        library = base / 'native library'
+        if native:
+            subprocess.run(['cc', '-dynamiclib', str(root / 'fixture.c'), '-o', str(library)],
+                           check=True, capture_output=True)
+            app = root / 'apps/macos'
+            app.mkdir(parents=True)
+            shutil.copy(ROOT / 'apps/macos/Info.plist', app / 'Info.plist')
+            (app / 'build.sh').write_text('''#!/bin/sh
+set -eu
+test "$1" = --package
+test "$2" = debug
+test "$4" = --tracked
+bundle="$3"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Frameworks" "$bundle/Contents/Resources"
+cp apps/macos/Info.plist "$bundle/Contents/Info.plist"
+cp "$DAW_FIXTURE_BINARY" "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
+cp "$DAW_FIXTURE_LIBRARY" "$bundle/Contents/Frameworks/libdaw_macos_audio.dylib"
+codesign --force --sign - "$bundle/Contents/Frameworks/libdaw_macos_audio.dylib"
+cp APP_VERSION "$bundle/Contents/Resources/VERSION.txt"
+''')
         shim = base / 'bin'
         shim.mkdir()
         host = 'aarch64-apple-darwin' if platform.machine() == 'arm64' else 'x86_64-apple-darwin'
@@ -65,7 +86,8 @@ os.execv('/bin/mv',['mv',*args])
         subprocess.run(['git', '-C', str(root), '-c', 'core.autocrlf=false', 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(root), '-c', 'user.name=Fixture', '-c',
                         'user.email=fixture@example.invalid', 'commit', '-qm', 'fixture'], check=True)
-        env = dict(os.environ, PATH=str(shim)+os.pathsep+os.environ['PATH'], DAW_FIXTURE_BINARY=str(seed))
+        env = dict(os.environ, PATH=str(shim)+os.pathsep+os.environ['PATH'],
+                   DAW_FIXTURE_BINARY=str(seed), DAW_FIXTURE_LIBRARY=str(library))
         yield root, base, env
 
 
@@ -174,6 +196,27 @@ elif sys.argv[1] == 'verify':
 
 @unittest.skipUnless(NATIVE, 'native macOS compiler and codesign required')
 class MacosSigning(unittest.TestCase):
+    def test_native_distribution_seals_both_binaries_beside_the_egui_package(self):
+        with fixture(native=True) as (root, _, env):
+            command = ['sh', str(root / 'tools/package_macos.sh'), 'debug']
+            subprocess.run(command, cwd=root, env=env, check=True, capture_output=True)
+            output = root / 'target/debug'
+            egui = snapshot(output / 'SoundDesk.app')
+            result = subprocess.run([*command, '--native'], cwd=root, env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(snapshot(output / 'SoundDesk.app'), egui)
+            app = output / 'SoundDesk (Native Preview).app'
+            receipts = output / 'SoundDesk-Native-source-metadata'
+            subprocess.run(['codesign', '--verify', '--deep', '--strict', str(app)], check=True, capture_output=True)
+            manifest = json.loads((receipts / 'source-manifest.json').read_text())
+            for key in ('binary', 'library'):
+                path = receipts / manifest[f'{key}_path']
+                self.assertEqual(hashlib.sha256(path.read_bytes()).hexdigest(), manifest[f'{key}_sha256'])
+            archive = receipts / manifest['source_archive']
+            self.assertEqual(hashlib.sha256(archive.read_bytes()).hexdigest(), manifest['source_sha256'])
+            with ZipFile(archive) as source:
+                self.assertIn(b'package_macos.sh debug --native --local', source.read('SoundDesk/SOURCE-BUILD.txt'))
+
     def test_complete_seal_final_receipts_copy_tampering_and_rollback(self):
         with fixture() as (root, base, env):
             def package(local=False, **overrides):

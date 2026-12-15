@@ -114,6 +114,20 @@ Show the count-in duration and enable toggle, Recording offset, Panic, and
 retained MIDI take retry on Recording. Keep both pages on the existing MIDI
 preference and recording action paths.
 
+The SwiftUI macOS preview uses native Settings tabs and grouped forms for
+MIDI and Recording. Store the MIDI note split choice, input identity,
+optional channel, count-in duration and enabled state, and recording
+offset as application preferences. The native split command uses the saved
+choice. The toolbar and the Recording tab share the count-in toggle.
+Use the shared MIDI broker, recording worker, and playback bridge for
+monitoring, capture and Panic. In the native Recording tab, expose retry
+when publication is retained and recovery when interrupted projects exist.
+Block changes to the selected input and channel while a take is active.
+The native Playback tab applies seek mode and cache profile through the
+transport worker. Time Stretch sets the engine for new projects. Open
+Memory Details from View to read the current cache policy and estimates
+from the session, history, and active output without editing the project.
+
 ## Accent color
 
 Show nine circular swatches in a single row to the right of the Accent
@@ -216,6 +230,17 @@ file manager. Show the current fallback and file diagnostics in Appearance.
 Apply the resolved palette to egui style, shared painting and native window
 appearance. Keep Dark and Silver Mixer header text white. Use Light palette text
 for Light Mixer headers. Standalone plugin editors retain their appearance API.
+
+Native Preview uses the same catalog, validation, templates, and macOS Themes
+folder. Keep its stock fallback and custom ID in app preferences. Import
+validates a selected JSON file before installing a copy and selecting it.
+Reject conflicts without replacing an existing file. Edit Theme File opens
+the installed JSON in its associated app. For a stock theme without an override,
+create its template before opening it. Refresh reloads the current selection.
+Apply palette roles to native app surfaces, grids, readouts, piano keys, and
+app-drawn controls. Scope text colors to text and control labels so system
+materials and capsule fills use their native styles. Use macOS styling for
+the system Settings tabs and controls.
 
 ## Plugins
 

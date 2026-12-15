@@ -168,6 +168,13 @@ The Return and Master toggles stay at the bottom of the upper right toolbar.
 Opening the effects lane places them just above its toolbar. Closing the lane
 returns them to the bottom of the full-height toolbar.
 
+In the native macOS preview, the title bar groups **Clip Options**, **Track
+Mixer**, **Returns**, and **Master** before **Fit Arrangement** and zoom.
+Both inspectors open inside the Timeline frame with headers aligned to the
+ruler and track toolbar. Scroll the pinned Return
+bank independently above Master. Drag its top divider to resize it or drag
+Return headers to change their order.
+
 Each view retains its own upper left toolbar panel choice for the app session. Opening a panel closes the other upper panels in that view. Switching views restores that view's choice, including a closed panel. The left toolbar stays available when its panels are closed.
 
 ## Import and arrange
@@ -188,6 +195,9 @@ Audio clips can move or copy only to audio tracks; MIDI clips can move or copy o
 Group buses cannot hold clips: dragging onto a bus shows an invalid-action cursor, and releasing there keeps all dragged clips unchanged. Drop clips onto child tracks.
 
 Audio file drags over MIDI tracks or group buses show the invalid-action cursor. Drops there are ignored without an error dialog. Drop audio files onto audio tracks or empty Timeline space instead.
+
+On macOS, the Finder drop preview gives haptic feedback when it reaches a
+new snap target. Hold Shift during the drag for free placement.
 
 ## Supported imports
 
@@ -277,6 +287,10 @@ aid; exports retain the project mix.
 
 The ruler uses the saved time signature, with bars and beats counted from 1. In dark mode, labels outside the loop range use light text. Text on the enabled loop highlight uses dark text for contrast. Click to set the playhead. New projects start with bar 1 selected and Loop off. Use Loop or press Command+L on macOS or Ctrl+L on Windows and Linux to toggle looping. Drag the selection band or an endpoint in the Selection readout to preview a different range. Release the pointer to apply the range during playback. Changing tempo keeps clip starts and the loop range at their musical positions. Audio clip duration stays unchanged; MIDI and beat timing follow tempo.
 
+Click the loop band or either handle in the Timeline, Audio, MIDI, or Beat
+ruler to toggle loop playback. Click the lower ruler band to seek. Drag a
+handle to resize the loop or drag the band to move it.
+
 At a transport loop boundary, MIDI and beat releases and one-shot samples
 continue into the next iteration. Audio clips repeat only the selected loop
 region. Track, group and Master effect tails continue across the boundary.
@@ -360,9 +374,13 @@ restore them; expansion beyond the source adds empty space. Saving and reopening
 retain those hidden notes. **Merge** consolidates only the visible range when
 you want a new pattern without the hidden content.
 
-### Copy, paste and select all clips
+### Cut, copy, paste and select all clips
 
-Copy with Command+C on macOS or Ctrl+C on Windows/Linux. Paste with Command+V or Ctrl+V at the playhead on the selected track. Copies keep their source content, trim, repeats, stretch, and color override.
+Cut with Command+X on macOS or Ctrl+X on Windows/Linux. Copy with Command+C
+or Ctrl+C. Paste with Command+V or Ctrl+V at the playhead on the selected
+track. Pasting multiple clips preserves their relative timing and track gaps.
+Pasted clips keep their source content, trim, repeats, stretch, and color
+override. One Undo restores all the clips removed by Cut.
 
 Click the Timeline clip area to focus it. Press Command+A on macOS or Ctrl+A
 on Windows/Linux to select every clip, including clips outside the visible
@@ -602,9 +620,48 @@ Select track headers and choose **Track > Group** to create a shared processing 
 
 Select a track, group, or Master, then use the [Effects catalog](instrument.md#effects). Browse EQ, Filters, Dynamics, Distortion, Imaging, Reverb, and Analysis. Double-click an effect, select effects and press Enter, or drag them into the effects lane. Click a folder to hide or show its entries.
 
-Drag an installed effect header from the effects lane onto another track’s header or clip lane to append it to that track’s effects. Audio tracks, MIDI tracks, and groups accept effects. Drop onto the fixed Master block to append effects to Master. Shift-click effects first to move a selected group in chain order. Hold Option on macOS or Ctrl on Windows/Linux to copy instead; the modifier at release determines the action. The target row has an outline during a valid drag. Release to apply the change, or press Escape to cancel.
+In the native macOS app, translucent effects follow the pointer above the
+chain during a catalog drag. The gap between installed effects shows where
+the new effects will land. Hold the pointer near a lane edge to scroll.
+On a compatible trackpad, knobs with preset choices or stepped values give
+a haptic tick when their value changes.
+
+Drag a knob to hear changes during playback. Curves, band thresholds, and
+crossover lines follow the relevant knobs as you drag. Release to apply the
+new value in one Undo step. Press Escape to restore the previous sound and
+value. Live audio preview also applies to knobs in the modulation controls.
+
+Drag an installed effect header from the effects lane onto another track’s header or clip lane to append it to that track’s effects. Audio tracks, MIDI tracks, and groups accept effects. Drop onto the fixed Master block to append effects to Master. Shift-click effects in the same lane first to move them together in chain order. Hold Option on macOS or Ctrl on Windows/Linux to copy the group. The modifier at release determines the action. The target row has an outline during a valid drag. Release to apply the change, or press Escape to cancel.
 
 A drop selects the destination track or Master and the transferred effects. Effects that use modulation sources from another track show a forbidden cursor and reject the whole group without changing either chain. Master cannot use track modulation sources. Remove incompatible source assignments before transferring effects.
+
+In the native macOS app, drag the vertical title of any selected effect to
+carry the whole selection. Drop onto a track row in Timeline or a channel
+strip in Mixer to append it. The destination highlights when it can accept
+every effect. One Undo restores both chains after a move.
+
+### Edit effects on their plots
+
+In the native macOS Effects Lane, hover over a handle to see its values.
+Click the handle to select it, or click away to clear the selection.
+Drag to preview the curve, knobs, and sound. Release to apply one Undo
+step. Press Escape to cancel. Hold Shift for fine adjustment.
+
+- Drag a 3-band EQ or Multiband EQ point to change frequency or gain.
+  On points that support both, the first movement selects the axis. Move
+  at least 12 points across the other axis to switch. Hold Command
+  to adjust Q where available. Mid on 3-band EQ moves vertically.
+- Drag a Compressor or Expander handle horizontally to change threshold
+  and vertically to change ratio. Hold Command for ratio only or Option
+  for threshold only. The same controls apply in Multiband Compressor's
+  individual band curves.
+- In Multiband Compressor's spectrum view, drag a vertical crossover
+  line left or right. Drag a band's horizontal threshold line or its
+  round handle up or down.
+
+During playback, Multiband EQ and Multiband Compressor each show a live
+output spectrum. Both plots update together when visible, including when
+they appear in different Effects Lanes.
 
 ## Stem separation
 

@@ -12,8 +12,8 @@ gtk-titlebar = []
 [dependencies]
 daw-plugin-host.workspace = true
 daw-core.workspace = true
+daw-recording = { workspace = true, features = ["native-midi"] }
 daw-ui.workspace = true
-midir.workspace = true
 egui.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true

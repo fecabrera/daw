@@ -1,0 +1,198 @@
+import SwiftUI
+
+struct TimelineTrackKnob: View {
+    enum Kind {
+        case pan, gain
+
+        var label: String { self == .pan ? "Pan" : "Gain" }
+
+        // The shared SoundDesk gain scale puts unity at the center, with a logarithmic tail.
+        private static let gainMarks: [(Double, Double)] = [
+            (-60, 0.05), (-40, 0.1), (-30, 0.175), (-20, 0.25), (-15, 0.30),
+            (-10, 0.35), (-6, 0.40), (-3, 0.45), (0, 0.5), (12, 1)
+        ]
+
+        func position(_ value: Double) -> Double {
+            switch self {
+            case .pan:
+                return min(1, max(0, (value + 1) / 2))
+            case .gain:
+                if value <= -1000 { return 0 }
+                if value < -60 { return 0.05 * pow(10, (value + 60) / 20) }
+                for (lower, upper) in zip(Self.gainMarks, Self.gainMarks.dropFirst()) where value <= upper.0 {
+                    return lower.1 + (upper.1 - lower.1) * (value - lower.0) / (upper.0 - lower.0)
+                }
+                return 1
+            }
+        }
+
+        func value(at position: Double) -> Double {
+            switch self {
+            case .pan:
+                return 2 * position - 1
+            case .gain:
+                if position == 0 { return -1000 }
+                if position < 0.05 { return -60 + 20 * log10(position / 0.05) }
+                for (lower, upper) in zip(Self.gainMarks, Self.gainMarks.dropFirst()) where position <= upper.1 {
+                    return lower.0 + (upper.0 - lower.0) * (position - lower.1) / (upper.1 - lower.1)
+                }
+                return 12
+            }
+        }
+
+        func description(of value: Double) -> String {
+            switch self {
+            case .pan:
+                let percent = Int((abs(value) * 100).rounded())
+                return percent == 0 ? "Center" : "\(percent)% \(value < 0 ? "left" : "right")"
+            case .gain:
+                return value <= -1000 ? "−∞ dB" : value.formatted(.number.precision(.fractionLength(1))) + " dB"
+            }
+        }
+    }
+
+    let kind: Kind
+    let trackName: String
+    let accent: Color
+    let railColor: Color
+    @Binding var value: Double
+    var liveEdit: TimelineEffectKnobEdit<Double>?
+    let onCommit: (Double) -> Void
+    @State private var dragStart: Double?
+    @State private var draft: Double?
+    @Environment(\.isEnabled) private var enabled
+
+    static let slotSize = 28.0
+    private static let controlSize = 22.0
+
+    var body: some View {
+        let position = kind.position(draft ?? value)
+        let resetPosition = kind.position(0)
+        let description = kind.description(of: draft ?? value)
+        let face = TimelineKnobFace(position: position, zero: kind == .pan ? 0.5 : 0, accent: accent,
+                                    railColor: railColor, size: Self.controlSize)
+            .contentShape(Rectangle())
+        Group {
+            if let liveEdit {
+                face.modifier(TimelineEffectKnobDrag(draft: $draft, value: value, enabled: enabled, edit: liveEdit,
+                                                    changed: { movement, previous in
+                    let raw = kind.position(value) - movement.translation.height / 96
+                    let snapped = TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: 96)
+                    return adjustedValue(at: snapped, previous: previous)
+                }))
+            } else {
+                face.gesture(DragGesture(minimumDistance: 2)
+                    .onChanged {
+                        if dragStart == nil { dragStart = position }
+                        let raw = (dragStart ?? position) - $0.translation.height / 96
+                        let snapped = TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: 96)
+                        value = adjustedValue(at: snapped, previous: value)
+                    }
+                    .onEnded { _ in
+                        dragStart = nil
+                        onCommit(value)
+                    })
+            }
+        }
+        .onTapGesture(count: 2) { commitPosition(resetPosition) }
+        .help("\(kind.label): \(description)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(kind.label) \(trackName)")
+        .accessibilityValue(description)
+        .accessibilityAdjustableAction {
+            switch $0 {
+            case .increment: commitPosition(position + 0.01)
+            case .decrement: commitPosition(position - 0.01)
+            @unknown default: return
+            }
+        }
+        .frame(width: Self.slotSize, height: Self.slotSize)
+    }
+
+    private func commitPosition(_ position: Double) {
+        guard enabled, liveEdit?.pending != true else { return }
+        let next = adjustedValue(at: position, previous: value)
+        if let liveEdit {
+            if next != value { _ = liveEdit.commit(next) }
+        } else {
+            value = next
+            onCommit(next)
+        }
+    }
+
+    private func adjustedValue(at position: Double, previous: Double) -> Double {
+        let next = min(1, max(0, position))
+        if TimelineControlDetents.reachesIndicator(from: kind.position(previous), to: next,
+                                                   at: TimelineKnobFace.centerIndicator) {
+            TimelineSnapFeedback<Double>.pulse()
+        }
+        return kind.value(at: next)
+    }
+}
+
+
+struct TimelineKnobFace: View {
+    static let regularSize: CGFloat = 28
+    static let compactSize: CGFloat = 20
+    static let centerIndicator = [0.5]
+
+    let position: Double
+    let zero: Double
+    let accent: Color
+    let railColor: Color
+    let size: CGFloat
+    var choiceAngle: Double? = nil
+    var referencePositions: [Double] = []
+
+    var body: some View {
+        let paintScale = size / 28
+        Canvas { context, bounds in
+            let center = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
+            // Include the visible face outline in the egui size because the arc meets it here.
+            let faceRadius = 10 * paintScale
+            let outerRadius = 13 * paintScale
+            let arcWidth = outerRadius - faceRadius
+            let arcRadius = faceRadius + arcWidth / 2
+            let face = CGRect(x: center.x - faceRadius, y: center.y - faceRadius,
+                              width: 2 * faceRadius, height: 2 * faceRadius)
+            context.fill(Path(ellipseIn: face), with: .color(.primary.opacity(0.05)))
+            context.stroke(Path(ellipseIn: face), with: .color(.primary.opacity(0.13)), lineWidth: 1)
+            func angle(_ position: Double) -> Angle { .degrees(135 + position * 270) }
+            func arc(_ start: Double, _ end: Double) -> Path {
+                Path { $0.addArc(center: center, radius: arcRadius, startAngle: angle(start),
+                                 endAngle: angle(end), clockwise: false) }
+            }
+            if choiceAngle == nil {
+                context.stroke(arc(0, 1), with: .color(railColor), lineWidth: arcWidth)
+                if position != zero {
+                    context.stroke(arc(min(zero, position), max(zero, position)), with: .color(accent), lineWidth: arcWidth)
+                }
+                let marks = referencePositions.isEmpty ? Self.centerIndicator : referencePositions
+                for mark in marks {
+                    let radians = angle(mark).radians
+                    let emphasized = mark == 0.5
+                    let innerRadius = (emphasized ? 11 : 12) * paintScale
+                    let outerRadius = (emphasized ? 14 : 13.5) * paintScale
+                    let tick = Path {
+                        $0.move(to: CGPoint(x: center.x + cos(radians) * innerRadius,
+                                            y: center.y + sin(radians) * innerRadius))
+                        $0.addLine(to: CGPoint(x: center.x + cos(radians) * outerRadius,
+                                               y: center.y + sin(radians) * outerRadius))
+                    }
+                    context.stroke(tick, with: .color(.secondary.opacity(emphasized ? 1 : 0.7)), lineWidth: 1)
+                }
+            } else {
+                let rail = CGRect(x: center.x - arcRadius, y: center.y - arcRadius,
+                                  width: 2 * arcRadius, height: 2 * arcRadius)
+                context.stroke(Path(ellipseIn: rail), with: .color(railColor), lineWidth: arcWidth)
+            }
+            let radians = choiceAngle.map { Angle.degrees($0).radians } ?? angle(position).radians
+            let pointer = Path {
+                $0.move(to: CGPoint(x: center.x + cos(radians) * 2 * size / 22, y: center.y + sin(radians) * 2 * size / 22))
+                $0.addLine(to: CGPoint(x: center.x + cos(radians) * 5 * size / 22, y: center.y + sin(radians) * 5 * size / 22))
+            }
+            context.stroke(pointer, with: .color(.primary), lineWidth: 1)
+        }
+        .frame(width: size, height: size)
+    }
+}

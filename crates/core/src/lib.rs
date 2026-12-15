@@ -57,6 +57,7 @@ pub use daw_unit_core::{
     HostedSettings, HostedSource, HostedStateBlob, HostedStateReference, PluginFormat,
     PluginIdentity,
 };
+pub mod instrument_catalog;
 mod instrument_validation;
 mod memory;
 mod source_cleanup;

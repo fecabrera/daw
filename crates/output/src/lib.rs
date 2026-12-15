@@ -1319,6 +1319,11 @@ impl AudioOutput {
         self.modulation_snapshot(key)
             .map(|v| std::array::from_fn(|i| v[i]))
     }
+    /// The detector input in dBFS and the mapped output for a sidechain connection.
+    pub fn sidechain_reading(&self, route: Id) -> Option<[f32; 2]> {
+        let values = self.modulation_snapshot(ModulationTarget::Sidechain { route })?;
+        Some([values[0], values[1]])
+    }
     pub fn modulation_snapshot(
         &self,
         key: ModulationTarget,
@@ -1333,6 +1338,32 @@ impl AudioOutput {
             .get(&key)?
             .read(playing, is_envelope)
     }
+    /// Stage progress and level from the prepared envelope monitor.
+    pub fn envelope_plot_position(
+        &self,
+        track: daw_core::Id,
+        layer: daw_core::Id,
+        unit: Option<daw_core::Id>,
+    ) -> Option<[f32; 2]> {
+        let target = match unit {
+            Some(unit) => ModulationTarget::Envelope { track, layer, unit },
+            None => ModulationTarget::AmplitudeEnvelope { track, layer },
+        };
+        let snapshot = self.modulation_snapshot(target)?;
+        let offset = daw_engine::ENVELOPE_PLOT_POSITION.start;
+        Some([snapshot[offset], snapshot[offset + 1]])
+    }
+
+    /// Playback position within the prepared sampler output region.
+    pub fn sampler_playback_position(
+        &self,
+        track: daw_core::Id,
+        layer: daw_core::Id,
+    ) -> Option<f32> {
+        self.modulation_snapshot(ModulationTarget::Sampler { track, layer })
+            .map(|snapshot| snapshot[0])
+    }
+
     pub fn gain_reduction_db(&self, id: Id) -> f32 {
         if !self.status.playing.load(Ordering::Relaxed) {
             return 0.0;

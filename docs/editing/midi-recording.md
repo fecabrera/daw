@@ -38,8 +38,9 @@ notes. Adding a target receives future presses. Sustained notes close when the
 pedal or recording ends. Sustain becomes note duration; controller lanes are not
 created. Notes retain their velocity and stay editable in the piano roll.
 
-Project, tempo, device and processing changes are guarded during capture. Track
-selection and R remain available. Loop overdub, punch, MIDI file exchange,
+Project, tempo, device and processing changes are guarded during capture.
+You can change the track selection. Change **R** before or after a take.
+Loop overdub, punch, MIDI file exchange,
 continuous controllers, expression and MIDI clock synchronization are not supported.
 
 ## Review and undo a take
@@ -55,4 +56,7 @@ previous prepared version until the new version is ready.
 Capture runs outside painting and writes a recoverable journal. A failure ends
 the take at the accepted prefix and releases live notes. A failed publication
 retains recovery data. Choose **Retry MIDI take publication** under
-**Settings > Recording** or recover after restarting. See [Recovery](../projects/recovery.md).
+**Settings > Recording** or recover after restarting. In the native macOS
+preview, use **Retry take publication** or choose a project under
+**Take Recovery** on the same tab. Save a recovered project to a new
+folder. See [Recovery](../projects/recovery.md).

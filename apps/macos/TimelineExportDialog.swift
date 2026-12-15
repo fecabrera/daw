@@ -1,0 +1,168 @@
+import Observation
+import SwiftUI
+
+struct TimelineExportDialog: View {
+    let project: TimelineProject
+    let submit: (TimelineExportSettings, TimelineExportOptions) -> Void
+    let cancel: () -> Void
+    @State private var settings: TimelineExportSettings
+    @State private var bounds: TimelineExportBounds
+    @State private var shiftHeld = false
+    private let endLimit: UInt64
+
+    init(project: TimelineProject, settings: TimelineExportSettings, bounds: TimelineExportBounds,
+         submit: @escaping (TimelineExportSettings, TimelineExportOptions) -> Void,
+         cancel: @escaping () -> Void) {
+        self.project = project
+        self.submit = submit
+        self.cancel = cancel
+        _settings = State(initialValue: settings)
+        _bounds = State(initialValue: bounds)
+        endLimit = max(project.lastFrame, bounds.endFrame)
+    }
+
+    var body: some View {
+        TimelineDocumentDialog(title: "Export Audio", action: "Export", cancel: cancel,
+                               enabled: bounds.startFrame < bounds.endFrame,
+                               submit: { submit(settings, settings.options(bounds: bounds, projectRate: project.sampleRateHz)) }) {
+            Form {
+                HStack {
+                    endpoint(start: true)
+                    Divider()
+                    endpoint(start: false)
+                }
+                Toggle("Include audio tail", isOn: $settings.includeTail)
+                Picker("Format", selection: $settings.format) {
+                    ForEach(TimelineExportSettings.Format.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                Picker("Sample rate", selection: Binding(get: { settings.outputRate(project.sampleRateHz) },
+                                                          set: { settings.sampleRateHz = $0 })) {
+                    ForEach(settings.rates, id: \.self) { Text(TimelineProjectQuality.rateLabel($0)).tag($0) }
+                }
+                if settings.format == .wav {
+                    Picker("Encoding", selection: $settings.wavEncoding) {
+                        Text("PCM 16-bit").tag(UInt32(16))
+                        Text("PCM 24-bit").tag(UInt32(24))
+                        Text("IEEE float 32-bit").tag(UInt32(32))
+                    }
+                } else {
+                    Picker("Bitrate", selection: settings.format == .aac ? $settings.aacBitrate : $settings.mp3Bitrate) {
+                        ForEach([128, 192, 256, 320] as [UInt32], id: \.self) { Text("\($0) kbps").tag($0) }
+                    }
+                    LabeledContent("Bitrate mode", value: settings.format == .aac ? "Variable (target bitrate)" : "Constant (CBR)")
+                }
+                Picker("Channels", selection: $settings.mono) {
+                    Text("Stereo").tag(false)
+                    Text("Mono").tag(true)
+                }
+            }
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .frame(height: 338)
+            .onModifierKeysChanged(mask: .shift) { _, modifiers in shiftHeld = modifiers.contains(.shift) }
+            .onChange(of: settings.format) { _, _ in
+                if let rate = settings.sampleRateHz, !settings.rates.contains(rate) { settings.sampleRateHz = nil }
+            }
+        }
+    }
+
+    private func endpoint(start: Bool) -> some View {
+        HStack(spacing: 6) {
+            Text(start ? "Start" : "End")
+            HStack(spacing: 0) {
+                digit(start: start, bars: true)
+                Text(".").accessibilityHidden(true)
+                digit(start: start, bars: false)
+            }
+            .font(.body.monospacedDigit())
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private func digit(start: Bool, bars: Bool) -> some View {
+        let endpoint = start ? "Start" : "End"
+        let units = bars ? "bar" : "beat"
+        let format = bars ? "%04.0f" : "%02.0f"
+        let limits = bounds.limits(start: start, projectEnd: endLimit)
+        let clock = project.clock
+        return TimelineReadout(label: "\(endpoint) \(units)", value: start ? bounds.startFrame : bounds.endFrame,
+                               shiftHeld: shiftHeld, commitsOnRelease: true) { frame in
+            let position = clock.position(at: frame)
+            return String(format: format, bars ? position.bar : position.beat)
+        } adjusted: { frame, steps in
+            min(limits.upperBound, max(limits.lowerBound, clock.shifted(frame, by: steps.rounded(.towardZero), bars: bars)))
+        } update: { frame in
+            if start { bounds.startFrame = frame } else { bounds.endFrame = frame }
+        }
+        .help("Drag to adjust the \(endpoint.lowercased()) \(units)")
+    }
+}
+
+@Observable
+final class TimelineExportReport: Identifiable {
+    let id = UUID()
+    let url: URL
+    let options: TimelineExportOptions
+    var finished = false
+    var warnings: [String] = []
+    var error: String?
+
+    init(url: URL, options: TimelineExportOptions) {
+        self.url = url
+        self.options = options
+    }
+}
+
+struct TimelineExportStatus: View {
+    let report: TimelineExportReport
+    let progress: () -> Double
+    let close: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Export Status").font(.headline)
+                Text(report.url.path).textSelection(.enabled)
+                Text(report.options.detail).foregroundStyle(.secondary)
+                if report.finished {
+                    if let error = report.error {
+                        Text("Export failed").fontWeight(.semibold)
+                        Text(error).textSelection(.enabled)
+                    } else {
+                        ProgressView(value: 1.0)
+                        Text("Export complete").fontWeight(.semibold)
+                    }
+                    ForEach(Array(report.warnings.enumerated()), id: \.offset) { _, warning in
+                        Text(warning).textSelection(.enabled)
+                    }
+                } else {
+                    SwiftUI.TimelineView(.periodic(from: .now, by: 0.12)) { _ in
+                        let value = progress()
+                        if value < 0 { ProgressView("Preparing audio…") }
+                        else {
+                            ProgressView(value < 1 ? "Rendering and encoding audio…" : "Finalizing audio file…",
+                                         value: min(value, 0.99))
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(20)
+        }
+        .frame(width: 490, height: 240)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if report.finished {
+                VStack(spacing: 0) {
+                    Divider()
+                    Button("Close", action: close)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        .padding(12)
+                }
+            }
+        }
+        .onExitCommand { if report.finished { close() } }
+        .interactiveDismissDisabled(!report.finished)
+    }
+}

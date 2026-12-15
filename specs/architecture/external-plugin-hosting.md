@@ -271,3 +271,25 @@ vertical unit title and excludes them from collapse and drag handling. They
 remain available when the regular-size unit is collapsed and follow availability,
 UI enable and focus guards. Compact lane presentation keeps its existing hidden
 editor/reload controls. Search and page controls remain in the body.
+
+## SwiftUI macOS host
+
+The SwiftUI app uses the shared registry, isolated scanner, native broker,
+and hosted render plan. Dispatch the scanner argument before the app opens
+a window. Keep the broker and its AppKit editor windows on the application
+main thread. Size the parent before attaching and detach before closing it.
+Install units on the project worker and commit role, destination, and
+opaque state together. Missing units retain their saved identity and
+latency with the same degraded desktop playback policy.
+
+Hosted controls use the shared value domains, parameter IDs, modulation
+destinations, and audio-input validation. Preview parameter gestures on the
+current instance. Commit the base value on release and restore it on cancel.
+Finish native editor gestures as one history group. Publish each complete preset
+rescan as one worker edit and preserve its order with editor gestures. Defer
+base feedback and state capture for that unit until the worker publishes the
+preset revision. Apply the matching opaque capture to the same history entry.
+Show read-only output values from the active instance on the main thread.
+Telemetry does not enter the project, history, or playback edits. Capture
+opaque state at the native processing boundary. Save and export wait for a
+pending capture before taking their project snapshot.

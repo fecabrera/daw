@@ -58,9 +58,10 @@ linear signal level. Attack sets how fast the detector rises; Release sets how
 fast it falls. Input shows the detected level in dBFS. Value shows the mapped
 value from 0 to 1. A dash means that a current reading is unavailable.
 
-The extra controls fit in the layer lane beside Mod 1, with Detector, Filter,
-Mapping and Response labels aligned along the bottom. They appear only for
-audio sources. Envelope, LFO and Macro connections keep their existing controls.
+In the Effects Lane and Instrument view, audio sources open Detector, Filter,
+Mapping and Response beside the connection. The same strips are available in
+the macOS preview. Envelope, LFO and Macro connections use the Source,
+Destination and Amount controls.
 The Source menu places None first, modulation sources next, and Tracks, Groups
 and Returns last, with a divider between each section.
 

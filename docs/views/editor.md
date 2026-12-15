@@ -5,7 +5,7 @@
 ### Open the lower pane
 
 Double-click an audio, MIDI, or beat clip in Timeline to open the editor pane
-and fit the clip. For beat clips, the step grid fits the full source pattern.
+and fit the clip.
 Use [Timeline Editor](timeline.md#lower-editor) on the left toolbar to show or
 hide the pane.
 
@@ -23,11 +23,10 @@ original colors and are read-only. Edit notes or audio controls in the first
 cycle; those source changes also appear in its repetitions. Scrolling to a later
 cycle does not make it editable.
 
-For beat tracks, select a clip in the arrangement to show its complete source pattern
-once, including trimmed steps. Other clips and loop repetitions stay in the
-arrangement. Beat gaps separate source beats without dots. The lower ruler shows
-source bars; use the upper ruler to seek and select a project loop. Use the
-arrangement to move, trim, loop or stretch the complete clip.
+For beat tracks, select a clip in the arrangement to see its visible steps.
+Trims hide steps outside the clip. A loop shows one editable pass and dimmed
+repetitions. Edits to a step appear in every repeat. Beat gaps separate source
+beats. Use the arrangement to move, trim, loop, or stretch the clip.
 
 Press Escape to deselect clips and clear a selected time range. The displayed track,
 zoom and scroll stay unchanged. Escape first cancels an active edit or drag. In
@@ -35,12 +34,15 @@ the beat editor, it first clears selected subtracks; press it again to deselect 
 
 ## Editor zoom and scroll
 
-The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. The **Fit clip** button (outward arrows between two vertical edges), the horizontal zoom control above the lower ruler, and the bottom scrollbar control the waveform or piano roll. Pinch or scroll horizontally over the pane you want to change. The selected clip initially fills the lower editor width. Fit clip restores that view; while fitted, resizing the window keeps the clip fitted. For beat tracks, the lower fit/zoom/scroll controls apply to the full source pattern rather than the clip’s visible playback range.
+The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. Use **Fit clip**, the horizontal zoom control, or the bottom scrollbar to adjust the lower editor. Pinch or scroll horizontally over the pane you want to change. The selected clip initially fills the lower editor width. Fit clip restores that view; while fitted, resizing the window keeps the clip fitted.
 
 Zoom out in either audio or MIDI content to see other clips on that track. MIDI note selection and group edits across clips keep the working viewport. Single-click a clip in the arrangement to select it and scroll the lower pane to its start while keeping the current zoom. Double-click it to open the pane and fit the clip. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Release the pointer to apply the range during playback. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. The lower band positions the playhead. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
 
 You can pinch, scroll, and use the horizontal zoom slider in the piano roll
 with only the MIDI track selected. **Fit clip** requires a selected clip.
+
+In the native macOS app, a single click that switches between MIDI tracks
+keeps the open piano roll’s scroll position and zoom on both axes.
 
 ## Create and edit a pattern
 
@@ -54,6 +56,11 @@ with only the MIDI track selected. **Fit clip** requires a selected clip.
 4. Drag a note body to move it or an edge to change its length. Double-click a note to delete it.
 
 You can also double-click an empty MIDI lane in the arrangement to create a one-beat pattern. Double-click that clip to open and fit it in the editor.
+
+Double-click an empty part of the lower editor’s pattern header strip to create
+a one-beat MIDI clip there as well. The new clip is selected and the current view
+stays open. Both views snap the start near the grid or a clip boundary. Hold
+Shift to place the clip at the pointer.
 
 ### Use pattern headers and the piano keyboard
 
@@ -80,11 +87,22 @@ Open **Edit** on the left of the MIDI editor toolbar, or right-click a note, for
 
 Opening the lower editor gives it keyboard focus. Close it with the Editor toggle to return shortcut focus to the Timeline clip lane. Switch to Effects Lane to focus the effects. You can also click the clip lane while the editor is open to use clip shortcuts.
 
+On macOS, the Timeline Editor close button also restores Timeline focus.
+Opening a MIDI clip focuses the note grid. Click a MIDI clip title to give
+the clip selection the editing shortcuts again.
+
 Drag the editor’s top divider to resize it. The pointer shows a vertical resize cursor over the divider when you can resize the pane.
 
 In the MIDI editor, use Command+X, Command+C, Command+V, and Shift+Command+V for Cut, Copy, Paste, and Paste Replace. On Windows and Linux, use Ctrl in place of Command. Use Command+A or Ctrl+A to select all editable notes on the current MIDI track, including notes outside the viewport. When the Timeline clip lanes have focus, Cut, Copy, Paste, and Select All act on clips.
 
-**Paste** adds notes at the playhead in the active pattern, or at the pattern’s editable start if the playhead is outside it. **Paste Replace** removes the selected notes and starts the pasted group at the earliest selected note.
+The native macOS Edit menu follows the same focus rules as the shortcuts. Click a MIDI clip title or the Timeline clip area to edit whole clips. Click the note grid to edit notes. Paste Replace is available for selected notes with a compatible note clipboard.
+
+The native Audio and Beat toolbars also have an **Edit** menu. Use **Cut**,
+**Copy**, or **Delete** on the current clip selection. **Select All** selects
+clips on the displayed track, and **Paste** uses that track and the playhead.
+The Beat menu is available even when the track has no patterns.
+
+**Paste** adds notes at the playhead in the active pattern, or at the pattern’s editable start if the playhead is outside it. **Paste Replace** removes the selected notes and starts the pasted group at the earliest selected note. A paste that exceeds the editable pattern range leaves all existing notes in place.
 
 ### Edit notes with pointer gestures
 
@@ -92,7 +110,32 @@ Right-click a pattern header or border for clip actions and the selected note’
 
 Selecting a clip keeps its notes in their original colors. Selected notes use the same lighter color as that clip’s selected header and have no outline.
 
-A plain empty-space drag selects notes with a rectangle. Shift-click toggles individual notes; Shift-drag toggles notes within the rectangle. Delete or Backspace removes selected notes. Hold Option on macOS or Ctrl on Windows/Linux while moving notes to copy them. Escape cancels an active gesture.
+A plain empty-space drag selects notes with a rectangle. You can start the
+rectangle over a loop repeat and drag into the first cycle to select its notes.
+Shift-click toggles individual notes. Shift-drag toggles notes within the
+rectangle. Delete or Backspace removes selected notes. Hold Option on macOS or
+Ctrl on Windows/Linux while moving notes to copy them. Release with the modifier
+held to select the copies. Right-click an unselected note to select it and open
+its menu. Escape cancels an active gesture.
+
+When drawing, moving, or resizing notes, the edit snaps within six screen
+points of the ruler grid. Bars take priority, followed by beats and visible
+subdivisions. Hold Shift for free placement. A click in Draw mode creates
+a note one visible subdivision long at the current zoom. Release to add
+the note and select it.
+
+On a Mac with haptic feedback, drawing, moving, duplicating, or resizing
+notes gives a pulse when the edit snaps to a target. Moving or Option-dragging
+notes up or down also gives a pulse each time the dragged note changes pitch,
+including with Shift held. Holding the same target gives one pulse.
+
+Click a selected note to keep the group selected. On macOS, the open hand
+marks the part of a note you can grab. Either edge shows the horizontal
+resize cursor. While moving, press or release Option to switch between
+the closed hand and the copy cursor. An edge drag continues to resize.
+
+Moving, resizing, copying, pasting, and changing note velocity preserve
+overlapping notes. Loop repeats follow move, resize, and copy previews.
 
 ## Track and scale controls
 
@@ -102,14 +145,20 @@ The options panel stays visible beside the piano roll while you scroll. Use the 
 
 For MIDI tracks, **MIDI options** contains the scale controls. Root defaults to **Off**, which disables Scale and Snap to scale. Select a root to enable those controls. Choose a scale to dim the piano keys and unselected notes outside it. Enable **Snap to scale** to constrain newly drawn notes and pitch moves. Major is the initial scale and snapping starts off. Returning Root to Off removes the dimming and bypasses snapping; it retains your scale and snapping choices.
 
+In the native preview, scale dimming includes repeated notes. Held audition
+notes light up their piano keys.
+
 ### Change note velocity
 
-**MIDI options** contains a horizontal **Velocity** slider. It stays visible but
-disabled when no notes are selected. Select one or more notes to enable it.
-Set velocity from 1 to 127. With multiple notes selected, the slider applies one shared
-offset, preserving their velocity differences across patterns. The group stops
-when any selected note reaches 1 or 127. Each drag is
-one Undo step. Other notes and other clips that share the source stay unchanged.
+**MIDI options** contains a horizontal **Velocity** slider. Set velocity from
+1 to 127. With multiple notes selected, the slider applies one shared offset,
+preserving their velocity differences across patterns. The group stops when
+any selected note reaches 1 or 127. Each drag on a selection is one Undo step.
+Other notes and other clips that share the source stay unchanged.
+
+In the native macOS editor, drag the slider or double-click its value to enter
+a number. When no notes are selected, it sets the velocity of newly drawn
+notes. In the egui app, the slider is disabled without a selection.
 
 ### Save scale settings and understand pitch edits
 
@@ -119,11 +168,28 @@ Changing the root, scale, or snapping option leaves existing notes unchanged. Dr
 
 During playback, dragging notes up or down retunes their playing voices, including selected groups. This works with Headphones off. Envelopes, modulation and source progress continue. Releasing commits the pitch; Escape or loss of focus restores it. A Sampler bends its current sample immediately, so playback speed changes during the drag. After preparation, it switches to the committed pitch at the current sample position. A sample that reaches its end stays ended. Granulizer retains its running grains. Timing, duration and copied-note edits still apply on release.
 
+The native macOS editor uses the same pitch preview during playback. Hold
+Option to preview a copy while the original notes continue at their saved
+pitches.
+
 ## Note audition
 
-The circular **Headphones** button centered in the blank area left of the lower MIDI ruler turns note audition on or off. It starts off. When on, press a piano key to hear it through the selected track’s instrument and effects. With playback stopped, pressing an existing note also auditions it. Drawing a new note starts its preview on press; the note edit still commits on release. While playback is stopped, dragging a note up or down follows its snapped pitch. A changed pitch replaces the previous preview; staying on the same pitch, moving only in time, or resizing an edge does not restart it. Drawing uses the snapped pitch; clip-note previews include clip transpose. Piano keys play their displayed pitch.
+The circular **Headphones** button centered in the blank area left of the lower MIDI ruler turns note audition on or off. It starts off. When on, press a piano key to hear it through the selected track’s instrument and effects. With playback stopped, an existing note starts sounding as soon as you press it. Drawing a new note starts its preview on press; the note edit still commits on release. While playback is stopped, dragging a note up or down follows its snapped pitch. A changed pitch replaces the previous preview; staying on the same pitch, moving only in time, or resizing an edge does not restart it. Drawing uses the snapped pitch; clip-note previews include clip transpose. Piano keys play their displayed pitch.
 
 Previews use velocity 100 and sustain while the mouse button is held. Releasing sends note-off, even outside the editor. A quick click keeps the previous minimum gate of one beat, capped at half a second. The one-second window after note-off includes both the instrument release and effect tails. Longer tails fade out at the end of that window. A new preview replaces the previous one. Stop, Escape, turning audition off, leaving Editor, changing tracks, losing window focus, or blocked editing cancels it. Sample-based instruments can need preparation time. Empty instruments remain silent. Mute silences the direct preview path; sends follow the normal [send routing](../editing/track-sends.md), including its mute behavior. Previews retain group, Return and Master processing; unrelated clips do not play. Audition itself does not change the project or move the playhead. The toggle is temporary UI state.
+
+In the native macOS editor, VoiceOver announces each key by pitch and octave.
+Turn on **Audition Notes** with playback stopped, enter the **Piano Keyboard**
+group, and activate a key to play a short preview. The piano roll scrolls to
+show the focused key.
+
+In the native editor, press in a note row in **Draw** mode to start the preview.
+Hold Command in **Edit** mode to draw in empty space. As you drag, notes of
+the same pitch show how they will be trimmed, split, or removed. The preview
+also updates the clip’s loop repeats. Release to apply the edit in one Undo
+step and let the audition finish. The preview stays visible until the edit
+finishes. Press Escape during the drag to cancel the draw.
+Shift-clicking empty space in **Edit** mode retains the current note selection.
 
 ## Add sound
 
@@ -160,6 +226,15 @@ Double-click a lower waveform clip header to select and fit that clip. Double-cl
 The first cycle in the lower waveform editor supports the same clip gestures as the arrangement. Drag a clip header to move the selected clips. Drag a header edge to loop them, or a waveform edge to trim them. Hold Option on macOS or Ctrl on Windows/Linux while dragging either edge to stretch. Hold Shift to bypass snapping. Drag the dividing line between adjacent waveforms to move their shared boundary while keeping their outer endpoints fixed. These gestures preview changes and apply them on release; Escape or focus loss cancels. Zoom and scroll stay unchanged. A failed stretch keeps the original clips and audio. Dragging inside a waveform body does not move or select clips. If a shared-boundary trim removes the selected clip, the remaining clips stay visible at the same zoom and scroll.
 
 Audio clips also share the [fade and crossfade handles](timeline.md#fades-and-crossfades). The midpoint circle moves horizontally and vertically to change the S-curve shape; the area above the curve is greyed out.
+
+In the native macOS preview, drag an audio clip title to move selected clips
+on their own tracks. Hold Option to copy the group or Shift to move freely.
+When you loop an audio clip, whole repeat lengths within six points take
+priority over the grid. Each new snap target gives haptic feedback on
+supported Macs.
+Drag a rectangle from empty waveform space to select clips. Shift-drag
+toggles the clips it touches. Click empty space to seek. When a crossfade
+extends a title, that title still belongs to the clip that owns the fade.
 
 ### Adjust Clip options
 
@@ -200,6 +275,12 @@ failed analysis. Original recordings remain unchanged.
 
 Drag a header to move the selected patterns. Drag a header edge to loop them, or an edge beside the notes to trim them. Hold Option on macOS or Ctrl on Windows/Linux while dragging either edge to stretch. Hold Shift to bypass snapping. Changes preview during the drag and apply on release; Escape cancels. These gestures keep the lower editor’s zoom and scroll.
 
+MIDI clip moves, duplicates, trims, and loops in the Timeline and the lower
+editor snap within six points. When you drag a header edge to loop a clip,
+whole repeat lengths measured from the opposite edge take priority.
+Otherwise the grid favors bars, then beats, then subdivisions. On macOS,
+each newly reached snap target gives haptic feedback on hardware that supports it.
+
 Trimming a MIDI clip hides notes outside its visible range. It keeps the complete
 notes, including notes that cross an edge. Drag the edge back to restore them.
 Expansion beyond the original source adds empty space. Hidden notes survive
@@ -214,6 +295,14 @@ the rectangle is selected. Hold Shift to toggle clips in the rectangle. Escape
 or loss of window focus cancels the selection and restores the previous group.
 Dragging a clip still moves it; dragging in the piano-roll note area still selects
 notes. The arrangement and lower pane keep their own zoom and scroll.
+
+In the native macOS MIDI editor, title drags preview in both the piano roll
+and the arrangement. Hold Option to copy the selected clips, or Shift to
+bypass snapping. Release to commit the group in one Undo step. Click a title
+to give the clip selection control of Delete and Command+A. Command+X,
+Command+C, and Command+V cut, copy, or paste the whole selection. These
+shortcuts also work on audio clip selections. Click the MIDI note grid to
+restore note shortcuts.
 
 Select a [time range in the Timeline arrangement](timeline.md#select-and-edit-clips). Both the arrangement and the editor support clip selection, copy and paste, split, move, trim, loop, and stretch. Delete or Backspace removes selected clips when clip editing is active and removes the selected range when a time range takes precedence. Click a clip header to return to clip editing. Selecting notes or editing beat steps gives Delete to that pane. Clip deletion supports Undo and keeps source media. Text fields, active gestures, dialogs and unfocused windows retain their keyboard protection.
 

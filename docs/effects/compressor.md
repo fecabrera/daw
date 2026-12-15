@@ -37,6 +37,7 @@ vertically, in dBFS, before Dry/Wet and Level. It follows Threshold, Ratio, Knee
 The small accent dot follows the detected input on this curve. The vertical gain-reduction
 meter on the graph's right shows the actual compression, including Attack and Release. The dot uses a
 smooth level release so individual waveform cycles do not make it flash.
+On macOS, the orange line at the detected input also shows the applied gain reduction.
 
 Behind the curve, a subtle shaded area shows the linked input level. A thin gray
 line shows actual gain reduction, growing downward from the top; its full height
