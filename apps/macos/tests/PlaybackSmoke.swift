@@ -1039,25 +1039,29 @@ struct PlaybackSmoke {
         for (type, samples) in [("daw.compressor", 1), ("daw.expander", 33)] {
             let project = try await install(.init(kind: .effects, entries: [type], track: nil))
             guard let unit = project.master.effects?.last else { throw Failure(message: "Missing curve effect") }
-            let draft = TimelineEffectEdit(operation: .parameter, id: unit.id,
-                                           parameters: ["threshold_db": .number(-25), "ratio": .number(8), "knee_db": .number(12)])
+            let parameters: [String: TimelineEffectValue] =
+                ["threshold_db": .number(-25), "ratio": .number(8), "knee_db": .number(12)]
+            let draft = TimelineEffectEdit(operation: .parameter, id: unit.id, parameters: parameters)
             let saved = await playback.effectResponse(unit.id)
             let plotted = await playback.effectResponse(unit.id, preview: draft)
             try check(plotted.dynamics?.knee.count == samples && plotted.points != saved.points,
                       "Preview the knee and transfer curve together in \(type)")
-            if type == "daw.compressor", let parameters = draft.parameters {
-                let authored = unit.unit.state
-                let plotDraft = authored.merging(parameters) { _, drag in drag }
-                let knobDraft = authored.merging(["curve": .number(0.75)]) { _, drag in drag }
-                let immediate = TimelinePlayback.compressorCurve(plotDraft)
-                try check(immediate.points == plotted.points && immediate.dynamics == plotted.dynamics,
-                          "Sample the Compressor plot draft with the shared dynamics curve")
-                try check(TimelinePlayback.compressorCurve(knobDraft).points != saved.points,
-                          "Sample a changed Compressor knob before committing")
-                let afterPreview = await playback.effectResponse(unit.id)
-                try check(afterPreview.points == saved.points && afterPreview.dynamics == saved.dynamics,
-                          "Sampling Compressor drafts preserves the saved response")
+            let expanding = type == "daw.expander"
+            let authored = unit.unit.state
+            let plotDraft = authored.merging(parameters) { _, drag in drag }
+            let knobDraft = authored.merging(["curve": .number(0.75)]) { _, drag in drag }
+            let immediate = TimelinePlayback.dynamicsCurve(plotDraft, expanding: expanding)
+            try check(immediate.points == plotted.points && immediate.dynamics == plotted.dynamics,
+                      "Sample the \(type) plot draft with the shared dynamics curve")
+            if expanding {
+                try check(immediate.dynamics.map { $0.minimum < -72 } == true,
+                          "The live Expander preview includes the full soft knee")
             }
+            try check(TimelinePlayback.dynamicsCurve(knobDraft, expanding: expanding).points != saved.points,
+                      "Sample a changed \(type) knob before committing")
+            let afterPreview = await playback.effectResponse(unit.id)
+            try check(afterPreview.points == saved.points && afterPreview.dynamics == saved.dynamics,
+                      "Sampling \(type) drafts preserves the saved response")
             _ = try await editEffect(.init(operation: .remove, id: unit.id))
         }
 

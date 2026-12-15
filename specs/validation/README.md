@@ -43,6 +43,17 @@ Formatting, strict workspace Clippy, and debug and release workspace tests
 passed with the documented native Audio Unit registration exclusion.
 Physical pointer gestures remain unverified.
 
+## Native Expander drag preview
+
+The Native Preview playback smoke check samples Compressor and Expander
+knob and plot drafts, compares them with the shared effect response, and
+checks that saved settings do not change. The Expander check confirms the
+preview extends the output axis to show the full soft knee. Native project
+and playback smoke checks, strict bundle signature verification, and nine
+egui dynamics curve tests passed. Physical pointer gestures remain unverified.
+Formatting, strict workspace Clippy, and debug and release workspace suites
+passed with the documented native Audio Unit registration exclusion.
+
 ## Recent projects and desktop updates merge (2026-12-15)
 
 - Formatting, workspace Clippy, and Git whitespace checks passed on macOS.

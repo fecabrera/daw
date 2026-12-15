@@ -134,11 +134,12 @@ unsafe extern "C" fn timeline_audio_effect_response(
 
 // The native plot can sample a gesture draft without consulting the playback worker.
 #[unsafe(no_mangle)]
-extern "C" fn timeline_audio_compressor_curve(
+extern "C" fn timeline_audio_dynamics_curve(
     threshold_db: f32,
     ratio: f32,
     knee_db: f32,
     curve: f32,
+    expanding: bool,
 ) -> *mut c_char {
     let settings = daw_unit_core::CompressorSettings {
         threshold_db,
@@ -150,8 +151,13 @@ extern "C" fn timeline_audio_compressor_curve(
     if !settings.valid() {
         return ptr::null_mut();
     }
-    let (points, dynamics) =
-        dynamics_response(&settings, daw_dsp_support::dynamics::Direction::Compressor);
+    use daw_dsp_support::dynamics::Direction;
+    let direction = if expanding {
+        Direction::Expander
+    } else {
+        Direction::Compressor
+    };
+    let (points, dynamics) = dynamics_response(&settings, direction);
     encode_response(points, Vec::new(), dynamics)
 }
 

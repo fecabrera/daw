@@ -917,7 +917,7 @@ private struct TimelineEffectControls: View {
         let bandState = band.flatMap { id in responseBands.first { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id } }
         let enabled = unitEnabled && bandState?["enabled"]?.flag != false
         let settings = bandState ?? responseState
-        let immediateCurve = type == "daw.compressor"
+        let immediateCurve = dynamicsCurve
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
         let markers: [TimelineEffectPlot.Marker] = switch kind {
@@ -930,7 +930,7 @@ private struct TimelineEffectControls: View {
         return plotStrip(title, width: width) {
             TimelineLiveView {
                 let sampled = immediateCurve
-                    ? TimelinePlayback.compressorCurve(settings)
+                    ? TimelinePlayback.dynamicsCurve(settings, expanding: type == "daw.expander")
                     : responseLoader.response(for: request)
                 TimelineEffectPlot(kind: kind, accent: accent, points: sampled.points.map(Optional.some), bandCurves: sampled.bands,
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,

@@ -427,12 +427,12 @@ final class TimelinePlayback {
         }
     }
 
-    static func compressorCurve(_ settings: [String: TimelineEffectValue]) -> TimelineEffectResponse {
+    static func dynamicsCurve(_ settings: [String: TimelineEffectValue], expanding: Bool) -> TimelineEffectResponse {
         guard let threshold = settings["threshold_db"]?.number,
               let ratio = settings["ratio"]?.number,
               let knee = settings["knee_db"]?.number,
-              let raw = timeline_audio_compressor_curve(
-                  Float(threshold), Float(ratio), Float(knee), Float(settings["curve"]?.number ?? 0)
+              let raw = timeline_audio_dynamics_curve(
+                  Float(threshold), Float(ratio), Float(knee), Float(settings["curve"]?.number ?? 0), expanding
               ) else { return .init() }
         defer { timeline_audio_free_string(raw) }
         return (try? JSONDecoder().decode(TimelineEffectResponse.self,
