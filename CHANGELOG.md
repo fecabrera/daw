@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-14
+
 ### Added
 
 - Start drawing a MIDI note in a piano-roll gap to preview a new clip. Release
@@ -172,7 +174,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.4...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.5...main
+[0.1.5]: https://github.com/fecabrera/daw/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/fecabrera/daw/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/fecabrera/daw/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/fecabrera/daw/compare/v0.1.1...v0.1.2
