@@ -29,7 +29,18 @@ struct TimelineApp: App {
         let preferences: TimelineTransportPreferences
     }
 
-    private enum FileTransition: Equatable { case new, open, close, showRecovery, quit }
+    private struct RecentProject: Codable, Identifiable {
+        let url: URL
+        let name: String
+
+        var id: URL { Self.manifest(at: url) }
+
+        static func manifest(at url: URL) -> URL {
+            url.hasDirectoryPath ? url.appending(path: "project.json", directoryHint: .notDirectory) : url
+        }
+    }
+
+    private enum FileTransition: Equatable { case new, open, openRecent(URL), close, showRecovery, quit }
     private enum FileDialog: String, Identifiable {
         case projectSettings, saveName, export
         var id: Self { self }
@@ -39,6 +50,7 @@ struct TimelineApp: App {
     @AppStorage("accentColor") private var accent = TimelineAccent.system
     @AppStorage("timelineTheme") private var theme = TimelineTheme.native
     @AppStorage("timelineCustomTheme") private var customTheme = ""
+    @AppStorage("recentProjects") private var savedRecentProjects = Data()
     @State private var themes = TimelineThemeCatalog()
     @AppStorage("pageFrameEnabled") private var pageFrameEnabled = TimelinePageFrame.Settings().enabled
     @AppStorage("pageFrameTinted") private var pageFrameTinted = TimelinePageFrame.Settings().tinted
@@ -106,6 +118,10 @@ struct TimelineApp: App {
     }
 
     private var liveProject: TimelineProject? { documentUpdate?.reply.project ?? project?.timeline }
+
+    private var recentProjects: [RecentProject] {
+        (try? JSONDecoder().decode([RecentProject].self, from: savedRecentProjects)) ?? []
+    }
 
     private var resolvedTheme: TimelineThemeCatalog.Entry? {
         themes.entry(customTheme.isEmpty ? theme.rawValue : customTheme) ?? themes.entry(theme.rawValue)
@@ -345,6 +361,12 @@ struct TimelineApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New project") { request(.new) }.keyboardShortcut("n").disabled(otherFileActivity)
                 Button("Open…") { request(.open) }.keyboardShortcut("o").disabled(otherFileActivity)
+                Menu("Open recent") {
+                    ForEach(recentProjects) { project in
+                        Button(project.name) { request(.openRecent(project.url)) }
+                            .help(project.url.path)
+                    }
+                }.disabled(otherFileActivity || recentProjects.isEmpty)
                 Divider()
                 Button("Save") { save() }.keyboardShortcut("s").disabled(otherFileActivity || project == nil)
                 Button("Save as…") { showFileDialog(.saveName) }
@@ -528,6 +550,7 @@ struct TimelineApp: App {
         switch action {
         case .new, .close: Task { await open(nil) }
         case .open: openingProject = true
+        case .openRecent(let url): Task { await open(url) }
         case .showRecovery:
             recoveryError = nil
             recoveryDialog = true
@@ -775,7 +798,7 @@ struct TimelineApp: App {
         loading = true
         defer { loading = false }
         do {
-            let manifest = url.map { $0.hasDirectoryPath ? $0.appending(path: "project.json") : $0 }
+            let manifest = url.map { RecentProject.manifest(at: $0) }
             let playback = try TimelinePlayback(manifest: manifest, accessURL: url,
                                                 devices: deviceSelection, demoQuality: url == nil ? qualityDefaults : nil,
                                                 midi: midiPreferences, transport: transportPreferences)
@@ -787,6 +810,13 @@ struct TimelineApp: App {
             project = LoadedProject(timeline: timeline, playback: playback,
                                     location: manifest?.deletingLastPathComponent())
             loadID = UUID()
+            if let url, let manifest {
+                var projects = recentProjects.filter { $0.id != manifest }
+                projects.insert(RecentProject(url: url, name: timeline.name), at: 0)
+                if let encoded = try? JSONEncoder().encode(Array(projects.prefix(5))) {
+                    savedRecentProjects = encoded
+                }
+            }
         } catch {
             loadError = error.localizedDescription
         }

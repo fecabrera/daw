@@ -24,6 +24,11 @@ impl Default for Preferences {
         }
     }
 }
+pub(super) enum DeferredFileAction {
+    Menu(FileAction),
+    OpenRecent(std::ffi::OsString),
+}
+
 pub(super) struct State {
     pub(super) preview: Option<Box<crate::recording_preview::TakePreview>>,
     pub(super) preview_head: u64,
@@ -32,7 +37,7 @@ pub(super) struct State {
     audio_inputs: HashMap<Id, (Option<daw_output::DeviceId>, InputChannels)>,
     failed_audio_fallback: Option<(Id, Option<daw_output::DeviceId>)>,
     pub audio_take: bool,
-    pub file_after_audio_take: Option<FileAction>,
+    pub(super) file_after_audio_take: Option<DeferredFileAction>,
     audio_peaks: HashMap<Id, std::sync::Arc<std::sync::atomic::AtomicU32>>,
     pub recording: bool,
     pub finalizing: bool,
@@ -450,7 +455,10 @@ impl DawUi {
             && self.error.is_none()
             && let Some(action) = self.midi.file_after_audio_take.take()
         {
-            self.perform_file_action(action);
+            match action {
+                DeferredFileAction::Menu(action) => self.perform_file_action(action),
+                DeferredFileAction::OpenRecent(folder) => self.open_recent_project(folder),
+            }
         }
         let audio_fallback = self.audio_fallback();
         // Selection persists after an error. Avoid retrying the same failed

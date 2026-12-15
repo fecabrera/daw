@@ -497,6 +497,7 @@ impl FileAction {
     ];
 
     pub const PROJECT_MENU: &'static str = "Project";
+    pub const OPEN_RECENT_MENU: &'static str = "Open recent";
     pub const PROJECT_SETTINGS: &'static str = "Settings";
     pub const PROJECT_SOURCE_ACTIONS: [Self; 2] = [Self::CollectSources, Self::CleanUpSources];
 
@@ -1643,11 +1644,11 @@ impl DawUi {
     }
     fn save(&mut self, save_as: bool) {
         if self.midi.audio_take && self.midi.busy() {
-            self.midi.file_after_audio_take = Some(if save_as {
+            self.midi.file_after_audio_take = Some(midi::DeferredFileAction::Menu(if save_as {
                 FileAction::SaveAs
             } else {
                 FileAction::Save
-            });
+            }));
             return;
         }
         if save_as || self.session.folder.is_none() || self.session.recovered_working_copy() {
@@ -1952,7 +1953,12 @@ impl DawUi {
                 Ok(Job::Loaded(session, dirty)) => self.install_loaded_session(session, dirty),
                 Ok(Job::Document(mut document)) => {
                     let notice = document.take_stretch_upgrade_notice();
-                    self.install_loaded_session(document.into_editor_session(), false);
+                    let session = document.into_editor_session();
+                    if let Some(folder) = session.folder.as_deref() {
+                        self.settings
+                            .record_project_open(folder, &session.project.name);
+                    }
+                    self.install_loaded_session(session, false);
                     self.background_media.pending_stretch_upgrade_notice = notice;
                     self.background_media.loading = true;
                     self.queue_background_media();
@@ -3272,6 +3278,54 @@ impl DawUi {
                 menus::separator(ui);
             }
             self.file_menu_action(ui, action);
+            if action == FileAction::Open {
+                self.open_recent_menu(ui);
+            }
+        }
+    }
+
+    fn open_recent_menu(&mut self, ui: &mut egui::Ui) {
+        let enabled =
+            self.file_action_enabled(FileAction::Open) && !self.recent_projects().is_empty();
+        let mut selected = None;
+        ui.add_enabled_ui(enabled, |ui| {
+            menus::submenu(ui, FileAction::OPEN_RECENT_MENU, |ui| {
+                for project in self.recent_projects() {
+                    if ui
+                        .button(&project.name)
+                        .on_hover_text(project.folder.to_string_lossy())
+                        .clicked()
+                    {
+                        selected = Some(project.folder.clone());
+                        ui.close();
+                    }
+                }
+            });
+        });
+        if let Some(folder) = selected {
+            self.open_recent_project(folder);
+        }
+    }
+
+    pub fn recent_projects(&self) -> &[settings::RecentProject] {
+        &self.settings.recent_projects
+    }
+
+    pub fn open_recent_project(&mut self, folder: std::ffi::OsString) {
+        if !self.file_action_enabled(FileAction::Open) {
+            return;
+        }
+        if self.midi.audio_take && self.midi.busy() {
+            self.finish_take_then(midi::DeferredFileAction::OpenRecent(folder));
+        } else {
+            self.request(Action::Open(PathBuf::from(folder)));
+        }
+    }
+
+    fn finish_take_then(&mut self, action: midi::DeferredFileAction) {
+        self.midi.file_after_audio_take = Some(action);
+        if !self.midi.finalizing {
+            self.midi_boundary(daw_output::MidiAction::Seal);
         }
     }
 
@@ -3535,10 +3589,7 @@ impl DawUi {
                 FileAction::New | FileAction::Open | FileAction::CloseProject
             )
         {
-            self.midi.file_after_audio_take = Some(action);
-            if !self.midi.finalizing {
-                self.midi_boundary(daw_output::MidiAction::Seal);
-            }
+            self.finish_take_then(midi::DeferredFileAction::Menu(action));
             return;
         }
         match action {
@@ -11060,6 +11111,67 @@ mod tests {
             "Background job did not finish within 30 seconds: {}",
             app.busy
         );
+    }
+
+    #[test]
+    fn open_recent_projects_preserves_order_and_uses_the_guarded_open_workflow() {
+        let location = SaveLocation::new();
+        let projects: Vec<_> = (1..=6)
+            .map(|index| location.0.join(format!("Mix {index}")))
+            .collect();
+        let mut app = DawUi::default();
+        for (index, folder) in projects.iter().enumerate() {
+            let mut session = Session::default();
+            session.project.name = format!("Mix {}", index + 1);
+            session.save(folder).unwrap();
+            app.open(folder.clone());
+            wait_for_save(&mut app);
+            assert!(app.error.is_none(), "{:?}", app.error);
+        }
+        let saved = settings::AppSettings::from_json(Some(&app.settings.to_json()));
+        assert_eq!(saved.recent_projects, app.recent_projects());
+        let names: Vec<_> = saved
+            .recent_projects
+            .iter()
+            .map(|project| project.name.as_str())
+            .collect();
+        assert_eq!(names, ["Mix 6", "Mix 5", "Mix 4", "Mix 3", "Mix 2"]);
+
+        let older = saved.recent_projects[4].folder.clone();
+        app.midi.audio_take = true;
+        app.midi.finalizing = true;
+        app.perform_file_action(FileAction::Open);
+        app.open_recent_project(older.clone());
+        assert!(matches!(app.midi.file_after_audio_take.take(),
+            Some(crate::midi::DeferredFileAction::OpenRecent(folder)) if folder == older));
+        assert!(app.pending.is_none());
+        app.midi.audio_take = false;
+        app.midi.finalizing = false;
+        app.dirty = true;
+        app.open_recent_project(older.clone());
+        assert!(app.unsaved_prompt);
+        assert!(matches!(&app.pending, Some(Action::Open(folder)) if folder == &projects[1]));
+        assert_eq!(app.session.project.name, "Mix 6");
+        assert_eq!(app.recent_projects(), saved.recent_projects);
+
+        app.unsaved_prompt = false;
+        app.perform_pending();
+        wait_for_save(&mut app);
+        assert_eq!(app.session.project.name, "Mix 2");
+        let names: Vec<_> = app
+            .recent_projects()
+            .iter()
+            .map(|project| project.name.as_str())
+            .collect();
+        assert_eq!(names, ["Mix 2", "Mix 6", "Mix 5", "Mix 4", "Mix 3"]);
+
+        let before = app.recent_projects().to_vec();
+        std::fs::remove_dir_all(&projects[5]).unwrap();
+        app.open_recent_project(before[1].folder.clone());
+        wait_for_save(&mut app);
+        assert!(app.error.is_some());
+        assert_eq!(app.session.project.name, "Mix 2");
+        assert_eq!(app.recent_projects(), before);
     }
 
     struct SaveLocation(PathBuf);

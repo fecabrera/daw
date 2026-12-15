@@ -2,8 +2,16 @@ use crate::dialogs::FooterAction;
 pub use daw_engine::CacheProfile;
 use egui::{Color32, Context, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
+use std::{ffi::OsString, path::Path};
 
 pub const STORAGE_KEY: &str = "daw.settings";
+pub const RECENT_PROJECT_LIMIT: usize = 5;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecentProject {
+    pub name: String,
+    pub folder: OsString,
+}
 
 /// SoundDesk's accent and the saved Material Design color families.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -145,6 +153,8 @@ impl TitlebarStyle {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub recent_projects: Vec<RecentProject>,
     pub plugin_folders: Vec<daw_plugin_host::SearchRoot>,
     pub midi: crate::MidiPreferences,
     pub audio: daw_output::AudioSettings,
@@ -185,6 +195,12 @@ impl AppSettings {
         let Ok(mut settings) = serde_json::from_value::<Self>(value.clone()) else {
             return Self::default();
         };
+        let mut recent_folders = std::collections::HashSet::new();
+        settings.recent_projects.retain(|project| {
+            Path::new(&project.folder).is_absolute()
+                && recent_folders.insert(project.folder.clone())
+        });
+        settings.recent_projects.truncate(RECENT_PROJECT_LIMIT);
         if settings.custom_theme_id.as_deref() == Some(crate::theme_files::LEGACY_MIDNIGHT_ID) {
             settings.theme = ColorTheme::Midnight;
             settings.custom_theme_id = None;
@@ -247,6 +263,19 @@ impl AppSettings {
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string(&self).expect("Settings contain only serializable preferences")
+    }
+
+    pub(crate) fn record_project_open(&mut self, folder: &Path, name: &str) {
+        self.recent_projects
+            .retain(|project| project.folder != folder.as_os_str());
+        self.recent_projects.insert(
+            0,
+            RecentProject {
+                name: name.to_owned(),
+                folder: folder.as_os_str().to_owned(),
+            },
+        );
+        self.recent_projects.truncate(RECENT_PROJECT_LIMIT);
     }
 }
 
