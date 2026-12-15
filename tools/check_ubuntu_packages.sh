@@ -20,6 +20,8 @@ dpkg --remove --force-depends \
 work_directory=$(mktemp -d)
 cd "$work_directory"
 tar -xzf /packages/SoundDesk-linux-x64.tar.gz
+test -s SoundDesk/lib/libssl.so.3
+test -s SoundDesk/lib/libcrypto.so.3
 cp /packages/SoundDesk-linux-x64.AppImage .
 chmod +x SoundDesk-linux-x64.AppImage
 

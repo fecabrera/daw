@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+daw-desktop-update = { path = "../desktop-update" }
 daw-theme.workspace = true
 audio-analysis.workspace = true
 daw-plugin-host.workspace = true
