@@ -1,0 +1,96 @@
+import AppKit
+import SwiftUI
+
+struct TimelineClipHoverPointer: ViewModifier {
+    let style: (CGPoint) -> PointerStyle?
+    @State private var location: CGPoint?
+
+    func body(content: Content) -> some View {
+        content
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point): location = point
+                case .ended: location = nil
+                }
+            }
+            .pointerStyle(location.flatMap(style))
+    }
+}
+
+extension TimelineMIDINoteDragMode {
+    @MainActor func cursor(dragging: Bool, option: Bool = false) -> NSCursor {
+        guard self == .move else { return .resizeLeftRight }
+        if !dragging { return .openHand }
+        return copiesNotes(option: option) ? .dragCopy : .closedHand
+    }
+}
+
+@MainActor
+enum TimelineClipEdgePointer {
+    private static let leading = NSCursor.frameResize(position: .left, directions: .all)
+    private static let trailing = NSCursor.frameResize(position: .right, directions: .all)
+    private static let loop = symbol("repeat")
+    private static let stretch = symbol("arrow.left.and.right")
+    private static let boundary = NSCursor.resizeLeftRight
+    private static let freeLeading = withoutSnap(leading)
+    private static let freeTrailing = withoutSnap(trailing)
+    private static let freeLoop = withoutSnap(loop)
+    private static let freeStretch = withoutSnap(stretch)
+    private static let freeBoundary = withoutSnap(boundary)
+
+    static func cursor(for kind: TimelineClipPlacement.Edge.Kind, left: Bool,
+                       option: Bool, shift: Bool) -> NSCursor {
+        if kind == .fadeShape { return .crosshair }
+        if kind == .fadeDuration { return boundary }
+        switch option ? .stretch : kind {
+        case .stretch: return shift ? freeStretch : stretch
+        case .repeat: return shift ? freeLoop : loop
+        case .boundary: return shift ? freeBoundary : boundary
+        default:
+            return left ? (shift ? freeLeading : leading) : (shift ? freeTrailing : trailing)
+        }
+    }
+
+    static func style(_ cursor: NSCursor) -> PointerStyle {
+        let size = cursor.image.size
+        return .image(Image(nsImage: cursor.image),
+                      hotSpot: UnitPoint(x: cursor.hotSpot.x / size.width, y: cursor.hotSpot.y / size.height))
+    }
+
+    private static func symbol(_ name: String) -> NSCursor {
+        let size = NSSize(width: 24, height: 24)
+        guard let outline = symbolImage(name, size: 15, color: .white),
+              let glyph = symbolImage(name, size: 15, color: .black) else { return .resizeLeftRight }
+        let image = NSImage(size: size, flipped: false) { rect in
+            let bounds = rect.insetBy(dx: 3, dy: 4)
+            for index in 0..<8 {
+                let angle = Double(index) * .pi / 4
+                outline.draw(in: bounds.offsetBy(dx: 1.2 * cos(angle), dy: 1.2 * sin(angle)))
+            }
+            glyph.draw(in: bounds)
+            return true
+        }
+        return NSCursor(image: image, hotSpot: NSPoint(x: size.width / 2, y: size.height / 2))
+    }
+
+    private static func withoutSnap(_ cursor: NSCursor) -> NSCursor {
+        guard let glyph = symbolImage("shift.fill", size: 7, color: .white) else { return cursor }
+        let original = cursor.image
+        let size = NSSize(width: original.size.width + 7, height: original.size.height + 5)
+        let image = NSImage(size: size, flipped: false) { rect in
+            original.draw(at: NSPoint(x: 0, y: 5), from: .zero, operation: .sourceOver, fraction: 1)
+            let badge = NSRect(x: rect.maxX - 11, y: 0, width: 11, height: 11)
+            NSColor.black.withAlphaComponent(0.86).setFill()
+            NSBezierPath(ovalIn: badge).fill()
+            glyph.draw(in: badge.insetBy(dx: 2, dy: 2))
+            return true
+        }
+        return NSCursor(image: image, hotSpot: cursor.hotSpot)
+    }
+
+    private static func symbolImage(_ name: String, size: CGFloat, color: NSColor) -> NSImage? {
+        NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: size, weight: .semibold))?
+            .withSymbolConfiguration(.init(paletteColors: [color]))
+    }
+}

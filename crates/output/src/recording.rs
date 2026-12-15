@@ -17,7 +17,7 @@ const FRAME_CAPACITY: usize = 65_536;
 const HALF_FILTER: usize = 16;
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(2);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 pub struct InputChannels {
     /// Zero-based physical channel.
     pub first: u16,

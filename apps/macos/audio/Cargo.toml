@@ -1,0 +1,24 @@
+[package]
+name = "daw-macos-audio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+daw-theme.workspace = true
+daw-core.workspace = true
+daw-recording = { workspace = true, features = ["native-midi"] }
+daw-dsp-support.workspace = true
+daw-engine.workspace = true
+daw-equalizer.workspace = true
+daw-media.workspace = true
+daw-output.workspace = true
+daw-project.workspace = true
+daw-plugin-host.workspace = true
+daw-unit-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true

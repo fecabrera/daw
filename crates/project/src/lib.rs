@@ -268,9 +268,18 @@ impl Session {
             .prepare_owned_audio(&|| false, &|_, _| {}, &|_| {})
     }
     pub fn open_document(folder: &Path) -> Result<ProjectDocument> {
-        let folder = absolute(folder)?;
-        let (project, previous_stretch_revision) = inspection::load_manifest(&folder)?;
-        Self::document_from_manifest(folder, project, previous_stretch_revision)
+        Self::open_document_from_manifest(&folder.join("project.json"))
+    }
+
+    /// Open an explicitly selected manifest, resolving its relative sources beside it.
+    pub fn open_document_from_manifest(manifest: &Path) -> Result<ProjectDocument> {
+        let manifest = absolute(manifest)?;
+        let folder = manifest
+            .parent()
+            .ok_or_else(|| error("Project manifest has no parent folder"))?;
+        let data = fs::read(&manifest).map_err(error)?;
+        let (project, previous_stretch_revision) = inspection::parse_manifest(&data)?;
+        Self::document_from_manifest(folder.to_path_buf(), project, previous_stretch_revision)
     }
 
     fn document_from_manifest(

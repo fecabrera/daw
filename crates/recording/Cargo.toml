@@ -1,0 +1,18 @@
+[package]
+name = "daw-recording"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+native-midi = ["dep:midir"]
+
+[dependencies]
+audio-analysis.workspace = true
+daw-core.workspace = true
+daw-output.workspace = true
+daw-project.workspace = true
+midir = { workspace = true, optional = true }
+rtrb.workspace = true
+serde.workspace = true

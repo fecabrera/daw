@@ -1,5 +1,5 @@
-use crate::{settings::ColorTheme, theme::Palette};
-use egui::Color32;
+use crate::{ColorTheme, Palette};
+use ecolor::Color32;
 use serde::{Deserialize, Deserializer, de};
 use std::{collections::BTreeMap, fmt};
 

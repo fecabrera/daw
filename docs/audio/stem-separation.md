@@ -26,7 +26,8 @@ Model loading needs substantial memory. CoreML can take tens of seconds to compi
 
 1. In Timeline, select an audio clip and choose **Clip > Separate stems**, or right-click the clip and choose **Separate stems**.
 2. Keep the status dialog open while the job runs. It shows progress, the stem count and names, output audio quality, errors, and warnings. Choose **Cancel** in the dialog or status bar to stop the job.
-3. Close the finished report.
+3. The report closes after a successful job without warnings. Close it
+   yourself after a warning, error, or cancellation.
 
 ### Track progress and read the report
 
@@ -44,7 +45,7 @@ The format line uses the project sample rate. It describes the output format, no
 
 Failure or cancellation leaves the arrangement unchanged and removes unpublished stem files. Cancellation waits for the current model operation to return; it is not immediate during model loading or inference.
 
-When a validated CPU model is also selected, a CoreML error triggers a fresh CPU attempt and appears as a warning in the finished report. The finished report lists the stems from the model that succeeded, including when CPU fallback uses a different stem count. If CPU processing also fails, the report shows the error.
+Selecting the CPU model directly is a normal success. When both models are selected, a CoreML error triggers a fresh CPU attempt and appears as a warning in the finished report. The finished report lists the stems from the model that succeeded, including when CPU fallback uses a different stem count. If CPU processing also fails, the report shows the error.
 
 ### Inspect and save the stems
 

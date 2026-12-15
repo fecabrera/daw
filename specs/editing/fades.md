@@ -136,6 +136,18 @@ position changes to all selected audio clips with independent limits. Mode
 changes set the requested mode on each selected audio clip. Skip non-audio clips.
 Commit the settings action through the existing batch transaction.
 
+In the native macOS preview, the Timeline and lower Audio Editor use
+the same fade curves, handles, and grouped preview edit. Drag a waveform
+handle to preview the change in both editors. Release to commit it once.
+Escape and focus loss cancel the preview. The Clip Options inspector and
+lower Clip options use the same selected-audio settings fields.
+Both editors use the same clip edge edit and snap radius for trim, repeat,
+stretch, and shared-boundary drags. A fade drag keeps its original mode
+when Option changes after the drag starts.
+Both native editors resolve the same header extension for the crossfade
+owner and the matching overlap for the receiving clip. The owner receives
+title clicks and drags within that extension.
+
 ## Verification
 
 Cover curve endpoints/midpoint/monotonicity, legacy behavior, short clips,

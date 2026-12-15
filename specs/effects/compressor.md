@@ -124,6 +124,8 @@ Standalone viewport width becomes 540 points; height remains unchanged.
 The small live point follows actual Peak/RMS detector input on the configured
 static curve. It does not simulate the attack/release envelope or modulated output;
 the existing gain-reduction meter and processed knob markers retain those roles.
+The macOS plot interpolates between the displayed transfer curve samples at the
+detected input. It shows applied gain reduction separately as an orange line.
 A prepared `LevelMonitor<3>` publishes the linked detector amplitude in cell 0
 with instant attack and shared 300 ms release; cells 1/2 stay zero. It uses shared
 UnitMeter enable/clear/clone/retirement behavior and prepared non-publishing

@@ -84,6 +84,14 @@ pub enum MidiMonitor {
 }
 
 impl MidiMonitor {
+    pub fn allows_live_input(self, targeted: bool) -> bool {
+        match self {
+            Self::Auto => targeted,
+            Self::On => true,
+            Self::Off => false,
+        }
+    }
+
     fn is_auto(&self) -> bool {
         *self == Self::Auto
     }

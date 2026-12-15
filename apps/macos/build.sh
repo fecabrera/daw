@@ -1,0 +1,122 @@
+#!/bin/sh
+set -eu
+
+source_dir=$(cd "$(dirname "$0")" && pwd)
+root_dir=$(cd "$source_dir/../.." && pwd)
+build_dir="$root_dir/target/macos"
+destination="$build_dir/SoundDesk (Native Preview).app"
+cargo_profile=release
+build_mode="${1:-}"
+tracked_only=0
+if [ "$build_mode" = "--package" ]; then
+    if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" = 4 ] && [ "$4" != "--tracked" ]; }; then
+        echo 'Usage: build.sh --package debug|release <absolute bundle path> [--tracked]' >&2
+        exit 2
+    fi
+    if [ "$#" = 4 ]; then tracked_only=1; fi
+    case "$2" in
+        debug) cargo_profile=dev; artifact_profile=debug ;;
+        release) artifact_profile=release ;;
+        *) echo 'Unsupported packaging profile.' >&2; exit 2 ;;
+    esac
+    case "$3" in
+        /*.app) destination="$3" ;;
+        *) echo 'Provide an absolute .app path.' >&2; exit 2 ;;
+    esac
+else
+    artifact_profile=release
+fi
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
+sdk=$(xcrun --sdk macosx --show-sdk-path)
+app_version=$(cd "$root_dir" && python3 tools/app_version.py show)
+
+compile() {
+    xcrun --sdk macosx swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
+        -sdk "$sdk" -target "$(uname -m)-apple-macosx26.0" \
+        -module-cache-path "$build_dir/module-cache" "$@"
+}
+
+# Publish a fresh bundle so macOS sees the embedded icon on repeated builds.
+mkdir -p "$build_dir"
+stage=$(mktemp -d "$build_dir/.native-preview.XXXXXX")
+bundle="$stage/${destination##*/}"
+cleanup() {
+    if [ -d "$stage/previous.app" ] && [ ! -e "$destination" ]; then
+        mv "$stage/previous.app" "$destination" || return
+    fi
+    rm -rf "$stage"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Frameworks" \
+    "$bundle/Contents/Resources/demo" "$bundle/Contents/Resources/audio" "$bundle/Contents/Resources/licenses"
+cargo build --manifest-path "$root_dir/Cargo.toml" --target-dir "$root_dir/target" \
+    --locked --profile "$cargo_profile" -p daw-macos-audio
+library=libdaw_macos_audio.dylib
+cp "$root_dir/target/$artifact_profile/$library" "$bundle/Contents/Frameworks/$library"
+install_name_tool -id "@rpath/$library" "$bundle/Contents/Frameworks/$library"
+codesign --force --sign - "$bundle/Contents/Frameworks/$library"
+set --
+for source in "$source_dir"/*.swift; do
+    if [ "$tracked_only" = 1 ] && ! git -C "$root_dir" ls-files --error-unmatch \
+        "apps/macos/${source##*/}" >/dev/null 2>&1; then
+        continue
+    fi
+    set -- "$@" "$source"
+done
+compile -O "$@" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
+    -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
+    -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
+    -o "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
+cp "$source_dir/Info.plist" "$bundle/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $app_version" "$bundle/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $app_version" "$bundle/Contents/Info.plist"
+printf '%s\n' "$app_version" > "$bundle/Contents/Resources/VERSION.txt"
+cp "$root_dir/crates/ui/assets/app-icon/SoundDesk.icns" "$root_dir/crates/ui/assets/app-icon/Assets.car" \
+    "$bundle/Contents/Resources/"
+cp "$root_dir/examples/demo/project.json" "$bundle/Contents/Resources/demo/"
+cp "$root_dir/examples/audio/"*.wav "$bundle/Contents/Resources/audio/"
+cp "$root_dir/LICENSE" "$bundle/Contents/Resources/LICENSE.txt"
+(cd "$root_dir" && sh tools/copy_desktop_notices.sh "$bundle/Contents/Resources/licenses")
+codesign --force --sign - "$bundle"
+codesign --verify --deep --strict "$bundle"
+if [ -e "$destination" ]; then mv "$destination" "$stage/previous.app"; fi
+mv "$bundle" "$destination"
+bundle="$destination"
+printf '%s\n' "$bundle"
+
+if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ]; then
+    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
+        "$source_dir/TimelineCatalogData.swift" "$source_dir/TimelineTrackKnob.swift" "$source_dir/TimelineEffectNumber.swift" \
+        "$source_dir/TimelineEffectBandDrag.swift" "$source_dir/TimelineEffectPlotDrag.swift" \
+        "$source_dir/TimelinePattern.swift" "$source_dir/TimelineZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
+        "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimelineTimingReadout.swift" \
+        "$source_dir/TimelineReturnBank.swift" "$source_dir/TimelineClipPlacement.swift" \
+        "$source_dir/TimelineEditorClipGestures.swift" "$source_dir/TimelinePianoKeyboard.swift" \
+        "$source_dir/TimelineAppearance.swift" "$source_dir/TimelineGrid.swift" "$source_dir/TimelineLoopBand.swift" \
+        "$source_dir/TimelineClipPointer.swift" "$source_dir/TimelinePageFrame.swift" \
+        "$source_dir/TimelineBeatValue.swift" "$source_dir/TimelineInlineNameField.swift" \
+        "$source_dir/TimelineEditCommands.swift" \
+        "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineMIDIPreferences.swift" \
+        "$source_dir/tests/ProjectSmoke.swift" \
+        -o "$build_dir/project-smoke"
+    "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
+fi
+
+if [ "$build_mode" = "--check-playback" ]; then
+    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
+        "$source_dir/TimelinePattern.swift" "$source_dir/TimelinePlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
+        "$source_dir/TimelineCatalogData.swift" \
+        "$source_dir/TimelineAudioPreferences.swift" "$source_dir/TimelineMIDIPreferences.swift" "$source_dir/TimelineDocument.swift" \
+        "$source_dir/TimelinePageFrame.swift" "$source_dir/TimelineRecording.swift" \
+        "$source_dir/TimelineClipPlacement.swift" "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineFadeGeometry.swift" "$source_dir/TimelineTrackMove.swift" \
+        "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
+        -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
+        -Xlinker -rpath -Xlinker "$bundle/Contents/Frameworks" \
+        -o "$build_dir/playback-smoke"
+    "$build_dir/playback-smoke" "$bundle/Contents/Resources/demo/project.json" \
+        "$root_dir/vendor/charon-audio/tests/fixtures/identity_4stems.onnx"
+fi

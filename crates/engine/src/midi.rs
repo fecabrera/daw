@@ -3012,8 +3012,7 @@ impl MidiTrackRuntime {
         onset: Option<u64>,
     ) -> bool {
         if let Some((pitch, velocity)) = attack {
-            if (monitor == daw_core::MidiMonitor::Auto && !self.live_enabled)
-                || monitor == daw_core::MidiMonitor::Off
+            if !monitor.allows_live_input(self.live_enabled)
                 || !self
                     .live_ready
                     .get(usize::from(pitch))

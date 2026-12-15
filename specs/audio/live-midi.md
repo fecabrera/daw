@@ -74,3 +74,18 @@ Compatible renderer updates preserve held voices and stable target identities.
 
 Physical keyboard timing, audible latency, device loss and native Windows/Linux
 behavior require platform checks. Synthetic checks do not establish these results.
+
+The SwiftUI macOS preview and egui use the same device adapter, MIDI broker,
+and recording storage worker in `daw-recording`. The native playback worker
+attaches the sender after the complete plan is published. The native settings
+adapter returns each input change to its requester and resets a missing
+selection to Off. Device and channel preferences affect monitoring and capture.
+The recording offset changes capture timestamps.
+
+The native controls edit each MIDI track's saved input channel and monitor mode.
+Use the shared MIDI options edit and project history. The device channel filter
+applies before the track filter. Auto follows the armed or selected target.
+On can open stopped monitoring without a recording target. Off suppresses
+monitoring and keeps the track eligible for a take. Disabling monitoring or
+changing the channel releases the affected track's held live notes on
+renderer publication. Other tracks and scheduled notes retain their state.

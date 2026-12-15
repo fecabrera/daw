@@ -71,6 +71,19 @@ Expanded layers keep the shared 244-point unit-panel height, including empty lay
 
 Patterns use the existing clip move, copy/paste, drag duplication, trim, loop, stretch, and overlap rules. Audio sources belong on audio tracks; MIDI sources belong on MIDI tracks. Wrong-type placements fail atomically. Moving a MIDI clip into new timeline space creates a MIDI track with its source track's instrument settings.
 
+Double-click empty space in the lower MIDI clip header strip to create a
+one-beat clip with the same snapping, Shift bypass, and selection as the
+arrangement. Leave the lower viewport and current view in place. Clicks in
+the piano-roll note area retain their note editing behavior.
+
+When dragging a clip header edge to loop it, check whole repeat lengths from
+the fixed edge before the grid, within six logical points. Use the saved
+repeat length for a repeated clip and the visible length for a new loop. Keep
+both header handles available on repeated MIDI clips. Clamp the selected
+clips as a group and use the dragged clip to snap. Shift bypasses both repeat
+and grid snapping. On supported Macs, pulse once when reaching a different
+snap target or when the dragged note changes pitch during a move or copy.
+
 ### MIDI note actions
 
 Place the Edit dropdown with a down chevron at the left of the MIDI toolbar.
@@ -224,7 +237,8 @@ mapping. A trimmed first cycle may be shorter than one repeat. Scrolling cannot
 change cycle identity.
 
 For MIDI, disable repeated-note widgets and exclude repeated occurrences from
-note selection regions. Reject note drawing and marquee starts in repeated
+note selection regions. Allow a note selection rectangle to start in a repeated
+span and select notes in editable first cycles. Reject note drawing in repeated
 spans, including empty rows. Use an exclusive right boundary and check the press
 origin so egui’s extended hit radius cannot activate an original control from a
 repeated span. Repeated notes cannot select, audition, move,
@@ -255,6 +269,10 @@ current zoom and scroll within the displayed track’s navigation bounds. Use th
 same track extent and zoom limits as the unselected waveform editor, including
 the default extent for an empty track. Keep pinch, the horizontal slider and
 scrolling active. Disable Fit clip until a clip is selected.
+
+In the native piano roll, a single click that switches between MIDI tracks
+retains the horizontal and vertical zoom and scroll offsets. Selecting a clip
+on the currently displayed track keeps the usual horizontal reveal.
 
 ## Audio waveform display
 
@@ -505,6 +523,12 @@ During transport playback, vertical note moves publish pitch previews for each o
 
 `engine::LiveMidiPitches` prepares shared atomic mailboxes on the control/worker thread. Each write replaces the latest pitch, preview state and generation. Bind handles only after worker preparation/warming; cloned runtimes detach them so caches, auditions and exports cannot consume transient input. Read bounded prepared note slots on the callback, without source lookup, allocation, locks or queue backlogs.
 
+The native macOS bridge sends the latest complete drag preview to the playback
+worker. The release edit carries the drag ID so the worker can keep only
+validated final pitches through schedule publication and restore previews if
+preparation fails. The note editor clears the preview when a drag switches to
+copying, returns to the saved pitches, or is cancelled.
+
 Release publishes the final pitch and commits the validated editor edit. When required audio is already available, the normal complete schedule acknowledges that generation; later drag writes still apply. When the edit needs background preparation, end its released preview at the last complete schedule's pitch. Do not use the newer editor pitch as the rollback value or continue duration-changing resampling of an old Sampler buffer. Active drags retain their live preview; restoring a released preview cannot overwrite a newer active generation.
 
 Gesture cancellation, Stop, focus loss, closing the editor pane, leaving Timeline, and blocked edits end the transient preview. With pending audio, restore the complete playback schedule's pitch even when the gesture started from a newer editor revision. Cancel or failed background preparation keeps the visible editor edits, history and last complete playable revision. Retry prepares the current editor revision; only complete bank/schedule publication acknowledges its target pitches. Undo/Redo restores editor history and requests its required audio without reviving an older transient preview. See [background preparation](../architecture/background-audio-preparation.md#state-and-user-behavior).
@@ -669,3 +693,97 @@ Carry noise as stereo through mixing. Compatible Width and Gain edits retain
 the generator history. Switching waveform uses the existing prepared renderer
 replacement. Note start, render, seek, and compatible updates use the
 normal voice lifecycle with no callback allocation.
+
+## SwiftUI MIDI editor actions
+
+The native piano roll reads scale identifiers and pitch classes from the
+shared MIDI scale definitions. Store root, scale, and snapping in the
+track's MIDI options. Preserve input channel and monitor mode. Use project
+musical positions for clipboard notes and keep paste inside the editable
+source pass. Paste Replace changes the selected notes and the destination
+pattern in one undo step. Use the shared isolated render and audition
+stream for the keyboard and note preview. Cancel audition when the view
+leaves or playback starts.
+
+Pin MIDI Options to the left of the piano roll and align its header with the
+ruler. Use the same sidebar width as the native Audio Editor. Keep the selected
+note velocity draft in the slider until release. Commit one batch if the
+selection and source notes still match. Trimmed-out notes leave the selection
+and cannot receive a velocity edit. With no selection, the same slider sets
+the velocity of newly drawn notes as editor state. Use secondary note colors for pitches
+outside the selected scale, including repeated previews. Highlight the piano
+key for the held audition pitch.
+
+Expose all 128 piano keys as named buttons to VoiceOver. Use the same key
+geometry for drawing, mouse hit testing, and accessibility. Reveal the key
+vertically when VoiceOver moves focus outside the visible keys. Activation
+uses the finite audition path, at the key's absolute pitch, with Audition
+Notes enabled and the normal audition guards. Announce pitch and velocity
+for placed notes. Include clip transpose when auditioning a placed note and
+clamp that preview pitch to the MIDI range.
+
+Start held audition on primary pointer press over an existing note in Edit
+mode. Use the rendered source-pass geometry to match the pressed note. Keep
+the held preview at the same pitch during a timing move or resize, and update
+it only when a pitch move changes the effective pitch. Pointer release ends
+the held preview and performs selection without replaying the note. Keyboard
+and accessibility activation use the finite audition path. Right-clicking
+an unselected note selects it before opening the context menu. Retain a
+selected group when right-clicking one of its notes. Shift-double-click
+retains note selection behavior and does not delete the note.
+
+During a note move, use the live copy modifier to highlight the copies and
+use its state on release to decide whether to copy. Preserve their preview
+until the edit publishes. Change the selection to the new clip and note IDs
+after all copies appear in the published project. A cancelled or rejected
+edit retains the originals. Retain the released preview for moves and
+resizes through publication as well.
+
+Use the same hit zones for note hover and drag start. Each resize zone is
+six points wide or one third of the visible note width, whichever is
+smaller. Use the native open hand for the note body and the horizontal
+resize cursor for both edges. A move uses the closed hand and switches to
+the copy cursor as Option is pressed or released, including with the
+pointer held still. An edge drag keeps the resize cursor while Option
+changes. Release or cancel the active cursor with the gesture. A plain
+click on a selected note retains the group.
+
+Use the ruler's project grid for drawn note endpoints, note moves, and
+resizes. Clamp to the editable interval before looking for a grid line.
+Choose a line within six logical points in bar, beat, then subdivision
+order. Use the nearest line at the chosen priority. Shift bypasses the
+grid during preview and at release. Keep the press position for a draw
+and preserve the timing of a pitch-only move. Convert the result to
+source ticks with the clip clock, including trim, repeat phase, and
+stretch. Use one visible subdivision for the length of a click-created
+note, converted to source ticks. Select it when its edit publishes.
+
+Use the same six-point grid priority for MIDI clip moves, duplicates, and
+body trims in the Timeline and lower editor. Compare both edges of every
+moving clip at each grid priority. If no grid line is in range, consider
+the destination clip boundaries. Apply the chosen delta to the group.
+For a single MIDI trim, query the shared pattern trim bounds at drag start
+and clamp before snapping. For a group trim, snap the dragged edge once
+without applying the primary clip's source limits to the group.
+
+Give native alignment feedback when a valid snap engages or changes
+target. Time and scale targets reached together give one pulse. Shift
+clears the snap during the gesture. Leaving a target lets it pulse again
+on re-entry. Reset the feedback on release or cancellation. Apply the
+same time feedback to Finder placement previews and their final drop.
+
+In the native editor, start a drawn note's held preview on pointer press.
+Capture its pitch, velocity, and source anchor at press. Resize the draft
+until release, then submit one note edit. While drawing, use the shared MIDI
+overwrite rule to preview same-pitch trims, splits, and removals in the
+edited clip and its loop repeats. Read the saved source for each projection
+without changing it or other clips that share it. Retain the last projection
+while its release edit is pending. Show note move, resize, and copy previews
+in loop repeats as well. Move, resize, copy, paste, and velocity changes
+preserve overlaps. Draw mode can start inside an existing note. A tap uses
+the grid subdivision as the default length.
+Escape, focus loss, or blocked editing cancels the draft. Keep a released
+audition through the commit that adds its exact note ID to the original clip.
+Use the existing held-note minimum gate and release.
+Plain clicks in empty Edit space clear note selection. Shift-clicks in empty
+space retain it.

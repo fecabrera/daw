@@ -22,11 +22,13 @@ def main():
         "cli": "Headless CLI",
         "windows_package": "Windows build and package",
         "macos_package": "macOS build and package",
+        "macos_native_package": "macOS Native Preview build and package",
         "appimage_setup": "Linux package tools and sources",
         "linux_package": "Linux tarball, AppImage, and Flatpak packaging",
         "linux_package_smoke": "Ubuntu tarball and AppImage launch",
         "windows_artifact": "Windows artifact upload",
         "macos_artifact": "macOS artifact upload",
+        "macos_native_artifact": "macOS Native Preview artifact upload",
         "linux_artifact": "Linux tarball artifact upload",
         "appimage_artifact": "Linux AppImage artifact upload",
         "flatpak_smoke": "Flatpak install and launch",
@@ -54,6 +56,7 @@ def main():
     downloads = {
         'windows_artifact': 'Windows ZIP',
         'macos_artifact': 'macOS disk image',
+        'macos_native_artifact': 'macOS Native Preview disk image',
         'linux_artifact': 'Linux tarball',
         'appimage_artifact': 'Linux AppImage',
         'flatpak_artifact': 'Linux Flatpak',
@@ -62,7 +65,7 @@ def main():
         url = steps.get(step, {}).get('outputs', {}).get('artifact-url')
         if url:
             lines.extend(['', f'[Download {package} with corresponding source]({url})',
-                          'The package includes SOURCE-ACCESS.txt and SoundDesk-source.zip; macOS keeps them in SoundDesk.app/Contents/Resources.'])
+                          'The package includes SOURCE-ACCESS.txt and SoundDesk-source.zip. macOS keeps them in Contents/Resources inside the app bundle.'])
     lines.extend(["", f"Raw runner logs: `gh run view {os.environ.get('GITHUB_RUN_ID', 'RUN_ID')} --log`."])
 
     if any(step.get("outcome") == "failure" for step in steps.values()):

@@ -1,5 +1,22 @@
 # Clip settings
 
+The native macOS preview exposes Clip Options in the title bar's glass
+group and the View menu. Use `waveform.badge.gearshape` where available.
+Otherwise compose the waveform and gear from system symbols. The panel
+opens inside the Timeline frame with the shared inspector header and divider
+aligned to the Timeline ruler and track toolbar.
+It shares the audio controls with the lower editor. Opening the inspector
+hides that editor's fields and leaves its waveform available. Gain,
+Transpose, and fade fields use the native vertical readout gesture with
+one edit on release. Fade changes use one selected audio clip as the
+reference and apply relative changes to the selected audio clips.
+
+In the macOS Audio Editor, text fields and fade mode pop-up menus use the
+available width to the right of their labels. The L/R buttons retain the
+Mute/Solo dimensions. The two Invert checkboxes align at the trailing edge.
+The Clip options and Subtracks headers share their text style, padding,
+height, and bottom divider placement.
+
 Timeline Clip settings occupies a separate 250-point column immediately left of the timeline’s right toolbar. `timeline_workspace.rs` composes this rail/panel around the existing `timeline_content` canvas. The rail and panel span only the upper workspace, below the playback toolbar and above the lower workspace or the status bar. The left Effects/Chords catalog remains independent. The lower editor pane reuses its fields under the audio track’s Clip options section. The `clip_settings_panel` wrapper supplies Timeline’s title; `clip_settings_body` supplies the shared fields and empty-selection prompt without adding another header. It uses `panels::ControlPanel`, its `padded_body` helper, and `field_row` over the shared field layout. The helper owns horizontal padding and available content width. Form rows use the small-text height plus two standard toolbar padding units, with no extra body top gap or inter-row gap. Rows provide the vertical padding. Catalog rows now follow the independent [canonical list spacing](../views/dropdowns.md#catalog-panels); form baselines and row spacing do not track catalog spacing changes. The empty-selection prompt uses the same inset and row geometry. This supersedes the Library/Gallery Horizontal-only rail described in the 2026-10-14 toolbar sections. Those sections remain the record of that change.
 
 ## Visibility

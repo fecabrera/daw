@@ -1,4 +1,6 @@
 use super::*;
+use crate::settings::ColorTheme;
+use daw_theme::MAX_BYTES;
 
 struct Folder(PathBuf);
 

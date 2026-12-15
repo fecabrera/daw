@@ -1,6 +1,6 @@
 //! Storage has its own worker so slow snapshots and disks cannot stall live note release.
-use super::midi_service::{AudioTake, Inbox, Message};
-use super::recording_preview::{AudioPreviewBuilder, TakePreview};
+use super::preview::{AudioPreviewBuilder, TakePreview};
+use super::service::{AudioTake, Inbox, Message};
 use daw_core::Id;
 use daw_output::recording::{Capture, ClockPort};
 use daw_output::{MidiAction, MidiReceipt};
@@ -31,6 +31,7 @@ pub(super) enum Request {
     Snapshot(SaveSnapshot, u64, Option<PathBuf>),
     Acknowledge,
     Recover(RecoveryEntry),
+    AdoptRecovery(RecoveryEntry, Session, mpsc::SyncSender<Result<(), String>>),
     OpenSaved(RecoveryEntry),
     Discard(RecoveryEntry),
     LeaveProject(Id),
@@ -224,6 +225,9 @@ impl Writer {
                             Request::Discard(entry) => {
                                 RecoveryStore::discard(&entry).map_err(|e| e.to_string())?
                             }
+                            Request::AdoptRecovery(entry, session, reply) => {
+                                let _ = reply.send(adopt_recovery(&store, &entry, &session));
+                            }
                             Request::OpenSaved(entry) => {
                                 if let Some(folder) = &entry.original_folder {
                                     let s = Session::open_document(folder)
@@ -236,40 +240,7 @@ impl Writer {
                             Request::Recover(entry) => {
                                 let s =
                                     RecoveryStore::recover(&entry).map_err(|e| e.to_string())?;
-                                if let Some(before) = &s.recovered_take_before {
-                                    let checkpoint = store
-                                        .checkpoint(
-                                            before
-                                                .save_snapshot(None)
-                                                .map_err(|e| e.to_string())?,
-                                            entry.revision,
-                                            entry.original_folder.clone(),
-                                            None,
-                                        )
-                                        .map_err(|e| e.to_string())?;
-                                    store
-                                        .checkpoint_take(
-                                            s.save_snapshot(None).map_err(|e| e.to_string())?,
-                                            entry.revision.saturating_add(1),
-                                            entry.original_folder.clone(),
-                                            entry.applied_take.unwrap_or_else(Id::new_v4),
-                                            checkpoint.generation,
-                                        )
-                                        .map_err(|e| e.to_string())?;
-                                    daw_project::recovery::mark_recovered_pending(&store)
-                                        .map_err(|e| e.to_string())?;
-                                } else {
-                                    store
-                                        .checkpoint(
-                                            s.save_snapshot(None).map_err(|e| e.to_string())?,
-                                            entry.revision.saturating_add(1),
-                                            entry.original_folder.clone(),
-                                            entry.applied_take,
-                                        )
-                                        .map_err(|e| e.to_string())?;
-                                }
-                                RecoveryStore::discard_claimed(&entry, &s)
-                                    .map_err(|e| e.to_string())?;
+                                adopt_recovery(&store, &entry, &s)?;
                                 let _ = messages.send(Message::Recovered(s));
                             }
                             Request::Retry => {
@@ -560,6 +531,40 @@ fn finish(
     let _ = messages.send(Message::Recording(false));
     let _ = status.send(Status::Idle);
 }
+fn adopt_recovery(store: &RecoveryStore, entry: &RecoveryEntry, s: &Session) -> Result<(), String> {
+    if let Some(before) = &s.recovered_take_before {
+        let checkpoint = store
+            .checkpoint(
+                before.save_snapshot(None).map_err(|e| e.to_string())?,
+                entry.revision,
+                entry.original_folder.clone(),
+                None,
+            )
+            .map_err(|e| e.to_string())?;
+        store
+            .checkpoint_take(
+                s.save_snapshot(None).map_err(|e| e.to_string())?,
+                entry.revision.saturating_add(1),
+                entry.original_folder.clone(),
+                entry.applied_take.unwrap_or_else(Id::new_v4),
+                checkpoint.generation,
+            )
+            .map_err(|e| e.to_string())?;
+        daw_project::recovery::mark_recovered_pending(store).map_err(|e| e.to_string())?;
+    } else {
+        store
+            .checkpoint(
+                s.save_snapshot(None).map_err(|e| e.to_string())?,
+                entry.revision.saturating_add(1),
+                entry.original_folder.clone(),
+                entry.applied_take,
+            )
+            .map_err(|e| e.to_string())?;
+    }
+    RecoveryStore::discard_claimed(entry, s).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 impl Drop for Writer {
     fn drop(&mut self) {
         self.wake();

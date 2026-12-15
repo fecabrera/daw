@@ -41,6 +41,8 @@ The band's power button bypasses that band and retains its settings. Header powe
 ## Manage bands
 
 Click **+** to add a band. Right-click a band or its controls for **Enable band**/**Disable band**, checked **Solo**, and **Remove band**. There is no fixed band-count limit; more bands use more processing time. You can remove every band and use only Output Gain.
+In SoundDesk (Native Preview), you can also select a point on the Response plot
+and press Delete to remove its band.
 
 In the built-in effect, drag a band's label or unused strip space to reorder bands, as with oscillator strips. The insertion line shows the new position. Release within the band bank to apply the change. Escape, loss of focus, or release outside the bank cancels it. Drag near a lane edge to scroll. Knobs and Power keep their existing controls. Reordering retains each band's settings and modulation connections, changes the serial processing order, and supports Undo/Redo. In the standalone plugins, use the same gesture to change visual strip order. Release within the bank to save it; Escape, focus loss or an outside drop cancels. The saved presentation order changes which strip appears first. Automation IDs, slot bindings and DSP processing order stay fixed.
 

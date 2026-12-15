@@ -7,6 +7,38 @@ The bottom **Effects lane** toggle shares its open or closed state with the othe
 
 An instrument creates audio from MIDI notes. Effects change audio from an instrument layer, a track, or the project Master. Use Instrument to build a MIDI instrument, and use the Effects catalog in Timeline, Instrument or Mixer to add effects.
 
+In the native macOS app, open **Instrument** between **Timeline** and
+**Mixer**, or press Command+2. Select a MIDI track or beat subtrack. In the
+layer button group, use **All** for layer mix controls and Macros. Choose
+a numbered tab for that layer's sources and effects. Use the **LFOs** and
+**Envelopes** group for shared modulation providers. Use the Components
+sidebar or the lane's Plus menu to add a unit. Use **Choose Audio Source**
+to load an existing project source into Sampler or Granulizer.
+Drop an audio file from Finder on an existing Sampler or Granulizer to
+replace its audio. Drop it on the layer's tab, strip, or component lane to
+install Sampler on that layer.
+
+Drag an installed component by its vertical name rail to reorder it.
+Shift-click name rails to move several components together. Drop onto a
+compatible layer or modulation tab to move the selection there. Hold Option
+to copy. With the component lane focused, press Command+A to select all
+its components or Delete to remove the selection.
+
+The native unit strips follow the egui layout. Use the waveform menu and
+grouped Unison fields on each oscillator. Drag unoccupied oscillator or
+Macro strip space to reorder the strips. Double-click a Macro name in the
+footer to rename it. Its footer power button toggles that Macro. Use the
+circular Plus after the layer strips to add a layer from **All**.
+
+In Envelope and Amplitude Envelope, drag the handles in **Shape** to
+adjust the attack, decay, sustain, release, or curve strength. The plot
+and audio preview update during the drag. Release to apply one edit.
+Sampler and Granulizer show the input waveform. Drag within it to select
+the playback region. Hold Shift to bypass the grid. Click the dot on the
+right side of a component to open its modulation connections. Use each
+connection's Source and Destination menus and its signed amount knob. The
+footer power button toggles the connection.
+
 ## Project tracks
 
 ### Select tracks and subtracks
@@ -51,7 +83,14 @@ horizontal slider and Fit All Clips are available in Timeline.
 
 ## Instrument tabs
 
-**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. The footers in **All** show **L1**, **L2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The Add layer button stays visible at the right edge.
+**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. The footers in **All** show **L1**, **L2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The **Add Layer** button stays visible as the last segment of the group.
+
+On macOS, drag a numbered tab in the Instrument header to reorder its layer.
+In **All**, you can also drag a layer label or unused strip space. Shift-click
+to select several layers, then drag them together. Both rows preview the same
+order while you drag in **All**, and each new position gives haptic feedback.
+Release to apply the order, press Escape to cancel, or hold Option at release
+to copy the dragged layers.
 
 **LFOs** and **Envelopes** stay visible beside the layer tabs. In **All**, the shared Macro unit sits below Layers and starts empty. Use its Plus button to add the first Macro. Layers with Macros have their own rows below the shared unit. Drop a Macro on a numbered layer tab to add it to that layer.
 
@@ -94,7 +133,7 @@ Track shortcuts apply to the selected tracks. M toggles track mute and S toggles
 
 ### Move or copy layers
 
-Drag a selected layer tab or layer header to move the selected layers together. They keep their existing order, even if you selected them in a different order. Dragging an unselected layer moves only that layer. Hold Option on macOS or Ctrl on Windows/Linux to duplicate the group at the insertion line. The modifier held at release chooses move or copy. Escape or dropping outside the layer area cancels the drag and keeps the layer selection. Output and the two modulation lanes cannot be moved or duplicated.
+Drag a selected layer tab or layer header to move the selected layers together. They keep their existing order, even if you selected them in a different order. Dragging an unselected layer moves only that layer. Hold Option on macOS or Ctrl on Windows/Linux at release to duplicate the group at the drop position. Escape or dropping outside the layer area cancels the drag. Output and the two modulation lanes cannot be moved or duplicated.
 
 Copies keep their controls, components, effects, and modulation settings. Connections within the copied group point to the copied sources. Inputs from Output or layers outside the group keep their original sources. Existing connections outside the group also keep their original sources.
 
@@ -146,7 +185,12 @@ Folders start collapsed. Click a folder to hide or show its effects. Use Up/Down
 
 Select the destination track, beat subtrack, or Master before adding an effect. Double-click an effect to add it. Shift-click selects effects across open folders; Enter on an effect adds the selection in folder order. Drag selected effects into the lane to choose their insertion point, then release to add them. The insertion preview appears after the preceding unit’s output meter. Escape or an invalid drop cancels. Scroll when the catalog does not fit.
 
-Open a layer tab, then add effects from the Effects catalog or the Effects row’s context menu. Drag effects to set their order. Drop effects on another layer tab to append them to that layer, or drop them in the bottom Effects Lane to move them to the whole instrument. Hold Option on macOS or Ctrl on Windows/Linux to duplicate them. Selected effects transfer together. Click the bottom Effects lane to target track effects.
+Open a layer tab, then add effects from the Effects catalog or the Effects row’s context menu. Drag effects to set their order. Drop effects on another layer tab to append them to that layer, or drop them in the bottom Effects Lane to move them to the whole instrument. Shift-click effects in the same lane to select a group. Hold Option on macOS or Ctrl on Windows/Linux to copy it. Click the bottom Effects Lane to target track effects.
+
+In the native macOS app, drag any selected effect by its vertical title
+between **Layer Effects** and **Effects Lane**. The translucent group and
+the gap show the insertion position. Drop onto another layer tab to
+append the group and open that layer.
 
 ### Choose where effects process audio
 

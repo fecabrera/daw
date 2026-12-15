@@ -1,0 +1,1131 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+@main
+struct ProjectSmoke {
+    static func main() async throws {
+        try checkEffectMonitor()
+        checkDynamicsPlotOutput()
+        await checkLiveEffectResponse()
+        checkPlotDrags()
+        checkPlotBandDeletion()
+        checkEditCommands()
+        checkMIDIVelocityEdit()
+        checkMIDINoteDraw()
+        checkMIDINoteSnapping()
+        checkClipSnapPriority()
+        checkLoopBandPointer()
+        try checkMIDITrackReveal()
+        checkMIDINoteCursors()
+        checkPageFramePadding()
+        checkPianoKeys()
+        checkBeatValueEditing()
+        checkBeatScrollWindow()
+        checkBeatStepHandoff()
+        checkLowerPaneFocus()
+        checkControlDetents()
+        checkTimingReadoutMotion()
+        checkTempoDragMotion()
+        let returns = TimelineReturnBankLayout(rowCount: 5, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
+                                               masterHeight: 43, preferredHeight: 180)
+        precondition(returns.height == 180 && returns.top == 377)
+        precondition(returns.row(at: 376, scrollOffset: 70) == nil)
+        precondition(returns.row(at: 378, scrollOffset: 0) == 0)
+        precondition(returns.row(at: 378, scrollOffset: 70) == 1)
+        precondition(returns.row(at: 556, scrollOffset: 70) == 4)
+        precondition(returns.row(at: 557, scrollOffset: 70) == nil)
+        let emptyReturns = TimelineReturnBankLayout(rowCount: 0, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
+                                                    masterHeight: 0, preferredHeight: 180)
+        precondition(emptyReturns.height == 0 && emptyReturns.top == 600)
+        let clock = TimelineClock(rate: 48_000, bpm: 120, signature: .commonTime, timing: nil)
+        let clipEdge = TimelineClipSnapGeometry(clock: clock, scale: 96, sampleRate: 48_000)
+        let snappedEdge = clipEdge.edgeDelta(-1, from: 1_000, snap: true)
+        let freeEdge = clipEdge.edgeDelta(-1, from: 1_000, snap: false)
+        let stationaryEdge = clipEdge.edgeDelta(0, from: 1_000, snap: true)
+        precondition(snappedEdge.frames == -1_000 && snappedEdge.target == 0)
+        precondition(freeEdge.frames == -500 && freeEdge.target == nil)
+        precondition(stationaryEdge.frames == 0 && stationaryEdge.target == nil)
+        precondition(NSImage(systemSymbolName: "waveform", accessibilityDescription: nil) != nil &&
+                     NSImage(systemSymbolName: "gearshape.fill", accessibilityDescription: nil) != nil)
+        let firstClip = UUID(), secondClip = UUID(), otherTrackClip = UUID()
+        let previous = TimelineClipMarquee.Selection(ids: [firstClip, otherTrackClip], primary: firstClip)
+        let marquee = TimelineClipMarquee(origin: CGPoint(x: 120, y: 40), previous: previous, toggles: true)
+        let bounds = marquee.rectangle(to: CGPoint(x: 75, y: 5), in: CGRect(x: 100, y: 0, width: 80, height: 50))
+        precondition(bounds == CGRect(x: 100, y: 5, width: 20, height: 35))
+        precondition(marquee.selection(hitting: [firstClip, secondClip]) ==
+                     .init(ids: [secondClip, otherTrackClip], primary: secondClip))
+        let replacement = TimelineClipMarquee(origin: .zero, previous: previous, toggles: false)
+        precondition(replacement.selection(hitting: [secondClip]) == .init(ids: [secondClip], primary: secondClip))
+        precondition(TimelineZoom.wheelAction(dx: 20, dy: 1, precise: true, shift: false, command: false) == nil)
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: 10, precise: true, shift: false, command: false) == nil)
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: -1, precise: false, shift: false, command: false) == .panTracks(36))
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: 1, precise: false, shift: true, command: false) == .panTime(-36))
+        precondition(TimelineZoom.wheelAction(dx: -10, dy: 0, precise: true, shift: true, command: false) == .panTime(10))
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: 1, precise: false, shift: false, command: true) == .time(exp2(0.15)))
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: -1, precise: false, shift: true, command: true) == .tracks(exp2(-0.15)))
+        precondition(TimelineZoom.wheelAction(dx: 0, dy: 0, precise: false, shift: true, command: true) == nil)
+        precondition(TimelineZoom.pinchAction(magnification: 0.25, shift: false) == .time(1.25))
+        precondition(TimelineZoom.pinchAction(magnification: -0.25, shift: false) == .time(0.75))
+        precondition(TimelineZoom.pinchAction(magnification: 0.25, shift: true) == .tracks(1.25))
+        precondition(TimelineZoom.pinchAction(magnification: -0.25, shift: true) == .tracks(0.75))
+        precondition(TimelineZoom.pinchAction(magnification: 0, shift: false) == nil)
+        precondition(TimelineZoom.pinchAction(magnification: -1, shift: true) == nil)
+        precondition(TimelineZoom.trackHeightAtPointer(1.85) == 2)
+        precondition(TimelineZoom.trackHeightAtPointer(2.15) == 2)
+        precondition(TimelineZoom.trackHeightAtPointer(1.84) == 1.84)
+        precondition(TimelineZoom.trackHeightAtPointer(2.16) == 2.16)
+        precondition(TimelineZoom.trackHeightRange == 1...4)
+        precondition([1.0, 2, 3, 4].map(TimelineZoom.trackRowHeight(at:)) == [42, 70, 98, 126])
+        precondition(TimelineZoom.trackHeightAtPointer(3.85) == 4)
+        var snap = TimelineSnapFeedback<Int>()
+        precondition(snap.reached(1))
+        precondition(!snap.reached(1))
+        precondition(snap.reached(2))
+        precondition(!snap.reached(nil))
+        precondition(snap.reached(2))
+        snap.reset(to: 3)
+        precondition(!snap.reached(3))
+        snap.reset()
+        precondition(snap.reached(3))
+        let bandLayout = TimelineEffectStripDragLayout(widths: [86, 86, 86, 86], gap: 4)
+        precondition(bandLayout.target(source: 1, translation: 44) == 1)
+        precondition(bandLayout.target(source: 1, translation: 45) == 2)
+        precondition(bandLayout.target(source: 1, translation: -45) == 0)
+        let drag = TimelineEffectStripDragPreview(source: 1, target: 3, translation: 160)
+        precondition((0..<4).map { drag.offset(for: $0, layout: bandLayout) } == [0, 160, -90, -90])
+        let cancelled = TimelineEffectStripDragPreview(source: 1, target: nil, translation: 160)
+        precondition(cancelled.offset(for: 3, layout: bandLayout) == 0)
+        let layerIDs = (0..<5).map { _ in UUID() }
+        let layers = TimelineEffectStripDragScope(pressed: 3, ids: layerIDs, selection: [layerIDs[1], layerIDs[3]],
+                                                  stripWidth: 86, gap: 4)
+        precondition(layers.movingRows == [1, 3] && layers.remainingRows == [0, 2, 4])
+        precondition(layers.layout.widths == [86, 86, 176, 86] && layers.source == 2)
+        precondition(layers.offset(forMovingRow: 3, translation: 20) == 20)
+        precondition(layers.offset(forMovingRow: 1, translation: 20) == 110)
+        precondition(layers.offset(forStationaryRow: 2, target: 3) == -90)
+        precondition(layers.offset(forStationaryRow: 4, target: nil) == 0)
+        precondition(layers.changesOrder(at: layers.source))
+        let unselected = TimelineEffectStripDragScope(pressed: 2, ids: layerIDs, selection: [layerIDs[1], layerIDs[3]],
+                                                      stripWidth: 86, gap: 4)
+        precondition(unselected.movingRows == [2] && !unselected.changesOrder(at: unselected.source))
+        let tabs = TimelineEffectStripDragScope(pressed: 0, ids: layerIDs, selection: [layerIDs[0], layerIDs[2]],
+                                                stripWidth: 34, gap: 1)
+        let end = tabs.remainingRows.count
+        precondition(tabs.layout.target(source: tabs.source, translation: 3 * 35) == end)
+        let snapped = tabs.layout.snappedOffset(from: tabs.source, to: end)
+        precondition(tabs.offset(forMovingRow: 0, translation: snapped) == 105)
+        precondition(tabs.offset(forMovingRow: 2, translation: snapped) == 70)
+        precondition(tabs.offset(forStationaryRow: 4, target: end) == -70)
+        let mirroredStrips = tabs.snappedPreview(at: end, stripWidth: 86, gap: 4)
+        precondition(!mirroredStrips.held && mirroredStrips.target == end)
+        precondition(mirroredStrips.scope?.offset(forMovingRow: 0, translation: mirroredStrips.translation) == 270)
+        precondition(mirroredStrips.scope?.offset(forMovingRow: 2, translation: mirroredStrips.translation) == 180)
+        precondition(mirroredStrips.scope?.offset(forStationaryRow: 4, target: end) == -180)
+        let mirroredTabs = layers.snappedPreview(at: 0, stripWidth: 34, gap: 1)
+        precondition(!mirroredTabs.held && mirroredTabs.target == 0 && mirroredTabs.translation == -70)
+        precondition(mirroredTabs.scope?.offset(forMovingRow: 1, translation: mirroredTabs.translation) == -35)
+        precondition(mirroredTabs.scope?.offset(forStationaryRow: 2, target: 0) == 35)
+        let connectionLayout = TimelineEffectStripDragLayout(widths: [118, 566, 118], gap: 4)
+        precondition(connectionLayout.target(source: 1, translation: -61) == 0)
+        precondition(connectionLayout.target(source: 1, translation: 61) == 2)
+        let movedConnection = TimelineEffectStripDragPreview(source: 1, target: 2,
+            translation: connectionLayout.snappedOffset(from: 1, to: 2), held: false)
+        precondition((0..<3).map { movedConnection.offset(for: $0, layout: connectionLayout) } == [0, 122, -570])
+        let effectLayout = TimelineEffectStripDragLayout(widths: [248, 42, 580], gap: 0)
+        let effectIDs = Array(layerIDs.prefix(3))
+        let effectGroup = TimelineEffectStripDragScope(pressed: 2, ids: effectIDs, selection: [effectIDs[2], effectIDs[0]],
+                                                       layout: effectLayout)
+        precondition(effectGroup.movingRows == [0, 2] && effectGroup.remainingRows == [1] && effectGroup.layout.widths == [42, 828])
+        precondition(effectGroup.offsetInMovingGroup(of: 2) == 248 && effectGroup.offset(forMovingRow: 2, translation: 0) == 0)
+        let groupSnap = effectGroup.layout.snappedOffset(from: effectGroup.source, to: 0)
+        precondition(effectGroup.changesOrder(at: 0) && effectGroup.offset(forMovingRow: 2, translation: groupSnap) == -42)
+        precondition(effectGroup.offset(forStationaryRow: 1, target: 0) == 580)
+        let allEffects = TimelineEffectStripDragScope(pressed: 1, ids: effectIDs, selection: Set(effectIDs), layout: effectLayout)
+        precondition(allEffects.offsetInMovingGroup(of: 1) == 248 && !allEffects.changesOrder(at: 0))
+        let catalogOrder = ["Drive", "Bitcrusher", "Saturator"]
+        precondition(TimelineCatalogLibrary.dragSelection(from: "Saturator", selected: ["Bitcrusher"], visible: catalogOrder) == ["Saturator"])
+        precondition(TimelineCatalogLibrary.dragSelection(from: "Saturator", selected: ["Saturator", "Drive"], visible: catalogOrder) == ["Drive", "Saturator"])
+        precondition(TimelineCatalogLibrary.dragSelection(from: "Limiter", selected: ["Bitcrusher"], visible: catalogOrder).isEmpty)
+        let layoutWithGhost = TimelineEffectStripDragLayout(widths: [248, 100, 42, 580], gap: 0)
+        for leading in [-10, 123, 125, 268, 270, 579, 581, 1_000] as [CGFloat] {
+            precondition(effectLayout.insertionIndex(at: leading)
+                == layoutWithGhost.target(source: 1, translation: leading - 248))
+        }
+        precondition(effectLayout.insertionIndex(at: 124) == 1 && effectLayout.insertionIndex(at: 269) == 2)
+        precondition((0...3).map(effectLayout.insertionOffset(at:)) == [0, 248, 290, 870])
+        let emptyChain = TimelineEffectStripDragLayout(widths: [], gap: 0)
+        precondition(emptyChain.insertionIndex(at: 50) == 0 && emptyChain.insertionOffset(at: 0) == 0)
+        let titleRail = CGRect(x: 0, y: 24, width: 26, height: 194)
+        precondition(effectLayout.strip(at: CGPoint(x: 258, y: 40), handle: titleRail) == 1)
+        precondition(effectLayout.strip(at: CGPoint(x: 258, y: 12), handle: titleRail) == nil)
+        precondition(effectLayout.strip(at: CGPoint(x: 278, y: 40), handle: titleRail) == nil)
+        precondition(effectLayout.strip(at: CGPoint(x: 340, y: 40), handle: titleRail) == nil)
+        precondition(effectLayout.target(source: 1, translation: 289) == 1)
+        precondition(effectLayout.target(source: 1, translation: 290) == 2)
+        let movedEffect = TimelineEffectStripDragPreview(source: 1, target: 2,
+            translation: effectLayout.snappedOffset(from: 1, to: 2), held: false)
+        precondition((0..<3).map { movedEffect.offset(for: $0, layout: effectLayout) } == [0, 580, -42])
+        precondition(TimelineZoom.offset(
+            from: 200, at: 100, oldScale: 100, newScale: 200, duration: 12, viewport: 500
+        ) == 500)
+        precondition(TimelineZoom.offset(
+            from: 200, at: 100, oldScale: 100, newScale: 20, duration: 12, viewport: 500
+        ) == 0)
+        checkPlayheadFollow()
+        checkEffectKnobReadouts()
+        let url = URL(filePath: CommandLine.arguments[1])
+        let demo = try await TimelineProject.load(url)
+        precondition(demo.projectId == UUID(uuidString: "c385f2b7-f340-5cd0-9c7f-e732eb051ed7"))
+        precondition(demo.tracks.count == 4 && demo.lastFrame == 576_000)
+        checkTrackMovePreview(demo)
+        precondition(demo.transport.playheadFrame == 288_256)
+        precondition(demo.transport.loop?.enabled == false && demo.transport.loop?.endFrame == 576_000)
+        precondition(demo.seconds(demo.lastFrame) == 12 && demo.clock.initialBeatSeconds == 0.5)
+        let demoPosition = demo.clock.position(at: demo.transport.playheadFrame)
+        precondition(demoPosition.bar == 4 && demoPosition.beat == 1)
+        precondition(demo.visibleRows(collapsed: [])[0].mix.pan == -0.1)
+        precondition(demo.clock.boundedFrame(13_000, within: 0...60_000, scale: 70, snap: true) == 12_000)
+        precondition(demo.clock.boundedFrame(13_000, within: 0...60_000, scale: 70, snap: false) == 13_000)
+        precondition(demo.clock.boundedFrame(61_000, within: 0...60_001, scale: 70, snap: true) == 60_001)
+        precondition(demo.clock.nearestGridFrame(to: 13_000, within: 0...60_000, scale: 20) == 24_000)
+        precondition(demo.clock.nearestGridFrame(to: 13_000, within: 12_001...23_999, scale: 70) == nil)
+        precondition(demo.clock.nearestGridFrame(to: 13_000, within: 12_001...60_000, scale: 70) == 24_000)
+
+        let reopened = try await TimelineProject.load(url)
+        precondition(reopened.tracks.map(\.id) == demo.tracks.map(\.id))
+
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let fixture = folder.appending(path: "project.json")
+        let data = try Data(contentsOf: url)
+        var manifest = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        manifest["timing"] = [
+            "tempos": [["start_frame": 0, "bpm": 120], ["start_frame": 48_000, "bpm": 60]],
+            "signatures": [
+                ["start_frame": 0, "signature": ["numerator": 4, "denominator": 4]],
+                ["start_frame": 192_000, "signature": ["numerator": 7, "denominator": 8]]
+            ]
+        ]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: fixture)
+        let mapped = try await TimelineProject.load(fixture)
+        precondition(mapped.clock.nearestGridFrame(to: 143_800, within: 0...240_000, scale: 70) == 144_000)
+        precondition(mapped.clock.nearestGridFrame(to: 191_800, within: 0...240_000, scale: 70) == 192_000)
+        precondition(mapped.clock.snappedGridFrame(191_800, within: 0...240_000, scale: 70, bypass: false).frame == 192_000)
+        precondition(mapped.clock.timing(at: 47_999).bpm == 120)
+        precondition(mapped.clock.timing(at: 48_000).bpm == 60)
+        precondition(mapped.clock.shifted(36_000, by: 1, bars: false) == 72_000)
+        precondition(mapped.clock.shifted(36_000, by: -2, bars: false) == 0)
+        precondition(mapped.clock.timingAnchor(at: 60_000, isTempo: true) == 48_000)
+        precondition(mapped.clock.timing(at: 191_999).signature.numerator == 4)
+        let changedMeter = mapped.clock.timing(at: 192_000).signature
+        precondition(changedMeter.numerator == 7 && changedMeter.denominator == 8)
+        typealias BeatResolution = TimelineProject.Asset.BeatPattern.Resolution
+        precondition(BeatResolution.allCases.map { $0.label(in: .commonTime) } == ["1/4", "1/8", "1/16", "1/32"])
+        precondition(BeatResolution.allCases.map { $0.label(in: changedMeter) } == ["2/7", "1/7", "1/14", "1/28"])
+        precondition(!changedMeter.hasBeatBoundary(at: 240) && changedMeter.hasBeatBoundary(at: 480))
+        precondition(!TimelineProject.Signature.commonTime.hasBeatBoundary(at: 480))
+        let duration = TimelineClipDuration(frames: 85_000, sampleRate: 48_000, bpm: 120, signature: changedMeter)
+        precondition(duration.text(bars: true) == "0001" && duration.text(bars: false) == "00")
+        precondition(duration.shifted(by: 1, bars: true, within: 1...200_000).frames == 169_000)
+        precondition(duration.shifted(by: 1, bars: false, within: 1...200_000).frames == 97_000)
+        precondition(duration.shifted(by: -8, bars: true, within: 1...200_000).frames == 1)
+        precondition(duration.shifted(by: 1, bars: true, within: 1...90_000).frames == 90_000)
+        precondition(duration.shifted(by: 0.1, bars: false, within: 1...200_000) == duration)
+        let fractional = TimelineClipDuration(frames: 16_552, sampleRate: 48_000, bpm: 174, signature: .commonTime)
+        precondition(fractional.text(bars: false) == "01")
+        precondition(fractional.shifted(by: 1, bars: false, within: 1...200_000).frames == 33_104)
+        let meterStart = mapped.clock.position(at: 192_000)
+        precondition(meterStart.bar == 3 && meterStart.beat == 1)
+        let followingBeat = mapped.clock.position(at: 216_000)
+        precondition(followingBeat.bar == 3 && followingBeat.beat == 2)
+        precondition(mapped.clock.frame(from: 0, referenceOffset: 72_000) == 96_000)
+        precondition(demo.clock.ticks(scale: 70, offset: 0, width: 140).first { $0.x > 0 }?.x == 17.5)
+        precondition(demo.clock.ticks(scale: 70, offset: 0, width: 140).compactMap(\.label) == ["1", "2"])
+        precondition(demo.clock.ticks(scale: 200, offset: 0, width: 200).compactMap(\.label) == ["1.1", "1.2", "1.3"])
+        let barTwo = mapped.clock.ticks(scale: 70, offset: 0, width: 350).first { $0.label == "2" }
+        precondition(abs((barTwo?.x ?? 0) - 210) < 0.01)
+        precondition(demo.clock.ticks(scale: 70, offset: 105, width: 70).first { $0.label == "2" }?.x == 35)
+
+        let groupID = UUID()
+        let beatID = UUID()
+        let nestedID = UUID()
+        let childID = UUID()
+        let subtrackID = UUID()
+        let group: [String: Any] = ["id": groupID.uuidString, "name": "Group", "kind": "group", "clips": []]
+        let nested: [String: Any] = [
+            "id": nestedID.uuidString, "name": "Nested group", "kind": "group", "clips": [],
+            "group_id": groupID.uuidString
+        ]
+        let beat: [String: Any] = [
+            "id": beatID.uuidString, "name": "Beat", "kind": "beat", "clips": [],
+            "color": ["r": 255, "g": 238, "b": 88],
+            "group_id": nestedID.uuidString, "group_collapsed": true,
+            "beat": ["subtracks": [["id": subtrackID.uuidString, "name": "Kick", "muted": true, "soloed": false,
+                                   "instrument": ["main": ["gain_db": -3, "pan": 0.2]]]]]
+        ]
+        let child: [String: Any] = [
+            "id": childID.uuidString, "name": "MIDI", "kind": "midi", "clips": [], "group_id": groupID.uuidString
+        ]
+        manifest["tracks"] = [group, nested, beat, child]
+        try JSONSerialization.data(withJSONObject: manifest).write(to: fixture)
+        let grouped = try await TimelineProject.load(fixture)
+        let savedCollapse = Set(grouped.tracks.filter { $0.groupCollapsed == true }.map(\.id))
+        precondition(grouped.visibleRows(collapsed: savedCollapse).map(\.name) == ["Group", "Nested group", "Beat", "MIDI"])
+        precondition(grouped.visibleRows(collapsed: [groupID]).map(\.name) == ["Group"])
+        precondition(grouped.visibleRows(collapsed: [nestedID]).map(\.name) == ["Group", "Nested group", "MIDI"])
+        let expanded = grouped.visibleRows(collapsed: [])
+        precondition(expanded.map(\.depth) == [0, 1, 2, 3, 1])
+        precondition(expanded[3].name == "Kick" && expanded[3].muted && expanded[3].clips.isEmpty)
+        precondition(expanded[3].mix.gainDb == -3 && expanded[3].mix.pan == 0.2)
+        precondition(expanded[3].color?.r == 255 && expanded[3].ancestorColors.last?.g == 238)
+        var mixerTracks = grouped.tracks
+        var secondSubtrack = mixerTracks[2].beat!.subtracks[0]
+        secondSubtrack.id = UUID()
+        mixerTracks[2].beat!.subtracks.append(secondSubtrack)
+        mixerTracks.append(demo.tracks[3])
+        let mixerRows = grouped.visibleRows(collapsed: [], in: mixerTracks)
+        let groupOrder = TimelineMixerTrackOrder(at: 0, in: mixerRows, selected: [])!
+        precondition(groupOrder.movingRows == Array(0..<6) && groupOrder.remainingRows == [6])
+        let groupScope = TimelineEffectStripDragScope(order: groupOrder, stripWidth: 120)
+        precondition(groupScope.layout.target(source: groupOrder.source, translation: 59) == 0)
+        precondition(groupScope.layout.target(source: groupOrder.source, translation: 60) == 1)
+        precondition(groupScope.offset(forStationaryRow: 6, target: 1) == -720)
+
+        let mixedSelection = Set([1, 2, 6].map { mixerRows[$0].id })
+        let batch = TimelineMixerTrackOrder(at: 6, in: mixerRows, selected: mixedSelection)!
+        precondition(batch.selection == [mixerRows[1].id, mixerRows[6].id])
+        precondition(batch.movingBranches == [1..<5, 6..<7])
+        precondition(batch.movingRows == [1, 2, 3, 4, 6] && batch.remainingRows == [0, 5])
+        let batchScope = TimelineEffectStripDragScope(order: batch, stripWidth: 120)
+        precondition(batchScope.movingOrigin + 4 * 120 == 6 * 120) // The grabbed strip starts under the pointer.
+        precondition(batchScope.offset(forStationaryRow: 0, target: 0) == 600)
+        precondition(batchScope.offset(forStationaryRow: 5, target: 0) == 120)
+        precondition(batch.changesOrder(at: batch.source))
+
+        let subtrackOrder = TimelineMixerTrackOrder(at: 3, in: mixerRows, selected: mixedSelection)!
+        precondition(subtrackOrder.movingRows == [3] && subtrackOrder.remainingRows == [4])
+        precondition(subtrackOrder.firstRow == 3 && !subtrackOrder.containsMovingRow(2))
+
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let midi = try decoder.decode(TimelineProject.Asset.MIDI.self, from: Data("""
+            {"notes":[{"id":"\(UUID())","start_tick":480,"length_ticks":960,"pitch":60,"velocity":100}]}
+            """.utf8))
+        let midiClip = try decoder.decode(TimelineProject.Clip.self, from: Data("""
+            {"id":"\(UUID())","asset_id":"\(UUID())","name":"MIDI","start_frame":0,"length_frames":144000,
+             "source_offset_frame":24000,"stretch":{"source_frames":1,"output_frames":2},
+             "repeat":{"length_frames":48000,"phase_frame":12000}}
+            """.utf8))
+        let midiMarks = TimelinePattern(midi: midi).marks(
+            clip: midiClip, clock: demo.clock, visible: 32_000..<92_000, framesPerPoint: 48_000 / 70
+        )
+        precondition(midiClip.firstCycleFrames == 36_000)
+        let midiTime = TimelinePatternTime(clip: midiClip, clock: clock)
+        let editable = [600, 660, 1_420, 1_440].map { tick in
+            TimelineProject.Asset.MIDI.Note(id: UUID(), startTick: UInt32(tick),
+                                           lengthTicks: 120, pitch: 60, velocity: 100)
+        }
+        precondition(midiTime.editableNotes(editable).map(\.startTick) == [660, 1_420])
+        checkEditorMarquee(clip: midiClip)
+        let shortBeatLoop = try decoder.decode(TimelineProject.Clip.self, from: Data("""
+            {"id":"\(UUID())","asset_id":"\(UUID())","name":"Beat","start_frame":0,"length_frames":576000,
+             "source_offset_frame":0,"repeat":{"length_frames":288000,"phase_frame":0}}
+            """.utf8))
+        let slowClock = TimelineClock(rate: 48_000, bpm: 80, signature: .commonTime, timing: nil)
+        let beatGrid = TimelineBeatEditorGrid(clip: shortBeatLoop, clock: slowClock, stepTicks: 960, count: 12)
+        let beatCells = beatGrid.cells(visible: 0..<beatGrid.length, scale: 0.1)
+        precondition(beatGrid.length == 4 * 3840 && beatGrid.frame(at: 2 * 3840) == 288_000)
+        precondition(beatCells.count == 16 && beatCells.filter(\.ghost).count == 8)
+        precondition(beatCells[8].tick == 0 && beatCells[8].span.lowerBound == 2 * 3840)
+        let trimmedBeat = try decoder.decode(TimelineProject.Clip.self, from: Data("""
+            {"id":"\(UUID())","asset_id":"\(UUID())","name":"Trimmed beat","start_frame":0,"length_frames":54000,
+             "source_offset_frame":27000,"stretch":{"source_frames":1,"output_frames":2}}
+            """.utf8))
+        let trimmedGrid = TimelineBeatEditorGrid(clip: trimmedBeat, clock: slowClock, stepTicks: 480, count: 12)
+        let trimmedCells = trimmedGrid.cells(visible: 0..<trimmedGrid.length, scale: 1)
+        precondition(trimmedGrid.length == 720)
+        precondition(trimmedCells.map(\.tick) == [0, 480, 960])
+        precondition(trimmedCells.map(\.span) == [0..<120, 120..<600, 600..<720])
+        let phasedBeat = try decoder.decode(TimelineProject.Clip.self, from: Data("""
+            {"id":"\(UUID())","asset_id":"\(UUID())","name":"Phased beat","start_frame":0,"length_frames":126000,
+             "source_offset_frame":9000,"repeat":{"length_frames":72000,"phase_frame":18000}}
+            """.utf8))
+        let phasedGrid = TimelineBeatEditorGrid(clip: phasedBeat, clock: slowClock, stepTicks: 240, count: 16)
+        let phasedCells = phasedGrid.cells(visible: 0..<phasedGrid.length, scale: 1)
+        precondition(phasedCells.prefix(6).allSatisfy(\.ghost))
+        precondition(phasedCells.filter { !$0.ghost }.map(\.tick) == Array(stride(from: 240, through: 1920, by: 240)))
+        let gap = TimelineMIDIGapDraw(frame: 72_000, clips: [trimmedBeat], clock: slowClock,
+                                     scale: 192, bypass: true, pitch: 64)
+        let backwards = gap?.preview(endingAt: 0, scale: 192, bypass: true)
+        precondition(backwards?.start == trimmedBeat.endFrame && backwards?.end == 72_000 &&
+                     backwards?.note.startTick == 0 && backwards?.note.pitch == 64)
+        var nextClip = midiClip
+        nextClip.startFrame = 81_000
+        let boundedGap = TimelineMIDIGapDraw(frame: 72_000, clips: [trimmedBeat, nextClip], clock: slowClock,
+                                            scale: 192, bypass: true, pitch: 60)
+        precondition(boundedGap?.preview(endingAt: 96_000, scale: 192, bypass: true)?.end == nextClip.startFrame)
+        precondition(TimelineMIDIGapDraw(frame: 81_000, clips: [nextClip], clock: slowClock,
+                                        scale: 192, bypass: true, pitch: 60) == nil)
+        precondition(midiMarks.map(\.startFrame) == [0, 36_000, 84_000])
+        precondition(midiMarks.map(\.endFrame) == [36_000, 84_000, 132_000])
+        let retimed = TimelinePattern(midi: midi).marks(
+            clip: midiClip, clock: mapped.clock, visible: 0..<144_000, framesPerPoint: 48_000 / 70
+        )
+        precondition(retimed[1].endFrame == 120_000)
+        precondition(demo.clock.repeatBoundaries(for: midiClip, pattern: false,
+                                                 visible: 32_000..<100_000, framesPerPoint: 48_000 / 70)
+                     == [36_000, 84_000])
+        precondition(mapped.clock.repeatBoundaries(for: midiClip, pattern: true,
+                                                   visible: 0..<144_000, framesPerPoint: 48_000 / 70)
+                     == [36_000, 120_000])
+        precondition(demo.clock.repeatBoundaries(for: midiClip, pattern: true,
+                                                 visible: 32_000..<100_000, framesPerPoint: 48_000).isEmpty)
+        let snare = UUID()
+        let beatPattern = try decoder.decode(TimelineProject.Asset.BeatPattern.Pattern.self, from: Data("""
+            {"bars":1,"resolution":"sixteenth","steps":[
+               {"start_tick":0,"subtrack_id":"\(subtrackID)","velocity":100},
+               {"start_tick":120,"subtrack_id":"\(subtrackID)","velocity":100},
+               {"start_tick":240,"subtrack_id":"\(snare)","velocity":100},
+               {"start_tick":480,"subtrack_id":"\(UUID())","velocity":100}]}
+            """.utf8))
+        let beatMarks = TimelinePattern(beat: beatPattern, rows: [subtrackID, snare]).marks(
+            clip: demo.tracks[0].clips[0], clock: demo.clock, visible: 0..<48_000, framesPerPoint: 48_000 / 70
+        )
+        precondition(beatMarks.map(\.startFrame) == [0, 6_000])
+        precondition(beatMarks.map(\.endFrame) == [6_000, 12_000])
+        precondition(beatMarks[0].rowFraction < beatMarks[1].rowFraction)
+
+        manifest["sample_rate_hz"] = 0
+        try JSONSerialization.data(withJSONObject: manifest).write(to: fixture)
+        do {
+            _ = try await TimelineProject.load(fixture)
+            preconditionFailure("Accepted a project with a zero sample rate")
+        } catch CocoaError.fileReadCorruptFile {
+            print("Timeline project smoke checks passed.")
+        }
+    }
+
+    private static func checkMIDIVelocityEdit() {
+        let first = TimelineProject.Asset.MIDI.Note(id: UUID(), startTick: 240, lengthTicks: 120,
+                                                   pitch: 61, velocity: 30)
+        let second = TimelineProject.Asset.MIDI.Note(id: UUID(), startTick: 720, lengthTicks: 240,
+                                                    pitch: 67, velocity: 110)
+        let clips = [UUID(), UUID()]
+        guard let adjustment = TimelineClipPlacement.MIDIVelocityEdit([
+            .init(clip: clips[0], notes: [first]), .init(clip: clips[1], notes: [second])
+        ]) else { preconditionFailure("Missing MIDI velocity selection") }
+        precondition(adjustment.reference == 30 && adjustment.range == 1...47)
+        precondition(adjustment.changes(to: 30).isEmpty)
+        let increased = adjustment.changes(to: 127)
+        precondition(increased.map(\.clip) == clips && increased.allSatisfy { $0.remove.isEmpty })
+        precondition(increased[0].notes == [.init(id: first.id, startTick: 240, lengthTicks: 120,
+                                                  pitch: 61, velocity: 47)])
+        precondition(increased[1].notes == [.init(id: second.id, startTick: 720, lengthTicks: 240,
+                                                  pitch: 67, velocity: 127)])
+        precondition(adjustment.changes(to: 1).flatMap(\.notes).map(\.velocity) == [1, 81])
+    }
+
+    private static func checkMIDINoteDraw() {
+        guard let draw = TimelineMIDINoteDraw(bounds: 40..<130, anchorTick: 100, subdivision: 60,
+                                             pitch: 61, velocity: 82) else {
+            preconditionFailure("The editable clip contains a valid draw position")
+        }
+        let press = draw.note(endingAt: nil)
+        let right = draw.note(endingAt: 200)
+        let left = draw.note(endingAt: 1)
+        precondition(press.startTick == 100 && press.lengthTicks == 30)
+        precondition(right == press)
+        precondition(left.id == press.id && left.pitch == 61 && left.velocity == 82)
+        precondition(left.startTick == 40 && left.lengthTicks == 60)
+        precondition(draw.note(endingAt: 100).lengthTicks == 1)
+        precondition(TimelineMIDINoteDraw(bounds: 20..<20, anchorTick: 20, subdivision: 60,
+                                         pitch: 61, velocity: 82) == nil)
+    }
+
+    private static func checkMIDINoteSnapping() {
+        let clock = TimelineClock()
+        let bounds: ClosedRange<Double> = 0...120_000
+        let scale = 160.0
+        // Subdivisions are ten points apart here. A bar or beat wins even when farther away.
+        precondition(clock.snappedGridFrame(94_350, within: bounds, scale: scale, bypass: false).frame == 96_000)
+        precondition(clock.snappedGridFrame(22_350, within: bounds, scale: scale, bypass: false).frame == 24_000)
+        precondition(clock.snappedGridFrame(30_400, within: bounds, scale: scale, bypass: false).frame == 30_000)
+        precondition(clock.snappedGridFrame(31_500, within: bounds, scale: scale, bypass: false).frame == 30_000)
+        precondition(clock.snappedGridFrame(94_200, within: bounds, scale: scale, bypass: false).frame == 96_000)
+        precondition(clock.snappedGridFrame(94_199, within: bounds, scale: scale, bypass: false).frame == 93_000)
+        precondition(clock.snappedGridFrame(25_500, within: bounds, scale: 224, bypass: false).frame == 25_500)
+        precondition(clock.snappedGridFrame(94_350, within: bounds, scale: scale, bypass: true).frame == 94_350)
+        precondition(clock.snappedGridFrame(94_100, within: 94_200...120_000, scale: scale, bypass: false).frame == 94_200)
+        precondition(clock.snappedGridFrame(94_200, within: 94_200...120_000, scale: scale, bypass: false).frame == 96_000)
+        precondition(clock.snappedGridFrame(94_350, within: 93_000...95_999, scale: scale, bypass: false).frame == 93_000)
+
+        let clip = TimelineProject.Clip(id: UUID(), assetId: UUID(), name: "Stretched repeat", startFrame: 3_000,
+            lengthFrames: 200_000, sourceOffsetFrame: 12_000, stretch: .init(sourceFrames: 60_000, outputFrames: 120_000),
+            repeat: .init(lengthFrames: 120_000, phaseFrame: 6_000), color: nil, muted: nil, reversed: nil,
+            gainDb: nil, fades: nil)
+        let time = TimelinePatternTime(clip: clip, clock: clock)
+        precondition(time.firstSpan == 3_000...117_000)
+        precondition(time.snappedNoteTick(at: 94_350, within: 360...2_640, scale: scale, bypass: false).tick == 2_220)
+        precondition(time.snappedNoteTick(at: 94_350, within: 360...2_640, scale: scale, bypass: true).tick == 2_187)
+        precondition(time.snappedNoteTick(at: 94_350, within: 360...2_219, scale: scale, bypass: false).tick == 2_160)
+        precondition(time.visibleSubdivisionTicks(at: 2_220, scale: scale) == 60)
+        precondition(time.visibleSubdivisionTicks(at: 2_220, scale: scale / 2) == 120)
+    }
+
+    private static func checkClipSnapPriority() {
+        let clock = TimelineClock()
+        let geometry = TimelineClipSnapGeometry(clock: clock, scale: 160, sampleRate: 48_000)
+        let clip = TimelineProject.Clip(id: UUID(), assetId: UUID(), name: "MIDI pattern", startFrame: 24_000,
+            lengthFrames: 21_000, sourceOffsetFrame: nil, stretch: nil, repeat: nil, color: nil,
+            muted: nil, reversed: nil, gainDb: nil, fades: nil)
+        let track = UUID()
+        let sources = [TimelineClipPlacement.MoveSource(clip: clip, track: track, neighbors: [clip])]
+        let points = 70_350.0 / 300
+        let move = TimelineClipPlacement.moveWithinTracks(sources, translation: points, geometry: geometry,
+                                                         free: false, copy: false)
+        let copy = TimelineClipPlacement.moveWithinTracks(sources, translation: points, geometry: geometry,
+                                                         free: false, copy: true)
+        let free = TimelineClipPlacement.moveWithinTracks(sources, translation: points, geometry: geometry,
+                                                         free: true, copy: false)
+        precondition(move.placement?.clips.first?.frame == 96_000 && move.snap?.frame == 96_000)
+        precondition(copy.placement?.clips.first?.frame == 96_000 && copy.snap?.frame == 96_000)
+        precondition(copy.placement?.clips.first?.id == sources[0].copyID)
+        precondition(free.placement?.clips.first?.frame == 94_350 && free.snap == nil)
+        let group = geometry.delta(70_350, minimum: -24_000, maximum: 120_000,
+            edges: [(frames: [24_000, 45_000], anchors: [94_350]), (frames: [32_000, 32_600], anchors: [])])
+        precondition(group?.delta == 72_000 && group?.frame == 96_000)
+        let boundaryGeometry = TimelineClipSnapGeometry(clock: clock, scale: 224, sampleRate: 48_000)
+        let boundary = boundaryGeometry.delta(0, minimum: -10_000, maximum: 10_000,
+                                               edges: [(frames: [25_500], anchors: [25_550])])
+        precondition(boundary?.delta == 50 && boundary?.frame == 25_550)
+
+        let position = 94_350.0 / 300
+        let created = geometry.patternStart(at: position, clips: [clip], snapClips: [clip], free: false)
+        let unsnapped = geometry.patternStart(at: position, clips: [clip], snapClips: [clip], free: true)
+        precondition(created?.frame == 96_000 && created?.target == 96_000)
+        precondition(unsnapped?.frame == 94_350 && unsnapped?.target == nil)
+        precondition(geometry.patternStart(at: 25_000 / 300, clips: [clip], snapClips: [clip], free: false) == nil)
+        var adjacent = clip
+        adjacent.startFrame = 25_550
+        let anchor = boundaryGeometry.patternStart(at: 25_500.0 * 224 / 48_000,
+                                                   clips: [], snapClips: [adjacent], free: false)
+        precondition(anchor?.frame == 25_550 && anchor?.target == 25_550)
+
+        let trim = geometry.edgeDelta(-85.5, from: 120_000, snap: true, limits: 90_000...130_000)
+        let bypass = geometry.edgeDelta(-85.5, from: 120_000, snap: false, limits: 90_000...130_000)
+        let clamped = geometry.edgeDelta(-85.5, from: 120_000, snap: true, limits: 95_000...130_000)
+        precondition(trim.frames == -24_000 && trim.target == 96_000)
+        precondition(bypass.frames == -25_650 && bypass.target == nil)
+        precondition(clamped.frames == -25_000 && clamped.target == nil)
+
+        let repeated = TimelineProject.Clip(id: UUID(), assetId: clip.assetId, name: clip.name, startFrame: 3_000,
+            lengthFrames: 43_000, sourceOffsetFrame: nil, stretch: nil, repeat: .init(lengthFrames: 19_000, phaseFrame: 4_000),
+            color: nil, muted: nil, reversed: nil, gainDb: nil, fades: nil)
+        func loop(_ frame: Double, left: Bool = false, free: Bool = false,
+                  limits: ClosedRange<UInt64> = 22_000...120_000) -> (frames: Int64, target: Double?) {
+            let origin = Double(left ? repeated.startFrame : repeated.endFrame)
+            return geometry.editEdge((frame - origin) / 300, clip: repeated, left: left, kind: .repeat,
+                                     free: free, limits: limits)
+        }
+        let cycle = loop(41_800)
+        precondition(cycle.frames == -5_000 && cycle.target == 41_000)
+        precondition(loop(42_800).target == 41_000)
+        precondition(loop(42_801).target == 42_000)
+        precondition(loop(41_800, limits: 41_500...120_000).target == 42_000)
+        precondition(loop(41_000, limits: 41_500...120_000).target == nil)
+        let freeLoop = loop(41_800, free: true)
+        precondition(freeLoop.frames == -4_200 && freeLoop.target == nil)
+        precondition(loop(46_000).target == nil)
+        let leadingCycle = loop(7_300, left: true, limits: 0...27_000)
+        precondition(leadingCycle.frames == 5_000 && leadingCycle.target == 8_000)
+
+        var feedback = TimelineSnapFeedback<Double>()
+        precondition(feedback.reached(move.snap?.frame))
+        precondition(!feedback.reached(copy.snap?.frame))
+        precondition(!feedback.reached(free.snap?.frame))
+        precondition(feedback.reached(trim.target))
+        precondition(!feedback.reached(trim.target))
+        precondition(feedback.reached(cycle.target))
+        precondition(!feedback.reached(loop(42_800).target))
+        precondition(!feedback.reached(freeLoop.target))
+        precondition(feedback.reached(cycle.target))
+        let exact = clock.snappedGridFrame(96_000, within: 0...120_000, scale: 160, bypass: false)
+        precondition(exact.frame == 96_000 && exact.target == 96_000)
+
+        var pitch = TimelineSnapFeedback<Int>()
+        pitch.reset(to: 60)
+        precondition(!pitch.reached(60))
+        precondition(pitch.reached(61))
+        precondition(!pitch.reached(61))
+        precondition(pitch.reached(59))
+        precondition(pitch.reached(60))
+    }
+
+    private static func checkLoopBandPointer() {
+        var pointer = TimelineLoopBand.Pointer()
+        func release(at x: CGFloat) -> TimelineLoopBand.Pointer.Release {
+            pointer.release(.zero, hit: .init(at: x, start: 20, end: 100))
+        }
+        precondition(release(at: 15) == .toggle)
+        precondition(release(at: 103) == .toggle)
+        precondition(release(at: 50) == .toggle)
+        precondition(release(at: 10) == .seek)
+        precondition(release(at: 110) == .seek)
+        pointer.move(CGSize(width: 5, height: 0))
+        pointer.move(.zero)
+        precondition(release(at: 20) == .editRange)
+        precondition(release(at: 20) == .toggle)
+        precondition(pointer.release(CGSize(width: 0, height: 5), hit: .body) == .editRange)
+        precondition(release(at: 110) == .seek)
+    }
+
+    private static func checkMIDITrackReveal() throws {
+        func track(_ kind: String) throws -> TimelineProject.Track {
+            try JSONDecoder().decode(TimelineProject.Track.self, from: Data("""
+                {"id":"\(UUID())","name":"Track","kind":"\(kind)","clips":[]}
+                """.utf8))
+        }
+        let first = try track("midi")
+        let second = try track("midi")
+        let audio = try track("audio")
+        let clip = UUID()
+        precondition(TimelineEditorReveal(clip: clip, previousTrack: first, track: second) == nil)
+        precondition(TimelineEditorReveal(clip: clip, previousTrack: first, track: first)?.clip == clip)
+        precondition(TimelineEditorReveal(clip: clip, previousTrack: first, track: audio)?.clip == clip)
+        precondition(TimelineEditorReveal(clip: clip, previousTrack: audio, track: second)?.clip == clip)
+    }
+
+    @MainActor private static func checkMIDINoteCursors() {
+        let leading = TimelineMIDINoteDragMode(x: 5, width: 36)
+        let middle = TimelineMIDINoteDragMode(x: 18, width: 36)
+        let trailing = TimelineMIDINoteDragMode(x: 31, width: 36)
+        precondition(leading == .leading && middle == .move && trailing == .trailing)
+        precondition(TimelineMIDINoteDragMode(x: 1, width: 2) == .move)
+        precondition(middle.cursor(dragging: false) == .openHand)
+        precondition([false, true, false].map { middle.cursor(dragging: true, option: $0) } ==
+                     [.closedHand, .dragCopy, .closedHand])
+        for edge in [leading, trailing] {
+            precondition(edge.cursor(dragging: false) == .resizeLeftRight)
+            precondition(edge.cursor(dragging: true, option: true) == .resizeLeftRight)
+            precondition(!edge.copiesNotes(option: true))
+        }
+    }
+
+    private static func checkPageFramePadding() {
+        let layout = TimelinePageFrame.Layout(visible: true, width: 12)
+        precondition(layout.topPadding(topBarHeight: nil) == 0)
+        precondition(layout.topPadding(topBarHeight: 20) == 0)
+        precondition(layout.topPadding(topBarHeight: 12) == 0)
+        precondition(layout.topPadding(topBarHeight: 8) == 4)
+        precondition(layout.topPadding(topBarHeight: 0) == 12)
+        precondition(TimelinePageFrame.Layout(visible: false, width: 12).topPadding(topBarHeight: 0) == 0)
+    }
+
+    private static func checkPianoKeys() {
+        let keyboard = TimelinePianoKeyboard(width: 52, rowHeight: 20)
+        let pitches = TimelinePianoKeyboard.pitches
+        precondition(Set(pitches.map(TimelineMIDIPitch.spokenName)).count == 128)
+        precondition(TimelineMIDIPitch.spokenName(0) == "C minus 1")
+        precondition(TimelineMIDIPitch.spokenName(61) == "C sharp 4")
+        precondition(TimelineMIDIPitch.spokenName(127) == "G 9")
+        for pitch in pitches {
+            let key = keyboard.keyBounds(pitch)
+            precondition(key.minY >= 0 && key.maxY <= keyboard.height)
+            precondition(keyboard.pitch(at: CGPoint(x: 12, y: keyboard.rowY(pitch) + 10)) == pitch)
+        }
+        let sharp = keyboard.keyBounds(61)
+        precondition(sharp.width == 26)
+        precondition(keyboard.pitch(at: CGPoint(x: 25, y: sharp.midY + 5)) == 61)
+        precondition(keyboard.pitch(at: CGPoint(x: 27, y: sharp.midY + 5)) == 60)
+        precondition(keyboard.pitch(at: CGPoint(x: 27, y: sharp.midY - 5)) == 62)
+        precondition(keyboard.offset(revealing: 127, from: 40, viewport: 200) == 0)
+        precondition(keyboard.offset(revealing: 0, from: 40, viewport: 200) == keyboard.height - 200)
+        precondition(keyboard.offset(revealing: 61, from: sharp.minY - 20, viewport: 80) == nil)
+        precondition(TimelineMIDIPitch.previewPitch(10, transpose: -24) == 0)
+        precondition(TimelineMIDIPitch.previewPitch(120, transpose: 24) == 127)
+        precondition(TimelineMIDIPitch.previewPitch(60, transpose: 12) == 72)
+    }
+
+    private static func checkBeatValueEditing() {
+        let pitch = TimelineBeatValue.pitch
+        for note in UInt8(0)...UInt8(127) {
+            precondition(pitch.parse(pitch.label(note)) == note)
+        }
+        precondition(pitch.label(60) == "C4" && pitch.label(51) == "D3#")
+        precondition(pitch.parse("d#3") == 51 && pitch.parse("D3♯") == 51)
+        precondition(pitch.parse("G#9") == nil && pitch.parse("C-2") == nil && pitch.parse("D##3") == nil)
+        precondition(pitch.dragged(from: 60, by: 4) == 61 && pitch.dragged(from: 60, by: -4) == 59)
+        let velocity = TimelineBeatValue.velocity
+        precondition(velocity.parse(" 127 ") == 127 && velocity.parse("0") == nil && velocity.parse("1.5") == nil)
+        precondition(velocity.dragged(from: 100, by: 1_000) == 127)
+        precondition(velocity.dragged(from: 100, by: -1_000) == 1)
+    }
+
+    private static func checkBeatScrollWindow() {
+        let viewport = 801.0
+        let stepWidth = 2.5
+        let count = 100_000
+        let page = TimelineBeatHorizontalWindow.pageWidth
+        let start = TimelineBeatHorizontalWindow(offset: 5 * page)
+        precondition(start == .init(offset: 6 * page - 0.1))
+        precondition(TimelineBeatHorizontalWindow(offset: -12) == .init(offset: 0))
+
+        let next = TimelineBeatHorizontalWindow(offset: 6 * page)
+        let before = start.columns(viewport: viewport, stepWidth: stepWidth, count: count)
+        let after = next.columns(viewport: viewport, stepWidth: stepWidth, count: count)
+        let firstVisible = Int(floor(6 * page / stepWidth))
+        let lastVisible = Int(ceil((6 * page + viewport) / stepWidth)) - 1
+        precondition(before.contains(firstVisible) && before.contains(lastVisible))
+        precondition(after.contains(firstVisible) && after.contains(lastVisible))
+        precondition(after.count <= Int(ceil((viewport + 3 * page) / stepWidth)) + 1)
+        precondition(next.columns(viewport: viewport, stepWidth: stepWidth, count: firstVisible + 1).upperBound
+                     == firstVisible + 1)
+        precondition(next.columns(viewport: viewport, stepWidth: stepWidth, count: 12).isEmpty)
+    }
+
+    private static func checkBeatStepHandoff() {
+        let track = UUID()
+        let clip = UUID()
+        let first = TimelineBeatStepID(subtrack: track, tick: 0)
+        let next = TimelineBeatStepID(subtrack: track, tick: 240)
+        let untouched = TimelineBeatStepID(subtrack: UUID(), tick: 240)
+        let saved: [TimelineBeatStepID: UInt8] = [first: 80, untouched: 70]
+        let changes: [TimelineClipPlacement.EditorEdit.Step] = [
+            .init(id: first.subtrack, tick: first.tick, velocity: nil),
+            .init(id: next.subtrack, tick: next.tick, velocity: 100)
+        ]
+        var draft = saved
+        draft.apply(changes)
+        let request = TimelineClipPlacement.EditorEdit(operation: .beatSteps, clip: clip, steps: changes)
+        var pending = saved
+        pending.apply(request.beatStepChanges ?? [])
+        precondition(draft == [next: 100, untouched: 70] && draft == pending)
+        let remove = TimelineClipPlacement.EditorEdit(operation: .beatStep, clip: clip, id: next.subtrack, tick: next.tick)
+        pending.apply(remove.beatStepChanges ?? [])
+        precondition(pending == [untouched: 70])
+    }
+
+    @MainActor
+    private static func checkEditorMarquee(clip: TimelineProject.Clip) {
+        var next = clip
+        next.id = UUID()
+        next.startFrame = clip.endFrame + 4_000
+        let initial = TimelineClipMarquee.Selection(ids: [clip.id], primary: clip.id)
+        var selection = initial
+        var active = false
+        let controls = TimelineEditorClipControls(active: Binding(get: { active }, set: { active = $0 }),
+            cancellation: 0, selection: initial, select: { selection = $0 }, moveSources: { _, _ in [] },
+            preview: { _ in nil }, commit: { _ in preconditionFailure("A marquee must not edit clips") })
+        var gesture = TimelineEditorClipGestures()
+        let viewport = CGSize(width: 210, height: 19)
+        let clips = [clip, next]
+        precondition(!gesture.beginMarquee(at: CGPoint(x: 40, y: 8), offset: 0, size: viewport,
+            pointsPerFrame: 0.001, clips: clips, toggles: false, controls: controls))
+        precondition(!active)
+        precondition(gesture.beginMarquee(at: CGPoint(x: 145, y: 8), offset: 0, size: viewport,
+            pointsPerFrame: 0.001, clips: clips, toggles: false, controls: controls))
+        gesture.updateMarquee(to: CGPoint(x: 160, y: 8), offset: 0, clips: clips, controls: controls)
+        precondition(active && selection.ids == [next.id])
+        gesture.end(controls, restoreSelection: true)
+        precondition(!active && selection == initial && gesture.rectangle == nil)
+    }
+
+    private static func checkControlDetents() {
+        let unity = 0.8
+        let marks = [0, 0.56, 0.72, unity, 1]
+        let nearUnity = TimelineControlDetents.snappedPosition(0.792, to: unity, travel: 200)
+        precondition(nearUnity == unity)
+        precondition(TimelineControlDetents.reachesIndicator(from: 0.78, to: nearUnity, at: marks))
+        precondition(!TimelineControlDetents.reachesIndicator(from: nearUnity, to: unity, at: marks))
+
+        let nearAnotherMark = TimelineControlDetents.snappedPosition(0.718, to: unity, travel: 200)
+        precondition(nearAnotherMark == 0.718)
+        precondition(TimelineControlDetents.reachesIndicator(from: 0.73, to: nearAnotherMark, at: marks))
+        precondition(!TimelineControlDetents.reachesIndicator(from: 0.73, to: 0.725, at: marks))
+        precondition(TimelineControlDetents.snappedPosition(0.815, to: unity, travel: 200) == 0.815)
+        precondition(TimelineControlDetents.snappedPosition(0.792, to: unity, travel: 2000) == 0.792)
+
+        let frequency = TimelineEffectKnobSpec(20...20_000, reset: 1000, scale: .logarithmic).withReset(375)
+        let reset = frequency.position(375)
+        precondition(TimelineControlDetents.snappedPosition(reset + 0.02, to: reset, travel: 96) == reset)
+        precondition(TimelineControlDetents.snappedPosition(-0.1, to: 0, travel: 96) == 0)
+        precondition(TimelineControlDetents.snappedPosition(0.99, to: 1, travel: 96) == 1)
+    }
+
+    static func checkPlotDrags() {
+        let size = CGSize(width: 100, height: 100)
+        let eq = TimelineEffectPlotControl(kind: .equalizer, name: "Band 1",
+                                          values: ["frequency_hz": 1000, "gain_db": 0, "q": 1])
+        var drag = TimelineEffectPlotDrag(control: eq, point: .zero, command: false)
+        drag.move(to: CGPoint(x: 10, y: 2), size: size, modifiers: [])
+        let frequency = drag.values["frequency_hz"]
+        precondition(frequency == 1000 * pow(1000, 0.1) && drag.values["gain_db"] == 0)
+        drag.move(to: CGPoint(x: 10, y: 17), size: size, modifiers: [])
+        let gain = drag.values["gain_db"] ?? 0
+        precondition(abs(gain + 1.44) < 0.000_001 && drag.values["frequency_hz"] == frequency)
+        let before = drag.values
+        drag.updateModifiers(.command, size: size)
+        precondition(drag.values == before)
+        drag.move(to: CGPoint(x: 20, y: 17), size: size, modifiers: [.command, .shift])
+        precondition(drag.values["q"] == pow(100, 0.01) && drag.values["gain_db"] == gain)
+        let afterQ = drag.values
+        drag.updateModifiers([], size: size)
+        precondition(drag.values == afterQ)
+        drag.move(to: CGPoint(x: 20, y: 7), size: size, modifiers: [])
+        precondition(abs((drag.values["gain_db"] ?? 0) - gain - 4.8) < 0.000_001 && drag.values["q"] == afterQ["q"])
+
+        let dynamics = TimelineEffectPlotControl(kind: .dynamics, name: "Curve",
+                                                 values: ["threshold_db": -24, "ratio": 4])
+        drag = TimelineEffectPlotDrag(control: dynamics, point: .zero, command: false)
+        drag.move(to: CGPoint(x: 10, y: -10), size: size, modifiers: [.command])
+        precondition(drag.values["threshold_db"] == -24 && (drag.values["ratio"] ?? 4) < 4)
+        let ratio = drag.values["ratio"]
+        drag.move(to: CGPoint(x: 20, y: -20), size: size, modifiers: [.command, .option])
+        precondition(drag.values["threshold_db"] == -24 && drag.values["ratio"] == ratio)
+        drag.move(to: CGPoint(x: 30, y: -30), size: size, modifiers: [.option, .shift])
+        precondition(abs((drag.values["threshold_db"] ?? 0) + 23.16) < 0.000_001 && drag.values["ratio"] == ratio)
+
+        let crossover = TimelineEffectPlotControl(kind: .crossover, band: 1, bandID: UUID(), name: "Crossover",
+                                                   values: ["upper_hz": 400], frequencyBounds: 201...999)
+        drag = TimelineEffectPlotDrag(control: crossover, point: .zero, command: false)
+        drag.move(to: CGPoint(x: 200, y: 20), size: size, modifiers: [])
+        precondition(drag.values["upper_hz"] == 999)
+        drag.move(to: CGPoint(x: -200, y: 20), size: size, modifiers: [])
+        precondition(drag.values["upper_hz"] == 201)
+        let threshold = TimelineEffectPlotControl(kind: .threshold, name: "Band 1", values: ["threshold_db": -30])
+        drag = TimelineEffectPlotDrag(control: threshold, point: .zero, command: false)
+        drag.move(to: CGPoint(x: 50, y: -10), size: size, modifiers: [.shift])
+        precondition(abs((drag.values["threshold_db"] ?? 0) + 29.1) < 0.000_001)
+    }
+
+    @MainActor
+    private static func checkPlotBandDeletion() {
+        final class PlotWindow: NSWindow {
+            override var isKeyWindow: Bool { true }
+        }
+
+        _ = NSApplication.shared
+        let frame = CGRect(x: 0, y: 0, width: 120, height: 120)
+        let window = PlotWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let plot = TimelineEffectPlotInput.Monitor(frame: frame)
+        window.contentView = plot
+        let band = UUID()
+        let neighbor = UUID()
+        let regions = [
+            TimelineEffectPlotRegion(control: .init(kind: .equalizer, band: 1, bandID: band, name: "Band 2", values: [:]),
+                                     rect: CGRect(x: 20, y: 20, width: 20, height: 20), help: ""),
+            TimelineEffectPlotRegion(control: .init(kind: .crossover, band: 0, bandID: neighbor, name: "Crossover", values: [:]),
+                                     rect: CGRect(x: 45, y: 20, width: 6, height: 70), help: "")
+        ]
+        var selection: TimelineEffectPlotControl.ID?
+        var removed: [UUID] = []
+        func refresh(removable: Bool = true, pending: Bool = false) {
+            plot.input = .init(chart: frame, regions: regions, editable: true, editPending: pending,
+                               canRemoveBand: removable, selected: selection, select: { selection = $0 },
+                               hover: { _ in }, preview: { _ in }, commit: { _ in }, removeBand: { removed.append($0) })
+        }
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: plot.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
+        }
+        func delete(forward: Bool = false, repeatKey: Bool = false, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+            let character = forward ? "\u{f728}" : "\u{7f}"
+            return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0,
+                                    windowNumber: window.windowNumber, context: nil, characters: character,
+                                    charactersIgnoringModifiers: character, isARepeat: repeatKey,
+                                    keyCode: forward ? 117 : 51)!
+        }
+
+        refresh()
+        let point = CGPoint(x: 30, y: 30)
+        precondition(plot.handle(mouse(.leftMouseDown, point)) == nil && selection?.band == band)
+        refresh()
+        precondition(plot.handle(delete()) == nil && removed.isEmpty, "A held point cannot delete its strip")
+        precondition(plot.handle(mouse(.leftMouseUp, point)) == nil && window.firstResponder === plot)
+        precondition(plot.handle(delete(repeatKey: true)) == nil && removed.isEmpty)
+        precondition(plot.handle(delete(modifiers: .command)) != nil && removed.isEmpty)
+        refresh(pending: true)
+        precondition(plot.handle(delete()) == nil && removed.isEmpty)
+        refresh(removable: false)
+        precondition(plot.handle(delete()) == nil && removed.isEmpty, "A required strip is protected")
+        refresh()
+        precondition(plot.handle(delete()) == nil && removed == [band])
+
+        let boundary = CGPoint(x: 48, y: 40)
+        precondition(plot.handle(mouse(.leftMouseDown, boundary)) == nil)
+        precondition(plot.handle(mouse(.leftMouseUp, boundary)) == nil)
+        refresh()
+        precondition(plot.handle(delete(forward: true)) == nil && removed == [band, neighbor])
+        precondition(plot.handle(mouse(.leftMouseDown, CGPoint(x: 90, y: 40))) != nil && selection == nil)
+        refresh()
+        precondition(plot.handle(delete()) != nil && removed == [band, neighbor])
+    }
+
+    private static func checkLowerPaneFocus() {
+        precondition(TimelineLowerPane.editor.focus(after: .none, inTimeline: true) == .editor)
+        precondition(TimelineLowerPane.editor.focus(after: .effects, inTimeline: true) == .editor)
+        precondition(TimelineLowerPane.editor.focus(after: .editor, inTimeline: true) == .editor)
+        precondition(TimelineLowerPane.none.focus(after: .editor, inTimeline: true) == .timeline)
+        precondition(TimelineLowerPane.none.focus(after: .effects, inTimeline: true) == .timeline)
+        precondition(TimelineLowerPane.none.focus(after: .editor, inTimeline: false) == nil)
+        precondition(TimelineLowerPane.none.focus(after: .none, inTimeline: true) == nil)
+        precondition(TimelineLowerPane.effects.focus(after: .editor, inTimeline: true) == nil)
+    }
+
+    @MainActor
+    private static func checkEditCommands() {
+        precondition(TimelineEditAction.clipboard.map(\.rawValue) == ["Cut", "Copy", "Paste", "Paste Replace"])
+        precondition(TimelineEditAction.pasteReplace.shortcut.modifiers == [.command, .shift])
+
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let pasteboard = TimelinePasteboard(board)
+        let token = UUID().uuidString
+        pasteboard.writeClipToken(token)
+        precondition(pasteboard.clipToken == token && pasteboard.midiNotes == nil)
+        let project = UUID()
+        let notes = TimelineMIDINoteClipboard(project: project, notes: [
+            .init(start: 0, end: 120, pitch: 60, velocity: 100),
+            .init(start: 240, end: 360, pitch: 64, velocity: 90)
+        ])
+        precondition(pasteboard.writeNotes(notes))
+        precondition(pasteboard.clipToken == nil && pasteboard.midiNotes?.project == project)
+        let pasted = pasteboard.midiNotes?.pastedNotes(in: 120..<600) { 120 + $0 }
+        precondition(pasted?.map(\.startTick) == [120, 360] && pasted?.map(\.lengthTicks) == [120, 120])
+        precondition(notes.pastedNotes(in: 120..<450) { 120 + $0 } == nil,
+                     "One out-of-bounds note rejects the whole paste")
+
+        var invoked: [String] = []
+        let clips = TimelineEditTarget(canPerform: { $0 != .pasteReplace }, perform: { _ in invoked.append("clips") })
+        let midi = TimelineEditTarget(canPerform: { $0 == .pasteReplace }, perform: { _ in invoked.append("notes") })
+        let clipFocus = TimelineEditTarget.active(text: nil, focused: nil, workspace: clips)
+        precondition(clipFocus?.canPerform(.copy) == true && clipFocus?.canPerform(.pasteReplace) == false)
+        clipFocus?.perform(.copy)
+        let noteFocus = TimelineEditTarget.active(text: nil, focused: midi, workspace: clips)
+        precondition(noteFocus?.canPerform(.copy) == false && noteFocus?.canPerform(.pasteReplace) == true)
+        noteFocus?.perform(.pasteReplace)
+        let field = NSTextView()
+        field.string = "Track name"
+        let textFocus = TimelineEditTarget.active(text: field, focused: midi, workspace: clips)
+        precondition(textFocus?.canPerform(.selectAll) == true && textFocus?.canPerform(.pasteReplace) == false)
+        textFocus?.perform(.selectAll)
+        precondition(field.selectedRange().length == field.string.utf16.count && invoked == ["clips", "notes"])
+    }
+
+    @MainActor
+    private static func checkEffectMonitor() throws {
+        final class SpectrumDisplay: TimelineEffectSpectrumDisplay {
+            var readings: [[Double]] = []
+
+            func showSpectrum(_ samples: [Double]) { readings.append(samples) }
+        }
+
+        let viewport = TimelineEffectViewport(CGRect(x: 82, y: 0, width: 240, height: 218))
+        precondition(viewport == TimelineEffectViewport(CGRect(x: 83, y: 0, width: 240, height: 218)))
+        precondition(viewport.intersects(64..<85) && viewport.intersects(319..<600))
+        precondition(!viewport.intersects(0..<64) && !viewport.intersects(384..<640))
+        let decoder = JSONDecoder()
+        let first = try decoder.decode(TimelineEffectTelemetry.self, from: Data(#"{"spectrum":[-60,-24]}"#.utf8))
+        let next = try decoder.decode(TimelineEffectTelemetry.self, from: Data(#"{"spectrum":[-24,-60]}"#.utf8))
+        let monitor = TimelineEffectMonitor()
+        monitor.update(first)
+        let display = SpectrumDisplay()
+        monitor.spectrumDisplay = display
+        monitor.update(first)
+        monitor.update(next)
+        monitor.update(nil)
+        monitor.update(first)
+        precondition(display.readings == [[-60, -24], [-24, -60], [], [-60, -24]])
+        monitor.spectrumDisplay = nil
+        monitor.update(next)
+        precondition(display.readings.count == 4)
+        monitor.spectrumDisplay = display
+        precondition(display.readings.last == [-24, -60])
+    }
+
+    private static func checkDynamicsPlotOutput() {
+        let output = TimelineEffectResponse.Dynamics.plottedOutput
+        let response: [Double?] = [-100, -40, -12]
+        precondition(output(0, response, -72...12) == -72)
+        precondition(output(0.25, response, -72...12) == -56)
+        precondition(output(0.75, response, -72...12) == -26)
+        precondition(output(1, response, -72...12) == -12)
+        precondition(output(0.5, [], -72...12) == nil)
+        precondition(output(0.5, [-40, nil], -72...12) == nil)
+    }
+
+    @MainActor
+    private static func checkLiveEffectResponse() async {
+        let loader = TimelineEffectResponseLoader()
+        let effect = UUID()
+        let band = UUID()
+        let settings: [String: TimelineEffectValue] = ["gain_db": .number(0)]
+        let saved = TimelineEffectResponseLoader.Request(band: band, settings: settings, preview: nil)
+        func draft(_ gain: Double) -> TimelineEffectResponseLoader.Request {
+            .init(band: band, settings: settings,
+                  preview: .init(operation: .parameter, id: effect, parameters: ["gain_db": .number(gain)]))
+        }
+        var reads: [Double] = []
+        var pending: CheckedContinuation<TimelineEffectResponse, Never>?
+        func load(_ band: UUID?, _ edit: TimelineEffectEdit?) async -> TimelineEffectResponse {
+            reads.append(edit?.parameters?["gain_db"]?.number ?? 0)
+            return await withCheckedContinuation {
+                precondition(pending == nil, "Only one response calculation runs at a time")
+                pending = $0
+            }
+        }
+        func complete(_ gain: Double) {
+            let reply = pending
+            pending = nil
+            reply!.resume(returning: .init(points: [gain]))
+        }
+        func wait(for condition: () -> Bool) async {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while !condition() {
+                precondition(ContinuousClock.now < deadline, "Timed out waiting for a plot update")
+                try? await Task.sleep(for: .milliseconds(1))
+            }
+        }
+
+        loader.update(saved, load: load)
+        await wait { pending != nil }
+        complete(0)
+        await wait { loader.response(for: saved).points == [0] }
+        loader.update(draft(1), load: load)
+        await wait { pending != nil }
+        loader.update(draft(2), load: load)
+        loader.update(draft(3), load: load)
+        complete(1)
+        await wait { pending != nil }
+        precondition(reads == [0, 1, 3], "Skip superseded values between response calculations")
+        precondition(loader.response(for: draft(3)).points == [1], "Publish a completed curve while the drag is still moving")
+        complete(3)
+        await wait { loader.response(for: draft(3)).points == [3] }
+
+        loader.update(draft(4), load: load)
+        await wait { pending != nil }
+        loader.update(saved, load: load)
+        precondition(loader.response(for: saved).points == [0], "Cancel restores the saved response immediately")
+        complete(4)
+        await wait { pending != nil }
+        precondition(loader.response(for: saved).points == [0], "Ignore a preview that finishes after cancellation")
+        complete(0)
+        loader.stop()
+    }
+
+    private static func checkEffectKnobReadouts() {
+        let locale = Locale(identifier: "en_US")
+        let pitch = TimelineEffectKnobReadout.shimmerPitch
+        precondition(pitch.label(15, locale: locale) == "+12 st")
+        precondition(pitch.label(-1, locale: locale) == "-0.25 st")
+        for step in -15...15 {
+            let label = pitch.label(Double(step), locale: locale)
+            precondition(pitch.input(label, locale: locale) == Double(step))
+        }
+        let mix = TimelineEffectKnobReadout.mix
+        precondition(mix.label(0.84, locale: locale) == "84%")
+        precondition(mix.input("84%", locale: locale) == 0.84)
+        let drive = TimelineEffectKnobReadout.drive
+        precondition(drive.input("−4,5 dB", locale: Locale(identifier: "de_DE")) == -4.5)
+        precondition(drive.input("4 dB extra", locale: locale) == nil)
+        precondition(TimelineEffectKnobReadout.gain.input("−∞ dB", locale: locale) == -1000)
+        let width = TimelineModulationAmount(parameter: "oscillator_width", limit: 100)
+        let widthLabel = TimelineEffectKnobReadout.modulationAmount(width)
+        precondition(widthLabel.label(100, locale: locale) == "+100%")
+        precondition(widthLabel.input("−25%", locale: locale) == -25)
+        precondition(width.endpoints == ("−100", "+100") && width.knob.position(0) == 0.5)
+        let depth = TimelineEffectKnobReadout.modulationAmount(.init(parameter: "lfo_depth", limit: 1))
+        precondition(depth.input("+50%", locale: locale) == 0.5)
+        let timing = TimelineEffectKnobReadout.modulationAmount(.init(parameter: "envelope_attack", limit: 6))
+        precondition(timing.label(-1, locale: locale) == "×0.5")
+        precondition(timing.input("×0.5", locale: locale) == -1)
+        precondition(timing.input("×0", locale: locale) == nil)
+        let gainAmount = TimelineModulationAmount(parameter: "level", limit: 24).knob
+        precondition(abs(gainAmount.value(at: gainAmount.position(-12)) + 12) < 0.001)
+        precondition(abs(gainAmount.value(at: gainAmount.position(12)) - 12) < 0.001)
+
+    }
+
+    private static func checkTimingReadoutMotion() {
+        let originalBPM = 2.25
+        let limits = TimelineTimingReadout.tempoLimits(from: originalBPM)
+        var tempo = TimelineReadoutMotion()
+        precondition(!tempo.move(to: 0, pointsPerStep: 1, fine: false, limits: limits))
+        precondition(tempo.move(to: 20, pointsPerStep: 1, fine: false, limits: limits))
+        precondition(TimelineTimingReadout.tempo(from: originalBPM, units: tempo.units) == 1)
+        precondition(tempo.move(to: 17, pointsPerStep: 1, fine: true, limits: limits))
+        precondition(TimelineTimingReadout.tempo(from: originalBPM, units: tempo.units) == 1)
+        precondition(tempo.move(to: 14, pointsPerStep: 1, fine: true, limits: limits))
+        precondition(TimelineTimingReadout.tempo(from: originalBPM, units: tempo.units) == 2)
+        precondition(tempo.move(to: 13, pointsPerStep: 1, fine: false, limits: limits))
+        precondition(TimelineTimingReadout.tempo(from: originalBPM, units: tempo.units) == 3)
+
+        var signature = TimelineReadoutMotion()
+        precondition(signature.move(to: -3, pointsPerStep: 4, fine: false, limits: nil))
+        precondition(TimelineTimingReadout.signatureNumber(from: 5, numerator: false, units: signature.units) == 5)
+        precondition(signature.move(to: -12, pointsPerStep: 4, fine: false, limits: nil))
+        precondition(TimelineTimingReadout.signatureNumber(from: 4, numerator: true, units: signature.units) == 7)
+        precondition(TimelineTimingReadout.signatureNumber(from: 4, numerator: false, units: signature.units) == 12)
+        precondition(TimelineTimingReadout.signatureNumber(from: 5, numerator: false, units: -1) == 4)
+        precondition(TimelineTimingReadout.signatureNumber(from: .max, numerator: true, units: 1) == .max)
+    }
+
+    private static func checkTempoDragMotion() {
+        var drag = TimelineTempoDragMotion(allowsTimeMove: true)
+        precondition(drag.move(to: CGSize(width: 8, height: 2)) == CGSize(width: 8, height: 0))
+        precondition(drag.move(to: CGSize(width: 10, height: 13)) == CGSize(width: 10, height: 0))
+        precondition(drag.move(to: CGSize(width: 13, height: 16)) == CGSize(width: 10, height: 2))
+        precondition(drag.move(to: CGSize(width: 18, height: 20)) == CGSize(width: 10, height: 6))
+        precondition(drag.move(to: CGSize(width: 28, height: 20)) == CGSize(width: 13, height: 6))
+
+        var openingTempo = TimelineTempoDragMotion(allowsTimeMove: false)
+        precondition(openingTempo.move(to: CGSize(width: 30, height: 4)) == CGSize(width: 0, height: 4))
+        precondition(openingTempo.move(to: CGSize(width: 60, height: -6)) == CGSize(width: 0, height: -6))
+    }
+
+    private static func checkTrackMovePreview(_ project: TimelineProject) {
+        let tracks = project.tracks
+        let group = TimelineProject.Track(
+            id: UUID(), name: "Group", kind: "group", color: nil, muted: false, soloed: false,
+            gainDb: 0, pan: 0, clips: [], groupId: nil, groupCollapsed: true, beat: nil
+        )
+        let selected = Set([tracks[0].id, tracks[2].id])
+        let original = tracks + [group]
+        let projected = TimelineProject.Track.moving(selected, to: original.count, parent: group.id, in: original)!
+        let rows = project.visibleRows(collapsed: [], in: projected)
+        precondition(rows.map(\.id.track) == [tracks[1].id, tracks[3].id, group.id, tracks[0].id, tracks[2].id])
+        precondition(rows.map(\.depth) == [0, 0, 0, 1, 1])
+        precondition(rows[3].clips == tracks[0].clips && rows[4].clips == tracks[2].clips)
+        precondition(original.map(\.groupId).allSatisfy { $0 == nil })
+        precondition(TimelineProject.Track.moving([group.id], to: projected.count, parent: group.id,
+                                                  in: projected) == nil)
+    }
+
+    private static func checkPlayheadFollow() {
+        var follow = TimelinePlayheadFollow()
+        func advance(_ position: UInt64, offset: Double = 0, viewport: Double = 1_000,
+                     playing: Bool = true, canScroll: Bool = true) -> Double? {
+            follow.offset(frame: position, x: Double(position), offset: offset, viewport: viewport,
+                          contentWidth: 2_000, playing: playing, canScroll: canScroll, looping: true)
+        }
+
+        precondition(advance(900) == nil)
+        precondition(advance(925) == 21)
+        precondition(advance(950, offset: 21) == 46)
+        precondition(advance(950, offset: 46) == nil)
+        precondition(advance(980, offset: 46, canScroll: false) == nil)
+        follow.suspend()
+        precondition(advance(1_000) == nil)
+        precondition(advance(1_020, offset: 300) == nil)
+        precondition(advance(1_220, offset: 300) == 316)
+        precondition(advance(200, offset: 316) == 104)
+        precondition(advance(2_000, offset: 104, playing: false) == nil)
+        precondition(advance(2_000) == 1_000)
+        precondition(advance(930, viewport: 400, playing: false) == nil)
+        precondition(advance(930, viewport: 400) == 610)
+    }
+}

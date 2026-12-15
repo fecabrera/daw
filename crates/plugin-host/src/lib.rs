@@ -3,6 +3,10 @@
 mod aliases;
 mod architecture;
 mod clap_module;
+#[cfg(target_os = "macos")]
+mod cocoa_editor;
+#[cfg(target_os = "macos")]
+pub use cocoa_editor::CocoaEditorWindow;
 mod discovery;
 mod folders;
 #[cfg(target_os = "macos")]

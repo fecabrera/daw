@@ -9,7 +9,8 @@ to hear your input. SoundDesk software input monitoring is off.
 ## Choose input and arm tracks
 
 1. Open **Settings > Playback > Input device** and choose the device that
-   receives your signal. Grant the system microphone permission when asked.
+   receives your signal. In the native macOS preview, use **Settings >
+   Audio > Input device**. Grant microphone permission when the system asks.
 2. In Timeline, open the Audio track header's context menu and choose
    **Input**. You can also choose the input under the Mixer strip's R row
    when the selector is visible.

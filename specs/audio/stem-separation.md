@@ -98,3 +98,24 @@ complete cache entries are reused. The URL and digest match ort-sys revision
 when that revision changes. Cargo retains upstream linking and archive selection.
 This avoids decompression directly over the HTTP reader, which failed with
 `EINVAL` during the 2026-11-05 macOS package build.
+
+## SwiftUI macOS settings and publication
+
+Use the shared Apple silicon backend and model validator. Validate each
+chosen ONNX model on a worker, and retain a previously valid selection
+when a replacement fails or is cancelled. Revalidate stored machine-local
+paths at startup. Show the detected stem set, format, and file size for
+each valid model. Run CoreML first when both models are configured.
+
+The native clip command accepts a single audio clip. Share the backend's
+window progress and cancellation with the status sheet. Show preparation,
+separation, stem-track preparation, and cancellation. Report the project
+sample rate, stereo Float32 WAV format, actual stem names, and any warnings.
+Center the preparation spinner and its label in the sheet. Close the
+native and egui reports after a successful job without warnings. Keep
+warnings, errors, and cancellations visible until the user closes the
+report. Selecting CPU directly is a normal result. Warn when CoreML
+fails and CPU fallback succeeds. Publish the generated group, disabled
+original clip, source peaks, and history together. Refresh the native
+Timeline tracks from that publication. Drop unpublished output on
+cancellation, failure, or a stale project snapshot.

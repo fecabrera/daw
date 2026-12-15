@@ -6,5 +6,6 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+daw-theme.workspace = true
 daw-unit-core.workspace = true
 egui.workspace = true

@@ -42,7 +42,8 @@ The table includes existing unit implementations at their current locations.
 | `crates/saturator-editor`, `crates/bitcrusher-editor` | Shared headerless body bindings, bounded host gestures, appearance and output telemetry. |
 | `plugins/saturator-*`, `plugins/bitcrusher-*` | Independent CLAP/VST3/AUv2 products over the existing narrow format sources. |
 | `crates/drive-plugin` | Format-neutral Drive plugin identity, typed parameter mappings, checked panel bindings, bounded state envelope/publication, and prepared processor over the original Drive DSP. No SoundDesk, SDK, window, or device dependencies. |
-| `crates/unit-ui` | Shared unit knobs, portable parameter controls, theme/fonts and shared effect bodies. Only egui and unit-core dependencies; no SoundDesk project, SDK, window or device dependencies. |
+| `crates/theme` | Shared desktop theme palettes, JSON files, and catalog validation. Independent of project, audio, and window APIs. |
+| `crates/unit-ui` | Shared unit knobs, portable parameter controls, theme/fonts and shared effect bodies. Uses egui, unit-core and the shared palette. No project, SDK, window or device dependencies. |
 | `crates/drive-editor` | Drive body bindings, bounded editor/control messages, gestures and instance appearance. No SDK or audio ownership. |
 | `crates/plugin-window` | Native child-window adapter over the selected egui backend. Keep platform parent handles, main-thread lifetime and display scaling here. |
 | `crates/plugin-support` | Format-neutral ABI containment, fixed atomic snapshots, and bounded UTF-8 text helpers. No SDK, SoundDesk, window, or device dependencies. |
@@ -69,8 +70,10 @@ The table includes existing unit implementations at their current locations.
 | `crates/separation` | Offline Charon HTDemucs adapter, local models, CoreML/CPU fallback, cancellation and streaming output through shared media encoding. No UI or device dependencies. |
 | `crates/project` | Sessions, manifests, source paths, import orchestration, prepared audio caches, save/open, and export orchestration. |
 | `crates/output` | CPAL device output, device-rate conversion, preallocated command queues, atomic status, and renderer retirement. |
+| `crates/recording` | Shared desktop MIDI input broker, capture worker, durable take publication and bounded recording previews. Keep editor UI dependencies out of this crate. |
 | `crates/ui` | egui application state, interactions, previews, reusable controls, and presentation. |
 | `apps/desktop` | Platform startup, GPU backend selection, and native menu, window, and file-drag adapters. Linux uses GTK GLArea/OpenGL with Custom/Native titlebar modes. Windows uses eframe Glow/OpenGL for native caption composition; macOS uses eframe wgpu. Keep OS-specific code here. |
+| `apps/macos` | SwiftUI native preview and its Rust audio bridge. Use the shared project, recording, and audio crates. |
 | `apps/cli` | clap arguments, diagnostics, and exit codes over the shared project/export APIs. Must remain usable without graphics or an audio device. |
 | `apps/plugin-scan` | Disposable main-thread VST3/CLAP factory inspection through plugin-host. Keep foreign factory calls inside this process; no project activation or editor creation during discovery. |
 | `plugins/drive` | Build-time Drive plugin manifest; stable public identities, parameter declarations, and two-strip panel bindings. |

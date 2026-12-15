@@ -59,7 +59,7 @@ struct OpenNote {
     velocity: u8,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct PreviewNote {
     pub start: u64,
     pub end: u64,
@@ -67,6 +67,7 @@ pub struct PreviewNote {
     pub held: bool,
 }
 
+#[derive(Serialize)]
 pub struct TrackPreview {
     pub track: Id,
     pub active: bool,

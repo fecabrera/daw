@@ -64,6 +64,16 @@ the clip grows. Mixed takes also show the
 destination lanes without creating clips or adding history entries. Clear
 them when the take settles or the project changes.
 
+## Native macOS presentation
+
+Expose the same arm state in Timeline and Mixer. Use a native Input picker
+in the Audio track context menu and below the Mixer strip's arm button.
+Keep routing and arm state outside project history. Show the recording
+waveform in a clipped Timeline overlay driven by the shared capture preview.
+Finish through the shared transport commands. Prepare and publish recorded
+sources as one history step. Retain failed publication for retry and require
+Save As for a recovered working copy.
+
 ## Acceptance
 
 | Area | Acceptance check |

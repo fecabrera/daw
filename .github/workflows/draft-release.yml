@@ -115,6 +115,7 @@ jobs:
           done <<PACKAGES
           SoundDesk-windows-x64 SoundDesk-$RELEASE_TAG-windows-x86_64.zip
           SoundDesk-macos-arm64.dmg SoundDesk-$RELEASE_TAG-macos-arm64.dmg
+          SoundDesk-Native-macos-arm64.dmg SoundDesk-Native-$RELEASE_TAG-macos-arm64.dmg
           SoundDesk-linux-x64.tar.gz SoundDesk-$RELEASE_TAG-linux-x86_64.tar.gz
           SoundDesk-linux-x64.AppImage SoundDesk-$RELEASE_TAG-linux-x86_64.AppImage
           SoundDesk-linux-x64.flatpak SoundDesk-$RELEASE_TAG-linux-x86_64.flatpak
@@ -136,4 +137,5 @@ jobs:
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.tar.gz" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.AppImage" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.flatpak" \
-            "dist/SoundDesk-$RELEASE_TAG-macos-arm64.dmg"
+            "dist/SoundDesk-$RELEASE_TAG-macos-arm64.dmg" \
+            "dist/SoundDesk-Native-$RELEASE_TAG-macos-arm64.dmg"

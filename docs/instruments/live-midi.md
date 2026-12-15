@@ -38,3 +38,22 @@ After a device failure, select the input again in Settings. The app does not
 silently connect a different device with the same name.
 
 See [MIDI recording](../editing/midi-recording.md) for count-in and capture.
+
+## SoundDesk (Native Preview)
+
+Use **Settings > MIDI** to choose the input and channel, refresh the list,
+or choose how Split handles notes that cross the playhead.
+
+Open **MIDI Input** from a MIDI track's context menu, its Mixer strip, or
+the MIDI Editor header. Choose **All Channels** or one channel. The
+track can receive only channels that the app input also accepts.
+Choose a monitor mode for that track.
+
+- **Auto** monitors the armed track, or the selected track when none are armed.
+- **On** monitors the track even when it is unselected and unarmed.
+- **Off** silences incoming MIDI for that track. It can still record when
+  armed or selected as a recording destination.
+
+The project saves these choices and includes them in Undo. If the input
+disconnects, select it again after reconnecting it. Use **Panic** in the
+Recording tab or Transport menu to release live notes and finish a take.

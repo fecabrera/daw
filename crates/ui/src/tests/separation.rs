@@ -1,6 +1,44 @@
 use super::*;
 
 #[test]
+fn successful_separation_closes_only_without_warnings() {
+    if !daw_project::SEPARATION_AVAILABLE {
+        return;
+    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
+    for fallback in std::iter::once(false).chain(cfg!(target_os = "macos").then_some(true)) {
+        let mut app = DawUi::default();
+        let clip = app
+            .session
+            .import(&root.join("examples/audio/bass.wav"), None, 0)
+            .unwrap();
+        app.separation_models.validated = daw_project::SeparationModels {
+            cpu: Some(root.join("vendor/charon-audio/tests/fixtures/identity_4stems.onnx")),
+            coreml: fallback
+                .then(|| std::env::temp_dir().join(format!("missing-{}.onnx", Id::new_v4()))),
+        };
+        app.separate_clip(clip);
+        assert!(app.separation_status.is_some());
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while app.job.is_some() {
+            app.poll();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(app.session.project.tracks.len(), 6);
+        assert!(app.session.project.tracks[0].clips[0].muted);
+        if fallback {
+            let status = app.separation_status.as_ref().unwrap();
+            assert_eq!(status.state, job_report::State::Complete);
+            assert!(!status.warnings.is_empty());
+        } else {
+            assert!(app.separation_status.is_none());
+            assert!(app.editing_enabled());
+        }
+    }
+}
+
+#[test]
 fn separation_footer_cancel_waits_for_acknowledgement_and_allows_close() {
     for acknowledgement in [false, true] {
         let (mut app, _) = fixture();

@@ -6,6 +6,12 @@ Implementation requirements and design records. For user instructions, see the [
 
 Instrument components can move between regular layers, Main, and the track effects lane of the same instrument. Drag a unit header onto the destination layer's label or component area. The effects lane’s insertion line marks the destination position. Hold Option on macOS, or Ctrl on Windows/Linux, to copy. The modifier can change during the drag; its state at release determines the action. The catalog does not need to be open.
 
+In the native preview, installed components use the strip drag monitor and
+the shared component transfer edit. Use saved component order for insertion.
+Keep sources first, including when a transfer introduces a source to the
+destination. Apply compatible group transfers as one edit. Finder audio
+loads onto layer tabs, strips, component lanes, and existing sampler units.
+
 Drag unused space inside an individual oscillator strip to transfer that oscillator. Waveform, pitch, gain, source power, unit power, mode selectors, and modulation controls keep their existing gestures. Double-clicking a unit header still collapses or expands it.
 
 ## Destination rules
@@ -78,6 +84,33 @@ Installed effects from the bottom effects lane can move or copy onto visible Tim
 `timeline_workspace` resolves individual visible row rectangles after scrolling and clipping. Group container outlines do not determine ownership: a child row targets that child, not its group. The clipped fixed Master block resolves to `EffectChainTarget::Master` through the same drag path as track rows. The ruler, scrollbars, clipped rows, and empty space are not targets. A valid row uses `panels::selection_border`; an incompatible modulation source shows `NotAllowed` without an error dialog. Reject the complete group when any effect references a provider unavailable in the destination instrument. Master rejects all assigned instrument providers. Keep assignments intact; do not silently disconnect or remap foreign providers.
 
 Reuse installed-effect activation, selection capture, copy modifiers, shared vertical edge scrolling, cancellation guards, and the atomic core transfer transaction. Hover does not construct units, edit the project, or switch the selected track. Track controls remain disabled during the drag. On a valid release, apply one history edit, refresh the bottom lane snapshot, select the destination track or Master and transferred effects, and focus that lane. Reuse `select_track` and `select_master` for target selection. Escape, focus loss, disabled editing, jobs/dialogs, view/owner changes, invalidated source order, and outside releases cancel through the existing drag path. Ordinary catalog additions and inline layer transfers retain their existing targets.
+
+### Native macOS effect drops
+
+Select installed effects in one native lane with their title rails.
+Shift-click toggles a member and Command+A selects the chain when the
+lane has focus. An empty-space click clears the selection. A title drag
+captures the selection in chain order at the press, or captures the
+pressed effect by itself. The same-lane preview uses each effect's
+visible width and keeps the pressed effect under the pointer.
+
+Track rows and mixer channels append to their chains. On Instrument, a
+layer tab appends to its layer chain. The visible Layer Effects and
+Effects Lane accept insertion at a specific position, including in empty
+chains. The lanes share the catalog ghost, sliding gap, and horizontal
+edge scrolling. Valid destination or slot changes give haptic feedback.
+Option chooses a copy of the whole selection at release. Escape, focus
+loss, stale owners or slots, and outside releases leave the project
+unchanged. A no-op reorder leaves history unchanged.
+
+The native bridge uses `Project::can_transfer_effects` on its read-only
+project snapshot for hover eligibility. Release uses
+`Project::transfer_effects` through the normal playback worker and
+publishes both chains in one history edit. An incompatible member rejects
+the entire group. Moves retain effect and route IDs. Copies use the
+shared duplication rules. The moved or copied effects remain selected in
+the destination after publication. Delete removes the focused lane's
+selection in one chain edit.
 
 ## Transactions and cancellation
 

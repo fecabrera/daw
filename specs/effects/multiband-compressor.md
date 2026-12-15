@@ -158,6 +158,9 @@ frames cannot move a line. Divide overlapping hit areas at the midpoint between
 lines so a neighboring crossover cannot steal a press. Split shows the draft
 value while dragging. Publish
 one DAW edit on release and retain original project/history data while held.
+The macOS preview also accepts Delete on a selected threshold, crossover, or
+per-band Curve point. A crossover targets its lower band's UUID. Use the usual
+band removal transaction and keep the final band.
 Reuse the EQ graph's coalesced worker preview state for audible temporary plans,
 including target validation and restoration after cancellation. Escape, focus
 loss, disabled/compact UI, skipped frames or invalidated target/order cancels.
@@ -221,6 +224,11 @@ in shared egui temporary state, keyed by the host's effect UI scope and the band
 UUID. Presentation reordering retains it; removing that UUID selects A. Selection
 is not project state, automation, Solo or an Undo entry. DAW and CLAP/VST3/AUv2
 editors call the same shared body and selection/group controls.
+
+In the SwiftUI macOS preview, A is the fixed first segment of the same
+vertical group as the numbered buttons. Dragging a numbered button or a
+band strip previews the same presentation order in both places. The drag
+applies one presentation edit on release.
 
 ### Curve interaction
 

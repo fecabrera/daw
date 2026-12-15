@@ -118,28 +118,43 @@ impl BeatPattern {
 
     /// None disables a hit. Existing hit identity survives a velocity adjustment.
     pub fn with_step(&self, subtrack_id: Id, tick: u32, velocity: Option<u8>) -> Result<Self> {
+        self.with_steps([(subtrack_id, tick, velocity)])
+    }
+
+    /// Apply one stroke to the visible grid while retaining hidden hits.
+    pub fn with_steps(
+        &self,
+        steps: impl IntoIterator<Item = (Id, u32, Option<u8>)>,
+    ) -> Result<Self> {
         self.validate()?;
-        if subtrack_id.is_nil() || !self.contains_tick(tick) {
-            return Err(Error("Beat step must be on the visible grid".into()));
+        let mut changes = HashMap::new();
+        for (subtrack_id, tick, velocity) in steps {
+            if subtrack_id.is_nil() || !self.contains_tick(tick) {
+                return Err(Error("Beat step must be on the visible grid".into()));
+            }
+            changes.insert((subtrack_id, tick), velocity);
         }
         let mut next = self.clone();
-        let existing = next
-            .steps
-            .iter()
-            .position(|s| s.subtrack_id == subtrack_id && s.start_tick == tick);
-        match (existing, velocity) {
-            (Some(index), Some(velocity)) => next.steps[index].velocity = velocity,
-            (Some(index), None) => {
-                next.steps.remove(index);
+        next.steps.retain_mut(|step| {
+            match changes.remove(&(step.subtrack_id, step.start_tick)) {
+                Some(Some(velocity)) => step.velocity = velocity,
+                Some(None) => return false,
+                None => {}
             }
-            (None, Some(velocity)) => next.steps.push(BeatStep {
-                id: Id::new_v4(),
-                subtrack_id,
-                start_tick: tick,
-                velocity,
-            }),
-            (None, None) => {}
-        }
+            true
+        });
+        next.steps.extend(
+            changes
+                .into_iter()
+                .filter_map(|((subtrack_id, tick), velocity)| {
+                    Some(BeatStep {
+                        id: Id::new_v4(),
+                        subtrack_id,
+                        start_tick: tick,
+                        velocity: velocity?,
+                    })
+                }),
+        );
         next.steps
             .sort_by_key(|s| (s.start_tick, s.subtrack_id, s.id));
         next.validate()?;
