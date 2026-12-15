@@ -176,6 +176,9 @@ struct TimelineView: View {
     let documentUpdate: TimelineDocumentUpdate?
     let documentActivity: String?
     let documentExclusive: Bool
+    let sourceOperationRunning: Bool
+    let sourceWarnings: [String]
+    let sourceActionsAvailable: (Bool) -> Void
     let inputDevice: TimelineAudioPreferences.Device?
     let midiConnected: Bool
     let recordingChanged: (Bool) -> Void
@@ -1440,6 +1443,9 @@ struct TimelineView: View {
         }
         .onChange(of: savedDisplay, initial: true) { _, display in
             displaySnapshot.display = display
+        }
+        .onChange(of: canEditLowerEditor && canTogglePanels, initial: true) { _, ready in
+            sourceActionsAvailable(ready)
         }
         .onChange(of: loopState) {
             if reflectedLoop != loopState {
@@ -5497,6 +5503,7 @@ struct TimelineView: View {
             else if recordingFinalizing { "Finishing take…" }
             else if recordingBusy { "Recording" }
             else if pendingClipEdit?.command?.action == .bounce { "Bouncing audio…" }
+            else if !sourceWarnings.isEmpty { "Source warnings" }
             else if projectModified { modifiedLabel }
             else { "Ready" }
         return VStack(alignment: .leading, spacing: 1) {
@@ -5512,7 +5519,7 @@ struct TimelineView: View {
         .lineLimit(1)
         .frame(maxWidth: 132, alignment: .leading)
         .layoutPriority(-1)
-        .help(currentProject.name)
+        .help(([currentProject.name] + sourceWarnings).joined(separator: "\n"))
         .contextMenu {
             Button("Memory Details…") { memoryDetailsVisible = true }.disabled(!canEditTimeline || !canTogglePanels)
         }
@@ -5520,7 +5527,7 @@ struct TimelineView: View {
     }
 
     private func canPerformTransport(_ action: TimelineTransportCommand) -> Bool {
-        guard normalizationRequest == nil, playbackError == nil else { return false }
+        guard normalizationRequest == nil, playbackError == nil, !sourceOperationRunning || action == .panic else { return false }
         switch action {
         case .play: return playControlEnabled && pendingTimingEdit == nil
         case .stop: return recording || canStop || playhead != 0

@@ -606,13 +606,25 @@ struct PlaybackSmoke {
         let saved = try await TimelineProject.load(savedManifest)
         try check(saved.name == "Saved preview" && saved.sampleRateHz == 44_100, "Saved settings reopen from disk")
         try check(saved.display == display, "Save As stores the native Timeline layout")
-        let collected = try await playback.document(.init(operation: .collect))
-        try check(collected.saved == true, "Collect commits the portable project")
-        let assets = folder.appending(path: "Saved preview/assets")
-        let media = try FileManager.default.contentsOfDirectory(atPath: assets.path)
-        try check(!media.isEmpty, "Collect copies source audio")
+        var collectionDisplay = display
+        collectionDisplay.horizontalZoom = 140
+        let collected = try await playback.document(.init(operation: .collect, display: collectionDisplay))
+        try check(collected.saved == true && collected.message == nil
+            && collected.sourceStatus?.contains("Project sources collected and saved") == true,
+                  "Collect commits the portable project without a success alert")
+        let portable = try await TimelineProject.load(savedManifest)
+        try check(portable.display == collectionDisplay && !playback.status.project_modified,
+                  "Collect saves the current Timeline layout and marks the project saved")
+        let projectFolder = savedManifest.deletingLastPathComponent()
+        for asset in portable.assets {
+            guard let source = asset.source else { continue }
+            try check(source.path.hasPrefix("assets/sources/")
+                && FileManager.default.fileExists(atPath: projectFolder.appending(path: source.path).path),
+                      "Collect copies source audio into the project")
+        }
         let cleanup = try await playback.document(.init(operation: .cleanup))
-        try check(cleanup.message == "No unused project sources.", "Clean up retains the used audio")
+        try check(cleanup.sourceStatus == "No unused project sources" && cleanup.message == nil,
+                  "Clean up retains used audio without a success alert")
 
         let clips = Array(saved.tracks.flatMap(\.clips).prefix(2))
         let start = clips.map(\.startFrame).min() ?? 0
@@ -662,6 +674,49 @@ struct PlaybackSmoke {
         try check(updated.transport.playheadFrame == 22_050 && !playback.status.project_modified,
                   "Regular Save records the explicit playhead position")
         try check(updated.display == revisedDisplay, "Regular Save records the updated Timeline layout")
+
+        let audioAssets = portable.assets.filter { $0.source != nil }
+        guard audioAssets.count >= 2, let removedPath = audioAssets[1].source?.path else {
+            throw Failure(message: "The source maintenance fixture needs two recordings")
+        }
+        let kept = audioAssets[0].id
+        let removed = audioAssets[1].id
+        let keptClips = saved.tracks.flatMap(\.clips).filter { $0.assetId == kept }.map(\.id)
+        let removedClips = saved.tracks.flatMap(\.clips).filter { $0.assetId == removed }.map(\.id)
+        let clipTrack = saved.tracks.first { track in track.clips.contains { $0.assetId == kept } }?.id
+        try check(playback.copyClips(.clips(keptClips)) != nil, "Keep one source on the clip clipboard")
+        try check(playback.place(.init(tracks: [], clips: [], command: .init(
+            action: .delete, clips: keptClips + removedClips, primary: keptClips.first, track: clipTrack, frame: 0
+        ))), "Remove the clips that use two collected recordings")
+        var deletion: TimelineClipPlacement.Reply?
+        try await wait(for: "clip deletion before cleanup", in: playback) {
+            deletion = playback.takeClipEdit()
+            return deletion != nil
+        }
+        try check(deletion?.error == nil, deletion?.error ?? "Remove the clips before cleanup")
+        let previousManifest = try Data(contentsOf: savedManifest)
+        let pruned = try await playback.document(.init(operation: .cleanup))
+        try check(pruned.project?.assets.contains { $0.id == kept } == true
+            && pruned.project?.assets.contains { $0.id == removed } == false
+            && pruned.sourceStatus == "Removed 1 unused source. Save to keep the changes.",
+                  "Clean up protects the clipboard source and reports the removal")
+        try check(playback.status.project_modified
+            && FileManager.default.fileExists(atPath: projectFolder.appending(path: removedPath).path)
+            && (try Data(contentsOf: savedManifest)) == previousManifest,
+                  "Clean up leaves the media and saved manifest in place")
+
+        let missing = projectFolder.appending(path: removedPath)
+        let held = folder.appending(path: "Held source.wav")
+        try FileManager.default.moveItem(at: missing, to: held)
+        defer { try? FileManager.default.moveItem(at: held, to: missing) }
+        do {
+            _ = try await playback.document(.init(operation: .collect))
+            throw Failure(message: "Collect accepted a missing Undo source")
+        } catch let error as TimelineAudioPreferences.Error {
+            try check(error.message.contains(missing.lastPathComponent)
+                && (try Data(contentsOf: savedManifest)) == previousManifest,
+                      "Collect reports a missing Undo source and preserves the saved manifest")
+        }
     }
 
     private static func checkTimingEdits(_ manifest: URL, project: TimelineProject) async throws {

@@ -266,6 +266,7 @@ struct Shared {
     midi_targets: Mutex<Option<Vec<Id>>>,
     separation: Mutex<Option<daw_project::SeparationProgress>>,
     export_progress: Mutex<Option<Arc<AtomicU64>>>,
+    source_operation: Mutex<Option<Arc<document::SourceOperation>>>,
 }
 
 enum EffectPreview {
@@ -311,6 +312,7 @@ impl TimelineAudio {
             midi_targets: Default::default(),
             separation: Default::default(),
             export_progress: Default::default(),
+            source_operation: Default::default(),
         });
         let worker_shared = shared.clone();
         let plugin_host = plugins::client();
@@ -1322,6 +1324,7 @@ fn run(
     let mut autosave = recovery::Autosave::default();
     let mut recoveries = recovery::Jobs::default();
     let mut note_pitch = note_pitch::Active::default();
+    let mut deferred_source_edit = None;
     while !cancelled() {
         let preview = shared.note_pitch_preview.lock().unwrap().take();
         if let Some(preview) = preview {
@@ -1384,6 +1387,7 @@ fn run(
             reading.error = Some(error);
         }
         if !presenting_effect_preview
+            && !document_jobs.source_busy()
             && let Err(error) = playback.prepare_live_sampler(&shared.cancelled)
         {
             reading.error = Some(error);
@@ -1435,7 +1439,24 @@ fn run(
                 published.error = Some(error);
             }
         }
-        match commands.recv_timeout(Duration::from_millis(16)) {
+        let command = match deferred_source_edit.take() {
+            Some(command) if document_jobs.source_busy() => {
+                deferred_source_edit = Some(command);
+                std::thread::sleep(Duration::from_millis(16));
+                continue;
+            }
+            Some(command) => Ok(command),
+            None => commands.recv_timeout(Duration::from_millis(16)),
+        };
+        match command {
+            Ok(command)
+                if document_jobs.source_busy()
+                    && (command.guarded_during_recording()
+                        || matches!(command, Command::HistoryGroup(false))) =>
+            {
+                // Keep queued edits in order until the source receipt is published.
+                deferred_source_edit = Some(command);
+            }
             Ok(Command::Record(request)) if !cancelled() => {
                 if document_jobs.busy() || recoveries.busy() {
                     reading.error =

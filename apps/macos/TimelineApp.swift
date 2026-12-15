@@ -21,6 +21,7 @@ struct TimelineApp: App {
         let timeline: TimelineProject
         let playback: TimelinePlayback
         var location: URL?
+        var recovered = false
     }
 
     private struct TransportConfiguration: Equatable {
@@ -89,14 +90,19 @@ struct TimelineApp: App {
     @State private var documentExclusive = false
     @State private var choosingDestination = false
     @State private var documentNotice: String?
+    @State private var sourceActionsReady = false
+    @State private var sourceReport: TimelineSourceReport?
+    @State private var sourceWarnings: [String] = []
 
     private var fileBusy: Bool { capturing || otherFileActivity }
 
-    private var workspaceLocked: Bool { documentExclusive || exportReport != nil || separationReport != nil }
+    private var workspaceLocked: Bool { documentExclusive || exportReport != nil || separationReport != nil || sourceReport != nil }
+
+    private var canMaintainSources: Bool { !fileBusy && !takeRetained && sourceActionsReady && project?.recovered == false }
 
     private var otherFileActivity: Bool {
         loading || changingDevices || changingMIDI || openingProject || choosingDestination || fileDialog != nil || documentActivity != nil
-            || pendingTransition != nil || resolvingRecovery || exportReport != nil || separationReport != nil
+            || pendingTransition != nil || resolvingRecovery || exportReport != nil || separationReport != nil || sourceReport != nil
     }
 
     private var liveProject: TimelineProject? { documentUpdate?.reply.project ?? project?.timeline }
@@ -121,7 +127,9 @@ struct TimelineApp: App {
                 if let project {
                     TimelineView(project: project.timeline, playback: project.playback, accent: accent.color, theme: theme,
                                  documentUpdate: documentUpdate, documentActivity: documentActivity,
-                                 documentExclusive: workspaceLocked, inputDevice: deviceSelection.inputDevice,
+                                 documentExclusive: workspaceLocked, sourceOperationRunning: sourceReport != nil,
+                                 sourceWarnings: sourceWarnings, sourceActionsAvailable: { sourceActionsReady = $0 },
+                                 inputDevice: deviceSelection.inputDevice,
                                  midiConnected: midiStatus.connected, recordingChanged: recordingChanged,
                                  exportSelectionChanged: { exportSelection = $0 },
                                  displaySnapshot: displaySnapshot,
@@ -162,6 +170,7 @@ struct TimelineApp: App {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .onChange(of: loadID) { sourceWarnings = [] }
             .frame(minWidth: 760, minHeight: 420)
             .toolbar(removing: .title)
             .onAppear { appDelegate.requestQuit = { request(.quit) } }
@@ -280,6 +289,13 @@ struct TimelineApp: App {
                                      close: { exportReport = nil })
                     .tint(accent.color)
             }
+            .sheet(item: $sourceReport) { report in
+                TimelineSourceStatus(report: report, cancel: {
+                    report.cancelling = true
+                    _ = project?.playback.cancelSourceOperation()
+                }, close: { sourceReport = nil })
+                .tint(accent.color)
+            }
             .alert("Save changes before continuing?", isPresented: Binding(
                 get: { pendingTransition != nil }, set: { if !$0 { pendingTransition = nil } }
             ), presenting: pendingTransition) { action in
@@ -343,11 +359,11 @@ struct TimelineApp: App {
                         .disabled(recoveries.isEmpty || takeRetained)
                     Divider()
                     Button("Collect sources") {
-                        Task { await perform(.init(operation: .collect), title: "Collecting sources…", exclusive: true) }
-                    }.disabled(project?.location == nil)
+                        Task { await maintainSources(collecting: true) }
+                    }.disabled(!canMaintainSources || project?.location == nil)
                     Button("Clean up sources") {
-                        Task { await perform(.init(operation: .cleanup), title: "Checking sources…", exclusive: true) }
-                    }
+                        Task { await maintainSources(collecting: false) }
+                    }.disabled(!canMaintainSources)
                 }.disabled(fileBusy || project == nil)
                 Divider()
                 Button("Close project") { request(.close) }
@@ -598,7 +614,7 @@ struct TimelineApp: App {
         do {
             let timeline = try await playback.loadDocument()
             let folder = reply.folder.map { URL(filePath: $0, directoryHint: .isDirectory) }
-            project = LoadedProject(timeline: timeline, playback: playback, location: folder)
+            project = LoadedProject(timeline: timeline, playback: playback, location: folder, recovered: folder == nil)
             documentUpdate = nil
             recoveryDialog = false
             loadID = UUID()
@@ -611,8 +627,9 @@ struct TimelineApp: App {
     private func installRecoveredProject(_ timeline: TimelineProject, _ folder: String?) {
         guard let playback = project?.playback else { return }
         documentUpdate = nil
+        sourceWarnings = []
         project = LoadedProject(timeline: timeline, playback: playback,
-                                location: folder.map { URL(filePath: $0, directoryHint: .isDirectory) })
+                                location: folder.map { URL(filePath: $0, directoryHint: .isDirectory) }, recovered: folder == nil)
     }
 
     private func save(after transition: FileTransition? = nil) {
@@ -703,6 +720,7 @@ struct TimelineApp: App {
     @discardableResult
     private func perform(_ request: TimelineDocumentRequest, title: String, exclusive: Bool = false) async -> Bool {
         guard let playback = project?.playback, documentActivity == nil else { return false }
+        sourceWarnings = []
         documentActivity = title
         documentExclusive = exclusive
         defer {
@@ -718,8 +736,36 @@ struct TimelineApp: App {
         }
     }
 
+    private func maintainSources(collecting: Bool) async {
+        guard canMaintainSources, let project, !collecting || project.location != nil else { return }
+        let report = TimelineSourceReport(collecting: collecting)
+        sourceWarnings = []
+        sourceReport = report
+        documentActivity = collecting ? "Collecting sources…" : "Cleaning up sources…"
+        defer { documentActivity = nil }
+        do {
+            let request = TimelineDocumentRequest(operation: collecting ? .collect : .cleanup,
+                                                  display: collecting ? displaySnapshot.display : nil)
+            let reply = try await project.playback.document(request) { progress in
+                if report.cancelling {
+                    _ = project.playback.cancelSourceOperation()
+                } else if report.progress != progress {
+                    report.progress = progress
+                }
+            }
+            applyDocumentReply(reply)
+            sourceWarnings = reply.warnings ?? []
+            sourceReport = nil
+        } catch {
+            report.error = error.localizedDescription
+        }
+    }
+
     private func applyDocumentReply(_ reply: TimelineDocumentReply) {
-        if let folder = reply.folder { project?.location = URL(filePath: folder, directoryHint: .isDirectory) }
+        if let folder = reply.folder {
+            project?.location = URL(filePath: folder, directoryHint: .isDirectory)
+            project?.recovered = false
+        }
         if reply.project != nil { documentUpdate = TimelineDocumentUpdate(reply: reply) }
         if let notice = reply.message, !notice.isEmpty, afterSave == nil { documentNotice = notice }
     }

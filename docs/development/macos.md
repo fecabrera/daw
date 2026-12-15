@@ -28,9 +28,15 @@ the changes to the current session. Use **File > Save** to write them to
 disk. Choose **Cancel** to discard the draft.
 
 For a first save or **Save as**, enter a project name and choose a parent
-folder. **Project > Collect sources** copies external media into the saved
-project. **Project > Clean up sources** removes unused entries from the
-project without deleting media files. **Export** renders WAV, MP3, or AAC
+folder. **Project > Collect sources** copies complete external recordings into
+the project and saves current changes, including the Timeline layout.
+**Project > Clean up sources** removes unused entries from the open project
+and leaves media files in place. Save to write the updated source list. Both
+commands start immediately and show a progress dialog with a **Cancel** button.
+The dialog closes after success or cancellation. If an error occurs, it stays
+open and shows the details. Any warnings appear in the project readout tooltip.
+
+**Export** renders WAV, MP3, or AAC
 from the enabled loop, active time selection, selected clip span, or full
 arrangement, in that order. Drag the bar or beat digits in **Start** and
 **End** to adjust the mix range. After choosing a file, the **Export Status**

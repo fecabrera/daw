@@ -67,8 +67,108 @@ struct TimelineDocumentReply: Decodable, Sendable {
     var waveformsChanged: Bool? = nil
     var warnings: [String]? = nil
     var stemNames: [String]? = nil
+    var sourceStatus: String? = nil
     let message: String?
     let error: String?
+}
+
+struct TimelineSourceProgress: Decodable, Equatable {
+    enum Phase: String, Decodable { case checking, validating, copying, verifying, saving }
+
+    let phase: Phase
+    let filesCopied: UInt64?
+    let totalFiles: UInt64?
+    let copiedBytes: UInt64?
+    let totalCopyBytes: UInt64?
+
+    var copyFraction: Double? {
+        guard phase == .copying, let copiedBytes, let totalCopyBytes, totalCopyBytes > 0 else { return nil }
+        return min(1, Double(copiedBytes) / Double(totalCopyBytes))
+    }
+
+    func message(collecting: Bool) -> String {
+        let phaseText = switch phase {
+        case .checking: collecting ? "Checking project sources…" : "Checking for unused project sources…"
+        case .validating: "Checking source revisions…"
+        case .copying: "Copying project sources…"
+        case .verifying: "Verifying sources…"
+        case .saving: "Saving collected project…"
+        }
+        guard let filesCopied, let totalFiles, let copiedBytes, let totalCopyBytes else { return phaseText }
+        return "\(phaseText) \(filesCopied) of \(totalFiles) files · \(copiedBytes) of \(totalCopyBytes) bytes"
+    }
+}
+
+@MainActor @Observable
+final class TimelineSourceReport: Identifiable {
+    let collecting: Bool
+    var progress: TimelineSourceProgress?
+    var cancelling = false
+    var error: String?
+
+    init(collecting: Bool) { self.collecting = collecting }
+
+    var title: String { collecting ? "Collect Project Sources" : "Clean Up Project Sources" }
+
+    var message: String {
+        if cancelling { return collecting ? "Cancelling source collection…" : "Cancelling source cleanup…" }
+        return progress?.message(collecting: collecting)
+            ?? (collecting ? "Checking project sources…" : "Checking for unused project sources…")
+    }
+}
+
+struct TimelineSourceStatus: View {
+    let report: TimelineSourceReport
+    let cancel: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(report.title).font(.headline)
+                .padding(20)
+            if let error = report.error {
+                ScrollView {
+                    Text(error).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding([.horizontal, .bottom], 20)
+                .frame(height: 168)
+            } else {
+                VStack(spacing: 8) {
+                    if let fraction = report.progress?.copyFraction, !report.cancelling {
+                        ProgressView(value: fraction)
+                    } else {
+                        ProgressView().progressViewStyle(.circular)
+                    }
+                    Text(report.message).font(.callout).foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .accessibilityElement(children: .combine)
+                .padding([.horizontal, .bottom], 20)
+                .frame(maxWidth: .infinity)
+            }
+            Divider()
+            Group {
+                if report.error != nil {
+                    Button("Close", action: close)
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel", role: .cancel, action: cancel)
+                        .tint(.primary)
+                        .disabled(report.cancelling)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
+            .padding(12)
+        }
+        .frame(width: 490)
+        .onExitCommand {
+            if report.error != nil { close() }
+            else if !report.cancelling { cancel() }
+        }
+        .interactiveDismissDisabled(report.error == nil)
+    }
 }
 
 struct TimelineDocumentUpdate: Identifiable {

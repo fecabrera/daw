@@ -44,6 +44,19 @@ debug and release builds. The rebuilt Preview passed strict signature
 verification and the project and playback smoke checks. Live menu
 interaction remains unverified.
 
+## Native Preview source maintenance (2026-12-15)
+
+The offscreen SwiftUI fixture showed copy progress with Cancel and a failure
+report with Close. The rebuilt Native Preview passed both smoke checks and
+strict signature verification. The playback fixture checked that collection
+saves the Timeline layout and copies external audio. It also checked that
+cleanup preserves clipboard sources, media files, and the saved manifest. A
+missing Undo source blocks collection and reports the file path.
+Strict workspace Clippy passed. Both locked workspace suites, debug and
+release, passed 4,027 tests and doctests with 25 ignored. Both verified
+cancellation before collection preflight. Live progress dialog dismissal
+remains unverified.
+
 ## Stem separation publication and native disk image (2026-12-14)
 
 The native playback smoke test imports a clip into an unsaved project.

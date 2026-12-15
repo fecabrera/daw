@@ -1,6 +1,10 @@
 use super::{Command, Playback, Shared, TimelineAudio, waveforms};
 use daw_core::{AudioQuality, Id, Project, ProjectDisplay, StretchEngine};
 use daw_media::{ExportChannels, ExportFormat, ExportSettings, Mp3Bitrate, WavCodec};
+use daw_project::source_collection::{
+    CollectionOutcome, CollectionPhase, CollectionProgress, CollectionStatus,
+    SourceCollectionSnapshot,
+};
 use daw_project::{SavedSession, SourceCleanup};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,8 +13,8 @@ use std::{
     path::PathBuf,
     ptr,
     sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, TryRecvError},
     },
 };
@@ -36,7 +40,9 @@ pub(super) enum Request {
         overwrite: bool,
         options: ExportOptions,
     },
-    Collect,
+    Collect {
+        display: Option<ProjectDisplay>,
+    },
     Cleanup,
     Separate {
         clip: Id,
@@ -112,6 +118,9 @@ impl ExportOptions {
 
 enum Completed {
     Saved(Box<SavedSession>, bool, u64),
+    Collected(Box<CollectionOutcome>, u64),
+    Cleaned(Option<Box<SourceCleanup>>, Option<Id>),
+    CollectionCancelled(Vec<String>),
     Exported(Vec<String>),
     Separated(
         Box<Project>,
@@ -122,14 +131,25 @@ enum Completed {
 }
 
 #[derive(Default)]
+pub(super) struct SourceOperation {
+    cancel: AtomicBool,
+    progress: Mutex<Option<CollectionProgress>>,
+}
+
+#[derive(Default)]
 pub(super) struct Jobs {
     pending: Option<Receiver<Result<Completed, String>>>,
     waiting_for_plugins: Option<(Request, std::time::Instant)>,
+    source_pending: bool,
 }
 
 impl Jobs {
     pub(super) fn busy(&self) -> bool {
         self.pending.is_some() || self.waiting_for_plugins.is_some()
+    }
+
+    pub(super) fn source_busy(&self) -> bool {
+        self.source_pending
     }
 
     pub(super) fn start(&mut self, playback: &mut Playback, shared: &Shared, request: Request) {
@@ -141,9 +161,23 @@ impl Jobs {
             );
             return;
         }
+        if matches!(request, Request::Collect { .. } | Request::Cleanup) {
+            if playback.live_sampler.is_some() {
+                finish(
+                    playback,
+                    shared,
+                    Err("Wait for sample preparation to finish.".into()),
+                );
+                return;
+            }
+            playback.history.finish_group();
+        }
         if matches!(
             request,
-            Request::Save { .. } | Request::SaveAs { .. } | Request::Export { .. }
+            Request::Save { .. }
+                | Request::SaveAs { .. }
+                | Request::Export { .. }
+                | Request::Collect { .. }
         ) && plugin_capture_needed(playback)
         {
             shared.reading.lock().unwrap().plugin_capture_requested = true;
@@ -156,8 +190,6 @@ impl Jobs {
                 quality,
                 integrated,
             } => settings(playback, shared, name, quality, integrated),
-            Request::Collect => collect(playback, shared),
-            Request::Cleanup => cleanup(playback, shared),
             request => match self.spawn(playback, shared, request) {
                 Ok(()) => return,
                 Err(error) => Err(error),
@@ -179,7 +211,50 @@ impl Jobs {
         }
         let mut separation = None;
         let mut export_progress = None;
+        let mut source_operation = None;
         let work: Box<dyn FnOnce() -> Result<Completed, String> + Send> = match request {
+            Request::Collect { display } => {
+                if live.folder.is_none() || live.recovered_working_copy() {
+                    return Err("Save the project before collecting its sources.".into());
+                }
+                let snapshot = live
+                    .source_collection_snapshot(Some(&playback.history), playback.project_revision)
+                    .and_then(|snapshot| match display {
+                        Some(display) => snapshot.with_display(display),
+                        None => Ok(snapshot),
+                    })
+                    .map_err(message)?;
+                let state = Arc::new(SourceOperation::default());
+                source_operation = Some(state.clone());
+                let closed = shared.cancelled.clone();
+                Box::new(move || collect(snapshot, &state, &closed, navigation_revision))
+            }
+            Request::Cleanup => {
+                if live.recovered_working_copy() {
+                    return Err("Save As before cleaning up the recovered project.".into());
+                }
+                let (clipboard, token) = {
+                    let clipboard = shared.clip_clipboard.lock().unwrap();
+                    let entry = clipboard
+                        .as_ref()
+                        .filter(|entry| entry.belongs_to(&live.project));
+                    (
+                        entry.map_or_else(Vec::new, |entry| entry.asset_ids()),
+                        entry.map(|entry| entry.token),
+                    )
+                };
+                let history = playback.history.clone();
+                let state = Arc::new(SourceOperation::default());
+                source_operation = Some(state.clone());
+                let closed = shared.cancelled.clone();
+                Box::new(move || {
+                    SourceCleanup::prepare(live, history, clipboard, || {
+                        state.cancel.load(Ordering::Acquire) || closed.load(Ordering::Acquire)
+                    })
+                    .map(|cleanup| Completed::Cleaned(cleanup.map(Box::new), token))
+                    .map_err(|error| format!("Source cleanup failed. {error}"))
+                })
+            }
             Request::Save { display } => {
                 if live.recovered_working_copy() {
                     return Err("Save the recovered project to a new folder.".into());
@@ -351,6 +426,8 @@ impl Jobs {
             .map_err(message)?;
         *shared.separation.lock().unwrap() = separation;
         *shared.export_progress.lock().unwrap() = export_progress;
+        self.source_pending = source_operation.is_some();
+        *shared.source_operation.lock().unwrap() = source_operation;
         self.pending = Some(receive);
         Ok(())
     }
@@ -377,9 +454,21 @@ impl Jobs {
             Err(TryRecvError::Disconnected) => Err("The project file worker stopped.".into()),
         };
         self.pending = None;
+        self.source_pending = false;
+        let source_operation = shared.source_operation.lock().unwrap().take();
         let separation = shared.separation.lock().unwrap().take();
         shared.export_progress.lock().unwrap().take();
         let result = completed.and_then(|completed| match completed {
+            Completed::Collected(outcome, navigation_revision) => {
+                publish_collection(playback, &outcome, navigation_revision)
+            }
+            Completed::CollectionCancelled(warnings) => Ok(json!({
+                "source_status": "Source collection cancelled", "warnings": warnings
+            })),
+            Completed::Cleaned(cleanup, token) => {
+                let cancelled = source_operation.as_ref().is_some_and(|state| state.cancel.load(Ordering::Acquire));
+                publish_cleanup(playback, shared, cleanup, token, cancelled)
+            }
             Completed::Separated(before, stems, peaks) => {
                 if let Some(progress) = separation {
                     progress.check().map_err(message)?;
@@ -533,70 +622,122 @@ fn settings(
     Ok(json!({ "project": playback.session.project, "processing_changed": processing_changed }))
 }
 
-fn collect(playback: &mut Playback, shared: &Shared) -> Result<Value, String> {
-    let cancelled = || shared.cancelled.load(super::Ordering::Acquire);
-    let snapshot = playback
-        .session
-        .source_collection_snapshot(Some(&playback.history), 0)
-        .map_err(message)?;
-    let preflight = snapshot.preflight(None, &cancelled).map_err(message)?;
+fn collect(
+    snapshot: SourceCollectionSnapshot,
+    state: &SourceOperation,
+    closed: &AtomicBool,
+    navigation_revision: u64,
+) -> Result<Completed, String> {
+    let cancelled = || state.cancel.load(Ordering::Acquire) || closed.load(Ordering::Acquire);
+    let preflight = match snapshot.preflight(None, &cancelled) {
+        Ok(preflight) => preflight,
+        Err(_) if cancelled() => {
+            return Ok(Completed::CollectionCancelled(Vec::new()));
+        }
+        Err(error) => return Err(message(error)),
+    };
+    if cancelled() {
+        return Ok(Completed::CollectionCancelled(Vec::new()));
+    }
     if !preflight.is_ready() {
-        return Err(preflight
-            .diagnostics()
-            .iter()
-            .map(|item| item.message.as_str())
-            .collect::<Vec<_>>()
-            .join("\n"));
+        let mut details =
+            vec!["Required sources could not be verified. No sources were collected.".into()];
+        for diagnostic in preflight.diagnostics() {
+            let owners = diagnostic
+                .owners
+                .iter()
+                .map(|&index| snapshot.owners()[index].asset_name.as_str())
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>()
+                .join(", ");
+            details.push(format!(
+                "{}\n{}\nAssets: {owners}",
+                diagnostic.path.display(),
+                diagnostic.message
+            ));
+        }
+        return Err(details.join("\n\n"));
     }
     let plan = preflight.into_plan().map_err(message)?;
-    let result = plan
-        .execute(
-            &|snapshot| snapshot.is_current(&playback.session, Some(&playback.history), 0),
-            &cancelled,
-            &mut |_| Ok(()),
-        )
-        .map_err(message)?;
-    if let Some(path) = result.recovery_manifest() {
+    // The playback worker defers project edits and file commands through publication.
+    match plan.execute(
+        &|_| !closed.load(Ordering::Acquire),
+        &cancelled,
+        &mut |progress| {
+            *state.progress.lock().unwrap() = Some(progress);
+            Ok(())
+        },
+    ) {
+        Ok(outcome) => Ok(Completed::Collected(Box::new(outcome), navigation_revision)),
+        Err(error) if cancelled() => {
+            let warnings = error
+                .0
+                .split_once("; cleanup warnings: ")
+                .map(|(_, warnings)| vec![warnings.into()])
+                .unwrap_or_default();
+            Ok(Completed::CollectionCancelled(warnings))
+        }
+        Err(error) => Err(message(error)),
+    }
+}
+
+fn publish_collection(
+    playback: &mut Playback,
+    result: &CollectionOutcome,
+    navigation_revision: u64,
+) -> Result<Value, String> {
+    if result.status() == CollectionStatus::RecoveryRequired {
+        let path = result
+            .recovery_manifest()
+            .map(|path| path.display().to_string())
+            .unwrap_or_default();
         return Err(format!(
-            "Source collection requires recovery.\n{}",
-            path.display()
+            "Collection needs recovery. The manifest commit could not be confirmed. Keep the project files and the candidate manifest.\n{path}"
         ));
     }
     result
-        .apply(&mut playback.session, Some(&mut playback.history), 0)
-        .map_err(message)?;
-    playback.saved_navigation_revision = playback.navigation_revision;
+        .apply(&mut playback.session, Some(&mut playback.history), playback.project_revision)
+        .map_err(|error| format!("Sources were saved on disk, but the active state was retained. Reopen the saved project to use the collected sources.\n{error}"))?;
+    playback.saved_navigation_revision = navigation_revision;
+    let progress = result.progress();
     Ok(
         json!({ "project": playback.session.project, "saved": true, "folder": playback.session.folder,
-               "message": notice("Project sources collected.", result.warnings()) }),
+               "source_status": format!("Project sources collected and saved · {} files · {} bytes", progress.files_copied, progress.copied_bytes),
+               "warnings": result.warnings() }),
     )
 }
 
-fn cleanup(playback: &mut Playback, shared: &Shared) -> Result<Value, String> {
-    let clipboard = shared
-        .clip_clipboard
-        .lock()
-        .unwrap()
+fn publish_cleanup(
+    playback: &mut Playback,
+    shared: &Shared,
+    cleanup: Option<Box<SourceCleanup>>,
+    token: Option<Id>,
+    cancelled: bool,
+) -> Result<Value, String> {
+    let clipboard = shared.clip_clipboard.lock().unwrap();
+    let current = clipboard
         .as_ref()
-        .map(|entry| entry.asset_ids())
-        .unwrap_or_default();
-    let removed = if let Some(cleanup) = SourceCleanup::prepare(
-        playback.session.clone(),
-        playback.history.clone(),
-        clipboard,
-        || shared.cancelled.load(super::Ordering::Acquire),
-    )
-    .map_err(message)?
-    {
-        let removed = cleanup.removed();
-        let _retired = cleanup.publish(&mut playback.session, &mut playback.history);
-        removed
-    } else {
-        0
+        .filter(|entry| entry.belongs_to(&playback.session.project));
+    if cancelled || current.map(|entry| entry.token) != token {
+        return Ok(json!({ "source_status": "Source cleanup cancelled" }));
+    }
+    let Some(cleanup) = cleanup else {
+        return Ok(json!({ "source_status": "No unused project sources" }));
     };
-    Ok(json!({ "project": playback.session.project, "message":
-        if removed == 0 { "No unused project sources.".into() }
-        else { format!("Removed {removed} unused project source(s).") } }))
+    let removed = cleanup.removed();
+    let retired = cleanup.publish(&mut playback.session, &mut playback.history);
+    drop(clipboard);
+    std::thread::spawn(move || drop(retired));
+    playback.project_revision = playback.project_revision.wrapping_add(1);
+    let sources = if removed == 1 { "source" } else { "sources" };
+    let save = if playback.project_modified() {
+        " Save to keep the changes."
+    } else {
+        ""
+    };
+    Ok(json!({ "project": playback.session.project,
+        "source_status": format!("Removed {removed} unused {sources}.{save}") }))
 }
 
 fn notice(summary: &str, warnings: &[String]) -> String {
@@ -641,6 +782,46 @@ unsafe extern "C" fn timeline_audio_take_document_reply(
         .document_reply
         .take()
         .map_or(ptr::null_mut(), CString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_source_progress(audio: *const TimelineAudio) -> *mut c_char {
+    let shared = &unsafe { &*audio }.shared;
+    let state = shared.source_operation.lock().unwrap().clone();
+    let Some(state) = state else {
+        return ptr::null_mut();
+    };
+    let progress = *state.progress.lock().unwrap();
+    let phase = match progress.map(|progress| progress.phase) {
+        None => "checking",
+        Some(CollectionPhase::Validating) => "validating",
+        Some(CollectionPhase::Staging) => "copying",
+        Some(CollectionPhase::Verifying) => "verifying",
+        Some(
+            CollectionPhase::Publishing
+            | CollectionPhase::Committed
+            | CollectionPhase::RecoveryRequired,
+        ) => "saving",
+    };
+    super::midi::encode(&json!({
+        "phase": phase,
+        "files_copied": progress.map(|progress| progress.files_copied),
+        "total_files": progress.map(|progress| progress.total_files),
+        "copied_bytes": progress.map(|progress| progress.copied_bytes),
+        "total_copy_bytes": progress.map(|progress| progress.total_copy_bytes),
+    }))
+    .map_or(ptr::null_mut(), CString::into_raw)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_cancel_source_operation(audio: *const TimelineAudio) -> bool {
+    let shared = &unsafe { &*audio }.shared;
+    let state = shared.source_operation.lock().unwrap();
+    let Some(state) = state.as_ref() else {
+        return false;
+    };
+    state.cancel.store(true, Ordering::Release);
+    true
 }
 
 #[unsafe(no_mangle)]
@@ -743,5 +924,23 @@ unsafe extern "C" fn timeline_audio_cancel_separation(audio: *const TimelineAudi
         .as_ref()
     {
         progress.cancel.store(true, super::Ordering::Release);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancel_source_collection_before_preflight_reports_cancellation() {
+        let snapshot = daw_project::Session::default()
+            .source_collection_snapshot(None, 0)
+            .unwrap();
+        let state = SourceOperation::default();
+        state.cancel.store(true, Ordering::Release);
+        assert!(matches!(
+            collect(snapshot, &state, &AtomicBool::new(false), 0),
+            Ok(Completed::CollectionCancelled(warnings)) if warnings.is_empty()
+        ));
     }
 }

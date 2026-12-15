@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Show cancellable progress for source collection and cleanup in Native
+  Preview. Keep the dialog open only when an error occurs.
 - Match the egui Beat Editor, MIDI gap drawing, Drive, and Multiband Exciter in
   Native Preview.
 - Match the egui export range controls in Native Preview, save the Timeline

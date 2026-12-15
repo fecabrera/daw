@@ -222,7 +222,8 @@ final class TimelinePlayback {
         }.value
     }
 
-    func document(_ request: TimelineDocumentRequest) async throws -> TimelineDocumentReply {
+    func document(_ request: TimelineDocumentRequest,
+                  sourceProgress: ((TimelineSourceProgress) -> Void)? = nil) async throws -> TimelineDocumentReply {
         let json = try Self.encoded(request)
         guard !documentPending, status.ready, json.withCString({ timeline_audio_document(pointer, $0) }) else {
             throw TimelineAudioPreferences.Error(message: "The project worker could not accept the request.")
@@ -243,6 +244,9 @@ final class TimelinePlayback {
                 if let error = reply.error { throw TimelineAudioPreferences.Error(message: error) }
                 return reply
             }
+            if let sourceProgress, let progress: TimelineSourceProgress = decode(timeline_audio_source_progress(pointer)) {
+                sourceProgress(progress)
+            }
             try await Task.sleep(for: .milliseconds(30))
         }
     }
@@ -251,6 +255,7 @@ final class TimelinePlayback {
     var exportProgress: Double { timeline_audio_export_progress(pointer) }
 
     func cancelSeparation() { timeline_audio_cancel_separation(pointer) }
+    func cancelSourceOperation() -> Bool { timeline_audio_cancel_source_operation(pointer) }
 
     func saveAs(parent: URL, name: String, display: TimelineProject.Display? = nil) async throws -> TimelineDocumentReply {
         let scoped = parent.startAccessingSecurityScopedResource()

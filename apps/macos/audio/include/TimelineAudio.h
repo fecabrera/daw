@@ -46,6 +46,8 @@ typedef enum {
 // Called by one app control thread. The handle owns a worker and its device stream.
 TimelineAudio *timeline_audio_open(const char *manifest, const char *preferences);
 bool timeline_audio_document(TimelineAudio *audio, const char *request);
+char *timeline_audio_source_progress(const TimelineAudio *audio);
+bool timeline_audio_cancel_source_operation(const TimelineAudio *audio);
 bool timeline_audio_separation_available(void);
 typedef struct TimelineSeparationValidation TimelineSeparationValidation;
 TimelineSeparationValidation *timeline_audio_separation_validation_new(void);
