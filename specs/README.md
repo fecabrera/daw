@@ -11,6 +11,7 @@ This tree contains implementation requirements, architecture, data formats, acce
 - [External plugin hosting](architecture/external-plugin-hosting.md): active VST3 and CLAP hosting, scanner and runtime ownership, and [open acceptance gates](acceptance/external-plugin-hosting.md).
 
 - [Windows/Linux desktop packaging](architecture/windows-linux-packaging.md): local working-tree ZIPs and distribution source packages.
+- [Desktop updates](architecture/desktop-updates.md): release selection, verification, and installation for each package.
 - [macOS application packaging](architecture/macos-packaging.md): local working-tree bundles and distribution source packages.
 - [Desktop application icons](architecture/app-icons.md): platform artwork, exports and launcher integration.
 - [Linux GTK window host](architecture/linux-gtk-titlebar.md): default Linux launcher, actual window controls, preferences migration and validation.

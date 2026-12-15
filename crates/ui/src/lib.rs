@@ -469,6 +469,7 @@ enum Action {
     Open(PathBuf),
     CloseProject,
     CloseWindow,
+    InstallUpdate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -960,6 +961,7 @@ pub struct DawUi {
     hosting: hosting::State,
     midi: midi::State,
     midi_after_take: Option<Action>,
+    updater: Option<daw_desktop_update::Updater>,
     graph_preview: graph_preview::State,
     view_mode: mixer::ViewMode,
     midi_editor: midi_editor::MidiEditor,
@@ -1154,6 +1156,7 @@ impl Default for DawUi {
             hosting: Default::default(),
             midi: Default::default(),
             midi_after_take: None,
+            updater: None,
             graph_preview: Default::default(),
             view_mode: mixer::ViewMode::default(),
             chords: Default::default(),
@@ -1638,7 +1641,8 @@ impl DawUi {
                 self.ensure_history();
             }
             Some(Action::Open(p)) => self.open(p),
-            Some(Action::CloseWindow) => self.allow_close = true,
+            Some(Action::CloseWindow) => self.finish_quit(false),
+            Some(Action::InstallUpdate) => self.finish_quit(true),
             None => {}
         }
     }
@@ -2780,7 +2784,17 @@ impl DawUi {
             worker.set_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT));
         }
         self.poll();
+        if self.settings.auto_update && self.updater.is_none() {
+            self.updater = Some(Self::app_updater());
+        }
+        if let Some(updater) = &mut self.updater {
+            updater.poll(self.settings.auto_update);
+            if updater.status().busy {
+                ctx.request_repaint_after(Duration::from_millis(100));
+            }
+        }
         self.poll_midi(ui.ctx());
+        self.restart_for_update();
         let midi_selection = (
             self.selected_track,
             self.midi.armed.len(),

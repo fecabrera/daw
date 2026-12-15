@@ -40,7 +40,7 @@ struct TimelineApp: App {
         }
     }
 
-    private enum FileTransition: Equatable { case new, open, openRecent(URL), close, showRecovery, quit }
+    private enum FileTransition: Equatable { case new, open, openRecent(URL), close, showRecovery, quit, installUpdate }
     private enum FileDialog: String, Identifiable {
         case projectSettings, saveName, export
         var id: Self { self }
@@ -51,6 +51,8 @@ struct TimelineApp: App {
     @AppStorage("timelineTheme") private var theme = TimelineTheme.native
     @AppStorage("timelineCustomTheme") private var customTheme = ""
     @AppStorage("recentProjects") private var savedRecentProjects = Data()
+    @AppStorage("autoUpdate") private var autoUpdate = false
+    @State private var updates = TimelineUpdates()
     @State private var themes = TimelineThemeCatalog()
     @AppStorage("pageFrameEnabled") private var pageFrameEnabled = TimelinePageFrame.Settings().enabled
     @AppStorage("pageFrameTinted") private var pageFrameTinted = TimelinePageFrame.Settings().tinted
@@ -115,6 +117,11 @@ struct TimelineApp: App {
     private var otherFileActivity: Bool {
         loading || changingDevices || changingMIDI || openingProject || choosingDestination || fileDialog != nil || documentActivity != nil
             || pendingTransition != nil || resolvingRecovery || exportReport != nil || separationReport != nil || sourceReport != nil
+    }
+
+    private var updateCanRestart: Bool {
+        updates.status?.restart_pending == true && !otherFileActivity && !recoveryDialog && !takeRetained && loadError == nil
+            && afterTake == nil && (!capturing || project?.playback.status.recording == true)
     }
 
     private var liveProject: TimelineProject? { documentUpdate?.reply.project ?? project?.timeline }
@@ -210,6 +217,18 @@ struct TimelineApp: App {
                 }
             }
             .task { await separationPreferences.revalidate() }
+            .task(id: autoUpdate) { updates.send(.poll, automatic: autoUpdate) }
+            .task(id: updates.status?.busy == true) {
+                while !Task.isCancelled, updates.status?.busy == true {
+                    try? await Task.sleep(for: .milliseconds(200))
+                    if !Task.isCancelled { updates.send(.poll, automatic: autoUpdate) }
+                }
+            }
+            .onChange(of: updateCanRestart) { _, ready in
+                guard ready else { return }
+                updates.send(.consumeRestart)
+                request(.installUpdate)
+            }
             .task {
                 if customTheme == "user.midnight" {
                     theme = .midnight
@@ -407,7 +426,8 @@ struct TimelineApp: App {
                              takeRetained: takeRetained, recoveries: recoveries,
                              retryTake: { project?.playback.retryTake() == true },
                              showRecovery: { request(.showRecovery) }, separationPreferences: separationPreferences,
-                             separating: separationReport?.finished == false)
+                             separating: separationReport?.finished == false,
+                             autoUpdate: $autoUpdate, updates: updates, restartToUpdate: { request(.installUpdate) })
                 .tint(accent.color)
                 .preferredColorScheme((themeMode ?? appearance).colorScheme)
         }
@@ -556,8 +576,23 @@ struct TimelineApp: App {
             recoveryDialog = true
         case .quit:
             Task {
+                if autoUpdate, let error = updates.install(restart: false) {
+                    NSApp.reply(toApplicationShouldTerminate: false)
+                    loadError = error
+                    return
+                }
                 await project?.playback.closeRecoveryStorage()
                 NSApp.reply(toApplicationShouldTerminate: true)
+            }
+        case .installUpdate:
+            if let error = updates.install(restart: true) {
+                loadError = error
+                return
+            }
+            Task {
+                await project?.playback.closeRecoveryStorage()
+                appDelegate.requestQuit = nil
+                NSApp.terminate(nil)
             }
         }
     }

@@ -30,7 +30,7 @@ Provide a headless command-line mode from the start, using the same project mode
 
 The egui app and the native macOS app must support the same features on macOS. Users must be able to complete equivalent workflows and get the same results in either app. Both apps use the shared project model and audio engine.
 
-Both apps must match in overall layout, including where users find the main views, panels, and toolbars. The layout within a panel, control design, and visual styling can vary between apps.
+Both apps must match in overall layout, including where users find the main views, panels, and toolbars. Keep the steps and results of each workflow consistent. Each app can follow its own conventions for the layout and design of individual views, panels, and controls.
 
 ## Required features
 

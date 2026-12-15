@@ -154,6 +154,10 @@ impl DawUi {
     }
 
     pub fn request_desktop_close(&mut self) {
+        self.request_quit(Action::CloseWindow);
+    }
+
+    fn request_quit(&mut self, action: Action) {
         if self.native_desktop_windows_enabled() && self.project_prompt_kind().is_some() {
             if !self.project_prompt_window.picking() {
                 self.project_prompt_window.focus_requested = true;
@@ -162,17 +166,56 @@ impl DawUi {
         }
         if self.settings_window.picker.is_some() {
             self.settings_window.root_close = true;
-        } else if self.job.is_none()
+        } else if self.close_operation_available() {
+            self.project_name_dialog = None;
+            self.close_application_settings();
+            self.project_settings = None;
+            self.request(action);
+        }
+    }
+
+    fn close_operation_available(&self) -> bool {
+        self.job.is_none()
             && self.regular_save.is_none()
             && self.collection_status.is_none()
             && self.bounce_status.is_none()
             && !self.bounce_input_blocked
+    }
+
+    pub(super) fn restart_for_update(&mut self) {
+        if !self.allow_close
+            && self.pending.is_none()
+            && self.midi_after_take.is_none()
+            && !self.midi.take_retained
+            && self.project_prompt_kind().is_none()
+            && self.settings_window.picker.is_none()
+            && self.error.is_none()
+            && self.close_operation_available()
+            && self
+                .updater
+                .as_mut()
+                .is_some_and(|updater| updater.take_restart_request())
         {
-            self.project_name_dialog = None;
-            self.close_application_settings();
-            self.project_settings = None;
-            self.request(Action::CloseWindow);
+            self.request_quit(Action::InstallUpdate);
         }
+    }
+
+    pub(super) fn app_updater() -> daw_desktop_update::Updater {
+        daw_desktop_update::Updater::new(
+            daw_desktop_update::Edition::Desktop,
+            include_str!("../../../APP_VERSION").trim(),
+        )
+    }
+
+    pub(super) fn finish_quit(&mut self, restart: bool) {
+        if (restart || self.settings.auto_update)
+            && let Some(updater) = &mut self.updater
+            && let Err(error) = updater.install_after_exit(restart)
+        {
+            self.fail(error);
+            return;
+        }
+        self.allow_close = true;
     }
 
     pub fn show_native_settings(&mut self, root: &egui::Context, ui: &mut egui::Ui) {
@@ -232,6 +275,7 @@ impl DawUi {
             folder_draft: Some(&mut self.settings_window.folder_draft),
             plugins: Some(&self.hosting.scan),
             themes: Some(&self.themes),
+            update_status: self.updater.as_ref().map(|updater| updater.status()),
             midi_devices: Some(&self.midi.devices),
             midi_enabled: enabled && !self.midi.busy(),
             midi_connected: self.midi.connected,
@@ -253,6 +297,7 @@ impl DawUi {
             &mut audio,
         );
         let picker = audio.picker;
+        let update_action = audio.update_action.take();
         let scan = audio.plugin_action.take();
         if audio.plugin_cancel_requested {
             self.hosting.requests.push(PluginRequest::CancelScan);
@@ -280,6 +325,7 @@ impl DawUi {
             || selection.is_some()
             || model_action.is_some()
             || midi_retry_requested
+            || update_action.is_some()
         {
             root.request_repaint_of(egui::ViewportId::ROOT);
         }
@@ -315,12 +361,31 @@ impl DawUi {
         if close && self.error.is_none() {
             self.close_application_settings();
         }
+        match update_action {
+            Some(settings::UpdateAction::Check) => {
+                self.updater.get_or_insert_with(Self::app_updater).check()
+            }
+            Some(settings::UpdateAction::Download(mode)) => self
+                .updater
+                .get_or_insert_with(Self::app_updater)
+                .download(mode),
+            Some(settings::UpdateAction::OpenPackage) => self
+                .updater
+                .get_or_insert_with(Self::app_updater)
+                .open_package(),
+            Some(settings::UpdateAction::Install) => self.request_quit(Action::InstallUpdate),
+            None => {}
+        }
         if self.audio_devices.busy()
             || self.themes.busy()
             || self.separation_models.busy()
             || self.hosting.scan.scanning
             || self.job.is_some()
             || self.midi.busy()
+            || self
+                .updater
+                .as_ref()
+                .is_some_and(|updater| updater.status().busy)
         {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }

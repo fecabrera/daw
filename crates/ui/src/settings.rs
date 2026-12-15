@@ -155,6 +155,7 @@ impl TitlebarStyle {
 pub struct AppSettings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_projects: Vec<RecentProject>,
+    pub auto_update: bool,
     pub plugin_folders: Vec<daw_plugin_host::SearchRoot>,
     pub midi: crate::MidiPreferences,
     pub audio: daw_output::AudioSettings,
@@ -444,6 +445,15 @@ pub struct AudioControls<'a> {
     pub(super) midi_refresh_requested: bool,
     pub(super) themes: Option<&'a crate::theme_files::Runtime>,
     pub(super) theme_action: Option<crate::theme_files::Action>,
+    pub(super) update_status: Option<&'a daw_desktop_update::Status>,
+    pub(super) update_action: Option<UpdateAction>,
+}
+
+pub(super) enum UpdateAction {
+    Check,
+    Download(daw_desktop_update::DownloadMode),
+    Install,
+    OpenPackage,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -456,9 +466,10 @@ pub(super) enum Group {
     Recording,
     StemSeparation,
     Plugins,
+    Updates,
 }
 impl Group {
-    const ALL: [Self; 7] = [
+    const ALL: [Self; 8] = [
         Self::Appearance,
         Self::Playback,
         Self::TimeStretch,
@@ -466,6 +477,7 @@ impl Group {
         Self::Recording,
         Self::StemSeparation,
         Self::Plugins,
+        Self::Updates,
     ];
     fn label(self) -> &'static str {
         match self {
@@ -476,7 +488,99 @@ impl Group {
             Self::Recording => "Recording",
             Self::StemSeparation => "Stem Separation",
             Self::Plugins => "Plugins",
+            Self::Updates => "Updates",
         }
+    }
+}
+
+fn updates(
+    ui: &mut egui::Ui,
+    settings: &mut AppSettings,
+    controls: &mut AudioControls<'_>,
+    label_width: f32,
+) {
+    use daw_desktop_update::DownloadMode;
+    crate::rows::field(
+        ui,
+        label_width,
+        |ui| {
+            ui.label("Version");
+        },
+        |ui| {
+            ui.label(include_str!("../../../APP_VERSION").trim());
+        },
+    );
+    ui.checkbox(&mut settings.auto_update, "Automatically update SoundDesk")
+        .on_hover_text("Check for updates at launch and install verified updates when SoundDesk quits. Some packages use a system installer.");
+    let status = controls.update_status;
+    if let Some(status) = status.filter(|status| !status.message.is_empty()) {
+        ui.separator();
+        ui.allocate_ui_with_layout(
+            Vec2::new(ui.available_width(), crate::toolbars::CONTROL_HEIGHT),
+            egui::Layout::right_to_left(egui::Align::Center),
+            |ui| {
+                if status.available {
+                    if ui
+                        .add(crate::dialogs::accent_button(
+                            ui.ctx(),
+                            "Download and install",
+                        ))
+                        .clicked()
+                    {
+                        controls.update_action =
+                            Some(UpdateAction::Download(DownloadMode::Install));
+                    }
+                    if ui.button("Download only").clicked() {
+                        controls.update_action = Some(UpdateAction::Download(DownloadMode::Only));
+                    }
+                }
+                if status.ready {
+                    let (button, action) = if status.can_install {
+                        (
+                            crate::dialogs::accent_button(ui.ctx(), "Install and restart"),
+                            UpdateAction::Install,
+                        )
+                    } else {
+                        (
+                            egui::Button::new("Open update package"),
+                            UpdateAction::OpenPackage,
+                        )
+                    };
+                    if ui
+                        .add_enabled(!status.can_install || controls.enabled, button)
+                        .clicked()
+                    {
+                        controls.update_action = Some(action);
+                    }
+                }
+                if status.busy {
+                    ui.spinner();
+                }
+                let color = if status.failed {
+                    ui.visuals().error_fg_color
+                } else {
+                    ui.visuals().text_color()
+                };
+                ui.allocate_ui_with_layout(
+                    Vec2::new(ui.available_width(), crate::toolbars::CONTROL_HEIGHT),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        ui.add(
+                            egui::Label::new(egui::RichText::new(&status.message).color(color))
+                                .wrap(),
+                        );
+                    },
+                );
+            },
+        );
+    }
+    ui.add_space(8.0);
+    let idle = status.is_none_or(|status| !status.busy && !status.ready);
+    if ui
+        .add_enabled(idle, egui::Button::new("Check for updates"))
+        .clicked()
+    {
+        controls.update_action = Some(UpdateAction::Check);
     }
 }
 fn group_id() -> egui::Id {
@@ -1170,6 +1274,7 @@ pub(super) fn show_surface(
                             Group::Midi => midi(ui, settings, audio, label_width),
                             Group::Recording => recording(ui, settings, audio, label_width),
                             Group::Plugins => crate::plugin_settings::show(ui, settings, audio),
+                            Group::Updates => updates(ui, settings, audio, label_width),
                             Group::StemSeparation => separation(
                                 ui,
                                 models,

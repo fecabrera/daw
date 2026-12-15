@@ -8,10 +8,11 @@ import subprocess
 
 
 LIBRARIES = {
-    "libasound2t64": "libasound.so.2",
-    "libepoxy0": "libepoxy.so.0",
-    "libgraphene-1.0-0": "libgraphene-1.0.so.0",
-    "libgtk-4-1": "libgtk-4.so.1",
+    "libasound2t64": ("libasound.so.2",),
+    "libepoxy0": ("libepoxy.so.0",),
+    "libgraphene-1.0-0": ("libgraphene-1.0.so.0",),
+    "libgtk-4-1": ("libgtk-4.so.1",),
+    "libssl3t64": ("libssl.so.3", "libcrypto.so.3"),
 }
 DATA_PACKAGES = ("libasound2-data", "libgtk-4-common")
 
@@ -31,8 +32,8 @@ def bundle(destination, architecture, local):
     common_licenses = set()
     inventory = ["Ubuntu 24.04 runtime packages", ""]
     for package in (*LIBRARIES, *DATA_PACKAGES):
-        soname = LIBRARIES.get(package)
-        installed_package = f"{package}:{architecture}" if soname else package
+        sonames = LIBRARIES.get(package)
+        installed_package = f"{package}:{architecture}" if sonames else package
         version, source, source_version = subprocess.check_output(
             ["dpkg-query", "-W", "-f=${Version}\t${source:Package}\t${source:Version}", installed_package],
             text=True,
@@ -47,9 +48,10 @@ def bundle(destination, architecture, local):
         )
         inventory.append(f"{package} {version}\tSource: {source} {source_version}")
         sources.add((source, source_version))
-        if soname:
-            library, = (path for path in files if path.name == soname and path.is_file())
-            shutil.copyfile(library, libraries / soname)
+        if sonames:
+            for soname in sonames:
+                library, = (path for path in files if path.name == soname and path.is_file())
+                shutil.copyfile(library, libraries / soname)
         elif package == "libgtk-4-common":
             schemas = destination / "share" / "glib-2.0" / "schemas"
             schemas.mkdir(parents=True)
