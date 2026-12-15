@@ -1129,12 +1129,24 @@ struct PlaybackSmoke {
                 try check(afterPreview.points == bandCurve.points && afterPreview.dynamics == bandCurve.dynamics,
                           "Band previews leave the saved curve intact")
             } else if type == "daw.multiband-eq" {
+                guard let updated else { throw Failure(message: "Missing Multiband EQ settings") }
                 let saved = await playback.effectResponse(unit.id)
-                let control = TimelineEffectEdit(operation: .parameter, id: unit.id, band: moved.count - 1, bandId: first,
-                                                  parameters: ["gain_db": .number(9), "frequency_hz": .number(1200)])
-                let bandDraft = await playback.effectResponse(unit.id, preview: control)
-                try check(bandDraft.points.count == 160 && bandDraft.points != saved.points,
-                          "Preview the Multiband EQ handle after reordering its band")
+                let drafts = [
+                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: moved.count - 1, bandId: first,
+                                       parameters: ["gain_db": .number(9), "frequency_hz": .number(1200)]),
+                    TimelineEffectEdit(operation: .parameter, id: unit.id, parameters: ["output_gain_db": .number(6)])
+                ]
+                for draft in drafts {
+                    let settings = draft.applyingParameters(to: updated)
+                    let immediate = TimelinePlayback.multibandEQResponse(settings, sampleRate: project.sampleRateHz)
+                    let fromEngine = await playback.effectResponse(unit.id, preview: draft)
+                    try check(immediate.points.count == 160 && immediate.points != saved.points &&
+                              immediate.points == fromEngine.points && immediate.bands == fromEngine.bands,
+                              "Sample the Multiband EQ knob or plot draft with the shared response")
+                }
+                let afterPreview = await playback.effectResponse(unit.id)
+                try check(afterPreview.points == saved.points && afterPreview.bands == saved.bands,
+                          "Multiband EQ previews leave the saved response intact")
             }
         }
         let component = try await install(.init(kind: .components, entries: ["daw.oscillator"], track: midi))

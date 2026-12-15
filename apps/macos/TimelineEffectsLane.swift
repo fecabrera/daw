@@ -45,6 +45,7 @@ struct TimelineEffectsLane: View {
     let name: String?
     var title = "Effects Lane"
     let effects: [TimelineProject.Effect]
+    let sampleRate: UInt32
     let catalog: [TimelineCatalogLibrary.Folder]
     let background: Color
     let headerBackground: Color
@@ -381,6 +382,7 @@ struct TimelineEffectsLane: View {
                         .padding(4)
                 } else if let entry {
                     TimelineEffectControls(effect: effect, defaults: entry.effectPreview?.unit.state ?? [:],
+                                           sampleRate: sampleRate,
                                            editable: editable && !ghost, editPending: editPending,
                                            pendingBandMoves: pendingBandMoves, accent: accent,
                                            stripBackground: headerBackground, railColor: railColor,
@@ -553,6 +555,7 @@ struct TimelineEffectMeter: View {
 private struct TimelineEffectControls: View {
     let effect: TimelineProject.Effect
     let defaults: [String: TimelineEffectValue]
+    let sampleRate: UInt32
     let editable: Bool
     let editPending: Bool
     let pendingBandMoves: Set<UUID>
@@ -907,7 +910,7 @@ private struct TimelineEffectControls: View {
         let bandState = band.flatMap { id in responseBands.first { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id } }
         let enabled = unitEnabled && bandState?["enabled"]?.flag != false
         let settings = bandState ?? responseState
-        let immediateCurve = kind == .dynamics
+        let immediateCurve = kind == .dynamics || type == "daw.multiband-eq"
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
         let markers: [TimelineEffectPlot.Marker] = switch kind {
@@ -919,9 +922,14 @@ private struct TimelineEffectControls: View {
         }
         return plotStrip(title, width: width) {
             TimelineLiveView {
-                let sampled = immediateCurve
-                    ? TimelinePlayback.dynamicsCurve(settings, expanding: type == "daw.expander")
-                    : responseLoader.response(for: request)
+                let sampled = switch (kind, type) {
+                case (.dynamics, _):
+                    TimelinePlayback.dynamicsCurve(settings, expanding: type == "daw.expander")
+                case (.equalizer, "daw.multiband-eq"):
+                    TimelinePlayback.multibandEQResponse(settings, sampleRate: sampleRate)
+                default:
+                    responseLoader.response(for: request)
+                }
                 TimelineEffectPlot(kind: kind, accent: accent, points: sampled.points.map(Optional.some), bandCurves: sampled.bands,
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,
                                    dynamicsGeometry: sampled.dynamics, liveCurve: immediateCurve && preview != nil, controls: controls,

@@ -71,6 +71,17 @@ The release workspace run hit a failure in an oscillator amplitude test.
 That test passed when rerun alone, and all 119 tests in its MIDI test target
 passed on rerun.
 
+## Native Multiband EQ drag preview
+
+The Native Preview playback smoke test checks a reordered band's plot draft
+and an output gain knob draft. The individual band and combined curves
+match the engine response, and previewing leaves the saved response intact.
+The native project and playback smoke checks, bundle signature verification,
+and seven egui EQ graph tests passed. Physical pointer gestures remain
+unverified.
+Formatting, strict workspace Clippy, and debug and release workspace tests
+passed with the documented native Audio Unit registration exclusion.
+
 ## Recent projects and desktop updates merge (2026-12-15)
 
 - Formatting, workspace Clippy, and Git whitespace checks passed on macOS.

@@ -107,6 +107,9 @@ during a pointer gesture or pending edit. Fixed-band plots cannot remove strips.
 
 `equalizer::band_response` derives a portable `FrequencyResponse` from the actual private FunDSP SVF coefficients. Test it against the backend transfer response for every mode, Q range and supported sample rate. Effective modulation snapshots drive curves outside active edits; active drafts show their proposed base settings. The graph does not alter DSP or persist display state.
 
+Native macOS samples the individual band curves and combined curve from
+the current knob or plot draft at the project sample rate.
+
 `audio-analysis` evaluates the response from the supplied coefficients.
 `daw-unit-core` keeps the existing `FrequencyResponse` export.
 

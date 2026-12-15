@@ -439,6 +439,17 @@ final class TimelinePlayback {
                                          from: Data(bytes: raw, count: strlen(raw)))) ?? .init()
     }
 
+    static func multibandEQResponse(_ settings: [String: TimelineEffectValue],
+                                    sampleRate: UInt32) -> TimelineEffectResponse {
+        guard let json = try? encoded(settings),
+              let raw = json.withCString({ timeline_audio_multiband_eq_response($0, sampleRate) }) else {
+            return .init()
+        }
+        defer { timeline_audio_free_string(raw) }
+        return (try? JSONDecoder().decode(TimelineEffectResponse.self,
+                                         from: Data(bytes: raw, count: strlen(raw)))) ?? .init()
+    }
+
     func effectResponse(_ id: UUID, band: UUID? = nil, preview: TimelineEffectEdit? = nil) async -> TimelineEffectResponse {
         let json = preview.flatMap { try? Self.encoded($0) }
         return await Task.detached(priority: .userInitiated) { [handle] in

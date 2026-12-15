@@ -1905,7 +1905,7 @@ struct TimelineView: View {
         else if let pendingTransfer { incoming = pendingTransfer.effects }
         else { incoming = catalogIncoming }
         return TimelineEffectsLane(name: destination, title: layer == nil ? "Effects Lane" : "Layer Effects",
-            effects: effects, catalog: catalogLibrary.effects,
+            effects: effects, sampleRate: currentProject.sampleRateHz, catalog: catalogLibrary.effects,
             background: laneBackground, headerBackground: trackBackground, border: trackBorder, accent: accent,
             editable: canEditTimelineControls && !arrangementDragging && destination != nil,
             editPending: !canEditTracks,

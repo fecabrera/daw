@@ -98,6 +98,7 @@ bool timeline_audio_add_catalog_units(TimelineAudio *audio, const char *request)
 char *timeline_audio_effect_response(const TimelineAudio *audio, const char *effect, const char *band,
                                      const char *preview);
 char *timeline_audio_dynamics_curve(float threshold_db, float ratio, float knee_db, float curve, bool expanding);
+char *timeline_audio_multiband_eq_response(const char *settings, uint32_t sample_rate);
 bool timeline_audio_preview_effect(const TimelineAudio *audio, const char *request);
 bool timeline_audio_preview_note_pitch(const TimelineAudio *audio, const char *request);
 bool timeline_audio_toggle_effect_band_solo(const TimelineAudio *audio, const char *effect, const char *band);

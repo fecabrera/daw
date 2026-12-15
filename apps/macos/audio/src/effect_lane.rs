@@ -83,20 +83,7 @@ unsafe extern "C" fn timeline_audio_effect_response(
             band_curves = daw_equalizer::response(settings, rate).into();
             sum_responses(&band_curves, 0.0)
         }
-        EffectSettings::MultibandEq(settings) => {
-            band_curves = settings
-                .bands
-                .iter()
-                .filter(|band| band.enabled)
-                .map(|band| {
-                    let response = daw_equalizer::band_response(band, rate);
-                    (0..160)
-                        .map(|point| response.db(20.0 * 1000_f32.powf(point as f32 / 159.0)))
-                        .collect()
-                })
-                .collect();
-            sum_responses(&band_curves, settings.output_gain_db)
-        }
+        EffectSettings::MultibandEq(settings) => return multiband_eq_response(settings, rate),
         EffectSettings::Compressor(s) | EffectSettings::Expander(s) => {
             use daw_dsp_support::dynamics::Direction;
             let direction = if matches!(&unit, EffectSettings::Expander(_)) {
@@ -130,6 +117,44 @@ unsafe extern "C" fn timeline_audio_effect_response(
         _ => return ptr::null_mut(),
     };
     encode_response(points, band_curves, dynamics)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_multiband_eq_response(
+    settings: *const c_char,
+    sample_rate: u32,
+) -> *mut c_char {
+    if settings.is_null() || !daw_core::SAMPLE_RATES.contains(&sample_rate) {
+        return ptr::null_mut();
+    }
+    let Ok(settings) = serde_json::from_slice::<daw_unit_core::MultibandEqSettings>(
+        unsafe { CStr::from_ptr(settings) }.to_bytes(),
+    ) else {
+        return ptr::null_mut();
+    };
+    if !settings.valid() {
+        return ptr::null_mut();
+    }
+    multiband_eq_response(&settings, sample_rate)
+}
+
+fn multiband_eq_response(settings: &daw_unit_core::MultibandEqSettings, rate: u32) -> *mut c_char {
+    let frequencies: [_; 160] =
+        std::array::from_fn(|point| 20.0 * 1000_f32.powf(point as f32 / 159.0));
+    let bands: Vec<_> = settings
+        .bands
+        .iter()
+        .filter(|band| band.enabled)
+        .map(|band| {
+            let response = daw_equalizer::band_response(band, rate);
+            frequencies.iter().map(|&hz| response.db(hz)).collect()
+        })
+        .collect();
+    encode_response(
+        sum_responses(&bands, settings.output_gain_db),
+        bands,
+        Value::Null,
+    )
 }
 
 // The native plot can sample a gesture draft without consulting the playback worker.
