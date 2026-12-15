@@ -61,7 +61,7 @@ def bundle(package, executable, output):
     subprocess.run(
         [
             "flatpak", "build-finish", "--command=sounddesk",
-            "--socket=wayland", "--socket=fallback-x11", "--share=ipc", "--device=dri",
+            "--socket=wayland", "--socket=fallback-x11", "--share=ipc", "--share=network", "--device=dri",
             "--socket=pulseaudio", "--filesystem=home", app,
         ],
         check=True,

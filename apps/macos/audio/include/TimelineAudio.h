@@ -159,6 +159,13 @@ bool timeline_audio_can_transfer_components(const TimelineAudio *audio, const ch
 float timeline_audio_envelope_progress(uint8_t shape, float position, float amount, bool falling);
 void timeline_audio_free_string(char *value);
 
+// Update handles are main-actor owned. Return strings use timeline_audio_free_string.
+typedef struct TimelineUpdatesHandle TimelineUpdatesHandle;
+TimelineUpdatesHandle *timeline_updates_new(void);
+void timeline_updates_free(TimelineUpdatesHandle *updater);
+char *timeline_updates_command(TimelineUpdatesHandle *updater, uint32_t command, bool automatic);
+char *timeline_updates_install(TimelineUpdatesHandle *updater, bool restart);
+
 void timeline_plugins_dispatch_scan(void);
 void timeline_plugins_scan(uint8_t mode);
 uint64_t timeline_plugins_pump(const TimelineAudio *audio);
