@@ -1045,6 +1045,19 @@ struct PlaybackSmoke {
             let plotted = await playback.effectResponse(unit.id, preview: draft)
             try check(plotted.dynamics?.knee.count == samples && plotted.points != saved.points,
                       "Preview the knee and transfer curve together in \(type)")
+            if type == "daw.compressor", let parameters = draft.parameters {
+                let authored = unit.unit.state
+                let plotDraft = authored.merging(parameters) { _, drag in drag }
+                let knobDraft = authored.merging(["curve": .number(0.75)]) { _, drag in drag }
+                let immediate = TimelinePlayback.compressorCurve(plotDraft)
+                try check(immediate.points == plotted.points && immediate.dynamics == plotted.dynamics,
+                          "Sample the Compressor plot draft with the shared dynamics curve")
+                try check(TimelinePlayback.compressorCurve(knobDraft).points != saved.points,
+                          "Sample a changed Compressor knob before committing")
+                let afterPreview = await playback.effectResponse(unit.id)
+                try check(afterPreview.points == saved.points && afterPreview.dynamics == saved.dynamics,
+                          "Sampling Compressor drafts preserves the saved response")
+            }
             _ = try await editEffect(.init(operation: .remove, id: unit.id))
         }
 

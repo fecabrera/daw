@@ -917,6 +917,7 @@ private struct TimelineEffectControls: View {
         let bandState = band.flatMap { id in responseBands.first { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id } }
         let enabled = unitEnabled && bandState?["enabled"]?.flag != false
         let settings = bandState ?? responseState
+        let immediateCurve = type == "daw.compressor"
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
         let markers: [TimelineEffectPlot.Marker] = switch kind {
@@ -928,16 +929,20 @@ private struct TimelineEffectControls: View {
         }
         return plotStrip(title, width: width) {
             TimelineLiveView {
-                let sampled = responseLoader.response(for: request)
+                let sampled = immediateCurve
+                    ? TimelinePlayback.compressorCurve(settings)
+                    : responseLoader.response(for: request)
                 TimelineEffectPlot(kind: kind, accent: accent, points: sampled.points.map(Optional.some), bandCurves: sampled.bands,
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,
-                                   dynamicsGeometry: sampled.dynamics, controls: controls,
+                                   dynamicsGeometry: sampled.dynamics, liveCurve: immediateCurve && preview != nil, controls: controls,
                                    draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
                                    preview: previewPlot, commit: commitPlot, removeBand: removeBand)
                     .equatable()
             }
         }
-        .onChange(of: request, initial: true) { _, request in responseLoader.update(request, load: response) }
+        .onChange(of: request, initial: true) { _, request in
+            if !immediateCurve { responseLoader.update(request, load: response) }
+        }
     }
 
     @ViewBuilder private var loudnessStrips: some View {

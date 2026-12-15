@@ -129,6 +129,33 @@ unsafe extern "C" fn timeline_audio_effect_response(
         EffectSettings::TransientShaper(settings) => settings.gain_preview().to_vec(),
         _ => return ptr::null_mut(),
     };
+    encode_response(points, band_curves, dynamics)
+}
+
+// The native plot can sample a gesture draft without consulting the playback worker.
+#[unsafe(no_mangle)]
+extern "C" fn timeline_audio_compressor_curve(
+    threshold_db: f32,
+    ratio: f32,
+    knee_db: f32,
+    curve: f32,
+) -> *mut c_char {
+    let settings = daw_unit_core::CompressorSettings {
+        threshold_db,
+        ratio,
+        knee_db,
+        curve,
+        ..Default::default()
+    };
+    if !settings.valid() {
+        return ptr::null_mut();
+    }
+    let (points, dynamics) =
+        dynamics_response(&settings, daw_dsp_support::dynamics::Direction::Compressor);
+    encode_response(points, Vec::new(), dynamics)
+}
+
+fn encode_response(points: Vec<f32>, band_curves: Vec<Vec<f32>>, dynamics: Value) -> *mut c_char {
     CString::new(
         serde_json::json!({"points": points, "bands": band_curves, "dynamics": dynamics})
             .to_string(),

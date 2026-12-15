@@ -112,6 +112,9 @@ its selection. The shared Expander curve uses the same selection behavior.
 
 Keep a single two-parameter draft, independent of project state. DAW knob readouts
 follow the draft; coalesced graph-preview plans use the existing background worker.
+Native macOS samples the transfer curve directly from the current knob or plot
+draft using the shared dynamics formula. Audio previews use the existing
+coalesced effect updates.
 Release commits one effect transaction and one Undo/Redo step for both controls.
 Escape, focus loss, disabled/compact UI, skipped frames or invalidated settings
 cancel; external changes retain their values. No-op releases are not project edits.

@@ -68,6 +68,7 @@ struct TimelineEffectPlot: View, Equatable {
     var reference: Double?
     var enabled = true
     var dynamicsGeometry: TimelineEffectResponse.Dynamics?
+    var liveCurve = false
     var controls: [TimelineEffectPlotControl] = []
     var draft: TimelineEffectPlotDrag?
     var editable = false
@@ -84,7 +85,7 @@ struct TimelineEffectPlot: View, Equatable {
             && lhs.bandCurves == rhs.bandCurves && lhs.monitor === rhs.monitor && lhs.band == rhs.band
             && lhs.shortTermHistory == rhs.shortTermHistory && lhs.markers == rhs.markers
             && lhs.bands == rhs.bands && lhs.reference == rhs.reference && lhs.enabled == rhs.enabled
-            && lhs.dynamicsGeometry == rhs.dynamicsGeometry && lhs.controls == rhs.controls
+            && lhs.dynamicsGeometry == rhs.dynamicsGeometry && lhs.liveCurve == rhs.liveCurve && lhs.controls == rhs.controls
             && lhs.draft?.control.id == rhs.draft?.control.id && lhs.draft?.values == rhs.draft?.values
             && lhs.editable == rhs.editable && lhs.editPending == rhs.editPending && lhs.canRemoveBand == rhs.canRemoveBand
     }
@@ -224,7 +225,7 @@ struct TimelineEffectPlot: View, Equatable {
             ? (shortTermHistory ? monitor?.loudness?.shortTerm : monitor?.loudness?.momentary) ?? [] : self.points
         let selection = selected
         let hover = hovered
-        return Canvas(rendersAsynchronously: true) { context, size in
+        return Canvas(rendersAsynchronously: !liveCurve) { context, size in
             let plot = Self.plotRect(size)
             let ink = enabled ? accent : .secondary
             let bounds = outputRange

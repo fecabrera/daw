@@ -33,6 +33,16 @@ passed. The playback check applies Root, Scale, and Snap to scale and reads
 back the saved track options. The egui test for enabling Scale when a root
 is selected also passed. The native menu appearance remains visually unverified.
 
+## Native Compressor drag preview
+
+The Native Preview playback smoke test compares curves sampled from knob
+and plot drafts with the shared dynamics response. It checks that sampling
+leaves the saved response intact. The project and playback smoke checks,
+strict signature verification, and nine egui Compressor curve tests passed.
+Formatting, strict workspace Clippy, and debug and release workspace tests
+passed with the documented native Audio Unit registration exclusion.
+Physical pointer gestures remain unverified.
+
 ## Recent projects and desktop updates merge (2026-12-15)
 
 - Formatting, workspace Clippy, and Git whitespace checks passed on macOS.
