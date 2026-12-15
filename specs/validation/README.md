@@ -17,6 +17,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Shared knob face
+
+On arm64 macOS, offscreen renders compare the previous egui face, the updated
+egui face, and the SwiftUI reference in Dark. They show Gain at −18, 0, and
++6 dB and Pan at 60% left, center, and 60% right, at 22 and 28 points. An
+offscreen Timeline render checks placement in track and Master headers. The
+native Timeline project smoke check passed. Live pointer, trackpad, and
+Windows and Linux appearance checks were outside this run.
+
+- `cargo fmt --all --check` and
+  `cargo clippy --offline --locked --workspace --all-targets -- -D warnings`
+  passed.
+- `cargo test --offline --locked --workspace` passed 4,027 tests and doctests,
+  with 25 ignored. The egui checks cover compact knob painting, reference
+  ticks, choice selectors, and Mixer spacing in Dark and Light.
+- `cargo test --offline --locked --workspace --release` passed 4,027 tests and
+  doctests, with 25 ignored.
+- `sh tools/package_macos.sh release --local` rebuilt the egui app bundle.
+  `codesign --verify --deep --strict target/release/SoundDesk.app` passed.
+
 ## Native Preview 0.1.5 integration
 
 Both shelves were restored against the existing 0.1.5 checkout. The Preview

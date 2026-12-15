@@ -6741,7 +6741,7 @@ fn oscillator_rows_share_knob_layout_and_edit_the_selected_instrument() {
             .iter()
             .filter_map(|shape| match &shape.shape {
                 egui::Shape::Circle(circle)
-                    if (circle.radius - (knobs::SIZE / 2.0 - 5.0)).abs() < 0.01
+                    if (circle.radius - 10.0).abs() < 0.01
                         && app.midi_editor.oscillator_strip_bounds[0].contains(circle.center)
                         && circle.center.x
                             < app.midi_editor.oscillator_strip_bounds[0].center().x
@@ -6813,31 +6813,24 @@ fn oscillator_rows_share_knob_layout_and_edit_the_selected_instrument() {
         assert!(endpoints[1].left() > centers[1].x);
         assert!((endpoints[0].top() - endpoints[1].top()).abs() < 0.1);
         // Octave marks follow the transpose scale, independently of its one-semitone steps.
-        let octave_marks: Vec<_> = shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::LineSegment { points, stroke }
-                    if ((points[0] - centers[1]).length() >= 10.9
-                        && ((points[1] - centers[1]).length() - 14.0).abs() < 0.01) =>
-                {
-                    Some((points, stroke))
-                }
-                _ => None,
-            })
-            .collect();
+        let marks = |center| {
+            shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::LineSegment { points, stroke } => {
+                        let [inner, outer] = points.map(|point| point.distance(center));
+                        [(11.0, 14.0), (12.0, 13.5)]
+                            .into_iter()
+                            .any(|(a, b)| (inner - a).abs() < 0.01 && (outer - b).abs() < 0.01)
+                            .then_some((points, stroke))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let octave_marks = marks(centers[1]);
         assert_eq!(octave_marks.len(), 9);
-        let gain_marks: Vec<_> = shapes
-            .iter()
-            .filter_map(|shape| match &shape.shape {
-                egui::Shape::LineSegment { points, stroke }
-                    if ((points[0] - centers[2]).length() >= 10.9
-                        && ((points[1] - centers[2]).length() - 14.0).abs() < 0.01) =>
-                {
-                    Some((points, stroke))
-                }
-                _ => None,
-            })
-            .collect();
+        let gain_marks = marks(centers[2]);
         assert_eq!(
             gain_marks.len(),
             13,
@@ -6848,28 +6841,27 @@ fn oscillator_rows_share_knob_layout_and_edit_the_selected_instrument() {
             .filter(|(points, _)| (points[1] - (centers[2] - Vec2::new(0.0, 14.0))).length() < 0.01)
             .collect();
         assert_eq!(unity.len(), 1);
-        assert_eq!(unity[0].1.width, 1.5);
-        assert_eq!(unity[0].1.color, theme::palette(&ctx).text);
+        let secondary = theme::palette(&ctx).secondary;
+        assert_eq!(*unity[0].1, Stroke::new(1.0, secondary));
         assert_eq!(
             gain_marks
                 .iter()
-                .filter(|(_, stroke)| stroke.width == 1.0
-                    && stroke.color == theme::palette(&ctx).secondary)
+                .filter(|(_, stroke)| **stroke == Stroke::new(1.0, secondary.gamma_multiply(0.7)))
                 .count(),
             12
         );
         for (index, (points, stroke)) in octave_marks.iter().enumerate() {
             let angle = std::f32::consts::PI * (0.75 + index as f32 / 8.0 * 1.5);
-            let expected = centers[1] + Vec2::angled(angle) * 14.0;
-            assert!((points[1] - expected).length() < 0.01);
             let zero = index == 4;
-            assert_eq!(stroke.width, if zero { 1.5 } else { 1.0 });
+            let expected = centers[1] + Vec2::angled(angle) * if zero { 14.0 } else { 13.5 };
+            assert!((points[1] - expected).length() < 0.01);
+            assert_eq!(stroke.width, 1.0);
             assert_eq!(
                 stroke.color,
                 if zero {
-                    theme::palette(&ctx).text
+                    secondary
                 } else {
-                    theme::palette(&ctx).secondary
+                    secondary.gamma_multiply(0.7)
                 }
             );
         }

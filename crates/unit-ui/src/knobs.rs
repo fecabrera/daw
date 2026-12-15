@@ -9,6 +9,15 @@ use std::{f32::consts::PI, ops::RangeInclusive};
 
 pub const SIZE: f32 = 28.0;
 pub const CHOICE_SIZE: f32 = 52.0;
+const FACE_RADIUS: f32 = 10.0;
+const OUTER_RADIUS: f32 = 13.0;
+const RAIL_WIDTH: f32 = OUTER_RADIUS - FACE_RADIUS;
+const RAIL_RADIUS: f32 = FACE_RADIUS + RAIL_WIDTH / 2.0;
+const DETAIL_STROKE_WIDTH: f32 = 1.0;
+/// Stroke bounds above the 28-point slot when the knob has an upright reference tick.
+pub const CENTER_TICK_TOP_OVERFLOW: f32 = DETAIL_STROKE_WIDTH / 2.0;
+/// Visible height from the upright reference tick to the bottom of the face outline.
+pub const CENTERED_VISIBLE_HEIGHT: f32 = SIZE / 2.0 + FACE_RADIUS + DETAIL_STROKE_WIDTH;
 const TOOLTIP_MIN_WIDTH: f32 = 120.0;
 const TOOLTIP_COLUMN_GAP: f32 = 8.0;
 const DIAGRAM_SIZE: Vec2 = Vec2::new(10.0, 6.0);
@@ -836,7 +845,10 @@ fn base_knob(
             let mut painter = ui.painter().clone();
             painter.set_clip_rect(transform.inverse() * ui.clip_rect());
             let center = rect.center();
-            let radius = SIZE / 2.0 - 2.0;
+            let palette = theme::palette(ui.ctx());
+            // Like the SwiftUI face, keep the outline, ticks and pointer one point wide
+            // when the control is drawn in a compact slot.
+            let detail_width = DETAIL_STROKE_WIDTH / scale;
             let (start, sweep) = if spec.mode_labels().is_some() {
                 (-0.75 * PI, 0.5 * PI)
             } else if spec.cyclic {
@@ -851,27 +863,24 @@ fn base_knob(
             };
             let arc = |from: f32, to: f32, color| {
                 let points: Vec<Pos2> = (0..=32)
-                    .map(|i| point(from + (to - from) * i as f32 / 32.0, radius))
+                    .map(|i| point(from + (to - from) * i as f32 / 32.0, RAIL_RADIUS))
                     .collect();
-                painter.add(Shape::line(points, Stroke::new(2.0, color)));
+                painter.add(Shape::line(points, Stroke::new(RAIL_WIDTH, color)));
             };
             if let Some((marker, _)) = &modulation {
-                let color = theme::palette(ui.ctx()).secondary;
+                let color = palette.secondary;
+                let radius = OUTER_RADIUS + 3.0;
                 if marker.active {
                     let [from, to] = marker.range.map(|v| spec.normalized(v));
                     let points = (0..=48)
-                        .map(|i| point(from + (to - from) * i as f32 / 48.0, radius + 4.0))
+                        .map(|i| point(from + (to - from) * i as f32 / 48.0, radius))
                         .collect();
                     painter.add(Shape::line(
                         points,
                         Stroke::new(1.0, color.gamma_multiply(0.7)),
                     ));
                     for value in marker.live.into_iter().flatten().filter(|v| v.is_finite()) {
-                        painter.circle_filled(
-                            point(spec.normalized(value), radius + 4.0),
-                            2.0,
-                            color,
-                        );
+                        painter.circle_filled(point(spec.normalized(value), radius), 2.0, color);
                     }
                 }
             }
@@ -880,37 +889,36 @@ fn base_knob(
             } else {
                 0.0
             };
-            arc(0.0, 1.0, theme::palette(ui.ctx()).border);
-            if spec.mode_labels().is_none() && !spec.cyclic && normalized != origin {
-                arc(origin, normalized, theme::accent(ui.ctx()));
-            }
             painter.circle(
                 center,
-                radius - 3.0,
-                crate::theme::borderless_control_fill(ui.ctx()),
+                FACE_RADIUS,
+                palette.text.gamma_multiply(0.05),
                 Stroke::new(
-                    1.0,
+                    detail_width,
                     if response.hovered() || response.has_focus() {
-                        theme::palette(ui.ctx()).secondary
+                        palette.secondary
                     } else {
-                        theme::palette(ui.ctx()).border
+                        palette.text.gamma_multiply(0.13)
                     },
                 ),
             );
+            arc(0.0, 1.0, palette.input);
+            if spec.mode_labels().is_none() && !spec.cyclic && normalized != origin {
+                arc(
+                    origin.min(normalized),
+                    origin.max(normalized),
+                    theme::accent(ui.ctx()),
+                );
+            }
             let mark = |fraction, subdued| {
+                let (inner, outer, color) = if subdued {
+                    (12.0, 13.5, palette.secondary.gamma_multiply(0.7))
+                } else {
+                    (11.0, 14.0, palette.secondary)
+                };
                 painter.line_segment(
-                    [
-                        point(fraction, if subdued { radius } else { radius - 1.0 }),
-                        point(fraction, radius + 2.0),
-                    ],
-                    Stroke::new(
-                        if subdued { 1.0 } else { 1.5 },
-                        if subdued {
-                            theme::palette(ui.ctx()).secondary
-                        } else {
-                            theme::palette(ui.ctx()).text
-                        },
-                    ),
+                    [point(fraction, inner), point(fraction, outer)],
+                    Stroke::new(detail_width, color),
                 )
             };
             if spec.mode_labels().is_none() {
@@ -966,7 +974,7 @@ fn base_knob(
             }
             if let Some(format) = spec.value_label {
                 painter.text(
-                    center - Vec2::new(0.0, radius + 3.0),
+                    center - Vec2::new(0.0, OUTER_RADIUS + 2.0),
                     egui::Align2::CENTER_BOTTOM,
                     format(*value),
                     crate::fonts::numeric(9.0),
@@ -976,7 +984,7 @@ fn base_knob(
             if let Some(labels) = spec.endpoint_labels {
                 for (value, label) in [(spec.min, labels[0]), (spec.max, labels[1])] {
                     painter.text(
-                        point(spec.normalized(value), radius + 5.0),
+                        point(spec.normalized(value), OUTER_RADIUS + 4.0),
                         egui::Align2::CENTER_TOP,
                         label,
                         crate::fonts::numeric(9.0),
@@ -1036,8 +1044,11 @@ fn base_knob(
                 }
             }
             painter.line_segment(
-                [point(normalized, 2.0), point(normalized, radius - 5.0)],
-                Stroke::new(1.5, theme::palette(ui.ctx()).text),
+                [
+                    point(normalized, 2.0 * SIZE / 22.0),
+                    point(normalized, 5.0 * SIZE / 22.0),
+                ],
+                Stroke::new(detail_width, palette.text),
             );
         }
         if let Some(start) = paint_start {
@@ -1483,6 +1494,7 @@ mod tests {
                 pan_scaled(&mut child, &mut value, scale);
             });
             let mut paths = 0;
+            let mut detail_strokes = 0;
             for shape in &output.shapes {
                 if matches!(shape.shape, Shape::Path(_) | Shape::Circle(_)) {
                     let bounds = shape.shape.visual_bounding_rect();
@@ -1493,9 +1505,14 @@ mod tests {
                     );
                     paths += 1;
                 }
+                if let Shape::LineSegment { stroke, .. } = &shape.shape {
+                    assert!((stroke.width - 1.0).abs() < 0.001);
+                    detail_strokes += 1;
+                }
             }
             output.textures_delta.clear();
             assert!(paths > 0);
+            assert_eq!(detail_strokes, 2);
         }
     }
 
@@ -1527,7 +1544,7 @@ mod tests {
                 .iter()
                 .filter_map(|shape| match &shape.shape {
                     Shape::LineSegment { points, stroke }
-                        if ((points[1] - rect.center()).length() - 14.0).abs() < 0.01 =>
+                        if (points[1] - rect.center()).length() > OUTER_RADIUS =>
                     {
                         Some((points, stroke))
                     }
@@ -1549,7 +1566,7 @@ mod tests {
                 })
                 .collect();
             assert_eq!(unity.len(), 1);
-            assert_eq!(unity[0].1.width, 1.5);
+            assert_eq!(unity[0].1.width, 1.0);
             assert_eq!(value, -12.0);
             let point = rect.center();
             spec_frame(
