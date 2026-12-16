@@ -18,8 +18,25 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
-| Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner) |
+| Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## GTK window screenshots
+
+[Linux x64 CI](https://github.com/fecabrera/daw/actions/runs/49785655901/job/153379888826)
+passed the GTK smoke test and failed evidence collection because both window
+PNGs were missing. The previous capture code reproduced the same result in
+Ubuntu 24.04 arm64 under Xvfb.
+
+With the fix, `dbus-run-session -- xvfb-run -a cargo run --locked -p daw-desktop -- --smoke-test`
+saved the Native and Custom window PNGs at 1270 × 790 when
+`DAW_GTK_SMOKE_SCREENSHOTS` pointed to a temporary directory. An Xvfb display
+configured for 2× scale produced both PNGs at 2540 × 1580. The test returned exit
+code 1 when a directory at the `custom.png` path prevented the second write.
+The workflow evidence report included both PNGs. The packaging smoke command
+passed with screenshot collection disabled. Strict Clippy passed for the desktop
+crate with `--no-deps`. The broader ARM64 Clippy check reported three existing
+unnecessary casts in `daw-plugin-host`.
 
 ## Sidechain filter frequency knobs
 

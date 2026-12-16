@@ -535,8 +535,13 @@ fn build(
                 return glib::ControlFlow::Break;
             }
             if step == 0 || step == 1 {
-                if step == 1 {
-                    save_snapshot(&window, "native.png");
+                if step == 1
+                    && let Err(error) = capture_smoke_window(&window, "native.png")
+                {
+                    tracing::error!(%error, "GTK smoke test: cannot capture Native window");
+                    drop(state);
+                    window.destroy();
+                    return glib::ControlFlow::Break;
                 }
                 let mut settings = state.ui.settings();
                 settings.titlebar = if step == 0 {
@@ -566,7 +571,12 @@ fn build(
                 window.destroy();
                 return glib::ControlFlow::Break;
             }
-            save_snapshot(&window, "custom.png");
+            if let Err(error) = capture_smoke_window(&window, "custom.png") {
+                tracing::error!(%error, "GTK smoke test: cannot capture Custom window");
+                drop(state);
+                window.destroy();
+                return glib::ControlFlow::Break;
+            }
             // The host's first close handler stops the initial request. This
             // handler runs when the DAW has approved and reissued it.
             let close_passed = passed.clone();
@@ -594,28 +604,34 @@ fn build(
     }
 }
 
-fn save_snapshot(window: &gtk4::ApplicationWindow, name: &str) {
-    let directory = std::env::var_os("DAW_GTK_SMOKE_SCREENSHOTS")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            std::env::temp_dir().join(format!("sounddesk-gtk-{}", std::process::id()))
-        });
-    let snapshot = gtk4::Snapshot::new();
-    let paintable = gtk4::WidgetPaintable::new(Some(window));
-    let scale = window.scale_factor() as f32;
-    snapshot.scale(scale, scale);
-    paintable.snapshot(&snapshot, window.width() as f64, window.height() as f64);
-    if let Some(node) = snapshot.to_node()
-        && let Some(renderer) = window.renderer()
-        && let Err(error) = std::fs::create_dir_all(&directory).and_then(|()| {
-            renderer
-                .render_texture(&node, None)
-                .save_to_png(directory.join(name))
-                .map_err(std::io::Error::other)
-        })
-    {
-        tracing::warn!(%error, "Cannot save GTK smoke screenshot");
+fn capture_smoke_window(window: &gtk4::ApplicationWindow, name: &str) -> std::io::Result<()> {
+    use std::{io, path::PathBuf, process::Command};
+
+    let Some(directory) = std::env::var_os("DAW_GTK_SMOKE_SCREENSHOTS").map(PathBuf::from) else {
+        return Ok(());
+    };
+    let title = window
+        .title()
+        .ok_or_else(|| io::Error::other("SoundDesk window has no title"))?;
+    gtk4::prelude::WidgetExt::display(window).sync();
+    // Capture the rendered X11 window in Xvfb at its framebuffer scale.
+    // GTK's widget snapshot can be empty and need not include the GLArea pixels.
+    let capture = Command::new("import")
+        .args(["-silent", "-window", title.as_str(), "png:-"])
+        .output()
+        .map_err(|error| io::Error::other(format!("cannot run ImageMagick import: {error}")))?;
+    if !capture.status.success() {
+        return Err(io::Error::other(format!(
+            "ImageMagick import exited with {}: {}",
+            capture.status,
+            String::from_utf8_lossy(&capture.stderr).trim()
+        )));
     }
+    gdk::Texture::from_bytes(&glib::Bytes::from(&capture.stdout)).map_err(io::Error::other)?;
+    std::fs::create_dir_all(&directory)?;
+    std::fs::write(directory.join(name), capture.stdout)?;
+    eprintln!("GTK smoke screenshot saved: {name}");
+    Ok(())
 }
 
 fn make_painter() -> Result<(egui_glow::Painter, libloading::Library), String> {

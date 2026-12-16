@@ -2,7 +2,8 @@
 
 Run the workflow suite after every change on a supported desktop platform.
 Install the repository's build prerequisites before running the command.
-On Linux the GTK check uses Xvfb, xauth, and `dbus-run-session`. On macOS
+On Linux the GTK check uses Xvfb, xauth, `dbus-run-session`, and ImageMagick's
+`import` command. On macOS
 the Native Preview checks use full Xcode.
 
 ```sh
@@ -46,8 +47,9 @@ retains the artifacts for 14 days.
 The egui workflow screenshots render offscreen at the detected display scale,
 with a 1× fallback for headless runs. Native Preview window captures use the
 window's backing scale, and its control samples use the main screen's scale.
-GTK window screenshots use the window's scale, which depends on the Xvfb display
-for the automated GTK check.
+On Linux, the GTK smoke test captures the rendered Native and Custom windows at
+the Xvfb display scale. When `DAW_GTK_SMOKE_SCREENSHOTS` names an output
+directory, the smoke test fails if either PNG cannot be captured or written.
 The unit fixtures capture defaults, bypass and collapse where available,
 mode and switch changes, representative control values, and open modulation
 panels. They include additional bands or controls, loaded and reversed samples,
