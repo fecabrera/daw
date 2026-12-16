@@ -9,12 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Choose the complete Beat mix or an individual Beat subtrack as a modulation source.
-- Reopen any of the five most recently opened projects from **File > Open recent** in both desktop apps.
-- Check for and install SoundDesk updates in **Settings > Updates** in both desktop apps. Enable automatic updates to download updates at launch and install them when SoundDesk quits. Flatpak hands the verified update to the system installer.
 - Native Preview is a native SwiftUI app for macOS built on top of the existing
   audio engine. Native Preview is packaged as a signed macOS app and disk image
   with corresponding source and relinking instructions.
+- Choose the complete Beat mix or an individual Beat subtrack as a modulation source.
+- Reopen any of the five most recently opened projects from **File > Open recent** in both desktop apps.
+- Check for and install SoundDesk updates in **Settings > Updates** in both desktop apps. Enable automatic updates to download updates at launch and install them when SoundDesk quits. Flatpak hands the verified update to the system installer.
 
 ### Changed
 
