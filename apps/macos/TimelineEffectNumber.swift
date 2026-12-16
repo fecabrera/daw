@@ -421,17 +421,41 @@ struct TimelineEffectKnobEdit<Value> {
     }
 }
 
+struct TimelineKnobDragMotion {
+    private var translation: CGFloat = 0
+    private var rawPosition: Double?
+    private var wasFine: Bool?
+
+    mutating func position(at translation: CGFloat, fine: Bool, initial: Double,
+                           previous: Double, reset: Double, stepped: Bool) -> Double? {
+        let delta = translation - self.translation
+        self.translation = translation
+        guard delta != 0 else { return nil }
+
+        let travel: CGFloat = fine ? 960 : 96
+        var raw = rawPosition ?? initial
+        if let wasFine, wasFine != fine, !stepped, previous == reset {
+            raw = reset
+        }
+        raw -= delta / travel
+        rawPosition = raw
+        wasFine = fine
+        return stepped ? raw : TimelineControlDetents.snappedPosition(raw, to: reset, travel: travel)
+    }
+}
+
 struct TimelineEffectKnobDrag<Value: Equatable>: ViewModifier {
     @Binding var draft: Value?
     let value: Value
     let enabled: Bool
     let edit: TimelineEffectKnobEdit<Value>
-    let changed: (DragGesture.Value, Value) -> Value
+    let changed: (DragGesture.Value, Value, inout TimelineKnobDragMotion) -> Value
 
     @GestureState private var tracking = false
     @State private var id = UUID()
     @State private var cancelled = false
     @State private var awaitingCommit = false
+    @State private var motion = TimelineKnobDragMotion()
 
     private var canDrag: Bool { enabled && !edit.pending }
 
@@ -441,7 +465,7 @@ struct TimelineEffectKnobDrag<Value: Equatable>: ViewModifier {
             .onChanged { movement in
                 guard canDrag, !cancelled, !awaitingCommit else { return }
                 let previous = draft ?? value
-                let next = changed(movement, previous)
+                let next = changed(movement, previous, &motion)
                 guard next != previous else { return }
                 edit.session.begin(id) {
                     cancelled = true
@@ -452,6 +476,7 @@ struct TimelineEffectKnobDrag<Value: Equatable>: ViewModifier {
                 edit.preview(next == value ? nil : next)
             }
             .onEnded { _ in
+                motion = .init()
                 defer { if !awaitingCommit { draft = nil } }
                 guard canDrag, !cancelled, let draft, draft != value else {
                     edit.session.cancel(id)
@@ -464,6 +489,7 @@ struct TimelineEffectKnobDrag<Value: Equatable>: ViewModifier {
             .onChange(of: tracking) { _, active in
                 if !active {
                     edit.session.cancel(id)
+                    motion = .init()
                     cancelled = false
                     if !awaitingCommit { draft = nil }
                 }
@@ -563,12 +589,11 @@ struct TimelineEffectNumber: View {
             .contentShape(Rectangle())
             .anchorPreference(key: TimelineStripDragControlBounds.self, value: .bounds) { stripControl ? [$0] : [] }
             .modifier(TimelineEffectKnobDrag(draft: $dragging, value: value, enabled: enabled, edit: liveEdit,
-                                            changed: { movement, previous in
+                                            changed: { movement, previous, motion in
                 let fine = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
-                let travel: CGFloat = fine ? 960 : 96
-                let raw = spec.position(value) - movement.translation.height / travel
-                let position = spec.hasSteppedDrag
-                    ? raw : TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: travel)
+                guard let position = motion.position(at: movement.translation.height, fine: fine,
+                                                     initial: spec.position(value), previous: spec.position(previous),
+                                                     reset: resetPosition, stepped: spec.hasSteppedDrag) else { return previous }
                 let next = position == resetPosition ? spec.reset : spec.value(at: position)
                 if next != previous, spec.hasSteppedDrag || next == spec.reset ||
                     TimelineControlDetents.reachesIndicator(from: spec.position(previous), to: spec.position(next),

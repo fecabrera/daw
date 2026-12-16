@@ -97,6 +97,19 @@ Cargo formatting, strict workspace Clippy, and both debug and release
 workspace tests passed. Both workspace test runs used the documented native
 Audio Unit registration exclusion.
 
+## Native knob Shift drag
+
+The [before-and-after captures](../../docs/assets/screenshots/drive-knobs/native-shift-drag.png)
+render Drive Gain for the same pointer sequence under the old and new drag
+calculations. The first movement after either Shift change continues from
+the current preview value. The capture uses the production knob renderer
+with simulated drag positions.
+
+All 20 egui knob tests passed, including the stepped knob test that changes
+Shift during a drag. The signed Native Preview and its project smoke check
+passed. The new check exercises Shift press and release, normal and fine
+travel, and a drag through the reset detent.
+
 ## Native knob arc
 
 The [SwiftUI comparison](../../docs/development/repository-instructions/frequency-knobs.md#native-knob-arc)

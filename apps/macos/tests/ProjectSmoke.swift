@@ -30,6 +30,7 @@ struct ProjectSmoke {
         checkBeatStepHandoff()
         checkLowerPaneFocus()
         checkControlDetents()
+        checkKnobFineDrag()
         checkCatalogFrequencyKnobs()
         checkCatalogDriveKnobs()
         checkCatalogQKnobs()
@@ -738,6 +739,31 @@ struct ProjectSmoke {
         precondition(active && selection.ids == [next.id])
         gesture.end(controls, restoreSelection: true)
         precondition(!active && selection == initial && gesture.rectangle == nil)
+    }
+
+    private static func checkKnobFineDrag() {
+        for stepped in [false, true] {
+            var motion = TimelineKnobDragMotion()
+            let normal = motion.position(at: -24, fine: false, initial: 0.2, previous: 0.2,
+                                         reset: 0.2, stepped: stepped)!
+            precondition(abs(normal - 0.45) < 1e-12)
+            precondition(motion.position(at: -24, fine: true, initial: 0.2, previous: normal,
+                                         reset: 0.2, stepped: stepped) == nil)
+            let fine = motion.position(at: -36, fine: true, initial: 0.2, previous: normal,
+                                       reset: 0.2, stepped: stepped)!
+            precondition(abs(fine - 0.4625) < 1e-12)
+            precondition(motion.position(at: -36, fine: false, initial: 0.2, previous: fine,
+                                         reset: 0.2, stepped: stepped) == nil)
+            let resumed = motion.position(at: -48, fine: false, initial: 0.2, previous: fine,
+                                          reset: 0.2, stepped: stepped)!
+            precondition(abs(resumed - 0.5875) < 1e-12)
+        }
+
+        var nearReset = TimelineKnobDragMotion()
+        precondition(nearReset.position(at: -2, fine: false, initial: 0.5, previous: 0.5,
+                                        reset: 0.5, stepped: false) == 0.5)
+        precondition(nearReset.position(at: -3, fine: true, initial: 0.5, previous: 0.5,
+                                        reset: 0.5, stepped: false) == 0.5)
     }
 
     private static func checkControlDetents() {

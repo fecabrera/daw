@@ -81,7 +81,7 @@ struct TimelineInstrumentValueField: View {
                         editing = true
                     }
                     .modifier(TimelineEffectKnobDrag(draft: $draft, value: value, enabled: enabled, edit: edit,
-                                                    changed: { gesture, previous in
+                                                    changed: { gesture, previous, _ in
                         let units = ((gesture.translation.width - gesture.translation.height) / (precision == 0 ? 7 : 1)).rounded()
                         let next = bounded(value + units * step)
                         if precision == 0, previous != next { TimelineSnapFeedback<Double>.pulse() }

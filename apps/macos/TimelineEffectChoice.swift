@@ -76,7 +76,7 @@ struct TimelineEffectChoice: View {
                          modulationPositions: [indicator?.live, indicator?.high].compactMap { $0 }.map { $0 / count })
             .contentShape(Rectangle())
             .modifier(TimelineEffectKnobDrag(draft: $draft, value: selection, enabled: enabled, edit: liveEdit,
-                                            changed: { value, previous in
+                                            changed: { value, previous, _ in
                 let step: CGFloat = style == .rate ? 4 : 13
                 let next = bounded(selection + Int(((value.translation.width - value.translation.height) / step).rounded()))
                 if next != previous { TimelineSnapFeedback<Int>.pulse() }

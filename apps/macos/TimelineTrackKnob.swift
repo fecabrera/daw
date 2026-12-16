@@ -75,7 +75,7 @@ struct TimelineTrackKnob: View {
         Group {
             if let liveEdit {
                 face.modifier(TimelineEffectKnobDrag(draft: $draft, value: value, enabled: enabled, edit: liveEdit,
-                                                    changed: { movement, previous in
+                                                    changed: { movement, previous, _ in
                     let raw = kind.position(value) - movement.translation.height / 96
                     let snapped = TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: 96)
                     return adjustedValue(at: snapped, previous: previous)
