@@ -1,6 +1,9 @@
 use daw_ui::{DawUi, settings::AppSettings};
 use std::path::{Path, PathBuf};
 
+#[cfg(any(target_os = "windows", target_os = "linux"))]
+pub(crate) const OPEN_RECENT_ARGUMENT: &str = "--open-recent";
+
 pub(crate) fn configure_context(ctx: &egui::Context) {
     daw_ui::theme::configure(ctx);
     daw_ui::fonts::configure(ctx);

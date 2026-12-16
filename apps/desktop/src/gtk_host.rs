@@ -71,9 +71,13 @@ pub fn run() -> glib::ExitCode {
         .init();
     let smoke = std::env::args_os().skip(1).any(|arg| arg == "--smoke-test");
     let passed = Rc::new(Cell::new(false));
+    let open_recent = std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == crate::ui_startup::OPEN_RECENT_ARGUMENT);
     let project = (!smoke)
         .then(|| std::env::args_os().nth(1).map(std::path::PathBuf::from))
-        .flatten();
+        .flatten()
+        .filter(|_| !open_recent);
     glib::set_application_name(daw_ui::APP_NAME);
     let app = gtk4::Application::builder()
         .application_id("org.daw.DAW")
@@ -81,7 +85,12 @@ pub fn run() -> glib::ExitCode {
         .build();
     let result = passed.clone();
     app.connect_activate(move |application| {
-        build(application, project.clone(), smoke.then(|| result.clone()))
+        build(
+            application,
+            project.clone(),
+            open_recent,
+            smoke.then(|| result.clone()),
+        )
     });
     // GTK must not parse the optional project path as application command-line options.
     let code = app.run_with_args::<&str>(&[]);
@@ -95,6 +104,7 @@ pub fn run() -> glib::ExitCode {
 fn build(
     application: &gtk4::Application,
     project: Option<std::path::PathBuf>,
+    open_recent: bool,
     smoke: Option<Rc<Cell<bool>>>,
 ) {
     let window = gtk4::ApplicationWindow::builder()
@@ -155,6 +165,9 @@ fn build(
         ui.enable_midi(Box::new(crate::midi::NativeMidi::default()), root);
     }
     ui.enable_native_windows();
+    if open_recent {
+        ui.show_recent_projects();
+    }
     let repaint = repaint::Repaint::new(&ctx, &area);
     let hosting = crate::hosting::Hosting::new(&mut ui, &ctx);
     let state = Rc::new(RefCell::new(State {

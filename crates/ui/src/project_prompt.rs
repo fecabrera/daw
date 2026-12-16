@@ -5,6 +5,7 @@ use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ProjectPromptKind {
+    OpenRecent,
     Unsaved,
     Save,
     SaveAs,
@@ -34,6 +35,7 @@ pub struct ProjectPrompt {
 
 #[derive(Default)]
 pub(super) struct ProjectPromptWindow {
+    pub(super) open_recent: bool,
     generation: u64,
     active_kind: Option<ProjectPromptKind>,
     fallback: bool,
@@ -69,6 +71,10 @@ enum UnsavedChoice {
 }
 
 impl DawUi {
+    pub fn show_recent_projects(&mut self) {
+        self.project_prompt_window.open_recent = true;
+    }
+
     pub(super) fn sync_project_prompt(&mut self) {
         let kind = self.project_prompt_kind();
         if self.project_prompt_window.active_kind != kind {
@@ -128,6 +134,8 @@ impl DawUi {
             Some(ModelValidation)
         } else if self.settings_open && self.settings_window.message.is_some() {
             Some(SettingsMessage)
+        } else if self.project_prompt_window.open_recent {
+            Some(OpenRecent)
         } else {
             None
         }
@@ -225,6 +233,7 @@ impl DawUi {
             Some(Kind::Error) => self.error = None,
             Some(Kind::MemoryDetails | Kind::TransientDetails) => self.diagnostic_details = None,
             Some(Kind::SettingsMessage) => self.settings_window.message = None,
+            Some(Kind::OpenRecent) => self.project_prompt_window.open_recent = false,
             _ if self.job.is_some() => {}
             Some(ProjectPromptKind::Unsaved) => self.apply_unsaved_choice(UnsavedChoice::Cancel),
             Some(ProjectPromptKind::Save | ProjectPromptKind::SaveAs) => {
@@ -296,6 +305,35 @@ impl DawUi {
     ) {
         use ProjectPromptKind as Kind;
         match self.project_prompt_kind() {
+            Some(Kind::OpenRecent) => {
+                let mut folder = None;
+                let close = dialogs::Dialog::new(
+                    crate::FileAction::OPEN_RECENT_MENU,
+                    "",
+                    &[FooterAction::cancel("Cancel", ())],
+                )
+                .show_surface(ctx, surface, |ui| {
+                    if self.recent_projects().is_empty() {
+                        ui.label("No recent projects");
+                    }
+                    for project in self.recent_projects() {
+                        if ui
+                            .add(egui::Button::new(&project.name).truncate())
+                            .on_hover_text(project.folder.to_string_lossy())
+                            .clicked()
+                        {
+                            folder = Some(project.folder.clone());
+                        }
+                    }
+                });
+                if folder.is_some() || close.is_some() {
+                    self.project_prompt_window.open_recent = false;
+                }
+                if let Some(folder) = folder {
+                    self.open_recent_project(folder);
+                }
+                return;
+            }
             Some(Kind::Error) => {
                 if let Some(error) = self.error.as_deref()
                     && dialogs::Dialog::new("Error", "", &[FooterAction::accept("OK", ())])

@@ -5,6 +5,18 @@ import UniformTypeIdentifiers
 @MainActor
 private final class TimelineAppDelegate: NSObject, NSApplicationDelegate {
     var requestQuit: (() -> Void)?
+    var makeDockMenu: (() -> NSMenu?)?
+    var openDockProject: ((URL) -> Void)?
+
+    func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
+        makeDockMenu?()
+    }
+
+    @objc func selectDockProject(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        NSApp.activate()
+        openDockProject?(url)
+    }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let requestQuit else { return .terminateNow }
@@ -208,7 +220,13 @@ struct TimelineApp: App {
             .onChange(of: loadID) { sourceWarnings = [] }
             .frame(minWidth: 760, minHeight: 420)
             .toolbar(removing: .title)
-            .onAppear { appDelegate.requestQuit = { request(.quit) } }
+            .onAppear {
+                appDelegate.requestQuit = { request(.quit) }
+                appDelegate.makeDockMenu = makeDockMenu
+                appDelegate.openDockProject = {
+                    if !recoveryDialog { request(.openRecent($0)) }
+                }
+            }
             .task {
                 if !started {
                     started = true
@@ -577,6 +595,27 @@ struct TimelineApp: App {
         }
         if project?.playback.status.project_modified == true { pendingTransition = action }
         else { complete(action) }
+    }
+
+    private func makeDockMenu() -> NSMenu? {
+        let entries = recentProjects
+        let menu = NSMenu()
+        let recent = NSMenuItem(title: "Open recent", action: nil, keyEquivalent: "")
+        let projects = NSMenu(title: recent.title)
+        menu.autoenablesItems = false
+        projects.autoenablesItems = false
+        recent.isEnabled = !entries.isEmpty && !otherFileActivity && !recoveryDialog
+        for project in entries {
+            let item = NSMenuItem(title: project.name, action: #selector(TimelineAppDelegate.selectDockProject(_:)),
+                                  keyEquivalent: "")
+            item.target = appDelegate
+            item.representedObject = project.url
+            item.toolTip = project.id.path
+            projects.addItem(item)
+        }
+        menu.addItem(recent)
+        if !entries.isEmpty { menu.setSubmenu(projects, for: recent) }
+        return menu
     }
 
     private func complete(_ action: FileTransition) {

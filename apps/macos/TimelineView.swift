@@ -35,7 +35,7 @@ struct TimelineView: View {
         var icon: String {
             switch self {
             case .timeline: "timeline.selection"
-            case .instrument: "pianokeys"
+            case .instrument: "pianokeys.inverse.rectangle.stack"
             case .mixer: "slider.vertical.3"
             }
         }
@@ -52,6 +52,8 @@ struct TimelineView: View {
 
     private static let hasClipOptionsSymbol = NSImage(systemSymbolName: Inspector.clips.icon,
                                                        accessibilityDescription: nil) != nil
+    private static let hasInstrumentWorkspaceSymbol = NSImage(systemSymbolName: Workspace.instrument.icon,
+                                                               accessibilityDescription: nil) != nil
 
     private struct PendingTimingEdit {
         let change: TimelinePlayback.TimingChange
@@ -5684,14 +5686,39 @@ struct TimelineView: View {
     private func workspaceButton(_ view: Workspace, position: GlassControlFace.Position) -> some View {
         let active = workspace == view
         return Button { switchWorkspace(view) } label: {
-            Image(systemName: view.icon)
-                .font(.system(size: 15, weight: .medium))
-                .modifier(GlassControlFace(active: active, position: position, neutralSelection: true))
+            Group {
+                if view == .instrument && !Self.hasInstrumentWorkspaceSymbol {
+                    instrumentWorkspaceFallback
+                } else {
+                    Image(systemName: view.icon)
+                        .font(.system(size: 15, weight: .medium))
+                }
+            }
+            .modifier(GlassControlFace(active: active, position: position, neutralSelection: true))
         }
         .disabled(documentExclusive)
         .help("Show \(view.title)")
         .accessibilityLabel(view.title)
         .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    private var instrumentWorkspaceFallback: some View {
+        ZStack {
+            Path { path in
+                path.move(to: CGPoint(x: 4.5, y: 2))
+                path.addLine(to: CGPoint(x: 12.5, y: 2))
+                path.addQuadCurve(to: CGPoint(x: 14.5, y: 4), control: CGPoint(x: 14.5, y: 2))
+                path.addLine(to: CGPoint(x: 14.5, y: 10.5))
+                path.addRoundedRect(in: CGRect(x: 1, y: 4.5, width: 11, height: 9.5),
+                                    cornerSize: CGSize(width: 1.5, height: 1.5))
+            }
+            .stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+            Image(systemName: "pianokeys.inverse")
+                .font(.system(size: 7.5, weight: .medium))
+                .offset(x: -1.5, y: 1.25)
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
     }
 
     private func lowerPaneToggle(_ pane: LowerPane, position: GlassControlFace.Position) -> some View {

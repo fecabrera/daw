@@ -21,6 +21,11 @@ Saving through a project-folder alias retains external source locations. Externa
 
 Choose **File > Open recent**, then select a project. The menu lists up to five projects, with the most recently opened first. Each app remembers its own list across restarts. If a project has moved, use **File > Open…** to choose its new location.
 
+On macOS, Control-click the running app’s Dock icon and select a project from
+**Open recent**. On Windows, choose **Open recent** from the SoundDesk taskbar
+Jump List to open the project chooser. On Linux, choose the same action from
+the SoundDesk launcher menu on desktops that support launcher actions.
+
 ### Leave a project with unsaved changes
 
 When leaving a modified project, choose the highlighted **Save** button, **Discard**, or **Cancel**. A cancelled or failed operation retains the current project. Missing recordings remain visible and play as silence. Files that became shorter supply silence for unavailable sections.

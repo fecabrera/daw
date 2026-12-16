@@ -330,6 +330,29 @@ passed with the documented native Audio Unit registration exclusion.
 - The debug and release workspace suites passed with `--skip native_audio_component_registration_and_host_calls`. The 22 excluded Audio Unit registration tests passed outside the sandbox in both profiles. The sandbox blocked the macOS component registrar in the unfiltered workspace runs.
 - Manual submenu interaction and restart checks in both apps, and desktop checks on Windows and Linux, remain open.
 
+### Launcher actions and Instrument toolbar icon
+
+- Compared the supplied macOS Dock screenshot with AppKit fixture captures of
+  Native Preview's **Open recent** entry and project submenu. The fixture
+  checked the project order and the URL attached to the selected menu item.
+  A running egui test window returned the Dock submenu through its AppKit
+  delegate and started the guarded project open through the menu item action.
+  An isolated Native Preview build reopened the demo through its AppKit Dock
+  delegate and menu item action.
+- Captured the native Instrument view before and after the change. AppKit
+  reported that the requested SF Symbol was unavailable on the test system.
+  The updated toolbar showed the stacked keyboard fallback.
+- The egui screenshots include the new launcher chooser. The recent-project
+  regression check passed for chooser dismissal, the unsaved-changes prompt,
+  recording handoff, and a missing project.
+- The isolated Jump List module passed a Windows x64 target check. The Linux
+  desktop entry passed a configuration check for the action and its launch
+  argument. Live Dock, Windows taskbar, and Linux launcher interaction remain
+  open.
+- The full macOS workflow passed formatting, strict Clippy, both workspace
+  profiles, the separate Audio Unit registration check, CLI smoke checks,
+  screenshot capture, and the native project and playback checks.
+
 ## Desktop updates (2026-12-15)
 
 - The updater and egui library tests passed. The updater tests check stable-version ordering, exact edition matching, SHA-256 rejection, and replacement of portable package files while a project beside the app stays intact. The compiled native bridge read the public GitHub release endpoint and returned **SoundDesk is up to date** for the installed version.

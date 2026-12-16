@@ -21,6 +21,8 @@ mod ui_startup;
 #[cfg(target_os = "windows")]
 mod windows_file_drag;
 #[cfg(target_os = "windows")]
+mod windows_jump_list;
+#[cfg(target_os = "windows")]
 mod windows_titlebar;
 
 #[cfg(not(target_os = "linux"))]
@@ -149,6 +151,14 @@ fn main() -> eframe::Result {
     #[cfg(not(all(target_os = "macos", debug_assertions)))]
     let testing = false;
     let project = project.filter(|_| !testing);
+    #[cfg(target_os = "windows")]
+    let (project, open_recent) = {
+        windows_jump_list::install();
+        let open_recent = project
+            .as_ref()
+            .is_some_and(|arg| arg.as_os_str() == ui_startup::OPEN_RECENT_ARGUMENT);
+        (project.filter(|_| !open_recent), open_recent)
+    };
     #[cfg(target_os = "macos")]
     objc2_foundation::NSProcessInfo::processInfo()
         .setProcessName(&objc2_foundation::NSString::from_str(daw_ui::APP_NAME));
@@ -212,6 +222,10 @@ fn main() -> eframe::Result {
                 ui.set_settings(&cc.egui_ctx, settings);
             }
             ui.enable_native_windows();
+            #[cfg(target_os = "windows")]
+            if open_recent {
+                ui.show_recent_projects();
+            }
             let hosting = hosting::Hosting::new(&mut ui, &cc.egui_ctx);
             let ui = std::rc::Rc::new(std::cell::RefCell::new(ui));
             let settings_host = settings_host::Host::new(&ui);

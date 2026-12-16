@@ -128,6 +128,12 @@ fn capture_workflow_evidence() {
     );
     app.open_project_settings();
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");
+    app.cancel_project_prompt();
+    let mut prefs = app.settings();
+    prefs.record_project_open(&demo, &app.session.project.name);
+    app.set_settings(&ctx, prefs);
+    app.show_recent_projects();
+    capture(&mut app, &ctx, &mut textures, &output, "open-recent");
     app.session.project.validate().unwrap();
 }
 

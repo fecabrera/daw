@@ -3565,6 +3565,7 @@ impl DawUi {
             && !self.midi.recovery_prompt()
             && (self.job.is_none() || allow_job)
             && !self.unsaved_prompt
+            && !self.project_prompt_window.open_recent
             && self.overwrite.is_none()
             && self.export_dialog.is_none()
             && self.export_status.is_none()
@@ -11151,6 +11152,15 @@ mod tests {
             .map(|project| project.name.as_str())
             .collect();
         assert_eq!(names, ["Mix 6", "Mix 5", "Mix 4", "Mix 3", "Mix 2"]);
+
+        app.enable_native_windows();
+        app.show_recent_projects();
+        let chooser = app.desktop_window().unwrap();
+        assert_eq!(chooser.title(), FileAction::OPEN_RECENT_MENU);
+        assert!(!app.file_action_enabled(FileAction::Open));
+        app.close_desktop_window(chooser);
+        assert!(app.desktop_window().is_none());
+        assert!(app.file_action_enabled(FileAction::Open));
 
         let older = saved.recent_projects[4].folder.clone();
         app.midi.audio_take = true;

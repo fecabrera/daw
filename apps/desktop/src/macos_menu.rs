@@ -4,8 +4,10 @@ use daw_ui::{
     HistoryAction, TrackAction, TransportAction, ViewMode, ViewPanel, take_select_all_shortcut,
 };
 use objc2::{
-    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send, rc::Retained,
-    runtime::AnyObject, sel,
+    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send,
+    rc::Retained,
+    runtime::{AnyClass, AnyObject, Imp, Sel},
+    sel,
 };
 use objc2_app_kit::{
     NSAboutPanelOptionApplicationIcon, NSAboutPanelOptionApplicationName,
@@ -19,6 +21,7 @@ use objc2_foundation::{
 };
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
+use std::os::unix::ffi::{OsStrExt, OsStringExt};
 use std::sync::mpsc;
 
 struct MenuTargetIvars {
@@ -26,6 +29,11 @@ struct MenuTargetIvars {
     context: egui::Context,
     effects_actions: RefCell<Vec<EffectsMenuAction>>,
     recent_projects: RefCell<Vec<RecentProject>>,
+    recent_enabled: Cell<bool>,
+}
+
+thread_local! {
+    static DOCK_TARGET: RefCell<Option<Retained<DawMenuTarget>>> = const { RefCell::new(None) };
 }
 
 enum MenuAction {
@@ -175,6 +183,16 @@ define_class!(
                 && let Some(project) = self.ivars().recent_projects.borrow().get(index)
             {
                 let _ = self.ivars().sender.send(MenuAction::OpenRecent(project.folder.clone()));
+                self.ivars().context.request_repaint();
+            }
+        }
+
+        // SAFETY: The selector takes an NSMenuItem sender and returns void.
+        #[unsafe(method(performDockOpenRecent:))]
+        fn perform_dock_open_recent(&self, item: &NSMenuItem) {
+            if let Some(folder) = item.representedObject().and_then(|value| value.downcast::<NSData>().ok()) {
+                self.ivars().context.send_viewport_cmd_to(egui::ViewportId::ROOT, egui::ViewportCommand::Focus);
+                let _ = self.ivars().sender.send(MenuAction::OpenRecent(OsString::from_vec(folder.to_vec())));
                 self.ivars().context.request_repaint();
             }
         }
@@ -410,11 +428,13 @@ impl NativeMenu {
             context,
             effects_actions: RefCell::default(),
             recent_projects: RefCell::default(),
+            recent_enabled: Cell::default(),
         });
         // SAFETY: NSObject's init has this signature and initializes the allocated target.
         let target: Retained<DawMenuTarget> = unsafe { msg_send![super(allocated), init] };
 
         let app = NSApplication::sharedApplication(mtm);
+        install_dock_menu(&app, &target);
         // Preserve winit's application menu, including Services and Hide commands.
         let menubar = app
             .mainMenu()
@@ -944,8 +964,9 @@ impl NativeMenu {
 
     fn update_open_recent(&self, ui: &DawUi) {
         let projects = ui.recent_projects();
-        self.open_recent
-            .setEnabled(!projects.is_empty() && ui.file_action_enabled(FileAction::Open));
+        let enabled = !projects.is_empty() && ui.file_action_enabled(FileAction::Open);
+        self.open_recent.setEnabled(enabled);
+        self.target.ivars().recent_enabled.set(enabled);
         let mut shown = self.target.ivars().recent_projects.borrow_mut();
         if shown.as_slice() == projects {
             return;
@@ -966,6 +987,7 @@ impl NativeMenu {
 
 impl Drop for NativeMenu {
     fn drop(&mut self) {
+        DOCK_TARGET.with(|target| target.borrow_mut().take());
         self.effects.detach_items();
         for item in self
             .items
@@ -977,6 +999,87 @@ impl Drop for NativeMenu {
             unsafe { item.setTarget(None) };
         }
     }
+}
+
+fn install_dock_menu(app: &NSApplication, target: &Retained<DawMenuTarget>) {
+    let Some(application_delegate) = app.delegate() else {
+        return;
+    };
+    let delegate = &*application_delegate;
+    let delegate: &AnyObject = delegate.as_ref();
+    let class = delegate.class();
+    if AnyClass::get(c"WinitApplicationDelegate") != Some(class) {
+        return;
+    }
+    let selector = sel!(applicationDockMenu:);
+    if class.instance_method(selector).is_none() {
+        // SAFETY: AppKit calls this optional delegate method on the main thread.
+        // The method returns an autoreleased object and takes one object argument.
+        let added = unsafe {
+            let implementation = std::mem::transmute::<
+                extern "C-unwind" fn(&AnyObject, Sel, &NSApplication) -> *mut NSMenu,
+                Imp,
+            >(application_dock_menu);
+            objc2::ffi::class_addMethod(
+                std::ptr::from_ref(class).cast_mut(),
+                selector,
+                implementation,
+                c"@@:@".as_ptr(),
+            )
+            .as_bool()
+        };
+        if !added {
+            return;
+        }
+        // Refresh AppKit's optional delegate method checks with the same delegate.
+        app.setDelegate(None);
+        app.setDelegate(Some(&application_delegate));
+    }
+    DOCK_TARGET.with(|slot| *slot.borrow_mut() = Some(target.clone()));
+}
+
+extern "C-unwind" fn application_dock_menu(
+    _delegate: &AnyObject,
+    _selector: Sel,
+    app: &NSApplication,
+) -> *mut NSMenu {
+    DOCK_TARGET.with(|target| {
+        let target = target.borrow();
+        let Some(target) = target.as_ref() else {
+            return std::ptr::null_mut();
+        };
+        let projects = target.ivars().recent_projects.borrow();
+        let mtm = app.mtm();
+        let label = NSString::from_str(FileAction::OPEN_RECENT_MENU);
+        let menu = NSMenu::new(mtm);
+        let submenu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &label);
+        menu.setAutoenablesItems(false);
+        submenu.setAutoenablesItems(false);
+        for project in projects.iter() {
+            // SAFETY: DawMenuTarget declares the action and remains alive while the app owns its menus.
+            let item = unsafe {
+                let item = NSMenuItem::initWithTitle_action_keyEquivalent(
+                    NSMenuItem::alloc(mtm),
+                    &NSString::from_str(&project.name),
+                    Some(sel!(performDockOpenRecent:)),
+                    ns_string!(""),
+                );
+                item.setTarget(Some(target));
+                item.setRepresentedObject(Some(&NSData::with_bytes(project.folder.as_bytes())));
+                item
+            };
+            item.setToolTip(Some(&NSString::from_str(&project.folder.to_string_lossy())));
+            submenu.addItem(&item);
+        }
+        let recent = NSMenuItem::new(mtm);
+        recent.setTitle(&label);
+        if !projects.is_empty() {
+            recent.setSubmenu(Some(&submenu));
+        }
+        recent.setEnabled(target.ivars().recent_enabled.get());
+        menu.addItem(&recent);
+        Retained::autorelease_return(menu)
+    })
 }
 
 #[cfg(test)]

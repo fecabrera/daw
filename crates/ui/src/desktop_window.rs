@@ -16,6 +16,7 @@ impl DesktopWindow {
         match self {
             Self::Settings(_) => "Settings",
             Self::Project(prompt) => match prompt.kind {
+                ProjectPromptKind::OpenRecent => crate::FileAction::OPEN_RECENT_MENU,
                 ProjectPromptKind::Unsaved => "Unsaved changes",
                 ProjectPromptKind::Save => "Save project",
                 ProjectPromptKind::SaveAs => "Save project as",
@@ -55,6 +56,7 @@ impl DesktopWindow {
                     | ProjectPromptKind::Separation
                     | ProjectPromptKind::CollectionError => 224,
                     ProjectPromptKind::MemoryDetails | ProjectPromptKind::TransientDetails => 460,
+                    ProjectPromptKind::OpenRecent => 196,
                     _ => 120,
                 },
             ],

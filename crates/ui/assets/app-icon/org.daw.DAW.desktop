@@ -7,3 +7,8 @@ Icon=org.daw.DAW
 Terminal=false
 Categories=AudioVideo;Audio;AudioVideoEditing;
 StartupWMClass=org.daw.DAW
+Actions=OpenRecent;
+
+[Desktop Action OpenRecent]
+Name=Open recent
+Exec=sounddesk --open-recent
