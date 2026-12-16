@@ -752,11 +752,21 @@ struct ProjectSmoke {
         precondition(TimelineControlDetents.snappedPosition(0.815, to: unity, travel: 200) == 0.815)
         precondition(TimelineControlDetents.snappedPosition(0.792, to: unity, travel: 2000) == 0.792)
 
-        let frequency = TimelineEffectKnobSpec(20...20_000, reset: 1000, scale: .logarithmic).withReset(375)
+        let frequency = TimelineEffectKnobSpec.frequency().withReset(375)
         let reset = frequency.position(375)
         precondition(TimelineControlDetents.snappedPosition(reset + 0.02, to: reset, travel: 96) == reset)
         precondition(TimelineControlDetents.snappedPosition(-0.1, to: 0, travel: 96) == 0)
         precondition(TimelineControlDetents.snappedPosition(0.99, to: 1, travel: 96) == 1)
+        let highPass = TimelineEffectKnobSpec.frequency(reset: 30, editRange: 20...237.9)
+        let lowPass = TimelineEffectKnobSpec.frequency(reset: 20_000, editRange: 237.9...20_000)
+        for cutoff in [highPass, lowPass] {
+            precondition(cutoff.range == frequency.range && cutoff.position(238) == frequency.position(238))
+        }
+        precondition(highPass.reset == 30 && lowPass.reset == 20_000)
+        precondition(abs(highPass.adjusting(100, by: 1) - 100 * exp2(1.0 / 24)) < 0.000_001)
+        precondition(abs(lowPass.adjusting(1000, by: -1) - 1000 * exp2(-1.0 / 24)) < 0.000_001)
+        precondition(highPass.value(at: 1) == 237.9 && highPass.adjusting(237, by: 1) == 237.9)
+        precondition(lowPass.value(at: 0) == 237.9 && lowPass.adjusting(238, by: -1) == 237.9)
     }
 
     static func checkPlotDrags() {

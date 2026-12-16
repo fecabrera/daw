@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - SoundDesk's knobs use a new design introduced with Native Preview, with wider value arcs,
   subtle face outlines, and short pointers.
+- Sidechain high-pass and low-pass knobs use the Multiband EQ frequency scale
+  and steps in both desktop apps.
 - Start a piano-roll selection rectangle over a loop repeat and drag into the
   first cycle to select its notes.
 - Close the stem separation dialog after a clean success. Choosing CPU

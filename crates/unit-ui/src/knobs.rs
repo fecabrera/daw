@@ -292,6 +292,7 @@ pub struct ModulationMarker {
 pub struct Knob<'a> {
     value: &'a mut f32,
     spec: KnobSpec,
+    edit_range: Option<RangeInclusive<f32>>,
     modulation: Option<(&'a ModulationMarker, &'a mut bool)>,
     tooltip_name: Option<&'a str>,
     value_text: Option<&'a str>,
@@ -301,6 +302,7 @@ impl<'a> Knob<'a> {
         Self {
             value,
             spec,
+            edit_range: None,
             modulation: None,
             tooltip_name: None,
             value_text: None,
@@ -308,6 +310,16 @@ impl<'a> Knob<'a> {
     }
 }
 impl<'a> Knob<'a> {
+    /// Limit edits to a valid subrange while retaining the knob's full display scale.
+    pub fn limited_to(mut self, range: RangeInclusive<f32>) -> Self {
+        assert!(
+            range.start() <= range.end()
+                && self.spec.min <= *range.start()
+                && *range.end() <= self.spec.max
+        );
+        self.edit_range = Some(range);
+        self
+    }
     /// Add local identity to hover without changing the parameter's accessible name.
     pub fn tooltip_name(mut self, name: &'a str) -> Self {
         self.tooltip_name = Some(name);
@@ -332,6 +344,7 @@ impl Widget for Knob<'_> {
             self.modulation,
             self.tooltip_name,
             self.value_text,
+            self.edit_range,
         );
         crate::control_capture::record(ui, &response);
         response
@@ -701,6 +714,7 @@ fn base_knob(
     mut modulation: Option<(&ModulationMarker, &mut bool)>,
     tooltip_name: Option<&str>,
     value_text: Option<&str>,
+    edit_range: Option<RangeInclusive<f32>>,
 ) -> Response {
     let natural_size = if spec.diagram.is_some()
         || spec.value_label.is_some()
@@ -756,6 +770,11 @@ fn base_knob(
         });
     let previous = *value;
     let drag_id = response.id.with("knob-drag");
+    let limit = |value: f32| {
+        edit_range
+            .as_ref()
+            .map_or(value, |range| value.clamp(*range.start(), *range.end()))
+    };
     if !marker_press && ui.is_enabled() && ui.input(|input| input.focused) {
         if response.clicked()
             || response.drag_started()
@@ -784,11 +803,17 @@ fn base_knob(
                 let next = spec.drag_position(
                     current + (delta.x - delta.y) * fine * spec.drag_factor() / 150.0,
                 );
+                let next = edit_range.as_ref().map_or(next, |range| {
+                    next.clamp(
+                        spec.normalized(*range.start()),
+                        spec.normalized(*range.end()),
+                    )
+                });
                 // Keep fractional movement between frames so stepped knobs respond to slow drags.
                 data.insert_temp(drag_id, next);
                 next
             });
-            *value = spec.value(normalized);
+            *value = limit(spec.value(normalized));
         }
         if ui.memory(|memory| memory.has_focus(response.id)) {
             ui.memory_mut(|memory| {
@@ -814,13 +839,13 @@ fn base_knob(
             });
             if change != 0.0 {
                 let adjusted = spec.keyboard_value(*value, change);
-                *value = spec.value(spec.normalized(adjusted));
+                *value = limit(spec.value(spec.normalized(adjusted)));
                 ui.ctx()
                     .data_mut(|data| data.insert_temp(drag_id, spec.normalized(*value)));
             }
         }
         if response.double_clicked() {
-            *value = spec.reset;
+            *value = limit(spec.reset);
             ui.ctx().data_mut(|data| data.remove::<f32>(drag_id));
         }
     }

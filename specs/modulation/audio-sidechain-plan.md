@@ -252,7 +252,10 @@ Channel and Detection mode. Place High-pass and Low-pass vertically in a separat
 single-width Filter strip. Its footer uses the shared power/Filter label in both
 expanded and compact modes; remove the Filter checkbox. Filter power gates only
 the filter knobs and saved detector filtering, preserving cutoff values while
-bypassed. Painting must not rewrite saved settings.
+bypassed. Both cutoff knobs use the Multiband EQ logarithmic frequency scale
+from 20 Hz to 20 kHz and its 24 keyboard steps per octave. The other cutoff
+limits edits without changing the scale. Painting must not rewrite saved
+settings.
 Tap, Channel and Curve retain the canonical dropdowns.
 
 The response display uses the Compressor curve's visual conventions, adapted to

@@ -89,6 +89,7 @@ struct TimelineEffectLayout {
         }
         let lo = endpoint(spec.range.lowerBound)
         let hi = endpoint(spec.range.upperBound)
+        if spec.scale == .frequency { return .audioFrequency }
         switch (type, field) {
         case ("daw.harmonic-lift", "frequency_hz"): return .frequency(nil, nil)
         case ("daw.harmonic-lift", "gain_db"): return .decimal("dB", digits: 1, min: "0", max: "+24")
@@ -151,7 +152,7 @@ struct TimelineEffectLayout {
         typealias Spec = TimelineEffectKnobSpec
         let gain = Spec(-1000...12, reset: 0, center: 0, scale: .gain)
         let percent = Spec(0...1, reset: 0)
-        let frequency = Spec(20...20_000, reset: 1000, scale: .logarithmic)
+        let frequency = Spec.frequency()
         switch (type, field) {
         case (_, "level_db"), (_, "volume_db"), (_, "output_gain_db"), (_, "input_gain_db"): return gain
         case ("daw.harmonic-lift", "frequency_hz"):
@@ -159,9 +160,9 @@ struct TimelineEffectLayout {
             let defaults = [135.0, 375, 1250, 3000, 5000, 9000]
             guard let band, bands.indices.contains(band) else { return nil }
             return .init(bands[band], reset: defaults[band])
-        case ("daw.eq3", "frequency_hz"): return .init(20...20_000, reset: band == 0 ? 250 : 2500, scale: .logarithmic)
-        case ("daw.stereo-spread", "lower_frequency_hz"): return .init(20...20_000, reset: 20, scale: .logarithmic)
-        case ("daw.stereo-spread", "upper_frequency_hz"): return .init(20...20_000, reset: 20_000, scale: .logarithmic)
+        case ("daw.eq3", "frequency_hz"): return .frequency(reset: band == 0 ? 250 : 2500)
+        case ("daw.stereo-spread", "lower_frequency_hz"): return .frequency(reset: 20)
+        case ("daw.stereo-spread", "upper_frequency_hz"): return .frequency(reset: 20_000)
         case (_, "frequency_hz"), (_, "lower_frequency_hz"), (_, "upper_frequency_hz"): return frequency
         case (_, "color_frequency_hz"): return .init(250...2000, reset: 750, scale: .logarithmic)
         case (_, "q"): return .init(0.1...10, reset: 0.707, scale: .logarithmic)

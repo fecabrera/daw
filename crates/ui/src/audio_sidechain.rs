@@ -186,7 +186,6 @@ fn number(
 ) {
     let format: fn(f32) -> String = match unit {
         "ms" => knobs::format_time,
-        "Hz" => knobs::format_frequency,
         _ => |v| format!("{v:.1} dB"),
     };
     let previous = *value;
@@ -220,6 +219,24 @@ fn number(
             previous
         };
     }
+}
+
+fn filter_frequency(
+    ui: &mut Ui,
+    value: &mut f32,
+    name: &'static str,
+    reset: f32,
+    limits: std::ops::RangeInclusive<f32>,
+) -> egui::Response {
+    let spec = daw_unit_ui::parameter_knobs::destination(ModulationParameter::EqBandFrequency)
+        .named(name)
+        .reset_to(reset);
+    ui.add_enabled_ui(limits.start() < limits.end(), |ui| {
+        knobs::row(ui, value, knobs::CHOICE_SIZE, |ui, value| {
+            ui.add(Knob::new(value, spec).limited_to(limits))
+        })
+    })
+    .inner
 }
 pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool) {
     let height = crate::envelope_panel::body_height(compact);
@@ -277,13 +294,12 @@ pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool
                                                 let maximum =
                                                     (s.low_pass_hz - 0.1).max(s.high_pass_hz);
                                                 ui.add_enabled_ui(s.filter, |ui| {
-                                                    number(
+                                                    filter_frequency(
                                                         ui,
                                                         &mut s.high_pass_hz,
                                                         "High-pass",
-                                                        20.0..=maximum,
                                                         30.0,
-                                                        "Hz",
+                                                        20.0..=maximum,
                                                     )
                                                 });
                                             }
@@ -291,13 +307,12 @@ pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool
                                                 let minimum =
                                                     (s.high_pass_hz + 0.1).min(s.low_pass_hz);
                                                 ui.add_enabled_ui(s.filter, |ui| {
-                                                    number(
+                                                    filter_frequency(
                                                         ui,
                                                         &mut s.low_pass_hz,
                                                         "Low-pass",
-                                                        minimum..=20_000.0,
                                                         20_000.0,
-                                                        "Hz",
+                                                        minimum..=20_000.0,
                                                     )
                                                 });
                                             }
@@ -612,6 +627,63 @@ mod tests {
         draw(&mut detector, Some(egui::Key::ArrowDown), true);
         assert_eq!(detector, SidechainDetector::Peak);
     }
+    #[test]
+    fn sidechain_cutoffs_use_log_frequency_keys_and_keep_the_full_scale() {
+        for (name, reset, limits, key, expected) in [
+            (
+                "High-pass",
+                30.0,
+                20.0..=237.9,
+                egui::Key::ArrowUp,
+                100.0 * 2_f32.powf(1.0 / 24.0),
+            ),
+            (
+                "Low-pass",
+                20_000.0,
+                30.1..=20_000.0,
+                egui::Key::ArrowDown,
+                100.0 * 2_f32.powf(-1.0 / 24.0),
+            ),
+        ] {
+            let ctx = Context::default();
+            crate::fonts::configure(&ctx);
+            crate::theme::configure(&ctx);
+            let mut value = 100.0;
+            for events in [
+                vec![],
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+            ] {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        focused: true,
+                        events,
+                        ..Default::default()
+                    },
+                    |ui| {
+                        filter_frequency(ui, &mut value, name, reset, limits.clone())
+                            .request_focus();
+                    },
+                );
+                output.textures_delta.clear();
+                for endpoint in ["20", "20k"] {
+                    assert!(output.shapes.iter().any(|shape| {
+                        matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == endpoint)
+                    }));
+                }
+            }
+            assert!(
+                (value - expected).abs() < 0.001,
+                "{name}: {value} vs {expected}"
+            );
+        }
+    }
+
     #[test]
     fn sidechain_ordered_knobs_clamp_repeated_dragging_without_invalid_settings() {
         fn frame(

@@ -55,6 +55,8 @@ struct TimelineSidechainControls: View {
         let filterOn = settings["filter"]?.flag == true
         let high = numberValue("high_pass_hz", default: 30)
         let low = numberValue("low_pass_hz", default: 20_000)
+        let highMaximum = max(high, low - 0.1)
+        let lowMinimum = min(low, high + 0.1)
         return strip(width: Self.stripWidth, footer: {
             HStack(spacing: 7) {
                 TimelineStripPowerButton(title: "Filter", enabled: filterOn) { change("filter", to: .flag(!filterOn)) }
@@ -63,12 +65,12 @@ struct TimelineSidechainControls: View {
                 TimelineStripLabel(title: "Filter", active: filterOn)
             }
         }) {
-            number("High-pass", field: "high_pass_hz", range: 20...max(high, low - 0.1),
-                   reset: 30, readout: .frequency(nil, nil), dimmed: !filterOn)
-                .disabled(!filterOn)
-            number("Low-pass", field: "low_pass_hz", range: min(low, high + 0.1)...20_000,
-                   reset: 20_000, readout: .frequency(nil, nil), dimmed: !filterOn)
-                .disabled(!filterOn)
+            let highPass = TimelineEffectKnobSpec.frequency(reset: 30, editRange: 20...highMaximum)
+            let lowPass = TimelineEffectKnobSpec.frequency(reset: 20_000, editRange: lowMinimum...20_000)
+            number("High-pass", field: "high_pass_hz", spec: highPass, readout: .audioFrequency)
+                .disabled(!filterOn || highMaximum == 20)
+            number("Low-pass", field: "low_pass_hz", spec: lowPass, readout: .audioFrequency)
+                .disabled(!filterOn || lowMinimum == 20_000)
         }
     }
 
@@ -122,10 +124,17 @@ struct TimelineSidechainControls: View {
     }
 
     private func number(_ name: String, field: String, range: ClosedRange<Double>, reset: Double,
-                        readout: TimelineEffectKnobReadout, previewsMapping: Bool = false, dimmed: Bool = false) -> some View {
-        let value = numberValue(field, default: reset)
+                        readout: TimelineEffectKnobReadout, previewsMapping: Bool = false) -> some View {
         let canMove = range.lowerBound < range.upperBound
         let paintRange = canMove ? range : range.lowerBound...(range.upperBound + 1)
+        return number(name, field: field, spec: .init(paintRange, reset: reset, step: 0.1),
+                      readout: readout, previewsMapping: previewsMapping)
+            .disabled(!canMove)
+    }
+
+    private func number(_ name: String, field: String, spec: TimelineEffectKnobSpec,
+                        readout: TimelineEffectKnobReadout, previewsMapping: Bool = false) -> some View {
+        let value = numberValue(field, default: spec.reset)
         let knobEdit = TimelineEffectKnobEdit<Double>(session: liveEdit.session, pending: liveEdit.pending, preview: { draft in
             let next = draft.map { updated(field, to: .number($0)) }
             if previewsMapping { mappingPreview = next }
@@ -133,13 +142,13 @@ struct TimelineSidechainControls: View {
         }, commit: { next in
             liveEdit.commit(updated(field, to: .number(next)))
         })
-        return TimelineEffectNumber(name: name, value: value, spec: .init(paintRange, reset: reset, step: 0.1),
-                                    accent: accent.opacity(dimmed ? 0.45 : 1), railColor: railColor, readout: readout,
-                                    stripControl: true, showsEndpoints: false,
+        return TimelineEffectNumber(name: name, value: value, spec: spec,
+                                    accent: accent, railColor: railColor, readout: readout,
+                                    stripControl: true, showsEndpoints: spec.scale == .frequency,
                                     liveEdit: knobEdit) { change(field, to: .number($0)) }
             .frame(maxWidth: .infinity)
             .frame(height: TimelineUnitStyle.rowPitch, alignment: .top)
-            .disabled(!editable || !canMove)
+            .disabled(!editable)
     }
 
     private func picker(_ name: String, field: String, options: [(id: String, label: String)]) -> some View {

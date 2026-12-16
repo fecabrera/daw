@@ -15,9 +15,24 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
-| Sidechain | [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
+| Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Sidechain filter frequency knobs
+
+The Swift project smoke check compares each sidechain cutoff's position to the
+shared EQ frequency control. It checks both reset values, 24 keyboard steps per
+octave, and edit limits that keep high-pass below low-pass on the full scale.
+The focused egui tests passed in debug and release. They checked the endpoint
+labels, arrow-key steps, and valid sidechain settings during repeated drags
+past the other cutoff. A Native Preview capture showed both endpoint labels
+and knob positions at 30 Hz and 238 Hz during playback. Physical gestures in
+Native Preview remain unchecked.
+The signed Native Preview passed the project and playback smoke checks.
+Formatting, strict workspace Clippy, and the debug and release workspace tests
+passed. Both workspace runs used the documented native Audio Unit registration
+exclusion.
 
 ## Native instrument and hosted modulation display
 

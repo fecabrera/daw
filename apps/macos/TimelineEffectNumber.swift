@@ -7,20 +7,38 @@ struct TimelineEffectKnobSpec {
     let center: Double?
     let scale: Scale
     let step: Double?
+    private let editRange: ClosedRange<Double>
 
-    enum Scale { case linear, logarithmic, logarithmicFromZero, gain, ambientTone, modulationGain, modulationQ }
+    enum Scale { case linear, logarithmic, logarithmicFromZero, frequency, gain, ambientTone, modulationGain, modulationQ }
 
     init(_ range: ClosedRange<Double>, reset: Double = 0, center: Double? = nil,
-         scale: Scale = .linear, step: Double? = nil) {
+         scale: Scale = .linear, step: Double? = nil, editRange: ClosedRange<Double>? = nil) {
         self.range = range
-        self.reset = min(range.upperBound, max(range.lowerBound, reset))
+        let editRange = editRange ?? range
+        self.editRange = editRange
+        self.reset = min(editRange.upperBound, max(editRange.lowerBound, reset))
         self.center = center
         self.scale = scale
         self.step = step
     }
 
+    static func frequency(reset: Double = 1000, editRange: ClosedRange<Double>? = nil) -> Self {
+        .init(20...20_000, reset: reset, scale: .frequency, editRange: editRange)
+    }
+
     func withReset(_ value: Double?) -> Self {
-        .init(range, reset: value ?? reset, center: center, scale: scale, step: step)
+        .init(range, reset: value ?? reset, center: center, scale: scale, step: step, editRange: editRange)
+    }
+
+    func constrained(_ value: Double) -> Double {
+        min(editRange.upperBound, max(editRange.lowerBound, value))
+    }
+
+    func adjusting(_ value: Double, by direction: Double) -> Double {
+        // The shared frequency knob takes 24 steps per octave in egui.
+        if scale == .frequency { return constrained(value * exp2(direction / 24)) }
+        if let step { return constrained(value + direction * step) }
+        return self.value(at: position(value) + direction * 0.01)
     }
 
     func position(_ value: Double) -> Double {
@@ -35,7 +53,7 @@ struct TimelineEffectKnobSpec {
         case .modulationQ:
             return 0.5 + (bounded < 0 ? -0.5 : 0.5) * log1p(abs(bounded) / 0.1) / log1p(range.upperBound / 0.1)
         case .ambientTone: return log(1 + 5 * bounded) / log(6)
-        case .logarithmic: return log(bounded / range.lowerBound) / log(range.upperBound / range.lowerBound)
+        case .logarithmic, .frequency: return log(bounded / range.lowerBound) / log(range.upperBound / range.lowerBound)
         case .linear: return (bounded - range.lowerBound) / (range.upperBound - range.lowerBound)
         }
     }
@@ -50,11 +68,11 @@ struct TimelineEffectKnobSpec {
         case .modulationQ:
             (position < 0.5 ? -0.1 : 0.1) * expm1(abs(2 * position - 1) * log1p(range.upperBound / 0.1))
         case .ambientTone: (pow(6, position) - 1) / 5
-        case .logarithmic: range.lowerBound * pow(range.upperBound / range.lowerBound, position)
+        case .logarithmic, .frequency: range.lowerBound * pow(range.upperBound / range.lowerBound, position)
         case .linear: range.lowerBound + position * (range.upperBound - range.lowerBound)
         }
         let snapped = step.map { (value / $0).rounded() * $0 } ?? value
-        return min(range.upperBound, max(range.lowerBound, snapped))
+        return constrained(snapped)
     }
 
     private func gainModulationValue(at position: Double) -> Double {
@@ -75,6 +93,8 @@ enum TimelineEffectKnobReadout: Equatable {
     case milliseconds(String?, String?)
     case percentage(String?, String?, fullScale: Double = 1)
     case modulationAmount(TimelineModulationAmount)
+
+    static let audioFrequency = Self.frequency("20", "20k")
 
     var endpoints: (String, String)? {
         switch self {
@@ -417,7 +437,7 @@ struct TimelineEffectNumber: View {
                 .onSubmit {
                     if draft != description(value) {
                         if let readout, let candidate = readout.input(draft), let spec {
-                            let bounded = min(spec.range.upperBound, max(spec.range.lowerBound, candidate))
+                            let bounded = spec.constrained(candidate)
                             commit(spec.step == nil ? bounded : spec.value(at: spec.position(bounded)))
                         } else if readout == nil, let candidate = try? Double(draft, format: .number), candidate.isFinite {
                             commit(candidate)
@@ -478,6 +498,13 @@ struct TimelineEffectNumber: View {
                 return next
             }))
             .onTapGesture(count: 2) { if enabled { commit(spec.reset) } }
+            .focusable(spec.scale == .frequency && enabled)
+            .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
+                guard spec.scale == .frequency, enabled, !focused else { return .ignored }
+                let direction: Double = press.key == .upArrow || press.key == .rightArrow ? 1 : -1
+                commit(spec.adjusting(value, by: direction))
+                return .handled
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
             .accessibilityValue(displayedValue)
@@ -495,11 +522,7 @@ struct TimelineEffectNumber: View {
                 case .decrement: sign = -1
                 @unknown default: return
                 }
-                if let step = spec.step {
-                    commit(min(spec.range.upperBound, max(spec.range.lowerBound, value + sign * step)))
-                } else {
-                    commit(spec.value(at: spec.position(value) + sign * 0.01))
-                }
+                commit(spec.adjusting(value, by: sign))
             }
             .help("\(name): \(displayedValue)")
     }
