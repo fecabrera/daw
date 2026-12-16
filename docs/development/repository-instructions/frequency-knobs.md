@@ -24,6 +24,14 @@ saved setting in both apps. Repeated bands use their shared control, with each
 distinct Harmonic Lift range and Exciter shelf shown separately. Automated
 tests check the keyboard step size.
 
+### Native knob arc
+
+The shared SwiftUI knob face shades the unfilled arc to keep it visible
+against the panel. Graphite and Silver show the change at regular and compact
+sizes.
+
+![Native knob arcs before and after in Graphite and Silver at minimum, 25%, 65%, and maximum, with bipolar, compact, and choice examples](../../assets/screenshots/frequency-knobs/native-arc.png)
+
 ### Filters and equalizers
 
 ![Before and after in egui and Native Preview for the sidechain cutoffs, Filter and Auto-filter cutoffs, both 3-band EQ frequencies, and the Multiband EQ band frequency](../../assets/screenshots/frequency-knobs/filters-and-eq.png)

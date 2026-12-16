@@ -17,10 +17,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- SoundDesk's knobs use a new design introduced with Native Preview, with wider value arcs,
-  subtle face outlines, and short pointers.
-- Sidechain and built-in unit frequency knobs use the Multiband EQ logarithmic
-  scale and keyboard steps in both desktop apps. Each unit keeps its own
+- The egui app's knobs use wider value arcs, subtle face outlines, and short
+  pointers.
+- In the egui app, sidechain and built-in unit frequency knobs use the
+  Multiband EQ logarithmic scale and keyboard steps. Each unit keeps its own
   cutoff and rate ranges.
 - Start a piano-roll selection rectangle over a loop repeat and drag into the
   first cycle to select its notes.
@@ -30,9 +30,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Clear the previous source's readings when a sidechain source changes.
-- Show modulation range arcs and live value dots on native macOS instrument
-  and hosted plug-in controls. Show the live scan range and active grains in
-  the Granulizer waveform.
 
 ## [0.1.5] - 2026-12-14
 

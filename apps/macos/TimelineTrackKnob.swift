@@ -157,10 +157,13 @@ struct TimelineKnobFace: View {
     var modulated = false
     var modulationRange: [Double]? = nil
     var modulationPositions: [Double] = []
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.timelineOpenModulation) private var openModulation
 
     var body: some View {
         let paintScale = size / 28
+        // The input surface can be close to the strip color, especially in Graphite.
+        let recessedRail = railColor.mix(with: .black, by: colorScheme == .dark ? 0.45 : 0.12)
         Canvas { context, bounds in
             let center = CGPoint(x: bounds.width / 2, y: bounds.height / 2)
             // Include the visible face outline in the egui size because the arc meets it here.
@@ -178,7 +181,7 @@ struct TimelineKnobFace: View {
                                  endAngle: angle(end), clockwise: false) }
             }
             if choiceAngle == nil {
-                context.stroke(arc(0, 1), with: .color(railColor), lineWidth: arcWidth)
+                context.stroke(arc(0, 1), with: .color(recessedRail), lineWidth: arcWidth)
                 if position != zero {
                     context.stroke(arc(min(zero, position), max(zero, position)), with: .color(accent), lineWidth: arcWidth)
                 }
@@ -199,7 +202,7 @@ struct TimelineKnobFace: View {
             } else {
                 let rail = CGRect(x: center.x - arcRadius, y: center.y - arcRadius,
                                   width: 2 * arcRadius, height: 2 * arcRadius)
-                context.stroke(Path(ellipseIn: rail), with: .color(railColor), lineWidth: arcWidth)
+                context.stroke(Path(ellipseIn: rail), with: .color(recessedRail), lineWidth: arcWidth)
             }
             let radians = choiceAngle.map { Angle.degrees($0).radians } ?? angle(position).radians
             let pointer = Path {

@@ -62,6 +62,11 @@ coverage and results in release notes, including when they appear in an
 entry that also describes a user-facing change. Record them in the validation
 record. Flag new entries that cover only exempt changes.
 
+Check whether the previous release included the feature. For a feature that
+first ships in the upcoming release, check that **Added** announces the
+feature. Flag any mention of fixes or changes to that feature within the
+same release, including details folded into the **Added** entry.
+
 In a comparison, inventory the changes from the pinned base and head before
 reading the changelog for coverage. Map each change that requires an entry to
 an accurate **Unreleased** entry under the applicable category. One entry can

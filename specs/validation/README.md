@@ -16,7 +16,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
-| Frequency controls | [Catalog frequency knobs](#catalog-frequency-knobs) |
+| Frequency controls | [Catalog frequency knobs](#catalog-frequency-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
@@ -52,6 +52,20 @@ smoke check passed on a retry after a timeout waiting for oscillator modulation.
 Formatting, strict workspace Clippy, and the debug and release workspace tests
 passed after the sidechain drag reached its exact cutoff limit. Both workspace
 runs used the documented native Audio Unit registration exclusion.
+
+## Native knob arc
+
+The [SwiftUI comparison](../../docs/development/repository-instructions/frequency-knobs.md#native-knob-arc)
+renders the shared face in Graphite and Silver. Sampled pixels confirmed
+greater contrast on the unfilled arc for regular, compact, bipolar, and
+choice controls. Sampled accent pixels matched the baseline.
+
+The signed Native Preview build and project smoke check passed. The renders
+check the knob face in isolation.
+
+Cargo formatting and strict workspace Clippy passed. The debug and release
+workspace tests passed with the documented
+`--skip native_audio_component_registration_and_host_calls` exclusion.
 
 ## Native instrument and hosted modulation display
 
