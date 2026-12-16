@@ -90,7 +90,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .value_label(|v| format!("{v:.1} dB"))
             .format(|v| format!("{v:.1} dB"))
             .endpoint_labels("−24", "0"),
-        Parameter::HarmonicDrive => percent("Drive", 0.0),
+        Parameter::HarmonicDrive => KnobSpec::drive_intensity("Drive", 0.0, 0.01),
         Parameter::HarmonicPush => percent("Push", 0.0),
         Parameter::ChorusDelay => KnobSpec::new("Delay", 5.0..=30.0, 15.0, 0.1)
             .value_label(|v| format!("{v:.1} ms"))
@@ -109,10 +109,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .format(|v| format!("{v:.2} s")),
         Parameter::PlateHighPass => KnobSpec::frequency("High-pass", 20.0..=1000.0, 20.0),
         Parameter::PlateLowPass => KnobSpec::frequency("Low-pass", 500.0..=15_000.0, 15_000.0),
-        Parameter::PlateDrive => KnobSpec::new("Drive", 0.0..=12.0, 2.4, 0.12)
-            .value_label(|v| format!("{:.0}%", v / 12.0 * 100.0))
-            .format(|v| format!("{:.0}%", v / 12.0 * 100.0))
-            .endpoint_labels("0", "100"),
+        Parameter::PlateDrive => KnobSpec::drive("Drive", 0.0..=12.0, 2.4, 0.12),
         Parameter::ReverbWidth => KnobSpec::new("Width", 0.0..=1.0, 1.0, 0.01)
             .value_label(|v| format!("{:.0}%", v * 100.0))
             .format(|v| format!("{:.0}%", v * 100.0)),
@@ -192,19 +189,10 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             percent("Decay note duration", 0.0).endpoint_labels("0%", "100%")
         }
 
-        Parameter::ExciterGain => KnobSpec::new("Gain", -1.0..=1.0, 0.0, 0.01)
-            .centered(0.0)
-            .bipolar()
-            .value_label(|v| format!("{:+.0}%", v * 100.0))
-            .format(|v| format!("{:+.0}%", v * 100.0))
-            .endpoint_labels("−100%", "+100%"),
-        Parameter::SaturatorDrive => KnobSpec::new("Drive", -36.0..=36.0, 0.0, 0.1)
-            .centered(0.0)
-            .bipolar()
-            .reference_step(6.0)
-            .value_label(|v| format!("{v:.1} dB"))
-            .format(|v| format!("{v:.1} dB"))
-            .endpoint_labels("−36", "+36"),
+        Parameter::ExciterGain => KnobSpec::normalized_drive("Gain", -36.0..=36.0, 0.0, 0.36),
+        Parameter::SaturatorDrive => {
+            KnobSpec::drive("Drive", -36.0..=36.0, 0.0, 0.1).reference_step(6.0)
+        }
         Parameter::TransientAttack | Parameter::TransientSustain => {
             KnobSpec::new(parameter.label(), -12.0..=12.0, 0.0, 0.1)
                 .centered(0.0)
@@ -218,11 +206,9 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .format(|v| format!("{v:.1} dB"))
             .endpoint_labels("0", "+12"),
         Parameter::TransientSpeed => percent("Speed", 0.5),
-        Parameter::BitcrusherDrive => KnobSpec::new("Drive", 0.0..=24.0, 0.0, 0.1)
-            .reference_step(6.0)
-            .value_label(|v| format!("{v:.1} dB"))
-            .format(|v| format!("{v:.1} dB"))
-            .endpoint_labels("0", "+24"),
+        Parameter::BitcrusherDrive => {
+            KnobSpec::drive("Drive", 0.0..=24.0, 0.0, 0.1).reference_step(6.0)
+        }
         Parameter::BitcrusherResolution => KnobSpec::new("Resolution", 1.0..=24.0, 24.0, 1.0)
             .stepped(1.0)
             .reference_step(4.0)
@@ -367,7 +353,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
         .format(|v| format!("Q {v:.2}"))
         .endpoint_labels("0.1", "10"),
         Parameter::DryWet => percent("Dry/wet", 1.0).endpoint_labels("Dry", "Wet"),
-        Parameter::DriveGain => percent("Drive gain", 0.2),
+        Parameter::DriveGain => KnobSpec::normalized_drive("Drive gain", 0.0..=36.0, 0.2, 0.36),
         Parameter::Tone => percent("Drive tone", 0.5)
             .centered(0.5)
             .bipolar()

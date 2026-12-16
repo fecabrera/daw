@@ -92,21 +92,19 @@ struct TimelineEffectLayout {
         if spec.scale == .frequency {
             return spec.range.lowerBound < 20 ? .decimal("Hz", digits: 2, min: lo, max: hi) : .frequency(lo, hi)
         }
+        if spec.scale == .drive { return .drive(spec.range) }
         switch (type, field) {
         case ("daw.harmonic-lift", "gain_db"): return .decimal("dB", digits: 1, min: "0", max: "+24")
         case ("daw.harmonic-lift", "input_db"): return .decimal("dB", digits: 1, min: "−60", max: "+12")
         case ("daw.ambient-reverb", "tone"): return .ambientTone
-        case ("daw.plate-reverb", "drive_db"): return .percentage("0", "100", fullScale: 12)
         case ("daw.plate-reverb", "predelay_ms"): return .milliseconds(nil, nil)
         case ("daw.shimmer-reverb", "predelay_ms"): return .preDelay
         case ("daw.chorus", "feedback"): return .percentage("−80", "+80")
-        case ("daw.exciter", "gain"): return .percentage("−100", "+100")
         case ("daw.chorus", "width"): return .percentage("0", "200")
         case ("daw.plate-reverb", "width"), ("daw.ambient-reverb", "width"),
              ("daw.ambient-reverb", "bloom"), ("daw.ambient-reverb", "motion"): return .percentage(nil, nil)
         case (_, "pitch_1"), (_, "pitch_2"): return .shimmerPitch
         case (_, "dry_wet"), (_, "mix"): return .mix
-        case (_, "drive_db") where spec.range == -36...36: return .drive
         case (_, "q"): return .decimal("Q", digits: 2, min: lo, max: hi)
         case (_, "ratio"): return .decimal(":1", digits: 1, min: "1:1", max: "20:1")
         case (_, "curve"): return .percentage("Exp", "Log")
@@ -199,9 +197,9 @@ struct TimelineEffectLayout {
         case ("daw.ott", "low_frequency_hz"): return crossover(.frequency(20...2000, reset: 250), before: "high_frequency_hz")
         case ("daw.ott", "high_frequency_hz"): return crossover(.frequency(200...20_000, reset: 2500), after: "low_frequency_hz")
         case (_, "strength_octaves"): return .init(0...6, reset: 1)
-        case ("daw.saturator", "drive_db"): return .init(-36...36, center: 0)
-        case ("daw.plate-reverb", "drive_db"): return .init(0...12, reset: 2.4)
-        case (_, "drive_db"): return .init(0...24)
+        case ("daw.saturator", "drive_db"): return .drive(-36...36, step: 0.1)
+        case ("daw.plate-reverb", "drive_db"): return .drive(0...12, reset: 2.4, step: 0.12)
+        case ("daw.bitcrusher", "drive_db"): return .drive(0...24, step: 0.1)
         case (_, "attack_db"), (_, "sustain_db"): return .init(-12...12, center: 0)
         case (_, "pump_db"): return .init(0...12)
         case (_, "order"): return .init(2...12, reset: 8, step: 1)
@@ -219,7 +217,9 @@ struct TimelineEffectLayout {
         case ("daw.shimmer-reverb", "depth"): return .init(0...1, reset: 0.429688)
         case ("daw.shimmer-reverb", "dry_wet"): return .init(0...1, reset: 0.5)
         case (_, "dry_wet"), (_, "width"): return .init(0...1, reset: 1)
-        case ("daw.exciter", "gain"): return .init(-1...1, center: 0)
+        case ("daw.exciter", "gain"): return .normalizedDrive(-36...36, stepDB: 0.36)
+        case ("daw.drive", "gain"), ("daw.drive-v2", "gain"): return .normalizedDrive(0...36, reset: 0.2, stepDB: 0.36)
+        case ("daw.harmonic-lift", "drive"): return .driveIntensity(step: 0.01)
         case (_, "gain"): return .init(0...1, reset: 0.2)
         case ("daw.ambient-reverb", "tone"): return .ambientFrequency()
         case ("daw.drive", "tone"), ("daw.drive-v2", "tone"): return .init(0...1, reset: 0.5, center: 0.5)
@@ -229,7 +229,7 @@ struct TimelineEffectLayout {
         case ("daw.ott", "depth"): return .init(0...1, reset: 1)
         case ("daw.transient-shaper", "speed"): return .init(0...1, reset: 0.5)
         case (_, "tone"), (_, "color_strength"), (_, "drive_tone"): return .init(0...1, reset: 0.5)
-        case (_, "depth"), (_, "speed"), (_, "drive"), (_, "push"), (_, "mix"), (_, "bloom"), (_, "motion"),
+        case (_, "depth"), (_, "speed"), (_, "push"), (_, "mix"), (_, "bloom"), (_, "motion"),
              (_, "size"), (_, "vowel"), (_, "vowel_amount"), (_, "amount_1"), (_, "amount_2"), (_, "rate"),
              (_, "low_damp"), (_, "high_damp"): return percent
         default: return nil

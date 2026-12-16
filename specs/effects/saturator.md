@@ -21,6 +21,9 @@ Dropdowns reuse the labeled rows, captions, widths, fonts, and interaction used 
 | Level | Exact silence to +12 dB | 0 dB | Processed-path gain after the final clip stage. |
 | Dry/Wet | 0–100% | 100% | Linear balance of original and processed audio. |
 
+The shared bipolar Drive knob shows −100% to +100%, with the accent starting
+at 0%. Keyboard steps are 0.1 dB.
+
 The two selectors remain discrete and unmodulated. Drive, Level, and Dry/Wet accept shared modulation using the common source/destination contract. Amounts are ±36 dB for Drive, ±24 dB for Level, and ±100 percentage points for Dry/Wet. Reuse the native destination profile for each amount knob, existing route sums/ramps, additive smoothing, processed telemetry, markers, and range arcs.
 
 ## Sound and signal flow

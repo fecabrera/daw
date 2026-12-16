@@ -117,6 +117,7 @@ pub struct KnobSpec {
     center: Option<f32>,
     scale: Option<ParameterScale>,
     amount_scale: Option<amount::AmountScale>,
+    drive: bool,
     bipolar: bool,
     cyclic: bool,
     diagram: Option<fn(f32) -> Vec<Vec2>>,
@@ -149,6 +150,7 @@ impl KnobSpec {
             center: None,
             scale: None,
             amount_scale: None,
+            drive: false,
             bipolar: false,
             cyclic: false,
             diagram: None,
@@ -182,6 +184,77 @@ impl KnobSpec {
             normalized: true,
         }));
         spec
+    }
+
+    /// A drive parameter stored in dB, with a keyboard step in dB.
+    /// A negative lower bound makes the drive bipolar around 0 dB.
+    pub fn drive(name: &'static str, db: RangeInclusive<f32>, reset_db: f32, step_db: f32) -> Self {
+        Self::drive_parameter(name, db, reset_db, step_db)
+    }
+
+    /// A drive parameter stored as a fraction of the positive dB limit.
+    /// The reset is in saved units and the keyboard step is in dB.
+    pub fn normalized_drive(
+        name: &'static str,
+        db: RangeInclusive<f32>,
+        reset: f32,
+        step_db: f32,
+    ) -> Self {
+        let full_scale = *db.end();
+        Self::drive_parameter(
+            name,
+            *db.start() / full_scale..=1.0,
+            reset,
+            step_db / full_scale,
+        )
+    }
+
+    /// Unitless drive intensity for processors without a dB drive parameter.
+    pub fn drive_intensity(name: &'static str, reset: f32, step: f32) -> Self {
+        Self::drive_parameter(name, 0.0..=1.0, reset, step)
+    }
+
+    fn drive_parameter(
+        name: &'static str,
+        range: RangeInclusive<f32>,
+        reset: f32,
+        step: f32,
+    ) -> Self {
+        let mut spec = Self::new(name, range, reset, step);
+        spec.drive = true;
+        if spec.min < 0.0 {
+            spec = spec
+                .centered(0.0)
+                .bipolar()
+                .endpoint_labels("−100%", "+100%");
+        } else {
+            spec = spec.endpoint_labels("0%", "100%");
+        }
+        spec
+    }
+
+    fn drive_label(self, value: f32) -> String {
+        let fraction = match (self.bipolar, value < 0.0) {
+            (true, true) => value / -self.min,
+            (true, false) => value / self.max,
+            (false, _) => (value - self.min) / (self.max - self.min),
+        };
+        let percent = (fraction * 1000.0).round() / 10.0;
+        if percent == 0.0 {
+            "0%".into()
+        } else if self.bipolar && percent > 0.0 {
+            format!("+{percent}%")
+        } else {
+            format!("{percent}%")
+        }
+    }
+
+    fn arc_origin(self) -> f32 {
+        if self.bipolar {
+            self.normalized(if self.drive { 0.0 } else { self.reset })
+        } else {
+            0.0
+        }
     }
 
     /// Scale the face, diagrams and labels while keeping the shared input behavior.
@@ -352,6 +425,9 @@ impl KnobSpec {
     }
 
     fn keyboard_value(self, value: f32, change: f32) -> f32 {
+        if self.drive {
+            return (value + change * self.keyboard_step).clamp(self.min, self.max);
+        }
         if let Some(scale) = self.amount_scale {
             return scale.step(value, change * self.keyboard_step);
         }
@@ -1017,11 +1093,7 @@ fn base_knob(
                     }
                 }
             }
-            let origin = if spec.bipolar {
-                spec.normalized(spec.reset)
-            } else {
-                0.0
-            };
+            let origin = spec.arc_origin();
             painter.circle(
                 center,
                 FACE_RADIUS,
@@ -1071,6 +1143,8 @@ fn base_knob(
                         };
                         painter.add(Shape::line(points, Stroke::new(1.25, color)));
                     }
+                } else if spec.drive {
+                    mark(0.5, false);
                 } else if let Some(values) = spec.reference_values {
                     for (index, &value) in values.iter().enumerate() {
                         if let Some(scale) = spec.amount_scale {
@@ -1106,8 +1180,9 @@ fn base_knob(
                 }
             }
             if let Some(label) = spec
-                .value_label
-                .map(|format| format(*value))
+                .drive
+                .then(|| spec.drive_label(*value))
+                .or_else(|| spec.value_label.map(|format| format(*value)))
                 .or_else(|| frequency.map(|scale| scale.format(*value)))
             {
                 painter.text(
@@ -1134,8 +1209,12 @@ fn base_knob(
                 });
             if let Some(labels) = labels {
                 for (value, label) in [spec.min, spec.max].into_iter().zip(labels) {
+                    let mut anchor = point(spec.normalized(value), OUTER_RADIUS + 4.0);
+                    if spec.drive && spec.bipolar {
+                        anchor.x += if value < 0.0 { -4.0 } else { 4.0 };
+                    }
                     painter.text(
-                        point(spec.normalized(value), OUTER_RADIUS + 4.0),
+                        anchor,
                         egui::Align2::CENTER_TOP,
                         label.as_ref(),
                         crate::fonts::numeric(9.0),
@@ -1220,7 +1299,11 @@ fn base_knob(
         }
     }
     let tooltip_value = value_text.map(str::to_owned).unwrap_or_else(|| {
-        frequency.map_or_else(|| (spec.format)(*value), |scale| scale.format(*value))
+        if spec.drive {
+            spec.drive_label(*value)
+        } else {
+            frequency.map_or_else(|| (spec.format)(*value), |scale| scale.format(*value))
+        }
     });
     let tooltip_ui = |ui: &mut Ui| {
         let [name, value] = [
@@ -1255,6 +1338,50 @@ fn base_knob(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn catalog_drive_knobs_share_percent_arcs_and_keep_parameter_steps() {
+        use daw_unit_core::ModulationParameter as P;
+
+        for (parameter, range, reset, step) in [
+            (P::DriveGain, [0.0, 1.0], 0.2, 0.01),
+            (P::HarmonicDrive, [0.0, 1.0], 0.0, 0.01),
+            (P::PlateDrive, [0.0, 12.0], 2.4, 0.12),
+            (P::BitcrusherDrive, [0.0, 24.0], 0.0, 0.1),
+            (P::SaturatorDrive, [-36.0, 36.0], 0.0, 0.1),
+            (P::ExciterGain, [-1.0, 1.0], 0.0, 0.01),
+        ] {
+            let spec = crate::parameter_knobs::destination(parameter);
+            assert!(spec.drive);
+            assert_eq!([spec.value(0.0), spec.value(1.0)], range);
+            assert_eq!(spec.reset, reset);
+            assert!((spec.keyboard_value(0.0, 1.0) - step).abs() < 0.000_001);
+            let bipolar = range[0] < 0.0;
+            assert_eq!(spec.arc_origin(), if bipolar { 0.5 } else { 0.0 });
+            assert_eq!(spec.drive_label(0.0), "0%");
+            assert_eq!(
+                spec.drive_label(range[1]),
+                if bipolar { "+100%" } else { "100%" }
+            );
+        }
+
+        let asymmetric = super::KnobSpec::drive("Drive", -12.0..=24.0, 3.0, 0.25);
+        assert_eq!(asymmetric.arc_origin(), 0.5);
+        assert_eq!(asymmetric.normalized(-6.0), 0.25);
+        assert_eq!(asymmetric.normalized(12.0), 0.75);
+        assert_eq!(asymmetric.drive_label(-6.0), "-50%");
+        assert_eq!(asymmetric.drive_label(12.0), "+50%");
+        assert_eq!(asymmetric.keyboard_value(23.9, 1.0), 24.0);
+        let offset = super::KnobSpec::drive("Drive", 6.0..=30.0, 6.0, 0.1);
+        assert_eq!(offset.drive_label(6.0), "0%");
+        assert_eq!(offset.drive_label(18.0), "50%");
+        for parameter in [P::SaturatorDrive, P::BitcrusherDrive] {
+            let amount = crate::parameter_knobs::amount(parameter);
+            assert!(!amount.drive);
+            assert_eq!(amount.reference_step, Some(6.0));
+            assert_eq!((amount.format)(6.0), "+6.0 dB");
+        }
+    }
+
     use super::*;
 
     #[test]

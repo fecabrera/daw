@@ -16,7 +16,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
-| Frequency controls | [Catalog frequency knobs](#catalog-frequency-knobs), [Native knob arc](#native-knob-arc) |
+| Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
@@ -52,6 +52,24 @@ smoke check passed on a retry after a timeout waiting for oscillator modulation.
 Formatting, strict workspace Clippy, and the debug and release workspace tests
 passed after the sidechain drag reached its exact cutoff limit. Both workspace
 runs used the documented native Audio Unit registration exclusion.
+
+## Catalog drive knobs
+
+The [before-and-after captures](../../docs/development/repository-instructions/drive-knobs.md#before-and-after)
+show the shared egui and Native Preview controls at the same saved values.
+They cover the unipolar minimum and both sides of bipolar zero. The drive
+preset tests cover the catalog mappings, keyboard steps, resets, and zero
+position. They also exercise a bipolar range with unequal limits.
+Pixel checks confirmed left and right fill for negative and positive drive
+and no fill at zero in both apps.
+
+The signed Native Preview and its project smoke check passed. All 93
+`daw-unit-ui` tests and strict Clippy for that crate passed. The captures
+render the knob components in isolation.
+
+Cargo formatting and strict workspace Clippy passed. Both the debug and
+release workspace test runs passed with the documented
+`--skip native_audio_component_registration_and_host_calls` exclusion.
 
 ## Native knob arc
 

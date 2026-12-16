@@ -1,5 +1,12 @@
 # UI conventions
 
+## Screenshot evidence
+
+For every UI component change or improvement, capture screenshots before and
+after in each affected app. Use the same theme, scale, and representative
+component state in both captures. Link the screenshots from the relevant
+documentation or validation record.
+
 ## Drag feedback
 
 - Apply drag-related dimming only when the drag becomes active, after the pointer
@@ -8,6 +15,9 @@
   Restore normal brightness when the drag ends or is cancelled.
 
 ## Shared controls and catalogs
+
+Use the [shared drive presets](drive-knobs.md) for unipolar and bipolar
+drive controls in both apps.
 
 ### Tooltips and dropdowns
 

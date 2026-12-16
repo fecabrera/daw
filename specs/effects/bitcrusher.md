@@ -24,7 +24,13 @@ Use the shared `EffectSettings` envelope and fresh `EffectInstance` UUID. Suppor
 
 Reuse `PanelStyle::unit_in_lane` with two 90-point strips: Crush contains Drive, Resolution, Downsampling; Output contains Level and Dry/Wet. Reserve its third row so centered footers align. Use shared margins, full-height dividers, knob rows, power/collapse, modulation dot/body, compact heights, selection, and tooltips/accessibility. No audio meter is added.
 
-Every knob derives from `parameter_knobs::destination`. Drive uses a dB knob with 0.1 dB keyboard steps and reset 0. Resolution and Downsampling use `KnobSpec::stepped(1.0)`, whole-number readouts, keyboard steps of one, and resets 24/1. Shared Shift sensitivity retains quantization. Level/DryWet reuse their existing definitions, amount adapters, and gain/percentage formats. Use the same destination-derived controls for all five modulation amounts; never create a separate generic amount scale.
+Every knob derives from `parameter_knobs::destination`. The shared unipolar
+Drive knob shows 0–100% for 0–24 dB, with 0.1 dB keyboard steps and reset 0.
+Resolution and Downsampling use `KnobSpec::stepped(1.0)`, whole-number
+readouts, keyboard steps of one, and resets 24/1. Shared Shift sensitivity
+retains quantization. Level/DryWet reuse their existing definitions, amount
+adapters, and gain/percentage formats. Use the same destination-derived
+controls for all five modulation amounts.
 
 ## DSP
 

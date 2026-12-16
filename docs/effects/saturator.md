@@ -10,7 +10,7 @@ Use **Saturator** to add harmonic color and reshape peaks with a choice of satur
 | --- | --- | --- | --- |
 | Shape | Analog Clip, Soft Sine, Bass Shaper, Medium Curve, Hard Curve | Analog Clip | Select the main saturation curve. |
 | Clip Mode | No Clip, Soft Clip, Hard Clip, Tube Clip | No Clip | Select the final clipping stage on the processed signal. |
-| Drive | −36 to +36 dB | 0 dB | Raise or lower the input level before saturation. |
+| Drive | −100% to +100% (−36 to +36 dB) | 0% | Raise or lower the input level before saturation. |
 | Level | Exact silence to +12 dB | 0 dB | Adjust the processed level after clipping. |
 | Dry/Wet | 0–100% | 100% | Blend the original and processed signals. |
 
@@ -20,7 +20,7 @@ The retuned modes apply to existing projects with their saved settings; Analog C
 
 ## Set the saturation
 
-1. Choose a Shape and raise Drive until the signal has the desired distortion. Negative Drive reduces saturation; a hot signal can still saturate at 0 dB Drive.
+1. Choose a Shape and raise Drive until the signal has the desired distortion. Negative Drive reduces saturation. A hot signal can still saturate at 0% Drive.
 2. Select No Clip to retain the main curve's output headroom. Soft Clip rounds peaks, Hard Clip clamps them, and Tube Clip adds asymmetric soft compression and even harmonics. No Clip still applies the selected Shape.
 3. Adjust Level to balance the processed sound against the original. Drive has no automatic level compensation.
 4. Reduce Dry/Wet to mix in the original signal. At 0%, the output is the original signal; Level affects only the processed path.

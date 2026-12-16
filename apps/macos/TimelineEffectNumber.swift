@@ -9,7 +9,7 @@ struct TimelineEffectKnobSpec {
     let step: Double?
     private let editRange: ClosedRange<Double>
 
-    enum Scale { case linear, logarithmic, logarithmicFromZero, frequency, gain, ambientTone, modulationGain, modulationQ }
+    enum Scale { case linear, logarithmic, logarithmicFromZero, frequency, gain, ambientTone, modulationGain, modulationQ, drive }
 
     init(_ range: ClosedRange<Double>, reset: Double = 0, center: Double? = nil,
          scale: Scale = .linear, step: Double? = nil, editRange: ClosedRange<Double>? = nil) {
@@ -31,7 +31,25 @@ struct TimelineEffectKnobSpec {
         .init(0...1, reset: reset, scale: .ambientTone)
     }
 
+    /// A parameter stored in dB, with a keyboard step in dB.
+    static func drive(_ db: ClosedRange<Double>, reset: Double = 0, step: Double) -> Self {
+        .init(db, reset: reset, center: db.lowerBound < 0 ? 0 : nil, scale: .drive, step: step)
+    }
+
+    /// A parameter stored as a fraction of the positive dB limit.
+    static func normalizedDrive(_ db: ClosedRange<Double>, reset: Double = 0, stepDB: Double) -> Self {
+        let fullScale = db.upperBound
+        return drive((db.lowerBound / fullScale)...1, reset: reset, step: stepDB / fullScale)
+    }
+
+    /// Unitless drive intensity for processors without a dB drive parameter.
+    static func driveIntensity(reset: Double = 0, step: Double) -> Self {
+        drive(0...1, reset: reset, step: step)
+    }
+
     var isFrequency: Bool { scale == .frequency || scale == .ambientTone }
+    var supportsArrowKeys: Bool { isFrequency || scale == .drive }
+    var hasSteppedDrag: Bool { step != nil && scale != .drive }
 
     private var hertzRange: ClosedRange<Double> { scale == .ambientTone ? 20...120 : range }
 
@@ -76,7 +94,9 @@ struct TimelineEffectKnobSpec {
         case .logarithmic, .frequency, .ambientTone:
             let bounds = hertzRange
             return log(hertz(bounded) / bounds.lowerBound) / log(bounds.upperBound / bounds.lowerBound)
-        case .linear: return (bounded - range.lowerBound) / (range.upperBound - range.lowerBound)
+        case .drive where center != nil:
+            return 0.5 + 0.5 * bounded / (bounded < 0 ? -range.lowerBound : range.upperBound)
+        case .drive, .linear: return (bounded - range.lowerBound) / (range.upperBound - range.lowerBound)
         }
     }
 
@@ -91,8 +111,11 @@ struct TimelineEffectKnobSpec {
             (position < 0.5 ? -0.1 : 0.1) * expm1(abs(2 * position - 1) * log1p(range.upperBound / 0.1))
         case .logarithmic, .frequency, .ambientTone:
             frequencyParameter(hertzRange.lowerBound * pow(hertzRange.upperBound / hertzRange.lowerBound, position))
-        case .linear: range.lowerBound + position * (range.upperBound - range.lowerBound)
+        case .drive where center != nil:
+            (2 * position - 1) * (position < 0.5 ? -range.lowerBound : range.upperBound)
+        case .drive, .linear: range.lowerBound + position * (range.upperBound - range.lowerBound)
         }
+        if scale == .drive { return constrained(value) }
         let snapped = step.map { (value / $0).rounded() * $0 } ?? value
         return constrained(snapped)
     }
@@ -108,7 +131,8 @@ struct TimelineEffectKnobSpec {
 
 /// Presentation units for the effects that use the shared labeled knob rows.
 enum TimelineEffectKnobReadout: Equatable {
-    case percent, mix, gain, drive, preDelay, shimmerPitch, glide, envelopeTime, pitch, cents
+    case percent, mix, gain, preDelay, shimmerPitch, glide, envelopeTime, pitch, cents
+    case drive(ClosedRange<Double>)
     case frequency(String?, String?)
     case ambientTone
     case decimal(String, digits: Int, min: String? = nil, max: String? = nil)
@@ -123,7 +147,7 @@ enum TimelineEffectKnobReadout: Equatable {
         case .percent: ("0", "100")
         case .mix: ("Dry", "Wet")
         case .gain: ("−∞", "+12")
-        case .drive: ("−36", "+36")
+        case .drive(let range): (range.lowerBound < 0 ? "−100%" : "0%", range.lowerBound < 0 ? "+100%" : "100%")
         case .preDelay: ("0", "1k")
         case .shimmerPitch: ("−12", "+12")
         case .ambientTone: ("20", "120")
@@ -140,7 +164,6 @@ enum TimelineEffectKnobReadout: Equatable {
     var referenceValues: [Double] {
         switch self {
         case .gain: [-1000, -40, -30, -20, -15, -10, -6, -3, 0, 3, 6, 9, 12]
-        case .drive: Array(stride(from: -36.0, through: 36.0, by: 6))
         case .pitch: Array(stride(from: -48.0, through: 48.0, by: 12))
         case .modulationAmount(let amount): amount.referenceValues
         default: []
@@ -155,6 +178,15 @@ enum TimelineEffectKnobReadout: Equatable {
             return value.formatted(.percent.locale(locale).precision(.fractionLength(0)))
         case .percentage(_, _, let fullScale):
             return (value / fullScale).formatted(.percent.locale(locale).precision(.fractionLength(0)))
+        case .drive(let range):
+            let fraction = range.lowerBound < 0
+                ? value / (value < 0 ? -range.lowerBound : range.upperBound)
+                : (value - range.lowerBound) / (range.upperBound - range.lowerBound)
+            let rounded = (fraction * 1000).rounded() / 1000
+            let percent = FloatingPointFormatStyle<Double>.Percent(locale: locale).precision(.fractionLength(0...1))
+            return (rounded == 0 ? 0 : rounded).formatted(
+                percent.sign(strategy: range.lowerBound < 0 ? .always(includingZero: false) : .automatic)
+            )
         case .frequency, .ambientTone:
             let frequency = self == .ambientTone ? 20 + 100 * value : value
             return frequency < 1000 ? frequency.formatted(decimal.precision(.fractionLength(0))) + " Hz"
@@ -166,7 +198,7 @@ enum TimelineEffectKnobReadout: Equatable {
             return number + " " + unit
         case .gain where value <= -1000:
             return "−∞ dB"
-        case .gain, .drive:
+        case .gain:
             return value.formatted(decimal.precision(.fractionLength(1))) + " dB"
         case .glide:
             return value == 0 ? "Off" : value.formatted(decimal.precision(.fractionLength(0))) + " ms"
@@ -194,8 +226,8 @@ enum TimelineEffectKnobReadout: Equatable {
             if number.hasPrefix("×") { number.removeFirst() }
         }
         let suffix: String = switch self {
-        case .percent, .mix, .percentage: "%"
-        case .gain, .drive: "dB"
+        case .percent, .mix, .percentage, .drive: "%"
+        case .gain: "dB"
         case .glide, .preDelay, .milliseconds: "ms"
         case .envelopeTime: number.hasSuffix("ms") ? "ms" : number.hasSuffix("s") ? "s" : ""
         case .pitch, .cents: ""
@@ -222,6 +254,11 @@ enum TimelineEffectKnobReadout: Equatable {
         case .modulationAmount(let amount): return amount.savedValue(value)
         case .percent, .mix: return value / 100
         case .percentage(_, _, let fullScale): return value * fullScale / 100
+        case .drive(let range):
+            let percent = value / 100
+            return range.lowerBound < 0
+                ? percent * (percent < 0 ? -range.lowerBound : range.upperBound)
+                : range.lowerBound + percent * (range.upperBound - range.lowerBound)
         case .frequency: return value * (suffix == "kHz" ? 1000 : 1)
         case .envelopeTime: return value * (suffix == "s" ? 1000 : 1)
         case .ambientTone: return (value * (suffix == "kHz" ? 1000 : 1) - 20) / 100
@@ -509,10 +546,10 @@ struct TimelineEffectNumber: View {
                 let fine = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
                 let travel: CGFloat = fine ? 960 : 96
                 let raw = spec.position(value) - movement.translation.height / travel
-                let position = spec.step == nil
-                    ? TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: travel) : raw
+                let position = spec.hasSteppedDrag
+                    ? raw : TimelineControlDetents.snappedPosition(raw, to: resetPosition, travel: travel)
                 let next = position == resetPosition ? spec.reset : spec.value(at: position)
-                if next != previous, spec.step != nil || next == spec.reset ||
+                if next != previous, spec.hasSteppedDrag || next == spec.reset ||
                     TimelineControlDetents.reachesIndicator(from: spec.position(previous), to: spec.position(next),
                                                             at: indicators) {
                     TimelineSnapFeedback<Double>.pulse()
@@ -520,9 +557,9 @@ struct TimelineEffectNumber: View {
                 return next
             }))
             .onTapGesture(count: 2) { if enabled { commit(spec.reset) } }
-            .focusable(spec.isFrequency && enabled)
+            .focusable(spec.supportsArrowKeys && enabled)
             .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
-                guard spec.isFrequency, enabled, !focused else { return .ignored }
+                guard spec.supportsArrowKeys, enabled, !focused else { return .ignored }
                 let direction: Double = press.key == .upArrow || press.key == .rightArrow ? 1 : -1
                 commit(spec.adjusting(value, by: direction))
                 return .handled

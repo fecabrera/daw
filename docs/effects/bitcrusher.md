@@ -8,7 +8,7 @@ Use **Bitcrusher** for coarse digital distortion, stepped textures and metallic 
 
 | Strip | Control | Range | Default |
 | --- | --- | --- | --- |
-| Crush | Drive | 0–24 dB | 0 dB |
+| Crush | Drive | 0–100% (0–24 dB) | 0% |
 | Crush | Resolution | 1–24 bits, whole steps | 24 bits |
 | Crush | Downsampling | 1×–40×, whole steps | 1× |
 | Output | Level | Exact silence to +12 dB | 0 dB |

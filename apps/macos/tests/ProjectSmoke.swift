@@ -31,6 +31,7 @@ struct ProjectSmoke {
         checkLowerPaneFocus()
         checkControlDetents()
         checkCatalogFrequencyKnobs()
+        checkCatalogDriveKnobs()
         checkTimingReadoutMotion()
         checkTempoDragMotion()
         let returns = TimelineReturnBankLayout(rowCount: 5, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
@@ -770,6 +771,32 @@ struct ProjectSmoke {
         precondition(lowPass.value(at: 0) == 237.9 && lowPass.adjusting(238, by: -1) == 237.9)
     }
 
+    private static func checkCatalogDriveKnobs() {
+        let fields: [(String, String, ClosedRange<Double>, Double, Double)] = [
+            ("daw.drive", "gain", 0...1, 0.2, 0.01),
+            ("daw.drive-v2", "gain", 0...1, 0.2, 0.01),
+            ("daw.harmonic-lift", "drive", 0...1, 0, 0.01),
+            ("daw.plate-reverb", "drive_db", 0...12, 2.4, 0.12),
+            ("daw.bitcrusher", "drive_db", 0...24, 0, 0.1),
+            ("daw.saturator", "drive_db", -36...36, 0, 0.1),
+            ("daw.exciter", "gain", -1...1, 0, 0.01),
+        ]
+        for (type, field, range, reset, step) in fields {
+            let layout = TimelineEffectLayout(type: type)
+            let knob = layout.knob(field, band: type == "daw.exciter" ? 0 : nil)!
+            let readout = layout.readout(field, spec: knob)
+            precondition(readout == .drive(range) && knob.reset == reset)
+            precondition(knob.supportsArrowKeys && !knob.hasSteppedDrag)
+            precondition(abs(knob.adjusting(0, by: 1) - step) < 0.000_001)
+            precondition(knob.value(at: 0) == range.lowerBound && knob.value(at: 1) == range.upperBound)
+            precondition(knob.position(0) == (range.lowerBound < 0 ? 0.5 : 0))
+        }
+        let asymmetric = TimelineEffectKnobSpec.drive(-12...24, reset: 3, step: 0.25)
+        precondition(asymmetric.position(-6) == 0.25 && asymmetric.position(12) == 0.75)
+        precondition(asymmetric.value(at: 0.25) == -6 && asymmetric.value(at: 0.75) == 12)
+        precondition(asymmetric.withReset(4).center == 0 && asymmetric.adjusting(23.9, by: 1) == 24)
+    }
+
     private static func checkCatalogFrequencyKnobs() {
         let fields: [(String, String, ClosedRange<Double>)] = [
             ("daw.filter", "frequency_hz", 20...20_000), ("daw.auto-filter", "frequency_hz", 20...20_000),
@@ -1127,9 +1154,15 @@ struct ProjectSmoke {
         let mix = TimelineEffectKnobReadout.mix
         precondition(mix.label(0.84, locale: locale) == "84%")
         precondition(mix.input("84%", locale: locale) == 0.84)
-        let drive = TimelineEffectKnobReadout.drive
-        precondition(drive.input("−4,5 dB", locale: Locale(identifier: "de_DE")) == -4.5)
-        precondition(drive.input("4 dB extra", locale: locale) == nil)
+        let drive = TimelineEffectKnobReadout.drive(-12...24)
+        precondition(drive.input("−37,5 %", locale: Locale(identifier: "de_DE")) == -4.5)
+        precondition(drive.input("4 % extra", locale: locale) == nil)
+        precondition(drive.label(-6, locale: locale) == "-50%")
+        precondition(drive.label(12, locale: locale) == "+50%")
+        precondition(drive.label(0, locale: locale) == "0%")
+        let offsetDrive = TimelineEffectKnobReadout.drive(6...30)
+        precondition(offsetDrive.label(6, locale: locale) == "0%")
+        precondition(offsetDrive.input("50%", locale: locale) == 18)
         precondition(TimelineEffectKnobReadout.gain.input("−∞ dB", locale: locale) == -1000)
         let width = TimelineModulationAmount(parameter: "oscillator_width", limit: 100)
         let widthLabel = TimelineEffectKnobReadout.modulationAmount(width)

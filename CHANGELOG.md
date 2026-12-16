@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the egui app, sidechain and built-in unit frequency knobs use the
   Multiband EQ logarithmic scale and keyboard steps. Each unit keeps its own
   cutoff and rate ranges.
+- In the egui app, drive controls show the drive as a percentage.
+  Unipolar controls fill from the minimum. Bipolar controls fill from zero
+  toward the current negative or positive value.
 - Start a piano-roll selection rectangle over a loop repeat and drag into the
   first cycle to select its notes.
 - Close the stem separation dialog after a clean success. Choosing CPU
