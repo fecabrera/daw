@@ -134,6 +134,27 @@ fn capture_workflow_evidence() {
     app.set_settings(&ctx, prefs);
     app.show_recent_projects();
     capture(&mut app, &ctx, &mut textures, &output, "open-recent");
+
+    let mut settings = daw_unit_core::AudioSidechain::new(daw_core::Id::from_u128(1));
+    settings.invert = true;
+    settings.attack_ms = 0.0;
+    settings.release_ms = 0.0;
+    let mut follower = daw_unit_core::SidechainFollower::new(
+        settings,
+        daw_unit_core::ProcessingContext {
+            sample_rate_hz: 48_000,
+            max_block_frames: 64,
+        },
+    );
+    for amplitude in [0.05, 0.4, 0.2] {
+        follower.feed([amplitude; 2]);
+    }
+    capture_ui(&ctx, &mut textures, &output, "sidechain-response", |ui| {
+        ui.allocate_ui(Vec2::new(250.0, 188.0), |ui| {
+            ui.set_width(250.0);
+            crate::audio_sidechain_graph::show(ui, &settings, Some(follower.readings()));
+        });
+    });
     app.session.project.validate().unwrap();
 }
 
@@ -143,6 +164,16 @@ fn capture(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
     name: &str,
+) {
+    capture_ui(ctx, textures, output, name, |ui| app.show(ui));
+}
+
+fn capture_ui(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+    name: &str,
+    mut draw: impl FnMut(&mut egui::Ui),
 ) {
     for settle in 0..3 {
         let time = ctx.input(|input| input.time) + 0.25;
@@ -155,7 +186,7 @@ fn capture(
                 time: Some(time),
                 ..Default::default()
             },
-            |ui| app.show(ui),
+            &mut draw,
         );
         for (id, update) in frame
             .textures_delta

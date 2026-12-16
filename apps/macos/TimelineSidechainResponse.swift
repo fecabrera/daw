@@ -53,15 +53,23 @@ struct TimelineSidechainResponse: View {
 
     private var mapping: Mapping { .init(settings) }
     private var monitoring: Bool { visible && live }
-    private var inputText: String { monitoring ? reading.map { format($0.input, digits: 1) + " dBFS" } ?? "—" : "—" }
-    private var valueText: String { monitoring ? reading.map { format($0.value, digits: 3) } ?? "—" : "—" }
+    private var readouts: [(String, String)] {
+        let live = monitoring ? reading : nil
+        return [
+            ("Input", live.map { format($0.input, digits: 1) + " dBFS" } ?? "—"),
+            ("Value", live.map { format($0.value, digits: 3) } ?? "—"),
+            ("Peak Input", live.map { format($0.peakInput, digits: 1) + " dBFS" } ?? "—"),
+            ("Peak Value", live.map { format($0.peakValue, digits: 3) } ?? "—"),
+        ]
+    }
 
     var body: some View {
         Canvas { context, size in draw(in: context, plot: plotRect(size)) }
             .overlay(alignment: .top) {
                 HStack(spacing: 0) {
-                    readout("Input", value: inputText)
-                    readout("Value", value: valueText)
+                    ForEach(readouts, id: \.0) { title, value in
+                        readout(title, value: value)
+                    }
                 }
                 .padding(.top, 8)
             }
@@ -82,7 +90,7 @@ struct TimelineSidechainResponse: View {
             .background(background, in: .rect(cornerRadius: 2))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Sidechain response")
-            .accessibilityValue("Input \(inputText), Value \(valueText)")
+            .accessibilityValue(readouts.map { "\($0) \($1)" }.joined(separator: ", "))
             .help("Input range: \(format(mapping.lower, digits: 1)) to \(format(mapping.upper, digits: 1)) dBFS")
             .onChange(of: settings, initial: true) { previous, _ in
                 let next = mapping
@@ -92,8 +100,10 @@ struct TimelineSidechainResponse: View {
                 }
                 updateMarker(reading, reset: true)
             }
-            .onChange(of: reading) { _, current in
-                updateMarker(current)
+            .onChange(of: reading) { previous, current in
+                if previous?.input != current?.input || previous?.value != current?.value {
+                    updateMarker(current)
+                }
             }
             .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
             .task(id: monitoring) {

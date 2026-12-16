@@ -251,6 +251,22 @@ and the signed Native Preview project and playback smoke checks passed. The
 workspace test runs used the documented native Audio Unit registration
 exclusion.
 
+### Sidechain response peak readings
+
+The before-and-after captures used the same inverted dB mapping in the egui
+plot and the native SwiftUI plot. The live reading was −14.0 dBFS and 0.266.
+The updated plots showed Peak Input at −8.0 dBFS and Peak Value at 0.667.
+The native capture used fixed telemetry in an AppKit test window. The unit
+test checked independent extrema, inheritance, reset, and mapping changes.
+The egui sidechain tests passed for the four readouts, graph geometry, and
+marker behavior.
+
+The full macOS workflow passed formatting, strict Clippy, both workspace test
+profiles, the standalone Audio Unit registration check, CLI smoke tests,
+screenshot capture, and Native Preview project and playback checks. The
+renderer tests verified the readings for Audio, MIDI, Beat, Group, and Return
+sources. Native playback verified that both peaks reach the plot's telemetry.
+
 ## Native Themes folder row
 
 An isolated SwiftUI render checked short and long paths at widths of 230,

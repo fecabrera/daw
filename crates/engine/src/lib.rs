@@ -1232,6 +1232,9 @@ impl Renderer {
     }
     /// Resume an already prepared paused transport without resetting its history.
     pub fn resume(&mut self) {
+        if !self.playing {
+            self.clear_sidechain_peaks();
+        }
         self.playing = true;
         self.paused = false;
     }
@@ -1895,6 +1898,7 @@ impl Renderer {
         self.reset_processing();
         self.playhead = frame;
         self.prime_latency(self.playing || self.paused, true);
+        self.clear_sidechain_peaks();
         self.transition_from = self.previous;
         self.transition = (self.plan.project.sample_rate_hz / 200).max(1);
     }
@@ -2003,6 +2007,9 @@ impl Renderer {
         if !self.paused && self.alignment.total > 0 {
             self.reset_processing();
             self.prime_latency(true, true);
+        }
+        if !self.playing {
+            self.clear_sidechain_peaks();
         }
         self.paused = false;
         self.playing = true;
@@ -2118,6 +2125,10 @@ impl Renderer {
         for g in &mut self.gains {
             g.peak = [0.0; 2];
         }
+    }
+    /// Start a new display hold after transport preparation, independent of detector history.
+    pub fn clear_sidechain_peaks(&mut self) {
+        self.sidechains.clear_peaks();
     }
     /// Post-fader stereo peaks before master gain, in project track order.
     pub fn track_peaks(&self) -> impl Iterator<Item = [f32; 2]> + '_ {

@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The egui audio sidechain Response plot shows the held peak input level and mapped value alongside the live readings.
+
 - The egui app's knobs use wider value arcs, subtle face outlines, and short
   pointers.
 - In the egui app, sidechain and built-in unit frequency knobs use the

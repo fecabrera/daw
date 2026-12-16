@@ -1495,12 +1495,15 @@ struct PlaybackSmoke {
                 return false
             }
             let expected = 1 - (reading.input + 36) / 30
-            return abs(reading.value - expected) < 0.001
+            return abs(reading.value - expected) < 0.001 &&
+                reading.peakInput >= reading.input && (reading.value...1).contains(reading.peakValue)
         }
         try await wait(for: "live sidechain input and mapped value", in: playback) { readsSavedMapping() }
         playback.previewEffect(draft)
         try await wait(for: "live sidechain mapping draft", in: playback) {
-            playback.sidechainReading(route, source: source).map { $0.input > -90 && $0.value == 0 } == true
+            playback.sidechainReading(route, source: source).map {
+                $0.input > -90 && $0.value == 0
+            } == true
         }
         playback.previewEffect(nil)
         try await wait(for: "restored sidechain mapping on cancellation", in: playback) { readsSavedMapping() }

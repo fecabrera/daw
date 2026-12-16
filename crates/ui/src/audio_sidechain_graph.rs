@@ -83,7 +83,7 @@ fn marker(
     Some(point)
 }
 
-pub(super) fn show(ui: &mut Ui, settings: &AudioSidechain, live: Option<[f32; 2]>) -> Rect {
+pub(super) fn show(ui: &mut Ui, settings: &AudioSidechain, live: Option<[f32; 4]>) -> Rect {
     let height = 3.0 * knobs::CHOICE_SIZE + 2.0 * f32::from(theme::TOOLBAR_PADDING);
     let (chart, response) = ui.allocate_exact_size(
         Vec2::new(ui.available_width(), height),
@@ -96,18 +96,19 @@ pub(super) fn show(ui: &mut Ui, settings: &AudioSidechain, live: Option<[f32; 2]
     let colors = theme::palette(ui.ctx());
     let painter = ui.painter_at(chart);
     painter.rect_filled(chart, 2.0, colors.background);
-    let readings: [String; 2] = std::array::from_fn(|column| {
+    let labels = ["Input", "Value", "Peak Input", "Peak Value"];
+    let readings: [String; 4] = std::array::from_fn(|column| {
         live.filter(|v| v[column].is_finite())
             .map_or("—".into(), |v| {
-                if column == 0 {
-                    format!("{:.1} dBFS", v[0])
+                if column.is_multiple_of(2) {
+                    format!("{:.1} dBFS", v[column])
                 } else {
-                    format!("{:.3}", v[1])
+                    format!("{:.3}", v[column])
                 }
             })
     });
-    for (column, label) in ["Input", "Value"].into_iter().enumerate() {
-        let x = chart.left() + chart.width() * (0.25 + column as f32 * 0.5);
+    for (column, label) in labels.into_iter().enumerate() {
+        let x = chart.left() + chart.width() * (column as f32 + 0.5) / labels.len() as f32;
         painter.text(
             egui::pos2(x, chart.top() + 8.0),
             Align2::CENTER_TOP,
@@ -167,7 +168,7 @@ pub(super) fn show(ui: &mut Ui, settings: &AudioSidechain, live: Option<[f32; 2]
             .collect(),
         Stroke::new(1.5, colors.secondary),
     ));
-    if let Some(point) = marker(ui, response.id, plot, settings, live) {
+    if let Some(point) = marker(ui, response.id, plot, settings, live.map(|v| [v[0], v[1]])) {
         curve.circle_filled(point, 2.5, theme::accent(ui.ctx()));
     }
     response.widget_info(|| {
@@ -175,8 +176,8 @@ pub(super) fn show(ui: &mut Ui, settings: &AudioSidechain, live: Option<[f32; 2]
             egui::WidgetType::Label,
             response.enabled(),
             format!(
-                "Sidechain response: Input {}; Value {}",
-                readings[0], readings[1]
+                "Sidechain response: Input {}; Value {}; Peak Input {}; Peak Value {}",
+                readings[0], readings[1], readings[2], readings[3]
             ),
         )
     });
@@ -317,7 +318,7 @@ mod tests {
                             daw_unit_ui::spectrum_graph::WIDTH
                                 - 2.0 * f32::from(daw_unit_ui::layout::PANEL_MARGIN),
                         );
-                        plot = show(ui, &settings, Some([240.0, 2.0]));
+                        plot = show(ui, &settings, Some([240.0, 2.0, 241.0, 2.1]));
                     });
                     let frame = out
                         .shapes
@@ -334,7 +335,16 @@ mod tests {
                         .unwrap();
                     assert_eq!(frame.bottom() - plot.bottom(), 18.0);
                     assert!(!out.shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Input · dBFS")));
-                    for label in ["Input", "Value", "240.0 dBFS", "2.000"] {
+                    for label in [
+                        "Input",
+                        "Value",
+                        "Peak Input",
+                        "Peak Value",
+                        "240.0 dBFS",
+                        "2.000",
+                        "241.0 dBFS",
+                        "2.100",
+                    ] {
                         let text = out
                             .shapes
                             .iter()

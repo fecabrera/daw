@@ -571,6 +571,8 @@ final class TimelinePlayback {
     struct SidechainReading: Equatable {
         let input: Double
         let value: Double
+        let peakInput: Double
+        let peakValue: Double
     }
 
     func monitorSidechain(_ route: UUID, source: UUID, enabled: Bool) {
@@ -583,7 +585,8 @@ final class TimelinePlayback {
         let reading = route.uuidString.withCString { route in
             source.uuidString.withCString { timeline_audio_sidechain_reading(pointer, route, $0) }
         }
-        return reading.active ? .init(input: Double(reading.position), value: Double(reading.level)) : nil
+        return reading.active ? .init(input: Double(reading.input), value: Double(reading.value),
+                                      peakInput: Double(reading.peak_input), peakValue: Double(reading.peak_value)) : nil
     }
 
     static func sidechainCurve(lower: Double, upper: Double, amplitude: Bool, invert: Bool) -> [Double] {

@@ -168,6 +168,8 @@ pub struct SidechainFollower {
     rate: f32,
     kernel: dsp::Follower,
     value: f32,
+    peak_level: f32,
+    peak_value: f32,
 }
 
 impl SidechainFollower {
@@ -188,12 +190,15 @@ impl SidechainFollower {
                 },
             ),
             value: 0.0,
+            peak_level: 0.0,
+            peak_value: 0.0,
         }
     }
 
     /// Copy compatible state into an already prepared replacement. No coefficient work
     /// or allocation occurs during callback inheritance.
     pub fn inherit_history(&mut self, previous: &Self) {
+        self.clear_peaks();
         if previous.rate == self.rate
             && previous.settings.track == self.settings.track
             && previous.settings.tap == self.settings.tap
@@ -205,20 +210,39 @@ impl SidechainFollower {
         {
             self.kernel.inherit_history(&previous.kernel);
             self.value = self.settings.map(self.kernel.level());
+            if self.settings == previous.settings {
+                self.peak_level = previous.peak_level;
+                self.peak_value = previous.peak_value;
+            }
         }
     }
     pub fn reset(&mut self) {
         self.kernel.reset();
         self.value = 0.0;
+        self.clear_peaks();
+    }
+
+    pub fn clear_peaks(&mut self) {
+        self.peak_level = 0.0;
+        self.peak_value = 0.0;
     }
 
     pub fn feed(&mut self, sample: [f32; 2]) {
         self.kernel.feed(sample);
-        self.value = self.settings.map(self.kernel.level());
+        let level = self.kernel.level();
+        self.value = self.settings.map(level);
+        self.peak_level = self.peak_level.max(level);
+        self.peak_value = self.peak_value.max(self.value);
     }
 
-    pub fn readings(&self) -> [f32; 2] {
-        [self.kernel.level_db(), self.value]
+    /// Current detector and mapping readings, then their independent held maxima.
+    pub fn readings(&self) -> [f32; 4] {
+        [
+            self.kernel.level_db(),
+            self.value,
+            dsp::level_db(self.peak_level.max(self.kernel.level())),
+            self.peak_value.max(self.value),
+        ]
     }
 }
 
@@ -232,6 +256,44 @@ impl ModulationSource for SidechainFollower {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn sidechain_peaks_hold_independent_extrema_and_follow_route_history() {
+        let mut settings = AudioSidechain::new(Uuid::new_v4());
+        settings.attack_ms = 0.0;
+        settings.release_ms = 0.0;
+        settings.invert = true;
+        let context = ProcessingContext {
+            sample_rate_hz: 48_000,
+            max_block_frames: 64,
+        };
+        let mut follower = SidechainFollower::new(settings, context);
+        follower.feed([0.05; 2]);
+        let quiet = follower.readings();
+        follower.feed([0.4; 2]);
+        let loud = follower.readings();
+        follower.feed([0.2; 2]);
+        let held = follower.readings();
+        assert_eq!(held[2], loud[0]);
+        assert_eq!(held[3], quiet[1]);
+        assert!(held[2] > held[0] && held[3] > held[1]);
+
+        let mut replacement = SidechainFollower::new(settings, context);
+        replacement.inherit_history(&follower);
+        assert_eq!(replacement.readings(), held);
+        replacement.clear_peaks();
+        replacement.feed([0.2; 2]);
+        let reset = replacement.readings();
+        assert_eq!(reset[..2], reset[2..]);
+
+        settings.invert = false;
+        let mut remapped = SidechainFollower::new(settings, context);
+        remapped.inherit_history(&follower);
+        remapped.feed([0.2; 2]);
+        let reset = remapped.readings();
+        assert_eq!(reset[..2], reset[2..]);
+        assert!((reset[1] + held[1] - 1.0).abs() < 1e-6);
+    }
+
     #[test]
     fn sidechain_mapping_is_bounded_invertible_and_rejects_invalid_settings() {
         let mut s = AudioSidechain::new(Uuid::new_v4());

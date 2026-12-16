@@ -56,7 +56,8 @@ audible source.
 dB distributes the response across the level range in decibels. Amplitude uses
 linear signal level. Attack sets how fast the detector rises; Release sets how
 fast it falls. Input shows the detected level in dBFS. Value shows the mapped
-value from 0 to 1. A dash means that a current reading is unavailable.
+value from 0 to 1. Peak Input and Peak Value hold the highest readings for
+each of those quantities. A dash means that a reading is unavailable.
 
 In the Effects Lane and Instrument view, audio sources open Detector, Filter,
 Mapping and Response beside the connection. The same strips are available in
@@ -71,8 +72,10 @@ The Response graph uses an inset plot, subtle grid and a gray mapping curve.
 Its horizontal scale follows Lower and Upper in dBFS; its vertical scale runs
 from 0 to 1. Changing Curve or Invert updates the line. The accent dot shows the
 detected input and mapped value during playback, with smooth visual motion.
-The numeric readouts update immediately. The wider Response strip
-places Input and Value inside the graph frame, above the plot. Mapping places
+The numeric readouts update immediately above the plot. The two peaks are
+measured separately, so an inverted mapping can reach its highest value at a
+quieter input. Starting or resuming playback, seeking, and changing the detector
+or mapping settings start a new peak hold. Mapping places
 Lower/Upper first, Attack/Release second, and Curve centered on the third row.
 The **I** footer button lights when Invert is enabled.
 

@@ -11,7 +11,7 @@ use std::collections::HashMap;
 #[derive(Clone, Default)]
 pub(super) struct SourceContext {
     pub choices: Vec<Choice>,
-    pub readings: HashMap<(Id, Id), [f32; 2]>,
+    pub readings: HashMap<(Id, Id), [f32; 4]>,
 }
 #[derive(Clone)]
 pub(super) struct Choice {
@@ -829,7 +829,10 @@ mod tests {
                     d.insert_temp(
                         key(),
                         SourceContext {
-                            readings: HashMap::from([((route, settings.track), [input, 0.876])]),
+                            readings: HashMap::from([(
+                                (route, settings.track),
+                                [input, 0.876, input, 1.0],
+                            )]),
                             ..Default::default()
                         },
                     )

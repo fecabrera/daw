@@ -252,6 +252,11 @@ fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
             );
             let mapped = settings.map(10.0_f32.powf(snapshot[0] / 20.0));
             assert!((snapshot[1] - mapped).abs() < 1e-6, "{source_kind}");
+            assert!(snapshot[2] >= snapshot[0], "{source_kind} peak input");
+            assert!(
+                (snapshot[1]..=1.0).contains(&snapshot[3]),
+                "{source_kind} peak value"
+            );
             assert!(
                 renderer
                     .modulation_snapshot(ModulationTarget::Sidechain {

@@ -48,7 +48,7 @@ Audio-to-control settings:
 | Attack / Release | Response times in milliseconds; bounds and defaults are defined below. |
 | Mapping curve | Linear amplitude or linear dB; transfer functions and processing order are defined below. |
 | Invert | Reverse the mapped value within 0–1; retain independent signed Amount. |
-| Readout | Detected input level and final mapped control value, from actual processing telemetry. |
+| Readout | Current and held peak detector input in dBFS and mapped value, from actual processing telemetry. |
 
 The transfer function clamps to 0 below the lower input bound and 1 above the
 upper bound before optional inversion. Use the finite silence floor, filter/detector state, RMS window and
@@ -229,12 +229,14 @@ uses the shared `spectrum_graph::WIDTH`: 270 points, matching EQ and Compressor.
 Reuse `unit_columns` and `unit_strip_with_width`, 52-point knob columns, 19-point
 knob gaps, standard padding, full-height outer dividers, one centered footer and
 the existing expanded/compact lane height. Strip reordering includes
-the complete connection and settings as one stable route. Telemetry is actual
-renderer Input dBFS and mapped value through the existing atomic snapshot path.
+the complete connection and settings as one stable route. The renderer measures
+current input and mapped value and holds their independent maxima across
+processed frames. All four readings use the atomic snapshot path. A new
+playback run, a seek, or a new detector or mapping configuration starts a new hold.
 
 Selectors use each column's padded 70-point field, matching Source/Destination,
-while knob centers and 52-point row allocations remain fixed. Input/Value use
-the shared numeric font on one line; longer dBFS readings cannot move the footer.
+while knob centers and 52-point row allocations remain fixed. The readings use
+the shared numeric font on one line. Longer dBFS readings leave the footer in place.
 Anchor all four footers to the shared strip body height, including when Response
 readouts use less space than the standard knob rows.
 UI drags keep one 0.1 dB or 0.1 Hz input step between paired limits. Clamp after the
@@ -271,8 +273,8 @@ Alignment tests compare Curve and Mapping independently with the strip center.
 Allow half a physical pixel for Curve's centered text and half a logical point
 for Mapping's rounded leading space, plus egui's layout rounding increment.
 Check display scales of 100%, 125%, 150% and 200%.
-Place Input/Value labels and numeric readouts inside the graph’s inset frame,
-above the plot, in two centered columns. Use the shared three-knob-row chart
+Place Input, Value, Peak Input, and Peak Value in four centered columns in the
+graph’s inset frame above the plot. Use the shared three-knob-row chart
 height and reserve a header for these readouts. Expose their values through
 accessible graph metadata. Omit the Input · dBFS caption; retain numeric dBFS
 ticks and extend the plot down to the standard 18-point tick-label inset. Place the graph in a focused UI module. It remains a display; this change introduces no graph gestures or new route parameters.

@@ -154,6 +154,10 @@ impl Follower {
         self.level
     }
     pub fn level_db(&self) -> f32 {
-        20.0 * self.level.max(1e-6).log10()
+        level_db(self.level)
     }
+}
+
+pub fn level_db(level: f32) -> f32 {
+    20.0 * level.max(1e-6).log10()
 }

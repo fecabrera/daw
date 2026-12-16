@@ -36,6 +36,14 @@ typedef struct {
     bool active;
 } TimelineAudioPlotPosition;
 
+typedef struct {
+    float input;
+    float value;
+    float peak_input;
+    float peak_value;
+    bool active;
+} TimelineAudioSidechainReading;
+
 typedef enum {
     TimelineAudioMute,
     TimelineAudioSolo,
@@ -155,7 +163,7 @@ char *timeline_audio_take_error(TimelineAudio *audio);
 TimelineAudioPlotPosition timeline_audio_instrument_plot_position(const TimelineAudio *audio, const char *track,
                                                                 const char *id, uint8_t kind);
 void timeline_audio_monitor_sidechain(const TimelineAudio *audio, const char *route, const char *source, bool enabled);
-TimelineAudioPlotPosition timeline_audio_sidechain_reading(const TimelineAudio *audio, const char *route, const char *source);
+TimelineAudioSidechainReading timeline_audio_sidechain_reading(const TimelineAudio *audio, const char *route, const char *source);
 bool timeline_audio_sidechain_curve(float lower, float upper, bool amplitude, bool invert, float *samples, size_t count);
 char *timeline_audio_instrument_modulation(const TimelineAudio *audio, const char *track, const char *owner, const char *component);
 bool timeline_audio_can_transfer_components(const TimelineAudio *audio, const char *track, const char *transfer);
