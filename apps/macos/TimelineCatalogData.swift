@@ -285,6 +285,19 @@ enum TimelineEffectValue: Codable, Equatable, Sendable {
 struct TimelineModulationIndicator: Decodable, Equatable, Sendable {
     let range: [Double]?
     let live: Double?
+    var high: Double? = nil
+}
+
+struct TimelineInstrumentDisplay: Decodable, Equatable, Sendable {
+    struct Grains: Decodable, Equatable, Sendable {
+        let scan: Double
+        let jitter: Double
+        let positions: [Double]
+    }
+
+    var controls: [String: TimelineModulationIndicator] = [:]
+    var hosted: [String: [String: TimelineModulationIndicator]] = [:]
+    var grains: [String: Grains] = [:]
 }
 
 struct TimelineEffectTelemetry: Decodable, Equatable, Sendable {

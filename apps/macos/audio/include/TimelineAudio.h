@@ -147,6 +147,7 @@ float timeline_audio_fade_gain(float progress, float level, float position, bool
 TimelineAudioStatus timeline_audio_status(const TimelineAudio *audio);
 TimelineAudioLevels timeline_audio_meter(const TimelineAudio *audio, const char *row);
 bool timeline_audio_reset_meter(const TimelineAudio *audio, const char *row);
+char *timeline_audio_instrument_display(const TimelineAudio *audio, const char *track);
 void timeline_audio_monitor_instrument(const TimelineAudio *audio, const char *track);
 TimelineAudioLevels timeline_audio_layer_meter(const TimelineAudio *audio, const char *track, const char *layer);
 bool timeline_audio_reset_layer_meter(const TimelineAudio *audio, const char *track, const char *layer);

@@ -8,6 +8,7 @@ private final class TimelinePlaybackReadings {
     var frame: UInt64 = 0
     var tracks: [UUID: TimelinePlayback.Levels] = [:]
     var layers: [UUID: TimelinePlayback.Levels] = [:]
+    var instrumentDisplay = TimelineInstrumentDisplay()
     var instrumentPlots: [UUID: TimelinePlayback.InstrumentPlotPosition] = [:]
     var master = TimelinePlayback.Levels()
     var takePreview: TimelineRecording.Preview?
@@ -1021,6 +1022,9 @@ struct TimelineView: View {
                                    modulationRevision: modulationRevision, sidechainPlayback: playback,
                                    levels: { playbackReadings.layers[$0] ?? .init() },
                                    plotPosition: { playbackReadings.instrumentPlots[$0] },
+                                   modulationIndicator: { playbackReadings.instrumentDisplay.controls[$0] },
+                                   hostedIndicator: { playbackReadings.instrumentDisplay.hosted[$0]?[$1] },
+                                   grainPositions: { playbackReadings.instrumentDisplay.grains[$0] },
                                    resetMeter: { if let track { submitAudio(playback.resetLayerMeter($0, track: track)) } },
                                    knobSession: effectKnobSession, preview: { edit in
                 guard edit == nil || canEditTracks else { return }
@@ -1382,6 +1386,7 @@ struct TimelineView: View {
             playback.monitorInstrument(track)
             playbackReadings.layers = [:]
             playbackReadings.instrumentPlots = [:]
+            playbackReadings.instrumentDisplay = .init()
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
@@ -1647,6 +1652,8 @@ struct TimelineView: View {
                                             uniquingKeysWith: { _, latest in latest })
                     if playbackReadings.layers != levels { playbackReadings.layers = levels }
                     updateInstrumentPlots(instrument, track: track)
+                    let modulation = playback.instrumentDisplay(track)
+                    if playbackReadings.instrumentDisplay != modulation { playbackReadings.instrumentDisplay = modulation }
                 }
             }
             if let reply = playback.takeClipEdit() {

@@ -37,9 +37,11 @@ Amount uses the destination's units. Pitch uses semitones, Amplitude uses percen
 
 Assigned knobs have a status dot. Filled means active; hollow means inactive. Click the dot to open connections and inspect their sources, amounts and state. The outer range arc shows possible movement, and live dots show processed values during playback. The main pointer and readout keep the base setting.
 
-In Native Preview, built-in effect knobs show the range and processed value.
-Open their connections with the dot in the effect header. The 3-band and
-Multiband EQ plots draw the processed response while modulation is active.
+In Native Preview, effect knobs, instrument components, and mapped plug-in
+parameters show the range and processed values. For per-note controls, the
+two live dots show the lowest and highest active values. The Granulizer waveform
+shows the live scan range and active grains. The 3-band and Multiband EQ plots
+draw the processed response while modulation is active.
 
 ## Destination examples
 

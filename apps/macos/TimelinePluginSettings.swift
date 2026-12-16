@@ -134,6 +134,7 @@ struct TimelineHostedControls: View {
     let knobSession: TimelineEffectKnobSession
     let background: Color
     let editable: Bool
+    var modulation: (String) -> TimelineModulationIndicator? = { _ in nil }
 
     @State private var error: String?
     @State private var inputs: TimelinePlayback.PluginInputs?
@@ -147,6 +148,7 @@ struct TimelineHostedControls: View {
 
     private struct Parameter: Identifiable {
         let id: UInt32
+        let target: String?
         let name: String
         let value: Double
         let range: ClosedRange<Double>
@@ -165,6 +167,7 @@ struct TimelineHostedControls: View {
                   let domain = definition["domain"]?.object,
                   let value = fields["base_value"]?.number else { return nil }
             self.id = id
+            target = fields["target"]?.choice?.lowercased()
             self.name = name
             self.value = value
             reset = definition["default_value"]?.number ?? value
@@ -309,6 +312,7 @@ struct TimelineHostedControls: View {
         return TimelineEffectNumber(name: parameter.name, value: reading ?? parameter.value,
                                     spec: .init(parameter.range, reset: parameter.reset, step: parameter.step),
                                     accent: accent, railColor: railColor, stripControl: true,
+                                    modulation: { parameter.target.flatMap(modulation) },
                                     liveEdit: .init(session: knobSession, pending: false, preview: { value in
                                         _ = set(value ?? parameter.value, mode: value == nil ? 2 : 1)
                                     }, commit: { set($0, mode: 0) })) { _ = set($0, mode: 0) }

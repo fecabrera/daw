@@ -399,6 +399,7 @@ struct TimelineEffectNumber: View {
     @State private var dragging: Double?
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.timelineOpenModulation) private var openModulation
 
     private var endpoints: (String, String)? { showsEndpoints ? readout?.endpoints : nil }
 
@@ -458,7 +459,7 @@ struct TimelineEffectNumber: View {
                                 accent: accent, railColor: railColor, size: knobSize,
                                 referencePositions: referencePositions, modulated: indicator != nil,
                                 modulationRange: indicator?.range?.map(spec.position),
-                                modulationPosition: indicator?.live.map(spec.position))
+                                modulationPositions: [indicator?.live, indicator?.high].compactMap { $0 }.map(spec.position))
             .contentShape(Rectangle())
             .anchorPreference(key: TimelineStripDragControlBounds.self, value: .bounds) { stripControl ? [$0] : [] }
             .modifier(TimelineEffectKnobDrag(draft: $dragging, value: value, enabled: enabled, edit: liveEdit,
@@ -481,6 +482,11 @@ struct TimelineEffectNumber: View {
             .accessibilityLabel(name)
             .accessibilityValue(displayedValue)
             .accessibilityHint(liveValue ?? "")
+            .accessibilityActions {
+                if indicator != nil, let openModulation {
+                    Button("Show Modulation", action: openModulation.perform)
+                }
+            }
             .accessibilityAdjustableAction { direction in
                 guard enabled else { return }
                 let sign: Double

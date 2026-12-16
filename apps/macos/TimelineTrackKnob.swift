@@ -131,6 +131,17 @@ struct TimelineTrackKnob: View {
 }
 
 
+struct TimelineModulationAction: Equatable {
+    let id: String
+    let perform: () -> Void
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
+}
+
+extension EnvironmentValues {
+    @Entry var timelineOpenModulation: TimelineModulationAction?
+}
+
 struct TimelineKnobFace: View {
     static let regularSize: CGFloat = 28
     static let compactSize: CGFloat = 20
@@ -145,7 +156,8 @@ struct TimelineKnobFace: View {
     var referencePositions: [Double] = []
     var modulated = false
     var modulationRange: [Double]? = nil
-    var modulationPosition: Double? = nil
+    var modulationPositions: [Double] = []
+    @Environment(\.timelineOpenModulation) private var openModulation
 
     var body: some View {
         let paintScale = size / 28
@@ -210,16 +222,40 @@ struct TimelineKnobFace: View {
                     }
                     context.stroke(modulationArc, with: .color(color), lineWidth: paintScale)
                 }
-                if let position = modulationPosition {
+                for position in modulationPositions {
                     let phase = angle(position).radians
                     dot(CGPoint(x: center.x + cos(phase) * radius, y: center.y + sin(phase) * radius),
                         diameter: 4, color: color)
                 }
-                dot(CGPoint(x: center.x + 12 * paintScale, y: center.y - 13 * paintScale),
-                    diameter: 4, color: modulationRange == nil ? color.opacity(0.4) : color)
+                if openModulation == nil {
+                    let center = CGPoint(x: center.x + 12 * paintScale, y: center.y - 13 * paintScale)
+                    if modulationRange != nil {
+                        dot(center, diameter: 4, color: color)
+                    } else {
+                        let radius = 2 * paintScale
+                        let rect = CGRect(x: center.x - radius, y: center.y - radius,
+                                          width: radius * 2, height: radius * 2)
+                        context.stroke(Path(ellipseIn: rect), with: .color(color), lineWidth: paintScale)
+                    }
+                }
             }
         }
         .frame(width: modulated ? size * 1.3 : size, height: modulated ? size * 1.3 : size)
         .frame(width: size, height: size)
+        .overlay {
+            if modulated, let openModulation {
+                Button(action: openModulation.perform) {
+                    Circle().fill(modulationRange == nil ? .clear : Color.secondary)
+                        .overlay { Circle().strokeBorder(.secondary, lineWidth: paintScale) }
+                        .frame(width: 4 * paintScale, height: 4 * paintScale)
+                        .frame(width: 12, height: 12)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Show Modulation")
+                .offset(x: 12 * paintScale, y: -13 * paintScale)
+                .timelineStripDragControl()
+            }
+        }
     }
 }

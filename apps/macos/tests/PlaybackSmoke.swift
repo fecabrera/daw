@@ -1295,6 +1295,23 @@ struct PlaybackSmoke {
         let movedRoutes = await playback.instrumentModulation(oscillator, owner: originalLayer.id, track: midi)
         try check(movedRoutes?.routes.first?.id == route.id && movedRoutes?.routes.first?.target == firstOscillator,
                   "Keep the oscillator modulation target when its strip moves")
+        _ = try await editInstrument(.init(operation: .modulation, owner: originalLayer.id, component: oscillator,
+                                           modulation: .init(operation: .source, id: route.id, track: audio)))
+        _ = try await editInstrument(.init(operation: .modulation, owner: originalLayer.id, component: oscillator,
+                                           modulation: .init(operation: .amount, id: route.id, amount: 12)))
+        let oscillatorKey = "\(originalLayer.id.uuidString)/oscillators/\(firstOscillator.uuidString)/transpose".lowercased()
+        playback.monitorInstrument(midi)
+        try await wait(for: "live modulation readings on the moved oscillator", in: playback) {
+            guard let indicator = playback.instrumentDisplay(midi).controls[oscillatorKey],
+                  let range = indicator.range, range.count == 2,
+                  let low = indicator.live, let high = indicator.high else { return false }
+            return abs(range[1] - range[0] - 12) < 0.001 && low <= high &&
+                low >= range[0] - 0.001 && high > range[0] + 0.001 && high <= range[1] + 0.001
+        }
+        try check(playback.instrumentDisplay(audio).controls.isEmpty, "Never reuse an instrument snapshot for another track")
+        playback.monitorInstrument(nil)
+        _ = try await editInstrument(.init(operation: .modulation, owner: originalLayer.id, component: oscillator,
+                                           modulation: .init(operation: .source, id: route.id)))
         let modules = try await install(.init(kind: .components, entries: ["daw.macro"], track: midi, owner: output))
         let controls = modules.tracks.first { $0.id == midi }?.instrument?.output?.state["macro_module"]?.object?["controls"]?.array
         guard let firstMacro = controls?.first?.object?["id"]?.choice.flatMap(UUID.init(uuidString:)) else {

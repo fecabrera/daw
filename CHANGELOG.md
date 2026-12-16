@@ -27,6 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Clear the previous source's readings when a sidechain source changes.
+- Show modulation range arcs and live value dots on native macOS instrument
+  and hosted plug-in controls. Show the live scan range and active grains in
+  the Granulizer waveform.
 
 ## [0.1.5] - 2026-12-14
 

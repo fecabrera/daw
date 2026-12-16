@@ -16,7 +16,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
+| Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Native instrument and hosted modulation display
+
+Compared the instrument control readings, hosted parameter readings, and
+Granulizer waveform input with the corresponding egui controls. The focused
+hosted parameter test checked a plain dB range with clamping and confirmed that
+bypass preserves the assignment while clearing its active range.
+
+The signed Native Preview passed the project and playback smoke checks. The
+playback check read the configured range and both live values from a sidechain
+route after moving its oscillator. It also checked that a request for a
+different track gets an empty display. The new controls and Granulizer overlay
+were not checked with physical pointer gestures or a side-by-side visual
+comparison. Third-party plug-in editors were not checked visually.
+
+Formatting, strict workspace Clippy, and the debug and release workspace
+suites passed. Both suites used the documented native Audio Unit registration
+exclusion.
 
 ## Shared knob face
 

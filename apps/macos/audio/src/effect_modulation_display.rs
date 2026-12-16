@@ -1,18 +1,12 @@
 //! Destination control telemetry for the native Effects Lane.
+use super::modulation_display::{Indicator, Sources};
 use daw_core::{
     EffectChainTarget, EffectInstance, EffectSettings, Id, ModulationParameter as P, Project,
 };
 use daw_engine::ModulationTarget;
 use daw_output::AudioOutput;
-use daw_unit_core::{ModulationRange, ModulationScope};
-use serde::Serialize;
+use daw_unit_core::ModulationScope;
 use serde_json::{Map, Value};
-
-#[derive(Serialize)]
-struct Indicator {
-    range: Option<[f32; 2]>,
-    live: Option<f32>,
-}
 
 pub(super) fn snapshot(
     output: Option<&AudioOutput>,
@@ -50,55 +44,12 @@ pub(super) fn snapshot(
         }
         _ => None,
     };
-    let providers: Vec<_> = settings
-        .or(beat.as_ref())
-        .into_iter()
-        .flat_map(|settings| settings.modulation_sources())
-        .filter(|source| {
-            source.present && source.enabled && ModulationScope::Shared.accepts(source.scope)
-        })
-        .collect();
+    let sources = Sources::new(project, settings.or(beat.as_ref()));
+    if let EffectSettings::Hosted(hosted) = &effect.unit {
+        return sources.hosted(output, hosted);
+    }
     let offsets_for = |parameter, target| {
-        let mut assigned = false;
-        let mut sources = Vec::new();
-        for route in routes
-            .iter()
-            .filter(|r| r.parameter == parameter && r.target == target)
-        {
-            assigned = true;
-            if !enabled || !route.enabled || route.amount == 0.0 {
-                continue;
-            }
-            let range = if let Some(sidechain) = route.sidechain {
-                project
-                    .tracks
-                    .iter()
-                    .any(|track| track.id == sidechain.track)
-                    .then_some(ModulationRange::Unipolar)
-            } else {
-                providers
-                    .iter()
-                    .find(|source| Some(source.id) == route.source)
-                    .map(|source| source.output.range)
-            };
-            let (Some(range), Some(source)) = (range, route.effective_source()) else {
-                continue;
-            };
-            if let Some((_, _, amount)) = sources.iter_mut().find(|(id, _, _)| *id == source) {
-                *amount += route.amount;
-            } else {
-                sources.push((source, range, route.amount));
-            }
-        }
-        let offsets = (!sources.is_empty()).then(|| {
-            sources
-                .into_iter()
-                .fold([0.0, 0.0], |[low, high], (_, range, amount)| {
-                    let [a, b] = range.bounds().map(|value| value * amount);
-                    [low + a.min(b), high + a.max(b)]
-                })
-        });
-        (assigned, offsets)
+        sources.offsets(routes, parameter, target, enabled, ModulationScope::Shared)
     };
     let internal_sweep = auto_filter.map(|settings| {
         let (_, added) = offsets_for(P::AutoFilterStrength, None);
@@ -183,8 +134,12 @@ pub(super) fn snapshot(
                 );
                 indicators.insert(
                     key,
-                    serde_json::to_value(Indicator { range, live })
-                        .expect("serializable indicator"),
+                    serde_json::to_value(Indicator {
+                        range,
+                        live,
+                        high: None,
+                    })
+                    .expect("serializable indicator"),
                 );
             }
         };

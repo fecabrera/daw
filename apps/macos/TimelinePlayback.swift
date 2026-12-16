@@ -552,6 +552,15 @@ final class TimelinePlayback {
         let level: Double
     }
 
+    func instrumentDisplay(_ track: UUID) -> TimelineInstrumentDisplay {
+        guard let raw = track.uuidString.withCString({ timeline_audio_instrument_display(pointer, $0) }) else {
+            return .init()
+        }
+        defer { timeline_audio_free_string(raw) }
+        return (try? JSONDecoder().decode(TimelineInstrumentDisplay.self,
+                                         from: Data(bytes: raw, count: strlen(raw)))) ?? .init()
+    }
+
     func instrumentPlot(_ id: UUID, track: UUID, kind: InstrumentPlotKind) -> InstrumentPlotPosition? {
         let reading = track.uuidString.withCString { track in
             id.uuidString.withCString { timeline_audio_instrument_plot_position(pointer, track, $0, kind.rawValue) }

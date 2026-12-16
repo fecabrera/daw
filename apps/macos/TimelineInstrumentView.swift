@@ -172,6 +172,9 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
     let sidechainPlayback: TimelinePlayback
     let levels: (UUID) -> TimelinePlayback.Levels
     var plotPosition: (UUID) -> TimelinePlayback.InstrumentPlotPosition? = { _ in nil }
+    var modulationIndicator: (String) -> TimelineModulationIndicator? = { _ in nil }
+    var hostedIndicator: (String, String) -> TimelineModulationIndicator? = { _, _ in nil }
+    var grainPositions: (String) -> TimelineInstrumentDisplay.Grains? = { _ in nil }
     let resetMeter: (UUID) -> Void
     let knobSession: TimelineEffectKnobSession
     let preview: (TimelineInstrumentEdit?) -> Void
@@ -618,7 +621,10 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                      power: ["hosted", "enabled"], collapse: componentCollapse(component), component: component) {
                     TimelineHostedControls(values: hosted, playback: sidechainPlayback, accent: accent,
                                            railColor: railColor, knobSession: knobSession,
-                                           background: stripBackground, editable: acceptsEdits)
+                                           background: stripBackground, editable: acceptsEdits,
+                                           modulation: { target in
+                        hosted["id"]?.choice.flatMap { hostedIndicator($0.lowercased(), target) }
+                    })
                 }
             }
         case "amplitude":
@@ -660,7 +666,8 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
         let owner = layer.id
         let path = ["sampler"]
         let sampler = values["sampler"]?.object ?? [:]
-        let granular = sampler["granulizer"]?.object != nil
+        let grain = sampler["granulizer"]?.object
+        let granular = grain != nil
         let input = sampler["input"]?.object
         let length = input?["length_frames"]?.number ?? 0
         let start = sampler["start_frame"]?.number ?? 0
@@ -679,7 +686,14 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                     TimelineInstrumentSamplePlot(name: region.name, waveform: waveform, clock: clock,
                                                  rate: Double(sampleRate), length: length, start: start, end: end,
                                                  outputLength: requestedLength, accent: accent,
-                                                 position: { sampler["id"]?.choice.flatMap(UUID.init(uuidString:)).flatMap(plotPosition)?.position }) { start, end in
+                                                 position: { sampler["id"]?.choice.flatMap(UUID.init(uuidString:)).flatMap(plotPosition)?.position },
+                                                 grains: {
+                        guard let grain else { return nil }
+                        if sampler["enabled"]?.flag != false,
+                           let live = sampler["id"]?.choice.flatMap({ grainPositions($0.lowercased()) }) { return live }
+                        return .init(scan: (grain["position"]?.number ?? 0) * (end - start),
+                                     jitter: grain["position_jitter"]?.number ?? 0, positions: [])
+                    }) { start, end in
                         submit(.init(operation: .parameters, owner: owner, path: path, values: [
                             .init(path: ["start_frame"], value: .number(start)),
                             .init(path: ["end_frame"], value: .number(end))
@@ -1020,7 +1034,14 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                 }
             }
             if !collapsed {
-                HStack(spacing: TimelineUnitStyle.stripGap, content: controls).padding(TimelineUnitStyle.inset)
+                HStack(spacing: TimelineUnitStyle.stripGap, content: controls)
+                    .padding(TimelineUnitStyle.inset)
+                    .environment(\.timelineOpenModulation, open == false && acceptsEdits ? component.map { component in
+                        TimelineModulationAction(id: key) {
+                            submit(.init(operation: .modulation, owner: owner, component: component,
+                                         modulation: .init(operation: .open, enabled: true)))
+                        }
+                    } : nil)
                 if let component, open == true {
                     componentModulation(component, owner: owner,
                                         routes: value(at: modulationRoutes, in: values))
@@ -1087,11 +1108,17 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                                  spec: .init(range, reset: reset, center: center,
                                              scale: scale ?? (readout == .gain ? .gain : .linear), step: step),
                                  accent: accent, railColor: railColor, readout: readout,
-                                 stripControl: stripControl, liveEdit: knobEdit(owner, path).map { .number($0) }) {
+                                 stripControl: stripControl,
+                                 modulation: { controlIndicator(owner, path) },
+                                 liveEdit: knobEdit(owner, path).map { .number($0) }) {
                 change(owner, path, .number($0))
             }
             .disabled(!editable)
         }
+    }
+
+    private func controlIndicator(_ owner: UUID, _ path: [String]) -> TimelineModulationIndicator? {
+        modulationIndicator(([owner.uuidString] + path).joined(separator: "/").lowercased())
     }
 
     private func gain(_ owner: UUID, _ path: [String], _ values: StateValues,
@@ -1484,6 +1511,7 @@ private extension TimelineInstrumentView {
         if let saved = value(at: path, in: values)?.number, let position = order.firstIndex(of: Int(saved)) {
             TimelineEffectChoice(name: "Note Rate", labels: order.map { labels[$0] }, selection: position,
                                  style: .rate, accent: accent, railColor: railColor, reset: 13,
+                                 modulation: { controlIndicator(owner, path) },
                                  liveEdit: knobEdit(owner, path).map { .number(Double(order[$0])) }) {
                 change(owner, path, .number(Double(order[$0])))
             }

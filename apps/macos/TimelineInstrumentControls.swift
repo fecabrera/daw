@@ -180,6 +180,7 @@ struct TimelineInstrumentSamplePlot: View {
     let outputLength: Double?
     let accent: Color
     let position: () -> Double?
+    var grains: () -> TimelineInstrumentDisplay.Grains? = { nil }
     let commit: (Double, Double) -> Void
 
     @Environment(\.isEnabled) private var enabled
@@ -223,6 +224,25 @@ struct TimelineInstrumentSamplePlot: View {
                 }
                 .overlay(alignment: .topLeading) {
                     TimelineLiveView {
+                        if let grains = grains() {
+                            Canvas { context, size in
+                                let span = end - start
+                                let lower = min(span, max(0, grains.scan - grains.jitter * span))
+                                let upper = min(span, max(0, grains.scan + grains.jitter * span))
+                                let range = CGRect(x: width * (start + lower) / length, y: 14,
+                                                   width: width * (upper - lower) / length,
+                                                   height: max(0, size.height - 14))
+                                context.fill(Path(range), with: .color(accent.opacity(0.15)))
+                                for position in grains.positions where (0...span).contains(position) {
+                                    let x = width * (start + position) / length
+                                    let line = Path {
+                                        $0.move(to: CGPoint(x: x, y: 14))
+                                        $0.addLine(to: CGPoint(x: x, y: size.height))
+                                    }
+                                    context.stroke(line, with: .color(.secondary), lineWidth: 1)
+                                }
+                            }
+                        }
                         if let position = position(), position >= 0 {
                             let source = start + position * (end - start) / max(1, outputLength ?? end - start)
                             if source <= end {

@@ -379,7 +379,13 @@ struct TimelineEffectsLane: View {
                 if plugin != nil {
                     TimelineHostedControls(values: unit.state, playback: sidechainPlayback, accent: accent,
                                        railColor: railColor, knobSession: knobSession,
-                                           background: headerBackground, editable: editable && !ghost)
+                                           background: headerBackground, editable: editable && !ghost,
+                                           modulation: { target in ghost ? nil : monitors[effect.id]?.modulation?[target] })
+                        .environment(\.timelineOpenModulation,
+                                     editable && !ghost && !editPending && modulationOpen == false
+                            ? TimelineModulationAction(id: effect.id.uuidString) {
+                                edit(modulationEdit(.init(operation: .open, enabled: true)))
+                            } : nil)
                         .padding(4)
                 } else if let entry {
                     TimelineEffectControls(effect: effect, defaults: entry.effectPreview?.unit.state ?? [:],

@@ -13,11 +13,13 @@ struct TimelineEffectChoice: View {
     var reset = 0
     var stripControl = false
     var knobSize: CGFloat? = nil
+    var modulation: () -> TimelineModulationIndicator? = { nil }
     let liveEdit: TimelineEffectKnobEdit<Int>
     let submit: (Int) -> Void
 
     @State private var draft: Int?
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.timelineOpenModulation) private var openModulation
 
     private var current: Int { draft ?? selection }
 
@@ -64,10 +66,14 @@ struct TimelineEffectChoice: View {
     }
 
     private var knob: some View {
-        TimelineKnobFace(position: Double(current) / Double(max(1, labels.count - 1)), zero: 0,
+        let indicator = modulation()
+        let count = Double(max(1, labels.count - 1))
+        return TimelineKnobFace(position: Double(current) / count, zero: 0,
                          accent: accent, railColor: railColor,
                          size: knobSize ?? (stripControl ? TimelineKnobFace.compactSize : TimelineKnobFace.regularSize),
-                         choiceAngle: pointerAngle)
+                         choiceAngle: pointerAngle, modulated: indicator != nil,
+                         modulationRange: indicator?.range?.map { $0 / count },
+                         modulationPositions: [indicator?.live, indicator?.high].compactMap { $0 }.map { $0 / count })
             .contentShape(Rectangle())
             .modifier(TimelineEffectKnobDrag(draft: $draft, value: selection, enabled: enabled, edit: liveEdit,
                                             changed: { value, previous in
@@ -80,6 +86,11 @@ struct TimelineEffectChoice: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
             .accessibilityValue(labels[current])
+            .accessibilityActions {
+                if indicator != nil, let openModulation {
+                    Button("Show Modulation", action: openModulation.perform)
+                }
+            }
             .accessibilityAdjustableAction { direction in
                 guard enabled else { return }
                 switch direction {

@@ -13,8 +13,10 @@ mod effect_modulation_display;
 mod effect_plots;
 mod file_drop;
 mod instrument;
+mod instrument_display;
 mod instrument_modulation;
 mod midi;
+mod modulation_display;
 mod note_pitch;
 mod placement;
 mod plugins;
@@ -232,6 +234,7 @@ struct Reading {
     meters: HashMap<Id, TimelineAudioLevels>,
     layer_meters: HashMap<(Id, Id), TimelineAudioLevels>,
     instrument_plots: HashMap<(Id, Id, u8), TimelineAudioPlotPosition>,
+    instrument_display: Option<(Id, CString)>,
     master: TimelineAudioLevels,
     error: Option<String>,
     arrangement: Option<Arc<daw_core::Project>>,
@@ -1320,6 +1323,8 @@ fn run(
     let mut transients = transients::Worker::default();
     let mut document_jobs = document::Jobs::default();
     let mut next_effect_preview = Instant::now();
+    let mut next_instrument_display = Instant::now();
+    let mut display_track = None;
     let mut presenting_effect_preview = false;
     let mut midi_routing = MidiRouting::default();
     let mut recording = recording::Recording::default();
@@ -1414,6 +1419,23 @@ fn run(
         if let Err(error) = recording.start_if_ready(&playback, shared, midi_routing.ready()) {
             reading.error = Some(error);
         }
+        let update_display = display_track != metered_instrument
+            || metered_instrument.is_some() && Instant::now() >= next_instrument_display;
+        if update_display {
+            display_track = metered_instrument;
+            next_instrument_display = Instant::now() + Duration::from_millis(33);
+            reading.instrument_display = display_track.and_then(|track| {
+                let display = instrument_display::snapshot(
+                    &playback.session.project,
+                    track,
+                    playback.output.as_ref(),
+                    reading.status.frame,
+                );
+                CString::new(serde_json::to_vec(&display).ok()?)
+                    .ok()
+                    .map(|json| (track, json))
+            });
+        }
         reading.status.can_undo = playback.history.can_undo();
         reading.status.can_redo = playback.history.can_redo();
         reading.status.project_modified = playback.project_modified();
@@ -1431,6 +1453,9 @@ fn run(
             }
             recording.publish_status(&mut published);
             published.master = reading.master;
+            if update_display {
+                published.instrument_display = reading.instrument_display.take();
+            }
             std::mem::swap(&mut published.meters, &mut reading.meters);
             std::mem::swap(&mut published.layer_meters, &mut reading.layer_meters);
             std::mem::swap(
@@ -2587,6 +2612,25 @@ unsafe extern "C" fn timeline_audio_instrument_plot_position(
         .get(&(track, id, kind))
         .copied()
         .unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_instrument_display(
+    audio: *const TimelineAudio,
+    track: *const c_char,
+) -> *mut c_char {
+    let Ok(track) = Id::try_parse_ascii(unsafe { CStr::from_ptr(track) }.to_bytes()) else {
+        return std::ptr::null_mut();
+    };
+    unsafe { &*audio }
+        .shared
+        .reading
+        .lock()
+        .unwrap()
+        .instrument_display
+        .as_ref()
+        .filter(|(id, _)| *id == track)
+        .map_or(std::ptr::null_mut(), |(_, json)| json.clone().into_raw())
 }
 
 #[unsafe(no_mangle)]
