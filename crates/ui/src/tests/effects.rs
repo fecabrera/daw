@@ -7581,6 +7581,11 @@ fn loudness_catalog_body_and_power_work_on_track_master_and_instrument() {
             let bounds = &app.effects_bounds.loudness_units[0];
             assert_eq!(bounds.sections.len(), 7);
             assert!((bounds.sections[5].width() - 180.0).abs() < 0.1);
+            let out = bounds.sections[6].shrink(f32::from(daw_unit_ui::layout::PANEL_MARGIN));
+            for button in [bounds.hold, bounds.reset] {
+                assert!((button.left() - out.left()).abs() < 0.1);
+                assert!((button.right() - out.right()).abs() < 0.1);
+            }
             let power = bounds.power;
             end_click_sequence(&mut app, &ctx);
             click(&mut app, &ctx, power.center());

@@ -970,8 +970,9 @@ private struct TimelineAudioClipOptions: View {
             Rectangle().fill(border).frame(height: 1).padding(.vertical, 6)
             Text(title).foregroundStyle(.secondary).frame(height: 30, alignment: .leading)
             row("Mode") {
-                AudioFadeModePicker(label: title + " mode", canCrossfade: crossfadeLimit > 0 || crossfade,
-                                    isCrossfade: Binding(get: { crossfade }, set: { value in
+                TimelineBinaryPicker(label: title + " mode", titles: ("Fade", "Crossfade"),
+                                     secondEnabled: crossfadeLimit > 0 || crossfade,
+                                     selection: Binding(get: { crossfade }, set: { value in
                     apply(.init(crossfade: value))
                 }))
                 .disabled(!editable)
@@ -1035,11 +1036,11 @@ private struct AudioOptionCheckbox: NSViewRepresentable {
     let label: String
     @Binding var isOn: Bool
 
-    func makeCoordinator() -> AudioOptionTarget { AudioOptionTarget(value: $isOn) }
+    func makeCoordinator() -> TimelineBooleanOptionTarget { TimelineBooleanOptionTarget(value: $isOn) }
 
     func makeNSView(context: Context) -> NSButton {
         let button = NSButton(checkboxWithTitle: "Invert", target: context.coordinator,
-                              action: #selector(AudioOptionTarget.toggle(_:)))
+                              action: #selector(TimelineBooleanOptionTarget.toggle(_:)))
         button.controlSize = .small
         button.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
         button.setAccessibilityLabel(label)
@@ -1059,29 +1060,31 @@ private struct AudioOptionCheckbox: NSViewRepresentable {
     }
 }
 
-private struct AudioFadeModePicker: NSViewRepresentable {
+struct TimelineBinaryPicker: NSViewRepresentable {
     let label: String
-    let canCrossfade: Bool
-    @Binding var isCrossfade: Bool
+    let titles: (String, String)
+    var secondEnabled = true
+    @Binding var selection: Bool
 
-    func makeCoordinator() -> AudioOptionTarget { AudioOptionTarget(value: $isCrossfade) }
+    func makeCoordinator() -> TimelineBooleanOptionTarget { TimelineBooleanOptionTarget(value: $selection) }
 
     func makeNSView(context: Context) -> NSPopUpButton {
         let popup = NSPopUpButton(frame: .zero, pullsDown: false)
         popup.controlSize = .small
         popup.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
-        popup.addItems(withTitles: ["Fade", "Crossfade"])
+        popup.contentTintColor = .labelColor
+        popup.addItems(withTitles: [titles.0, titles.1])
         popup.menu?.autoenablesItems = false
         popup.target = context.coordinator
-        popup.action = #selector(AudioOptionTarget.select(_:))
+        popup.action = #selector(TimelineBooleanOptionTarget.select(_:))
         popup.setAccessibilityLabel(label)
         return popup
     }
 
     func updateNSView(_ popup: NSPopUpButton, context: Context) {
-        context.coordinator.value = $isCrossfade
-        if let item = popup.item(at: 1), item.isEnabled != canCrossfade { item.isEnabled = canCrossfade }
-        let selected = isCrossfade ? 1 : 0
+        context.coordinator.value = $selection
+        if let item = popup.item(at: 1), item.isEnabled != secondEnabled { item.isEnabled = secondEnabled }
+        let selected = selection ? 1 : 0
         if popup.indexOfSelectedItem != selected { popup.selectItem(at: selected) }
         let enabled = context.environment.isEnabled
         if popup.isEnabled != enabled { popup.isEnabled = enabled }
@@ -1094,7 +1097,7 @@ private struct AudioFadeModePicker: NSViewRepresentable {
 }
 
 @MainActor
-private final class AudioOptionTarget: NSObject {
+final class TimelineBooleanOptionTarget: NSObject {
     var value: Binding<Bool>
 
     init(value: Binding<Bool>) { self.value = value }

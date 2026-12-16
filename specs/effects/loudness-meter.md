@@ -103,6 +103,8 @@ The fixed 720-point body has Options, Loudness, Maxima, Range, Dynamics, History
 and Out. Ordinary strips are 90 points; History is 180. Reserve the full common row height even for short readouts and buttons, so all
 footers align at the bottom. Use the common three-row
 height, margins, dividers, small dropdowns, footer labels, fonts and output rail.
+The History selector fills the History strip's content width. Hold, Resume,
+and Reset fill the Out strip's content width. These controls use neutral colors.
 History metric selection lives in egui view state. Settings persist only version,
 power, collapse, target (Off/−14/−23), quality and clock mode.
 

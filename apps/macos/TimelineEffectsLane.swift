@@ -956,15 +956,13 @@ private struct TimelineEffectControls: View {
         loudnessReadouts("Maxima", start: 3, labels: ["Max M", "Max S", "Max TP"], units: ["LUFS", "LUFS", "dBTP"])
         loudnessReadouts("Range", start: 6, labels: ["LRA", "Low", "High"], units: ["LU", "LUFS", "LUFS"])
         loudnessReadouts("Dynamics", start: 9, labels: ["True peak", "PSR", "PLR"], units: ["dBTP", "LU", "LU"])
-        plotStrip("History", width: 176) {
+        let historyWidth: CGFloat = 176
+        let historyInset: CGFloat = 8
+        plotStrip("History", width: historyWidth) {
             VStack(spacing: 4) {
-                Picker("History metric", selection: $shortTermHistory) {
-                    Text("Momentary").tag(false)
-                    Text("Short term").tag(true)
-                }
-                .labelsHidden()
-                .padding(.horizontal, 8)
-                .padding(.top, 6)
+                TimelineBinaryPicker(label: "History metric", titles: ("Momentary", "Short term"), selection: $shortTermHistory)
+                    .frame(width: historyWidth - 2 * historyInset)
+                    .padding(.top, 6)
                 let target = state["target"]?.number
                 TimelineEffectPlot(kind: .loudness, accent: accent, monitor: monitor, shortTermHistory: shortTermHistory,
                                    reference: unitEnabled ? (target == 1 ? -14 : target == 2 ? -23 : nil) : nil,
@@ -983,16 +981,25 @@ private struct TimelineEffectControls: View {
                             .font(.caption.monospacedDigit())
                     }
                     .frame(height: 52)
-                    Button(monitor?.loudness?.held == true ? "Resume" : "Hold") { loudnessAction(false) }
-                        .frame(height: 52)
-                    Button("Reset") { loudnessAction(true) }
-                        .frame(height: 52)
+                    loudnessButton(monitor?.loudness?.held == true ? "Resume" : "Hold") { loudnessAction(false) }
+                    loudnessButton("Reset") { loudnessAction(true) }
                 }
                 .disabled(!unitEnabled || monitor?.loudness == nil)
+                .padding(.horizontal, 8)
                 .padding(.top, 4)
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+    }
+
+    private func loudnessButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .frame(maxWidth: .infinity)
+                .frame(height: 22)
+        }
+        .buttonStyle(TimelineControlStyle())
+        .frame(height: 52)
     }
 
     private func loudnessValue(_ index: Int) -> Double? {

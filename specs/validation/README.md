@@ -175,6 +175,17 @@ plot and the two-oscillator layout fit in both apps.
 The full macOS workflow also passed formatting, strict Clippy, debug and
 release workspace tests, Audio Unit registration, CLI, and native playback.
 
+## Loudness Meter control widths
+
+The before-and-after Graphite captures use the default Loudness Meter
+fixture in both apps at 2× scale. The native History popup spans the
+History strip with a neutral native face. Hold and Reset fill the Out
+strip's content width in both apps and use neutral styling. Resume shares
+the Hold button layout. The egui catalog test checks the button edges on
+track, Master, and instrument effect chains across both test themes.
+The full macOS workflow passed, including the egui and native screenshot
+suites, native project and playback checks, and workspace debug and release tests.
+
 ## Native Sampler clip drops
 
 The native screenshot workflow exercises the Instrument handoff and the

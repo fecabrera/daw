@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - The egui audio sidechain Response plot shows the held peak input level and mapped value alongside the live readings.
+- Hold, Resume, and Reset span the width of the Loudness Meter's Out strip in the egui app.
 
 - The egui app's knobs use wider value arcs, subtle face outlines, and short
   pointers.

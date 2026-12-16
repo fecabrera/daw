@@ -94,27 +94,45 @@ fn readout(ui: &mut Ui, label: &str, value: f32, unit: &str, enabled: bool) {
         );
     });
 }
+fn neutral_controls<R>(ui: &mut Ui, draw: impl FnOnce(&mut Ui) -> R) -> R {
+    ui.scope(|ui| {
+        let palette = crate::theme::palette(ui.ctx());
+        let visuals = ui.visuals_mut();
+        for state in [&mut visuals.widgets.active, &mut visuals.widgets.open] {
+            state.bg_fill = palette.border;
+            state.weak_bg_fill = palette.border;
+            state.fg_stroke.color = palette.text;
+        }
+        visuals.selection.bg_fill = palette.border;
+        visuals.selection.stroke.color = palette.text;
+        draw(ui)
+    })
+    .inner
+}
+
 fn history(ui: &mut Ui, settings: &Settings, values: &[f32], strip_height: f32) {
     let id = ui.id().with("history-metric");
     let mut metric = ui.data_mut(|d| d.get_temp::<u8>(id).unwrap_or(0));
     let selector_top = ui.cursor().min.y;
     // View state stays outside host parameter capture and saved settings.
-    Dropdown::from_id_salt(id)
-        .small_items()
-        .truncate()
-        .selected_text(
-            RichText::new(if metric == 0 {
-                "Momentary"
-            } else {
-                "Short term"
-            })
-            .size(panels::HEADER_FONT_SIZE),
-        )
-        .width(ui.available_width())
-        .show_ui(ui, |ui| {
-            ui.selectable_value(&mut metric, 0, "Momentary");
-            ui.selectable_value(&mut metric, 1, "Short term");
-        });
+    neutral_controls(ui, |ui| {
+        Dropdown::from_id_salt(id)
+            .small_items()
+            .truncate()
+            .selected_text(
+                RichText::new(if metric == 0 {
+                    "Momentary"
+                } else {
+                    "Short term"
+                })
+                .size(panels::HEADER_FONT_SIZE),
+            )
+            .width(ui.available_width())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut metric, 0, "Momentary");
+                ui.selectable_value(&mut metric, 1, "Short term");
+            });
+    });
     ui.data_mut(|d| d.insert_temp(id, metric));
     let selector_height = ui.cursor().min.y - selector_top;
     let height = spectrum_graph::expanded_content_height(strip_height) - selector_height;
@@ -212,10 +230,13 @@ fn output_row(
         }
         1 => {
             let held = meter.is_some_and(|m| m.held());
-            let response = ui.add_enabled(
-                settings.enabled && meter.is_some(),
-                egui::Button::new(if held { "Resume" } else { "Hold" }),
-            );
+            let response = neutral_controls(ui, |ui| {
+                ui.add_enabled(
+                    settings.enabled && meter.is_some(),
+                    egui::Button::new(if held { "Resume" } else { "Hold" })
+                        .min_size(egui::vec2(ui.available_width(), 0.0)),
+                )
+            });
             bounds.hold = response.rect;
             if response.clicked() {
                 if let Some(meter) = meter {
@@ -225,10 +246,12 @@ fn output_row(
             }
         }
         2 => {
-            let response = ui.add_enabled(
-                settings.enabled && meter.is_some(),
-                egui::Button::new("Reset"),
-            );
+            let response = neutral_controls(ui, |ui| {
+                ui.add_enabled(
+                    settings.enabled && meter.is_some(),
+                    egui::Button::new("Reset").min_size(egui::vec2(ui.available_width(), 0.0)),
+                )
+            });
             bounds.reset = response.rect;
             if response.clicked() {
                 if let Some(meter) = meter {
