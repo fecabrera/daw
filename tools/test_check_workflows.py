@@ -56,6 +56,27 @@ class WorkflowEvidenceTest(unittest.TestCase):
                 "screenshots/native/window.png": (1, 1),
             })
 
+    def test_unit_coverage_requires_the_same_planned_images_in_both_apps(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            evidence = Evidence(root)
+            image = "units/effect-filter/default.png"
+            index = root / "index.json"
+            index.write_text(json.dumps([{"unit": "effect-filter", "label": "Filter",
+                                          "cases": [{"image": image}]}]), encoding="utf-8")
+            for app in ("egui", "native-macos"):
+                evidence.results.append({
+                    "name": app, "status": "passed", "logs": [],
+                    "screenshots": [f"screenshots/{app}/{image}"] if app == "egui" else [],
+                    "screenshot_dimensions": {f"screenshots/{app}/{image}": (1, 1)} if app == "egui" else {},
+                })
+            with patch("check_workflows.sys.platform", "darwin"):
+                evidence.record_units(index)
+            self.assertEqual(evidence.finish(), 1)
+            self.assertEqual(evidence.results[-1]["name"], "native-macos unit screenshot coverage")
+            self.assertIn(image, evidence.results[-1]["error"])
+            self.assertTrue((root / "unit-states.json").is_file())
+
     def test_macos_display_scale_and_fallback(self):
         with patch("check_workflows.sys.platform", "darwin"), \
              patch("check_workflows.subprocess.check_output", return_value="2\n") as probe:

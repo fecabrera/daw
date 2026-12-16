@@ -158,6 +158,23 @@ release workspace suites with the documented Audio Unit registration
 exclusion. The separate Audio Unit registration check, CLI smoke checks,
 and Native Preview project and playback checks also passed.
 
+### Built-in unit screenshot coverage
+
+The workflow runner uses the same validated project fixtures in egui and
+Native Preview. The fixture index covers 22 built-in effects and nine
+instrument components across 335 saved editor states. The runner checks PNG
+dimensions and requires a capture for every planned state on each available
+app. The report pairs images by unit and state and links the fixture settings.
+A runner test verifies that a missing Native Preview image fails coverage
+when the corresponding egui image exists.
+
+The macOS screenshot workflow passed. Each app produced all 335 unit
+screenshots at 3200 × 1600 pixels on a Retina display. Native Preview project
+smoke checks passed. Visual review confirmed that the full compressor sidechain
+plot and the two-oscillator layout fit in both apps.
+The full macOS workflow also passed formatting, strict Clippy, debug and
+release workspace tests, Audio Unit registration, CLI, and native playback.
+
 ## Native Effects Lane menu divider
 
 Before-and-after popup captures used the same folder list in a temporary

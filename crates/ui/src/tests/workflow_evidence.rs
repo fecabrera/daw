@@ -3,6 +3,9 @@ use super::*;
 use egui::epaint::{ColorImage, Primitive};
 use std::{collections::HashMap, fs, path::Path};
 
+#[path = "workflow_units.rs"]
+mod units;
+
 const WIDTH: usize = 1280;
 const HEIGHT: usize = 800;
 
@@ -156,6 +159,7 @@ fn capture_workflow_evidence() {
         });
     });
     app.session.project.validate().unwrap();
+    units::capture_units(&ctx, &mut textures, &output);
 }
 
 fn capture(
@@ -173,6 +177,17 @@ fn capture_ui(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
     name: &str,
+    draw: impl FnMut(&mut egui::Ui),
+) {
+    capture_ui_at_size(ctx, textures, output, name, [WIDTH, HEIGHT], draw);
+}
+
+fn capture_ui_at_size(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+    name: &str,
+    [logical_width, logical_height]: [usize; 2],
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
     for settle in 0..3 {
@@ -181,7 +196,7 @@ fn capture_ui(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(
                     Pos2::ZERO,
-                    Vec2::new(WIDTH as f32, HEIGHT as f32),
+                    Vec2::new(logical_width as f32, logical_height as f32),
                 )),
                 time: Some(time),
                 ..Default::default()
@@ -214,8 +229,8 @@ fn capture_ui(
             let primitives = ctx.tessellate(frame.shapes, frame.pixels_per_point);
             assert!(!primitives.is_empty(), "no UI rendered for {name}");
             let scale = frame.pixels_per_point;
-            let width = (WIDTH as f32 * scale).round() as usize;
-            let height = (HEIGHT as f32 * scale).round() as usize;
+            let width = (logical_width as f32 * scale).round() as usize;
+            let height = (logical_height as f32 * scale).round() as usize;
             let bounds = Rect::from_min_max(Pos2::ZERO, Pos2::new(width as f32, height as f32));
             let mut pixels = vec![[0.0; 3]; width * height];
             for primitive in primitives {
@@ -246,7 +261,9 @@ fn capture_ui(
                 data.iter().any(|value| *value > 128),
                 "blank screenshot for {name}"
             );
-            let file = fs::File::create(output.join(format!("{name}.png"))).unwrap();
+            let image = output.join(format!("{name}.png"));
+            fs::create_dir_all(image.parent().unwrap()).unwrap();
+            let file = fs::File::create(image).unwrap();
             let mut encoder = png::Encoder::new(file, width as u32, height as u32);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);

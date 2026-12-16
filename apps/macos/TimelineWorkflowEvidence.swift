@@ -7,6 +7,25 @@ struct TimelineWorkflowScenario: Equatable {
 
     let workspace: Workspace
     let catalog: TimelineCatalogKind
+    var unitCase: UnitCase? = nil
+
+    struct UnitCase: Decodable, Equatable {
+        enum Page: String, Decodable { case effects, layer, lfos, envelopes, main }
+
+        let image: String
+        let track: UUID
+        let page: Page
+        let layer: UUID?
+
+        var instrumentPage: TimelineInstrumentPage {
+            switch page {
+            case .layer: layer.map(TimelineInstrumentPage.layer) ?? .all
+            case .lfos: .lfos
+            case .envelopes: .envelopes
+            case .effects, .main: .all
+            }
+        }
+    }
 }
 
 extension EnvironmentValues {
@@ -17,6 +36,7 @@ struct TimelineWorkflowEvidence: View {
     @State private var windowReference = WindowReference()
     @State private var project: TimelineProject?
     @State private var playback: TimelinePlayback?
+    @State private var fixtureID = "demo"
     @State private var scenario: TimelineWorkflowScenario?
     @State private var display = TimelineDisplaySnapshot()
     private let theme = TimelineTheme.graphite
@@ -32,6 +52,7 @@ struct TimelineWorkflowEvidence: View {
                              exportSelectionChanged: { _ in }, displaySnapshot: display,
                              recoveredProject: { _, _ in }, separationAvailable: false, separateClip: { _ in },
                              loadBeatSample: { _, _, _ in }, loadLayerSample: { _, _, _, _ in })
+                    .id(fixtureID)
             } else {
                 ProgressView()
             }
@@ -69,6 +90,8 @@ struct TimelineWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
             for workspace in TimelineWorkflowScenario.Workspace.allCases {
                 for catalog in TimelineCatalogKind.allCases {
                     scenario = .init(workspace: workspace, catalog: catalog)
@@ -79,10 +102,49 @@ struct TimelineWorkflowEvidence: View {
                     print("SCREENSHOT \(name)")
                 }
             }
+            // Fit the unit strip and attached modulation plots in the same capture.
+            window.setContentSize(NSSize(width: 1600, height: 800))
+            try await captureUnits(window, output: output, recovery: recovery)
             NSApp.terminate(nil)
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
+        }
+    }
+
+    private struct UnitFixture: Decodable {
+        let unit: String
+        let cases: [TimelineWorkflowScenario.UnitCase]
+    }
+
+    @MainActor
+    private func captureUnits(_ window: NSWindow, output: URL, recovery: URL) async throws {
+        guard let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"] else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let root = URL(filePath: path, directoryHint: .isDirectory)
+        let fixtures = try JSONDecoder().decode([UnitFixture].self, from: Data(contentsOf: root.appending(path: "index.json")))
+        for fixture in fixtures {
+            let manifest = root.appending(path: fixture.unit).appending(path: "project.json")
+            let playback = try TimelinePlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+            let project = try await playback.loadDocument()
+            self.project = project
+            self.playback = playback
+            fixtureID = fixture.unit
+            for unitCase in fixture.cases {
+                guard project.tracks.contains(where: { $0.id == unitCase.track }) else {
+                    throw TimelineAudioPreferences.Error(message: "Missing unit fixture track for \(unitCase.image)")
+                }
+                let workspace: TimelineWorkflowScenario.Workspace = unitCase.page == .effects ? .timeline : .instrument
+                scenario = .init(workspace: workspace, catalog: workspace == .timeline ? .effects : .components,
+                                 unitCase: unitCase)
+                // Allow the production track selection and instrument page to settle.
+                try await Task.sleep(for: .milliseconds(250))
+                let url = output.appending(path: unitCase.image)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try save(window, to: url)
+                print("SCREENSHOT \(unitCase.image)")
+            }
         }
     }
 

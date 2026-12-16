@@ -110,6 +110,7 @@ class Evidence:
     def __init__(self, output):
         self.output = output
         self.results = []
+        self.units = []
         self.logs = output / "logs"
         self.logs.mkdir()
         self.screenshots = output / "screenshots"
@@ -164,17 +165,41 @@ class Evidence:
         env = {**(env or os.environ), "DAW_WORKFLOW_SCREENSHOTS": str(directory)}
         self.run(name, label, command, env=env)
         result = self.results[-1]
-        images = sorted(directory.glob("*.png"))
+        images = sorted(directory.rglob("*.png"))
         result["screenshots"] = [self.relative(path) for path in images]
         log = (self.output / result["logs"][0]).read_text(encoding="utf-8", errors="replace")
         lines = (ANSI_ESCAPE.sub("", line).strip() for line in log.splitlines())
         expected = {line.partition(" ")[2] for line in lines if line.startswith("SCREENSHOT ")}
-        valid = {path.name: dimensions for path in images if (dimensions := png_dimensions(path))}
+        valid = {path.relative_to(directory).as_posix(): dimensions for path in images if (dimensions := png_dimensions(path))}
         result["screenshot_dimensions"] = {self.relative(directory / name): size for name, size in valid.items()}
         if not expected or expected != valid.keys() or len(valid) != len(images):
             result["status"] = "failed"
             result["error"] = "Screenshot receipts are missing or do not match the PNG files."
             print(result["error"], flush=True)
+
+    def record_units(self, index):
+        try:
+            fixtures = json.loads(index.read_text(encoding="utf-8"))
+            expected = [case["image"] for fixture in fixtures for case in fixture["cases"]]
+            if not expected or len(expected) != len(set(expected)) or any(not item["cases"] for item in fixtures):
+                raise ValueError("Unit screenshot index is empty or contains duplicate images.")
+        except (OSError, ValueError) as error:
+            self.results.append({"name": "Unit screenshot coverage", "status": "failed", "logs": [],
+                                 "error": str(error)})
+            return
+        self.units = fixtures
+        (self.output / "unit-states.json").write_text(json.dumps(fixtures, indent=2) + "\n", encoding="utf-8")
+        for app in ("egui", "native-macos"):
+            prefix = f"screenshots/{app}/"
+            captures = [path.removeprefix(prefix) for result in self.results
+                        for path in result.get("screenshots", []) if path.startswith(prefix + "units/")]
+            if app == "native-macos" and sys.platform != "darwin":
+                continue
+            if set(captures) != set(expected):
+                missing = sorted(set(expected) - set(captures))
+                extra = sorted(set(captures) - set(expected))
+                self.results.append({"name": f"{app} unit screenshot coverage", "status": "failed", "logs": [],
+                                     "error": f"Missing: {', '.join(missing)}. Unexpected: {', '.join(extra)}."})
 
     def record_gtk(self, directory, result):
         output = self.screenshots / "gtk"
@@ -234,7 +259,23 @@ class Evidence:
                 dimensions = result["screenshot_dimensions"].get(path)
                 size = f" ({dimensions[0]} × {dimensions[1]} px)" if dimensions else ""
                 image = Path(path)
-                lines.append(f"- [{image.parent.name}/{image.stem}]({path}){size}")
+                if "units" not in image.parts:
+                    lines.append(f"- [{image.parent.name}/{image.stem}]({path}){size}")
+        if self.units:
+            lines += ["", "## Unit screenshots", "", "[Fixture settings](unit-states.json)", ""]
+            for fixture in self.units:
+                lines += [f"### {fixture['label']}", ""]
+                for case in fixture["cases"]:
+                    image = case["image"]
+                    label = Path(image).stem.replace("-", " ")
+                    links = []
+                    for result in self.results:
+                        for app, title in (("egui", "egui"), ("native-macos", "Native Preview")):
+                            path = f"screenshots/{app}/{image}"
+                            if size := result.get("screenshot_dimensions", {}).get(path):
+                                links.append(f"[{title}]({path}) ({size[0]} × {size[1]} px)")
+                    lines.append(f"- {label} · {', '.join(links) if links else 'capture missing'}")
+                lines.append("")
         lines += ["", "## Coverage limits", "", *(f"- {limit}" for limit in LIMITS), "",
                   "Individual cases are in [the JSON report](report.json) and the suite logs."]
         (self.output / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -275,6 +316,8 @@ def main():
         capture_env = {**os.environ, "TEMP": scratch, "TMP": scratch, "TMPDIR": scratch,
                        "XDG_CONFIG_HOME": local, "XDG_DATA_HOME": local, "XDG_STATE_HOME": local,
                        "APPDATA": local, "LOCALAPPDATA": local}
+        fixture_root = Path(scratch) / "unit-fixtures"
+        capture_env["DAW_WORKFLOW_UNIT_FIXTURES"] = str(fixture_root)
         capture_env["DAW_WORKFLOW_DISPLAY_SCALE"] = str(display_scale())
         if args.ci_logs:
             evidence.import_ci(ci_steps, args.ci_logs)
@@ -326,6 +369,7 @@ def main():
                 native.append("--playback")
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
             evidence.captures("native-macos", label, native, env=native_env)
+        evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 
 

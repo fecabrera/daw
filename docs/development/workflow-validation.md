@@ -16,6 +16,18 @@ Open the printed `README.md` for the result, screenshot index, and PNG dimension
 A failing check or missing screenshot makes the command return an error.
 Use `--screenshots-only` to rerun the visual scenarios during development.
 
+## Coverage for new UI and units
+
+Add automated screenshot cases in the same change as each new UI component or
+unit. Extend a workflow scenario when it can show the new component. For a
+unit, extend the shared fixture matrix with its default state and representative
+states for its controls, modes, and interactions. Run the cases in egui and
+Native Preview when both apps expose the UI. Use the same fixture settings for
+both apps. Confirm the report contains the new screenshots and keep the
+generated files outside the checkout.
+
+## Platform runs
+
 The platform workflow runs after branch pushes and on pull requests to main. Each
 platform job reuses its existing test results, runs the evidence scenarios,
 and uploads the report and screenshots as a workflow artifact. GitHub Actions
@@ -27,6 +39,7 @@ retains the artifacts for 14 days.
 | CLI | Project validation, source collection, compound audio, deterministic exports, and error paths. |
 | egui views and catalogs | Each catalog in Timeline, Instrument, and Mixer with the same audio, MIDI, beat, instrument, and effect fixture. |
 | egui settings and editors | Each Settings page, all built-in themes, project settings, the MIDI editor, and the Beat Editor. The workflow changes views and theme on the same project. |
+| Built-in units | Every built-in effect and instrument component, using the same project fixtures in egui and Native Preview. The report links screenshots by unit and state, and `unit-states.json` records the settings used for each shot. |
 | Native Preview on macOS | Project and playback smoke checks, native windows showing each catalog in Timeline, Instrument, and Mixer, and effect-control screenshots in each built-in theme. |
 | Platform checks | Native Audio Unit registration on macOS, GTK window screenshots on Linux, and owned plug-in hosting fixtures in CI. |
 
@@ -35,6 +48,13 @@ with a 1× fallback for headless runs. Native Preview window captures use the
 window's backing scale, and its control samples use the main screen's scale.
 GTK window screenshots use the window's scale, which depends on the Xvfb display
 for the automated GTK check.
-The suite does not cover every possible combination of settings.
+The unit fixtures capture defaults, bypass and collapse where available,
+mode and switch changes, representative control values, and open modulation
+panels. They include additional bands or controls, loaded and reversed samples,
+and representative sidechain mappings. The report checks for every planned PNG
+from both apps on macOS. Windows and Linux run the same egui fixtures.
+These unit captures show saved editor states. Live signal behavior is covered
+by separate playback and DSP checks. Continuous settings and combinations use
+representative values.
 Physical audio and MIDI devices, external plug-in editors, model downloads,
 and update installation require separate verification.

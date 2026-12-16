@@ -1383,6 +1383,11 @@ struct TimelineView: View {
             if !selection.isEmpty { mixerMasterSelected = false }
             catalogComponentLayer = nil
             instrumentPage = .all
+#if WORKFLOW_EVIDENCE
+            if let unitCase = workflowScenario?.unitCase {
+                instrumentPage = unitCase.instrumentPage
+            }
+#endif
             instrumentTrackEffectsTarget = false
             playback.auditionChord(nil, on: nil)
         }
@@ -1452,6 +1457,11 @@ struct TimelineView: View {
             case .mixer: switchWorkspace(.mixer)
             }
             catalogBinding(scenario.catalog).wrappedValue = true
+            if let unitCase = scenario.unitCase {
+                selectedTracks = [.init(track: unitCase.track)]
+                instrumentPage = unitCase.instrumentPage
+                return
+            }
             if selectedTracks.isEmpty, let track = project.tracks.first(where: { $0.kind == "midi" }) {
                 selectedTracks = [.init(track: track.id)]
             }
@@ -1865,6 +1875,9 @@ struct TimelineView: View {
     }
 
     private var lowerPane: LowerPane {
+#if WORKFLOW_EVIDENCE
+        if let unitCase = workflowScenario?.unitCase { return unitCase.page == .effects ? .effects : .none }
+#endif
         let pane = LowerPane(rawValue: savedLowerPane) ?? (legacyEditorVisible ? .editor : .none)
         return workspace != .timeline && pane == .editor ? .none : pane
     }
