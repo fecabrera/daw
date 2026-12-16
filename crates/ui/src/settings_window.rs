@@ -30,6 +30,12 @@ pub(super) struct SettingsWindow {
 }
 
 impl SettingsWindow {
+    #[cfg(test)]
+    pub(super) fn select_group(&mut self, group: settings::Group) {
+        self.navigation.group = group;
+        self.shown_group = None;
+    }
+
     pub fn begin(&mut self) {
         self.retiring = false;
         self.generation = self.generation.wrapping_add(1);

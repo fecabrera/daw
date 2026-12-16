@@ -469,7 +469,7 @@ pub(super) enum Group {
     Updates,
 }
 impl Group {
-    const ALL: [Self; 8] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Appearance,
         Self::Playback,
         Self::TimeStretch,
@@ -479,7 +479,7 @@ impl Group {
         Self::Plugins,
         Self::Updates,
     ];
-    fn label(self) -> &'static str {
+    pub(super) fn label(self) -> &'static str {
         match self {
             Self::Appearance => "Appearance",
             Self::Playback => "Playback",

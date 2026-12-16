@@ -5,6 +5,10 @@ import SwiftUI
 @main
 struct ProjectSmoke {
     static func main() async throws {
+        if CommandLine.arguments.dropFirst().first == "--workflow-screenshots" {
+            try captureWorkflowScreenshots(at: URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory))
+            return
+        }
         try checkEffectMonitoringRequests()
         if CommandLine.arguments.dropFirst().first == "--effect-monitor" {
             print("Timeline effect monitoring checks passed.")
@@ -413,6 +417,54 @@ struct ProjectSmoke {
             preconditionFailure("Accepted a project with a zero sample rate")
         } catch CocoaError.fileReadCorruptFile {
             print("Timeline project smoke checks passed.")
+        }
+    }
+
+    @MainActor
+    private static func captureWorkflowScreenshots(at directory: URL) throws {
+        let controls: [(String, String, String, Double)] = [
+            ("Filter cutoff", "daw.auto-filter", "frequency_hz", 1200),
+            ("Resonance", "daw.auto-filter", "q", 1.5),
+            ("Drive", "daw.drive-v2", "gain", 0.45),
+            ("Exciter gain", "daw.exciter", "gain", -0.5),
+        ]
+        let accent = Color(red: 0.72, green: 0.86, blue: 0.23)
+        for (theme, scheme): (TimelineTheme, ColorScheme) in [
+            (.dark, .dark), (.light, .light), (.silver, .light), (.graphite, .dark), (.midnight, .dark)
+        ] {
+            let renderer = ImageRenderer(content: HStack(spacing: 16) {
+                ForEach(controls.indices, id: \.self) { index in
+                    let (name, type, field, value) = controls[index]
+                    let layout = TimelineEffectLayout(type: type)
+                    let knob = layout.knob(field, band: type == "daw.exciter" ? 0 : nil)!
+                    let readout = layout.readout(field, spec: knob)!
+                    let reset = knob.position(knob.reset)
+                    VStack(spacing: 5) {
+                        Text(name).font(.caption)
+                        Text(readout.label(value)).monospacedDigit()
+                        TimelineKnobFace(position: knob.position(value), zero: knob.center.map(knob.position) ?? 0,
+                                         accent: accent, railColor: theme.levelRail(in: scheme), size: 28,
+                                         referencePositions: knob.scale == .resonance ? [reset] : [],
+                                         primaryReference: knob.scale == .resonance ? reset : 0.5)
+                        if let (minimum, maximum) = readout.endpoints {
+                            Text("\(minimum)    \(maximum)").font(.caption2).monospacedDigit()
+                        }
+                    }
+                    .frame(width: 120, height: 108)
+                    .background(theme.palette!.panel, in: .rect(cornerRadius: 6))
+                }
+            }
+            .padding(16)
+            .background(theme.palette!.background)
+            .environment(\.colorScheme, scheme))
+            renderer.scale = 2
+            guard let image = renderer.cgImage,
+                  let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let filename = "effect-controls-\(theme.rawValue).png"
+            try data.write(to: directory.appending(path: filename))
+            print("SCREENSHOT \(filename)")
         }
     }
 

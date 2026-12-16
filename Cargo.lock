@@ -3267,6 +3267,7 @@ dependencies = [
  "egui-lucide",
  "egui_extras",
  "hound",
+ "png 0.18.1",
  "rfd",
  "serde",
  "serde_json",

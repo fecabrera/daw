@@ -21,6 +21,7 @@ def main():
         "gtk_window": "Linux GTK window modes",
         "plugin_hosting": "External plugin hosting",
         "cli": "Headless CLI",
+        "workflow_evidence": "Workflow evidence",
         "windows_package": "Windows build and package",
         "macos_package": "macOS build and package",
         "macos_native_package": "macOS Native Preview build and package",
@@ -54,6 +55,9 @@ def main():
     artifact_url = steps.get("logs", {}).get("outputs", {}).get("artifact-url")
     if artifact_url:
         lines.extend(["", f"[Download command logs]({artifact_url})"])
+    evidence_url = steps.get("workflow_evidence_artifact", {}).get("outputs", {}).get("artifact-url")
+    if evidence_url:
+        lines.extend(["", f"[Download workflow reports and screenshots]({evidence_url})"])
     downloads = {
         'windows_artifact': 'Windows ZIP',
         'macos_artifact': 'macOS disk image',

@@ -7,7 +7,15 @@ build_dir="$root_dir/target/macos"
 destination="$build_dir/SoundDesk (Native Preview).app"
 cargo_profile=release
 build_mode="${1:-}"
+workflow_evidence=0
 tracked_only=0
+if [ "$build_mode" = "--workflow-evidence" ]; then
+    workflow_evidence=1
+    : "${DAW_WORKFLOW_SCREENSHOTS:?Set the workflow evidence directory}"
+    if [ "${2:-}" = "--playback" ]; then
+        build_mode=--check-playback
+    fi
+fi
 if [ "$build_mode" = "--package" ]; then
     if [ "$#" -lt 3 ] || [ "$#" -gt 4 ] || { [ "$#" = 4 ] && [ "$4" != "--tracked" ]; }; then
         echo 'Usage: build.sh --package debug|release <absolute bundle path> [--tracked]' >&2
@@ -59,6 +67,13 @@ if [ "$build_mode" = "--check-effect-monitor" ]; then
     mkdir -p "$build_dir"
     compile_project_smoke
     exec "$build_dir/project-smoke" --effect-monitor
+fi
+
+if [ "$build_mode" = "--workflow-evidence" ]; then
+    mkdir -p "$build_dir"
+    compile_project_smoke
+    "$build_dir/project-smoke" "$root_dir/examples/demo/project.json"
+    exec "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS"
 fi
 
 app_version=$(cd "$root_dir" && python3 tools/app_version.py show)
@@ -116,6 +131,10 @@ printf '%s\n' "$bundle"
 if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ]; then
     compile_project_smoke
     "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
+fi
+
+if [ "$workflow_evidence" = 1 ]; then
+    "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS"
 fi
 
 if [ "$build_mode" = "--check-playback" ]; then

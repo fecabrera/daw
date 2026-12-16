@@ -18,6 +18,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
+| Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 ## Sidechain filter frequency knobs
@@ -123,6 +124,25 @@ check the knob face in isolation.
 Cargo formatting and strict workspace Clippy passed. The debug and release
 workspace tests passed with the documented
 `--skip native_audio_component_registration_and_host_calls` exclusion.
+
+## Cross-platform workflow runner
+
+The [workflow validation command](../../docs/development/workflow-validation.md)
+collects test logs, a machine-readable report, and PNG screenshots outside
+the checkout. The egui scenario loads the demo, adds MIDI and Beat tracks,
+and opens the catalog, editor, and settings surfaces. The native scenario
+runs the project checks and captures built-in effect controls across themes.
+A runner test verifies that a missing PNG fails the evidence check.
+
+On arm64 macOS, a local evidence run produced 28 egui screenshots and five
+Native Preview screenshots. The CI Nextest command also ran the egui
+capture test. The CLI smoke check and native project smoke check passed.
+The native playback run failed at its missing-input assertion under the
+concurrent workspace test run. The same playback executable passed when
+run separately. Windows and Linux evidence jobs remain to be verified on CI.
+Cargo formatting, strict Clippy, and the debug and release workspace suites
+passed. Both workspace suites used the documented native Audio Unit
+registration exclusion.
 
 ## Native instrument and hosted modulation display
 

@@ -151,6 +151,7 @@ jobs:
           GSK_RENDERER: cairo
           GTK_A11Y: none
           LIBGL_ALWAYS_SOFTWARE: '1'
+          DAW_GTK_SMOKE_SCREENSHOTS: ${{ runner.temp }}/sounddesk-gtk-screenshots
         run: |
           bash tools/capture_ci_log.sh work/ci-logs/gtk-window.log dbus-run-session -- xvfb-run -a cargo run --locked -p daw-desktop -- --smoke-test
           cargo run --locked -p daw-desktop -- --font-license > work/ci-logs/font-license.log
@@ -181,6 +182,24 @@ jobs:
         id: cli
         # Plugin hosting already built the native debug CLI that check_cli.py expects.
         run: bash tools/capture_ci_log.sh work/ci-logs/cli.log python tools/check_cli.py
+
+      - name: Collect workflow evidence
+        id: workflow_evidence
+        if: always() && steps.setup.outcome == 'success'
+        env:
+          DAW_WORKFLOW_CI_STEPS: ${{ toJSON(steps) }}
+          DAW_GTK_SMOKE_SCREENSHOTS: ${{ runner.temp }}/sounddesk-gtk-screenshots
+        run: python tools/check_workflows.py --output-root "$RUNNER_TEMP" --ci-logs work/ci-logs
+
+      - name: Upload workflow evidence
+        id: workflow_evidence_artifact
+        if: always() && steps.workflow_evidence.outputs.directory != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: workflow-evidence-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ steps.workflow_evidence.outputs.directory }}
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Log final Linux disk usage
         if: always() && runner.os == 'Linux' && steps.nextest_setup.outcome == 'success'

@@ -582,13 +582,17 @@ fn build(
 }
 
 fn save_snapshot(window: &gtk4::ApplicationWindow, name: &str) {
-    let directory = std::path::Path::new("work/gtk-titlebar");
+    let directory = std::env::var_os("DAW_GTK_SMOKE_SCREENSHOTS")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::env::temp_dir().join(format!("sounddesk-gtk-{}", std::process::id()))
+        });
     let snapshot = gtk4::Snapshot::new();
     let paintable = gtk4::WidgetPaintable::new(Some(window));
     paintable.snapshot(&snapshot, window.width() as f64, window.height() as f64);
     if let Some(node) = snapshot.to_node()
         && let Some(renderer) = window.renderer()
-        && let Err(error) = std::fs::create_dir_all(directory).and_then(|()| {
+        && let Err(error) = std::fs::create_dir_all(&directory).and_then(|()| {
             renderer
                 .render_texture(&node, None)
                 .save_to_png(directory.join(name))

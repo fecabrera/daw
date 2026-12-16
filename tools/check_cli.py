@@ -10,12 +10,14 @@ import uuid
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / "target/debug" / ("daw-cli.exe" if os.name == "nt" else "daw-cli")
+TARGET = ROOT / os.environ.get("CARGO_TARGET_DIR", "target")
+BINARY = TARGET / "debug" / ("daw-cli.exe" if os.name == "nt" else "daw-cli")
 
 
 def run(expected, *args, cwd=None):
     env = dict(os.environ, DISPLAY="", WAYLAND_DISPLAY="")
     result = subprocess.run([str(BINARY), *map(str, args)], capture_output=True, text=True, encoding="utf-8", env=env, cwd=cwd)
+    print(f"CLI {args[0]} {result.returncode} (expected {expected})", flush=True)
     assert result.returncode == expected, (args, result.returncode, result.stderr)
     return result
 

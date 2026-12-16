@@ -6937,6 +6937,7 @@ mod tests {
     mod view_panels;
     #[cfg(target_os = "windows")]
     mod windows_titlebar;
+    mod workflow_evidence;
     use super::*;
 
     fn fixture() -> (DawUi, Id) {

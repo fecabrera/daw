@@ -1,0 +1,268 @@
+//! Screenshot evidence from production egui widgets without a desktop or GPU.
+use super::*;
+use egui::epaint::{ColorImage, Primitive};
+use std::{collections::HashMap, fs, path::Path};
+
+const WIDTH: usize = 1280;
+const HEIGHT: usize = 800;
+
+#[test]
+#[ignore = "run through tools/check_workflows.py to collect screenshots"]
+fn capture_workflow_evidence() {
+    let output =
+        PathBuf::from(std::env::var_os("DAW_WORKFLOW_SCREENSHOTS").expect("evidence path"));
+    assert!(output.is_absolute() && output.is_dir());
+    let ctx = context();
+    ctx.set_pixels_per_point(1.0);
+    let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/demo");
+    let mut app = DawUi {
+        session: daw_project::Session::open(&demo).unwrap(),
+        ..Default::default()
+    };
+    let midi = app.session.project.add_midi_track().unwrap();
+    let midi_clip = app.session.project.add_midi_pattern(midi, 0).unwrap();
+    let beat = app.session.project.add_beat_track().unwrap();
+    let beat_clip = app.session.project.add_beat_pattern(beat, 0).unwrap();
+    let midi_track = app
+        .session
+        .project
+        .tracks
+        .iter_mut()
+        .find(|track| track.id == midi)
+        .unwrap();
+    midi_track.instrument = Some(daw_core::OscillatorSettings::default().into());
+    midi_track.effects = vec![
+        daw_core::EffectInstance::auto_filter(),
+        daw_core::EffectInstance::compressor(),
+    ];
+    app.session.project.validate().unwrap();
+    app.select_track(midi, false);
+    app.set_effects_lane_visible(true);
+    let mut textures = HashMap::new();
+
+    for (view, name) in [
+        (ViewMode::Timeline, "timeline"),
+        (ViewMode::Instrument, "instrument"),
+        (ViewMode::Mixer, "mixer"),
+    ] {
+        app.set_view_mode(view, &ctx);
+        assert_eq!(app.view_mode, view);
+        for (panel, label) in [
+            (ViewPanel::EffectsCatalog, "effects"),
+            (ViewPanel::Components, "components"),
+            (ViewPanel::Chords, "chords"),
+            (ViewPanel::Sources, "sources"),
+        ] {
+            if !app.view_panel_selected(panel) {
+                app.toggle_view_panel(panel, &ctx);
+            }
+            assert!(app.view_panel_selected(panel));
+            capture(
+                &mut app,
+                &ctx,
+                &mut textures,
+                &output,
+                &format!("{name}-{label}"),
+            );
+        }
+    }
+
+    for (theme, name) in [
+        (settings::ColorTheme::Dark, "dark"),
+        (settings::ColorTheme::Light, "light"),
+        (settings::ColorTheme::Silver, "silver"),
+        (settings::ColorTheme::Graphite, "graphite"),
+        (settings::ColorTheme::Midnight, "midnight"),
+    ] {
+        let mut prefs = app.settings();
+        prefs.theme = theme;
+        app.set_settings(&ctx, prefs);
+        assert_eq!(app.settings().theme, theme);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("mixer-theme-{name}"),
+        );
+    }
+
+    app.open_settings();
+    assert!(app.application_settings_open());
+    assert!(!app.settings_enabled());
+    for group in settings::Group::ALL {
+        app.settings_window.select_group(group);
+        let label = group.label().to_ascii_lowercase().replace(' ', "-");
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("settings-{label}"),
+        );
+    }
+    app.close_application_settings();
+    assert!(!app.application_settings_open());
+    app.set_view_mode(ViewMode::Timeline, &ctx);
+    app.set_timeline_editor_visible(true);
+    app.select_clip(midi_clip, midi, false);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-midi-editor",
+    );
+    app.select_clip(beat_clip, beat, false);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-beat-editor",
+    );
+    app.open_project_settings();
+    capture(&mut app, &ctx, &mut textures, &output, "project-settings");
+    app.session.project.validate().unwrap();
+}
+
+fn capture(
+    app: &mut DawUi,
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+    name: &str,
+) {
+    for settle in 0..3 {
+        let time = ctx.input(|input| input.time) + 0.25;
+        let mut frame = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(WIDTH as f32, HEIGHT as f32),
+                )),
+                time: Some(time),
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        for (id, update) in frame
+            .textures_delta
+            .set
+            .iter()
+            .flat_map(|(id, updates)| updates.iter().map(move |update| (id, update)))
+        {
+            let egui::ImageData::Color(image) = &update.image;
+            if let Some([x, y]) = update.pos {
+                let texture = textures
+                    .get_mut(id)
+                    .expect("texture update before allocation");
+                for row in 0..image.size[1] {
+                    let start = (row + y) * texture.size[0] + x;
+                    let width = image.size[0];
+                    texture.pixels[start..start + width]
+                        .copy_from_slice(&image.pixels[row * width..(row + 1) * width]);
+                }
+            } else {
+                textures.insert(*id, (**image).clone());
+            }
+        }
+
+        if settle == 2 {
+            let primitives = ctx.tessellate(frame.shapes, frame.pixels_per_point);
+            assert!(!primitives.is_empty(), "no UI rendered for {name}");
+            let mut pixels = vec![[0.0; 3]; WIDTH * HEIGHT];
+            for primitive in primitives {
+                let Primitive::Mesh(mesh) = primitive.primitive else {
+                    panic!("unsupported paint callback in {name}");
+                };
+                let texture = &textures[&mesh.texture_id];
+                for triangle in mesh.indices.chunks_exact(3) {
+                    let vertices =
+                        [triangle[0], triangle[1], triangle[2]].map(|i| mesh.vertices[i as usize]);
+                    paint_triangle(&mut pixels, vertices, primitive.clip_rect, texture);
+                }
+            }
+            let data: Vec<u8> = pixels
+                .into_iter()
+                .flatten()
+                .map(|value| value.round() as u8)
+                .collect();
+            assert!(
+                data.iter().any(|value| *value > 128),
+                "blank screenshot for {name}"
+            );
+            let file = fs::File::create(output.join(format!("{name}.png"))).unwrap();
+            let mut encoder = png::Encoder::new(file, WIDTH as u32, HEIGHT as u32);
+            encoder.set_color(png::ColorType::Rgb);
+            encoder.set_depth(png::BitDepth::Eight);
+            encoder
+                .write_header()
+                .unwrap()
+                .write_image_data(&data)
+                .unwrap();
+            println!("SCREENSHOT {name}.png");
+        }
+        for id in &frame.textures_delta.free {
+            textures.remove(id);
+        }
+        frame.textures_delta.clear();
+    }
+}
+
+fn paint_triangle(
+    pixels: &mut [[f32; 3]],
+    vertices: [egui::epaint::Vertex; 3],
+    clip: Rect,
+    texture: &ColorImage,
+) {
+    let [a, b, c] = vertices.map(|vertex| vertex.pos);
+    let cross = |a: Vec2, b: Vec2| a.x * b.y - a.y * b.x;
+    let area = cross(b - a, c - a);
+    if area.abs() < 0.0001 {
+        return;
+    }
+    let clip = clip.intersect(Rect::from_min_size(
+        Pos2::ZERO,
+        Vec2::new(WIDTH as f32, HEIGHT as f32),
+    ));
+    let x0 = a.x.min(b.x).min(c.x).floor().max(clip.min.x.ceil()) as usize;
+    let x1 = a.x.max(b.x).max(c.x).ceil().min(clip.max.x.ceil()) as usize;
+    let y0 = a.y.min(b.y).min(c.y).floor().max(clip.min.y.ceil()) as usize;
+    let y1 = a.y.max(b.y).max(c.y).ceil().min(clip.max.y.ceil()) as usize;
+    let colors = vertices.map(|vertex| vertex.color.to_array());
+
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let point = Pos2::new(x as f32 + 0.5, y as f32 + 0.5);
+            let second = cross(point - a, c - a) / area;
+            let third = cross(b - a, point - a) / area;
+            let weights = [1.0 - second - third, second, third];
+            if weights.iter().any(|weight| *weight < 0.0) {
+                continue;
+            }
+            let uv = vertices
+                .iter()
+                .zip(weights)
+                .fold(Vec2::ZERO, |uv, (vertex, weight)| {
+                    uv + vertex.uv.to_vec2() * weight
+                });
+            let [width, height] = texture.size;
+            let tx = ((uv.x * width as f32) as usize).min(width - 1);
+            let ty = ((uv.y * height as f32) as usize).min(height - 1);
+            let texel = texture.pixels[ty * width + tx].to_array();
+            let channel = |index: usize| {
+                let tint: f32 = colors
+                    .iter()
+                    .zip(weights)
+                    .map(|(color, weight)| f32::from(color[index]) * weight)
+                    .sum();
+                f32::from(texel[index]) * tint / 255.0
+            };
+            let opacity = channel(3) / 255.0;
+            for (index, destination) in pixels[y * WIDTH + x].iter_mut().enumerate() {
+                *destination = channel(index) + (1.0 - opacity) * *destination;
+            }
+        }
+    }
+}

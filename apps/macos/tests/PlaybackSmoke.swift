@@ -11,7 +11,20 @@ struct PlaybackSmoke {
         var errorDescription: String? { message }
     }
 
+    private static let recoveryDirectory = FileManager.default.temporaryDirectory
+        .appending(path: "sounddesk-playback-recovery-\(UUID())", directoryHint: .isDirectory)
+
+    private static func playbackFixture(manifest: URL?, accessURL: URL?,
+                                        demoQuality: TimelineAudioPreferences.Quality? = nil,
+                                        recoveryRoot: URL? = nil,
+                                        transport: TimelineTransportPreferences = .init()) throws -> TimelinePlayback {
+        try TimelinePlayback(manifest: manifest, accessURL: accessURL, demoQuality: demoQuality,
+                             recoveryRoot: recoveryRoot ?? recoveryDirectory.appending(path: UUID().uuidString),
+                             transport: transport)
+    }
+
     static func main() async throws {
+        defer { try? FileManager.default.removeItem(at: recoveryDirectory) }
         if CommandLine.arguments[1] == "--live-note-pitch" {
             try await checkLiveNotePitch()
             print("Live MIDI pitch smoke check passed.")
@@ -40,7 +53,7 @@ struct PlaybackSmoke {
         try await checkRecording()
         try await checkCrashRecovery()
         try await checkLiveNotePitch()
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
 
         try await wait(for: "prepared project", in: playback) { playback.status.ready }
         let waveforms = await playback.takeWaveforms()
@@ -230,7 +243,7 @@ struct PlaybackSmoke {
             }
         }
 
-        let playback = try TimelinePlayback(manifest: nil, accessURL: nil)
+        let playback = try playbackFixture(manifest: nil, accessURL: nil)
         let project = try await playback.loadDocument()
         try await wait(for: "recording storage", in: playback) { playback.status.recording_ready }
         var tracks: [UUID] = []
@@ -411,7 +424,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkMixerSends(_ manifest: URL, project: TimelineProject) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "Mixer project", in: playback) { playback.status.ready }
         let source = project.tracks[0].id
         let originalReturns = project.tracks.filter { $0.kind == "return" }
@@ -474,7 +487,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkHistory(_ manifest: URL, project: TimelineProject) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "history baseline", in: playback) { playback.status.ready }
         let position = UInt64(project.sampleRateHz)
         try check(playback.seek(position), "Seek before the history edit")
@@ -526,7 +539,7 @@ struct PlaybackSmoke {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: temporary, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: temporary) }
-        let playback = try TimelinePlayback(manifest: expectedCount == nil ? manifest : nil, accessURL: nil)
+        let playback = try playbackFixture(manifest: expectedCount == nil ? manifest : nil, accessURL: nil)
         var before = try await playback.loadDocument()
         if expectedCount == nil {
             let saved = try await playback.saveAs(parent: temporary, name: "Stem separation smoke")
@@ -581,10 +594,10 @@ struct PlaybackSmoke {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
-        let blank = try TimelinePlayback(manifest: nil, accessURL: nil, demoQuality: .init(sampleRateHz: 44_100))
+        let blank = try playbackFixture(manifest: nil, accessURL: nil, demoQuality: .init(sampleRateHz: 44_100))
         let blankProject = try await blank.loadDocument()
         try check(blankProject.tracks.isEmpty && blankProject.sampleRateHz == 44_100, "New uses the default quality")
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         let initial = try await playback.loadDocument()
         var quality = TimelineProjectQuality(project: initial)
         quality.sampleRateHz = 44_100
@@ -720,7 +733,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkTimingEdits(_ manifest: URL, project: TimelineProject) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "timing edit project", in: playback) { playback.status.ready }
         let rate = UInt64(project.sampleRateHz)
         try check(playback.setLoop(true, range: rate...rate * 2), "Queue the timing fixture loop")
@@ -748,7 +761,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkArrangementEdits(_ manifest: URL, rate: UInt64) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "arrangement baseline", in: playback) { playback.status.ready }
         func commit(_ request: TimelineArrangementEdit) async throws -> TimelineProject {
             try check(playback.changeTiming(.arrangement(request)), "Queue \(request.operation) arrangement edit")
@@ -822,7 +835,7 @@ struct PlaybackSmoke {
         try check(library.effects.suffix(2).map(\.name) == ["VST3", "CLAP"]
             && library.components.suffix(2).map(\.name) == ["VST3", "CLAP"]
             && library.midiScales.count == 13, "Expose plug-in formats and all shared MIDI scales")
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "catalog project", in: playback) { playback.status.ready }
         let audio = UUID()
         let midi = UUID()
@@ -1547,7 +1560,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkLiveNotePitch() async throws {
-        let playback = try TimelinePlayback(manifest: nil, accessURL: nil)
+        let playback = try playbackFixture(manifest: nil, accessURL: nil)
         let project = try await playback.loadDocument()
         guard let projectID = project.projectId else { throw Failure(message: "Missing pitch test project ID") }
         try check(playback.editTracks(.init(operation: .add, kind: "midi")), "Create a MIDI track for retuning")
@@ -1638,7 +1651,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkClipCommands(_ manifest: URL, project: TimelineProject) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "clip commands project", in: playback) { playback.status.ready }
         let track = project.tracks[0]
         let original = track.clips[0]
@@ -2234,7 +2247,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkWholeClipClipboard(_ manifest: URL) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "clip clipboard project", in: playback) { playback.status.ready }
         let project = try await playback.loadDocument()
         let first = project.tracks[0]
@@ -2321,7 +2334,7 @@ struct PlaybackSmoke {
         try check(demo.sampleRateHz == 44_100 && demo.lastFrame == 529_200,
                   "Apply the default sample rate without changing the arrangement duration")
         try check(serialized?["buffer_size_frames"] as? Int == 256, "Apply the default buffer size")
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil, demoQuality: quality,
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil, demoQuality: quality,
                                             transport: .init(seek: .fast, cache: .light))
         playback.setCacheInteraction(true)
         try await wait(for: "demo audio defaults", in: playback) { playback.status.ready }
@@ -2382,7 +2395,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkFinderDrop(_ manifest: URL) async throws {
-        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil)
+        let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "file-drop project", in: playback) { playback.status.ready }
         let project = try await playback.loadDocument()
         let source = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
@@ -2669,7 +2682,7 @@ struct PlaybackSmoke {
         let fixture = try JSONSerialization.data(withJSONObject: document)
         try fixture.write(to: openedManifest)
 
-        let playback = try TimelinePlayback(manifest: openedManifest, accessURL: folder)
+        let playback = try playbackFixture(manifest: openedManifest, accessURL: folder)
         try await wait(for: "opened project waveform preparation", in: playback, allowReadyWarnings: true) {
             playback.status.ready
         }
@@ -2782,7 +2795,7 @@ struct PlaybackSmoke {
     }
 
     private static func makeRecoveryFixture(_ root: URL, saveFirst: Bool) async throws {
-        let playback = try TimelinePlayback(manifest: nil, accessURL: nil,
+        let playback = try playbackFixture(manifest: nil, accessURL: nil,
                                             recoveryRoot: root.appending(path: "Recovery"))
         defer { withExtendedLifetime(playback) {} }
         _ = try await playback.loadDocument()
@@ -2829,7 +2842,7 @@ struct PlaybackSmoke {
             child.waitUntilExit()
             try check(child.terminationReason == .uncaughtSignal, "Interrupt the preview without a clean shutdown")
 
-            let playback = try TimelinePlayback(manifest: nil, accessURL: nil, recoveryRoot: storage)
+            let playback = try playbackFixture(manifest: nil, accessURL: nil, recoveryRoot: storage)
             _ = try await playback.loadDocument()
             try await wait(for: "the abandoned snapshot", in: playback) { playback.recordingRecoveries().count == 1 }
             let entry = playback.recordingRecoveries()[0]
@@ -2871,7 +2884,7 @@ struct PlaybackSmoke {
                 }
             }
             await playback.closeRecoveryStorage()
-            let reopened = try TimelinePlayback(manifest: nil, accessURL: nil, recoveryRoot: storage)
+            let reopened = try playbackFixture(manifest: nil, accessURL: nil, recoveryRoot: storage)
             try await wait(for: "the next recovery scan", in: reopened) { reopened.status.recording_ready }
             try check(reopened.recordingRecoveries().isEmpty, "Do not offer the resolved snapshot after a clean quit")
             await reopened.closeRecoveryStorage()

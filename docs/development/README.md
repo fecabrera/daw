@@ -10,6 +10,7 @@ Run commands from the repository root with the toolchain pinned in [rust-toolcha
 - [Effect plugins](plugins.md): CLAP/VST3/AUv2 builds and packaging.
 - [Audio recording loopback](audio-loopback.md) for recording alignment tests.
 - [GitHub Actions builds](ci.md): platform artifacts, downloads, and logs.
+- [Workflow validation](workflow-validation.md) runs the regression checks and captures screenshots outside the checkout.
 - [Draft releases from CI packages](ci.md#create-a-draft-release): select a successful build run. The workflow reads its version.
 
 For CLI commands, see the [CLI guide](../cli/README.md). For contribution rules and validation commands, see [build and validation workflow](repository-instructions/build-and-validation-workflow.md). Architecture and implementation contracts remain in [specifications](../../specs/README.md).

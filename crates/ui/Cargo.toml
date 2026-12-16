@@ -28,3 +28,4 @@ serde_json.workspace = true
 
 [dev-dependencies]
 hound.workspace = true
+png = "0.18.1"

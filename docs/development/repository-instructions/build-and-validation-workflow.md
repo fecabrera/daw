@@ -23,6 +23,10 @@ The CLI infers WAV, MP3 or AAC from the output extension unless you specify `--f
 
 ### Local code and validation checks
 
+Run [workflow validation](../workflow-validation.md) after every change. It
+collects the screenshots and check results in a new directory outside the
+checkout.
+
 For code changes, run affected checks while developing, then run the workspace checks before completion. Both debug and release tests are required:
 
 ```sh
