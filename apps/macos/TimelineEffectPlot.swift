@@ -221,8 +221,11 @@ struct TimelineEffectPlot: View, Equatable {
     private var foreground: some View {
         let dynamics = enabled && kind == .dynamics
             ? (band.map { monitor?.bands?[$0.uuidString.lowercased()] } ?? monitor?.dynamics) : nil
+        let eq = enabled && kind == .equalizer && !liveCurve ? monitor?.equalizerResponse : nil
+        let curves = eq?.bands ?? bandCurves
         let points = kind == .loudness
-            ? (shortTermHistory ? monitor?.loudness?.shortTerm : monitor?.loudness?.momentary) ?? [] : self.points
+            ? (shortTermHistory ? monitor?.loudness?.shortTerm : monitor?.loudness?.momentary) ?? []
+            : eq?.points.map(Optional.some) ?? self.points
         let selection = selected
         let hover = hovered
         return Canvas(rendersAsynchronously: !liveCurve) { context, size in
@@ -267,7 +270,7 @@ struct TimelineEffectPlot: View, Equatable {
                     }, point: point, color: .orange.opacity(0.6), width: 1)
                 }
             }
-            for curve in bandCurves {
+            for curve in curves {
                 trace(context, count: curve.count, sample: { curve[$0] },
                       point: point, color: .secondary.opacity(0.4), width: 1)
             }

@@ -143,6 +143,9 @@ struct TimelineKnobFace: View {
     let size: CGFloat
     var choiceAngle: Double? = nil
     var referencePositions: [Double] = []
+    var modulated = false
+    var modulationRange: [Double]? = nil
+    var modulationPosition: Double? = nil
 
     var body: some View {
         let paintScale = size / 28
@@ -192,7 +195,31 @@ struct TimelineKnobFace: View {
                 $0.addLine(to: CGPoint(x: center.x + cos(radians) * 5 * size / 22, y: center.y + sin(radians) * 5 * size / 22))
             }
             context.stroke(pointer, with: .color(.primary), lineWidth: 1)
+            if modulated {
+                let radius = 15 * paintScale
+                func dot(_ point: CGPoint, diameter: CGFloat, color: Color) {
+                    let size = diameter * paintScale
+                    let rect = CGRect(x: point.x - size / 2, y: point.y - size / 2, width: size, height: size)
+                    context.fill(Path(ellipseIn: rect), with: .color(color))
+                }
+                let color = Color.secondary
+                if let range = modulationRange, range.count == 2 {
+                    let modulationArc = Path {
+                        $0.addArc(center: center, radius: radius, startAngle: angle(range[0]),
+                                  endAngle: angle(range[1]), clockwise: false)
+                    }
+                    context.stroke(modulationArc, with: .color(color), lineWidth: paintScale)
+                }
+                if let position = modulationPosition {
+                    let phase = angle(position).radians
+                    dot(CGPoint(x: center.x + cos(phase) * radius, y: center.y + sin(phase) * radius),
+                        diameter: 4, color: color)
+                }
+                dot(CGPoint(x: center.x + 12 * paintScale, y: center.y - 13 * paintScale),
+                    diameter: 4, color: modulationRange == nil ? color.opacity(0.4) : color)
+            }
         }
+        .frame(width: modulated ? size * 1.3 : size, height: modulated ? size * 1.3 : size)
         .frame(width: size, height: size)
     }
 }

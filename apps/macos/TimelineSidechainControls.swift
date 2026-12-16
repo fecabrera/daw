@@ -8,6 +8,7 @@ struct TimelineSidechainControls: View {
     static let width = 2 * stripWidth + mappingWidth + responseWidth + 3 * gap
 
     let route: UUID
+    let source: UUID
     let settings: [String: TimelineEffectValue]
     let background: Color
     let accent: Color
@@ -39,9 +40,10 @@ struct TimelineSidechainControls: View {
             filter
             mapping
             strip(width: Self.responseWidth, footer: { TimelineStripLabel(title: "Response") }) {
-                TimelineSidechainResponse(route: route, mapping: .init(mappingPreview ?? settings),
+                TimelineSidechainResponse(route: route, source: source, settings: mappingPreview ?? settings,
                                           accent: accent, background: background.mix(with: railColor, by: 0.25),
                                           playback: playback, live: live)
+                    .id(source)
                     .frame(height: 3 * TimelineUnitStyle.regularRowHeight + 2 * TimelineUnitStyle.regularRowSpacing)
             }
         }

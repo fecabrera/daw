@@ -77,6 +77,7 @@ struct TimelineEffectsLane: View {
     let toggleBandSolo: (UUID, UUID) -> Void
     let resetEffectOutput: (UUID) -> Void
     let modulation: (UUID) async -> TimelineModulation?
+    let modulationRevision: UInt64
     let sidechainPlayback: TimelinePlayback
     let railColor: Color
     var focusOnOpen = false
@@ -398,7 +399,8 @@ struct TimelineEffectsLane: View {
                                              background: headerBackground, border: border, editable: editable && !ghost,
                                              editPending: editPending,
                                              movePending: pendingModulationMoves.contains(effect.id),
-                                             sidechainPlayback: sidechainPlayback, unitEnabled: enabled != false && !ghost,
+                                             projectRevision: modulationRevision, sidechainPlayback: sidechainPlayback,
+                                             monitorSidechain: !ghost,
                                              load: { await modulation(effect.id) },
                                              liveEdit: .init(session: knobSession, pending: editPending,
                                                              preview: { if !ghost { previewEffect($0.map(modulationEdit)) } },
@@ -932,7 +934,7 @@ private struct TimelineEffectControls: View {
                 }
                 TimelineEffectPlot(kind: kind, accent: accent, points: sampled.points.map(Optional.some), bandCurves: sampled.bands,
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,
-                                   dynamicsGeometry: sampled.dynamics, liveCurve: immediateCurve && preview != nil, controls: controls,
+                                   dynamicsGeometry: sampled.dynamics, liveCurve: preview != nil, controls: controls,
                                    draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
                                    preview: previewPlot, commit: commitPlot, removeBand: removeBand)
                     .equatable()
@@ -1369,6 +1371,11 @@ private struct TimelineEffectControls: View {
                                          ? TimelineKnobFace.compactSize : TimelineKnobFace.regularSize,
                                      readout: layout.readout(field, spec: spec),
                                      stripControl: variableBands && bandId != nil,
+                                     modulation: {
+                                         let key = bandId.map { "\($0.uuidString.lowercased()):\(field)" }
+                                             ?? band.map { "\($0):\(field)" } ?? field
+                                         return monitor?.modulation?[key]
+                                     },
                                      liveEdit: knobEdit(field, band: band, bandId: bandId).map(TimelineEffectValue.number),
                                      submit: { submit(.number($0)) })
                     .disabled((exciterFrequency && (shape == "mid_shelf" || shape == "full_range")) ||

@@ -282,10 +282,20 @@ enum TimelineEffectValue: Codable, Equatable, Sendable {
     var array: [Self]? { if case .array(let array) = self { array } else { nil } }
 }
 
+struct TimelineModulationIndicator: Decodable, Equatable, Sendable {
+    let range: [Double]?
+    let live: Double?
+}
+
 struct TimelineEffectTelemetry: Decodable, Equatable, Sendable {
     struct Request: Encodable, Equatable, Sendable {
         let id: UUID
         let includeBody: Bool
+    }
+
+    struct EqualizerResponse: Decodable, Equatable, Sendable {
+        let points: [Double]
+        let bands: [[Double]]
     }
 
     struct Dynamics: Decodable, Equatable, Sendable {
@@ -315,6 +325,8 @@ struct TimelineEffectTelemetry: Decodable, Equatable, Sendable {
     let fixedLevels: [Double]?
     let reduction: Meter?
     let soloBands: [UUID]?
+    var modulation: [String: TimelineModulationIndicator]? = nil
+    var equalizerResponse: EqualizerResponse? = nil
 }
 
 struct TimelineEffectViewport: Equatable {
@@ -350,6 +362,8 @@ final class TimelineEffectMonitor {
     private(set) var fixedLevels: [Double]?
     private(set) var reduction: TimelineEffectTelemetry.Meter?
     private(set) var soloBands: [UUID]?
+    private(set) var modulation: [String: TimelineModulationIndicator]?
+    private(set) var equalizerResponse: TimelineEffectTelemetry.EqualizerResponse?
 
     func update(_ reading: TimelineEffectTelemetry?) {
         let samples = reading?.spectrum.flatMap { $0.count > 1 ? $0 : nil } ?? []
@@ -365,6 +379,8 @@ final class TimelineEffectMonitor {
         if fixedLevels != reading?.fixedLevels { fixedLevels = reading?.fixedLevels }
         if reduction != reading?.reduction { reduction = reading?.reduction }
         if soloBands != reading?.soloBands { soloBands = reading?.soloBands }
+        if modulation != reading?.modulation { modulation = reading?.modulation }
+        if equalizerResponse != reading?.equalizerResponse { equalizerResponse = reading?.equalizerResponse }
     }
 }
 

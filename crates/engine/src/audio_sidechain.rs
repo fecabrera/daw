@@ -289,10 +289,10 @@ impl Sidechains {
             );
         }
     }
-    pub fn readings(&self, id: Id) -> Option<[f32; 2]> {
+    pub fn readings(&self, id: Id, source: Id) -> Option<[f32; 2]> {
         let &(destination, slot) = self.slots.get(&id)?;
         let edge = &self.edges[destination][slot];
-        edge.source.map(|_| edge.follower.readings())
+        (edge.source.is_some() && edge.settings.track == source).then(|| edge.follower.readings())
     }
     pub fn reset(&mut self) {
         self.clocks.fill(None);

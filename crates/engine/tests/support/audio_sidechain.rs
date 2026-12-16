@@ -50,7 +50,7 @@ fn route_mut(p: &mut RenderPlan, destination: Id) -> &mut Modulation {
 #[test]
 fn sidechain_live_export_blocks_seek_reorder_and_callback_allocation() {
     for rate in [44_100, 48_000, 88_200, 96_000, 176_400, 192_000] {
-        let (p, _, _, route) = setup(rate);
+        let (p, source, _, route) = setup(rate);
         let mut whole = vec![[0.0; 2]; 4096];
         Renderer::new(p.clone()).render_offline(&mut whole);
         let mut blocks = vec![[0.0; 2]; 4096];
@@ -60,7 +60,7 @@ fn sidechain_live_export_blocks_seek_reorder_and_callback_allocation() {
         }
         assert_eq!(whole, blocks);
         let reading = renderer
-            .modulation_values(daw_engine::ModulationTarget::Sidechain { route })
+            .modulation_values(daw_engine::ModulationTarget::Sidechain { route, source })
             .unwrap();
         assert!((0.0..=1.0).contains(&reading[1]));
         assert!(reading[0].is_finite());
@@ -93,7 +93,7 @@ fn sidechain_live_export_blocks_seek_reorder_and_callback_allocation() {
 }
 #[test]
 fn sidechain_pre_fader_ducks_a_muted_source_and_missing_inverted_source_is_neutral() {
-    let (p, _, destination, _) = setup(48_000);
+    let (p, source, destination, route) = setup(48_000);
     let mut baseline = p.clone();
     route_mut(&mut baseline, destination).amount = 0.0;
     let mut dry = vec![[0.0; 2]; 4096];
@@ -107,9 +107,7 @@ fn sidechain_pre_fader_ducks_a_muted_source_and_missing_inverted_source_is_neutr
         "ducked={} dry={} sidechain={:?} effect={:?}",
         power(&ducked),
         power(&dry),
-        measured.modulation_values(daw_engine::ModulationTarget::Sidechain {
-            route: route_mut(&mut p.clone(), destination).id
-        }),
+        measured.modulation_values(daw_engine::ModulationTarget::Sidechain { route, source }),
         measured.modulation_values(daw_engine::ModulationTarget::Effect(
             p.project.tracks[1].effects[0].id
         ))
@@ -130,10 +128,59 @@ fn sidechain_pre_fader_ducks_a_muted_source_and_missing_inverted_source_is_neutr
     }
 }
 #[test]
-fn sidechain_latency_groups_returns_and_master_share_the_prepared_graph() {
-    for source_kind in ["track", "group", "return"] {
-        let (mut p, source, destination, _) = setup(48_000);
+fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
+    use daw_engine::ModulationTarget;
+
+    for source_kind in ["audio", "midi", "beat", "group", "return"] {
+        let (mut p, source, destination, route) = setup(48_000);
         let tap = match source_kind {
+            "midi" => {
+                let id = p.project.add_midi_track().unwrap();
+                let track = p.project.tracks.last_mut().unwrap();
+                track.instrument = Some(OscillatorSettings::default().into());
+                let clip_id = p.project.add_midi_pattern(id, 0).unwrap();
+                p.project
+                    .edit(Edit::ReplaceMidiPattern {
+                        clip_id,
+                        pattern: MidiPattern {
+                            length_ticks: 960,
+                            notes: vec![MidiNote {
+                                id: Id::new_v4(),
+                                start_tick: 0,
+                                length_ticks: 960,
+                                pitch: 69,
+                                velocity: 127,
+                            }],
+                        },
+                    })
+                    .unwrap();
+                id
+            }
+            "beat" => {
+                let id = p.project.add_beat_track().unwrap();
+                let mut row = BeatSubtrack::new("Source".into());
+                row.instrument = OscillatorSettings::default().into();
+                let row_id = row.id;
+                p.project
+                    .edit(Edit::Beat {
+                        track_id: id,
+                        edit: BeatEdit::Add {
+                            subtrack: Box::new(row),
+                            index: 0,
+                        },
+                    })
+                    .unwrap();
+                let clip_id = p.project.add_beat_pattern(id, 0).unwrap();
+                p.project
+                    .edit(Edit::ReplaceBeatPattern {
+                        clip_id,
+                        pattern: BeatPattern::default()
+                            .with_step(row_id, 0, Some(127))
+                            .unwrap(),
+                    })
+                    .unwrap();
+                id
+            }
             "group" => {
                 let id = Id::new_v4();
                 p.project
@@ -195,6 +242,37 @@ fn sidechain_latency_groups_returns_and_master_share_the_prepared_graph() {
         assert!(renderer.latency_frames() > 0);
         let mut whole = vec![[0.0; 2]; 4096];
         renderer.render_offline(&mut whole);
+        let target = ModulationTarget::Sidechain { route, source: tap };
+        let settings = route_mut(&mut p, destination).sidechain.unwrap();
+        let check_reading = |renderer: &Renderer| {
+            let snapshot = renderer.modulation_snapshot(target).unwrap();
+            assert!(
+                snapshot[0] > -100.0,
+                "{source_kind} must feed audio to the detector"
+            );
+            let mapped = settings.map(10.0_f32.powf(snapshot[0] / 20.0));
+            assert!((snapshot[1] - mapped).abs() < 1e-6, "{source_kind}");
+            assert!(
+                renderer
+                    .modulation_snapshot(ModulationTarget::Sidechain {
+                        route,
+                        source: destination,
+                    })
+                    .is_none()
+            );
+        };
+        check_reading(&renderer);
+        let mut dry = p.clone();
+        route_mut(&mut dry, destination).amount = 0.0;
+        let mut baseline = vec![[0.0; 2]; whole.len()];
+        Renderer::new(dry).render_offline(&mut baseline);
+        assert!(
+            whole
+                .iter()
+                .zip(baseline)
+                .any(|(wet, dry)| (wet[0] - dry[0]).abs() > 1e-4),
+            "{source_kind} must modulate the destination's audio"
+        );
         let mut seek = Renderer::new(p.clone());
         seek.prepare_transport(daw_engine::TransportState {
             frame: 2000,
@@ -214,8 +292,9 @@ fn sidechain_latency_groups_returns_and_master_share_the_prepared_graph() {
         p.project.master.effects.push(effect);
         p.project.validate().unwrap();
         let mut master = Renderer::new(p);
-        master.render_offline(&mut tail);
-        assert!(tail.iter().flatten().all(|v| v.is_finite()));
+        master.render_offline(&mut whole);
+        check_reading(&master);
+        assert!(whole.iter().flatten().all(|v| v.is_finite()));
     }
 }
 #[test]

@@ -1,8 +1,8 @@
 # Audio sidechain modulation
 
-Use another track, group or Return to control a parameter. The connection measures
-its audio and converts the level to a value from 0 to 1. It does not add the
-source audio to the receiving track.
+Use an Audio, MIDI, or Beat track, a group, or a Return to control a parameter.
+The connection measures the source's audio and converts the level to a value
+from 0 to 1. It does not add the source audio to the receiving track.
 
 ## Duck a bass from a kick
 
@@ -75,6 +75,12 @@ The numeric readouts update immediately. The wider Response strip
 places Input and Value inside the graph frame, above the plot. Mapping places
 Lower/Upper first, Attack/Release second, and Curve centered on the third row.
 The **I** footer button lights when Invert is enabled.
+
+Dragging Lower or Upper previews the scale during playback. Input and Value
+continue to show the audio engine's measurements as it applies the new mapping.
+When you select a different source, the graph waits for a reading from that
+source. The detector keeps reporting levels when you bypass the modulation
+connection.
 
 ## Sources and transport
 

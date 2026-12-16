@@ -44,6 +44,8 @@ type ModulationMeter = Arc<ModulationReading>;
 
 struct ModulationReading {
     values: [AtomicU32; daw_engine::MODULATION_SNAPSHOT_SIZE],
+    // Keep both coordinates from the same detector sample when the plot polls.
+    sidechain_pair: AtomicU64,
     // The transport can change before the next callback publishes its readings.
     playing: AtomicBool,
 }
@@ -258,6 +260,11 @@ impl PreparedRenderer {
                 self.renderer.modulation_snapshot(*key)
             };
             let values = reading.unwrap_or([f32::NAN; daw_engine::MODULATION_SNAPSHOT_SIZE]);
+            if matches!(key, ModulationTarget::Sidechain { .. }) {
+                let pair = u64::from(values[0].to_bits()) | (u64::from(values[1].to_bits()) << 32);
+                meter.sidechain_pair.store(pair, Ordering::Relaxed);
+                continue;
+            }
             for (cell, value) in meter.values.iter().zip(values) {
                 cell.store(value.to_bits(), Ordering::Relaxed);
             }
@@ -613,7 +620,12 @@ fn modulation_meters(
         .project
         .audio_sidechain_routes()
         .into_iter()
-        .map(|(_, r)| ModulationTarget::Sidechain { route: r.id });
+        .filter_map(|(_, r)| {
+            Some(ModulationTarget::Sidechain {
+                route: r.id,
+                source: r.sidechain?.track,
+            })
+        });
     let hosted = plan.project.hosted_units().into_iter().flat_map(|(_, s)| {
         s.parameters
             .iter()
@@ -639,6 +651,7 @@ fn modulation_meters(
             let handle = previous.get(&key).cloned().unwrap_or_else(|| {
                 Arc::new(ModulationReading {
                     values: std::array::from_fn(|_| AtomicU32::new(f32::NAN.to_bits())),
+                    sidechain_pair: AtomicU64::new(u64::from(f32::NAN.to_bits())),
                     playing: AtomicBool::new(false),
                 })
             });
@@ -1320,8 +1333,8 @@ impl AudioOutput {
             .map(|v| std::array::from_fn(|i| v[i]))
     }
     /// The detector input in dBFS and the mapped output for a sidechain connection.
-    pub fn sidechain_reading(&self, route: Id) -> Option<[f32; 2]> {
-        let values = self.modulation_snapshot(ModulationTarget::Sidechain { route })?;
+    pub fn sidechain_reading(&self, route: Id, source: Id) -> Option<[f32; 2]> {
+        let values = self.modulation_snapshot(ModulationTarget::Sidechain { route, source })?;
         Some([values[0], values[1]])
     }
     pub fn modulation_snapshot(
@@ -1329,14 +1342,23 @@ impl AudioOutput {
         key: ModulationTarget,
     ) -> Option<daw_engine::ModulationSnapshot> {
         let playing = self.status.playing.load(Ordering::Relaxed);
+        let meter = self.bindings.modulation.get(&key)?;
+        if matches!(key, ModulationTarget::Sidechain { .. }) {
+            let pair = meter.sidechain_pair.load(Ordering::Relaxed);
+            let input = f32::from_bits(pair as u32);
+            let value = f32::from_bits((pair >> 32) as u32);
+            if playing && input.is_finite() && value.is_finite() {
+                let mut snapshot = [f32::NAN; daw_engine::MODULATION_SNAPSHOT_SIZE];
+                snapshot[..2].copy_from_slice(&[input, value]);
+                return Some(snapshot);
+            }
+            return None;
+        }
         let is_envelope = matches!(
             key,
             ModulationTarget::Envelope { .. } | ModulationTarget::AmplitudeEnvelope { .. }
         );
-        self.bindings
-            .modulation
-            .get(&key)?
-            .read(playing, is_envelope)
+        meter.read(playing, is_envelope)
     }
     /// Stage progress and level from the prepared envelope monitor.
     pub fn envelope_plot_position(

@@ -564,12 +564,16 @@ final class TimelinePlayback {
         let value: Double
     }
 
-    func monitorSidechain(_ route: UUID, enabled: Bool) {
-        route.uuidString.withCString { timeline_audio_monitor_sidechain(pointer, $0, enabled) }
+    func monitorSidechain(_ route: UUID, source: UUID, enabled: Bool) {
+        route.uuidString.withCString { route in
+            source.uuidString.withCString { timeline_audio_monitor_sidechain(pointer, route, $0, enabled) }
+        }
     }
 
-    func sidechainReading(_ route: UUID) -> SidechainReading? {
-        let reading = route.uuidString.withCString { timeline_audio_sidechain_reading(pointer, $0) }
+    func sidechainReading(_ route: UUID, source: UUID) -> SidechainReading? {
+        let reading = route.uuidString.withCString { route in
+            source.uuidString.withCString { timeline_audio_sidechain_reading(pointer, route, $0) }
+        }
         return reading.active ? .init(input: Double(reading.position), value: Double(reading.level)) : nil
     }
 

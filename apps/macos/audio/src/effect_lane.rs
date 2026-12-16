@@ -139,9 +139,21 @@ unsafe extern "C" fn timeline_audio_multiband_eq_response(
 }
 
 fn multiband_eq_response(settings: &daw_unit_core::MultibandEqSettings, rate: u32) -> *mut c_char {
+    let bands = multiband_eq_bands(settings, rate);
+    encode_response(
+        sum_responses(&bands, settings.output_gain_db),
+        bands,
+        Value::Null,
+    )
+}
+
+pub(super) fn multiband_eq_bands(
+    settings: &daw_unit_core::MultibandEqSettings,
+    rate: u32,
+) -> Vec<Vec<f32>> {
     let frequencies: [_; 160] =
         std::array::from_fn(|point| 20.0 * 1000_f32.powf(point as f32 / 159.0));
-    let bands: Vec<_> = settings
+    settings
         .bands
         .iter()
         .filter(|band| band.enabled)
@@ -149,12 +161,7 @@ fn multiband_eq_response(settings: &daw_unit_core::MultibandEqSettings, rate: u3
             let response = daw_equalizer::band_response(band, rate);
             frequencies.iter().map(|&hz| response.db(hz)).collect()
         })
-        .collect();
-    encode_response(
-        sum_responses(&bands, settings.output_gain_db),
-        bands,
-        Value::Null,
-    )
+        .collect()
 }
 
 // The native plot can sample a gesture draft without consulting the playback worker.
@@ -194,7 +201,7 @@ fn encode_response(points: Vec<f32>, band_curves: Vec<Vec<f32>>, dynamics: Value
     .map_or(ptr::null_mut(), CString::into_raw)
 }
 
-fn sum_responses(bands: &[Vec<f32>], output_gain: f32) -> Vec<f32> {
+pub(super) fn sum_responses(bands: &[Vec<f32>], output_gain: f32) -> Vec<f32> {
     let mut combined = vec![output_gain; 160];
     for band in bands {
         for (sum, sample) in combined.iter_mut().zip(band) {

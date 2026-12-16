@@ -15,7 +15,37 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
+| Sidechain | [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Live sidechain source and mapping (2026-12-15)
+
+The shared renderer tests routed Audio, MIDI, Beat, Group, and Return sources
+to track effects and Master. For each source, the tests checked the detector
+reading against the mapping, rejected readings for a different source on the
+same route, and verified that modulation changed the destination's audio.
+
+The Native Preview playback smoke tested all five source types. It checked
+that changing the source dropped the previous source's readings, mapping edits
+changed the live value, cancel restored the saved mapping, and pause cleared the
+readouts. The egui app rebuilt and passed its signature check. The CLI smoke
+checks passed. A visual check in Native Preview used a steady −18 dBFS test
+tone. Changing Lower from −36 to −30 dBFS during playback moved the blue dot
+from 0.600 to about 0.500 on the new scale. Pause cleared the dot and readouts.
+The check used a typed knob edit. Direct knob drags and listening checks remain
+unverified.
+
+The Drive screenshots in both apps used the same test project during playback.
+Both showed −18 dBFS input and a mapped value of 0.600. Native Preview showed
+the range arc and live dot on Output Level after the change. The playback
+smoke checked the live value and range on a 3-band EQ knob and received the
+processed response curve. Instrument component and hosted plug-in controls
+remain outside these visual checks.
+
+Formatting, strict workspace Clippy, the debug and release workspace tests,
+and the signed Native Preview project and playback smoke checks passed. The
+workspace test runs used the documented native Audio Unit registration
+exclusion.
 
 ## Native Themes folder row
 

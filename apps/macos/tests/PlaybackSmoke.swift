@@ -1012,7 +1012,92 @@ struct PlaybackSmoke {
         let edited = try await editModulation(.init(operation: .sidechain, id: route.id, settings: sidechain))
         try check(edited.routes.last?.sidechain == sidechain, "Round-trip the native detector, filter and mapping edits")
         _ = try await editEffect(.init(operation: .power, id: eq.id, enabled: true))
-        try await checkSidechainResponse(route.id, rate: UInt64(project.sampleRateHz), in: playback)
+        var mappingDraft = sidechain
+        mappingDraft["lower_db"] = .number(-100)
+        mappingDraft["upper_db"] = .number(-90)
+        let sidechainDraft = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: nil,
+            effect: .init(operation: .modulation, id: eq.id,
+                          modulation: .init(operation: .sidechain, id: route.id, settings: mappingDraft)))
+        try await checkSidechainResponse(route.id, source: audio, draft: sidechainDraft,
+                                         rate: UInt64(project.sampleRateHz), in: playback)
+        try await wait(for: "the modulated EQ knob and response", in: playback) {
+            guard let reading = await playback.effectPlots([eq.id])?[eq.id.uuidString.lowercased()],
+                  let indicator = reading.modulation?["2:q"], let range = indicator.range,
+                  range.count == 2, let live = indicator.live else { return false }
+            return abs(range[1] - range[0] - 2) < 0.001 &&
+                live > range[0] && live <= range[1] && reading.equalizerResponse?.points.count == 160
+        }
+        func editSidechainSourceTracks(_ edit: TimelineTrackEdit) async throws -> TimelinePlayback.TrackMoveReply {
+            try check(playback.editTracks(edit), "Queue a sidechain source track edit")
+            var reply: TimelinePlayback.TrackMoveReply?
+            try await wait(for: "sidechain source track edit", in: playback) {
+                reply = playback.takeTrackMove()
+                return reply != nil
+            }
+            guard let reply, reply.error == nil else {
+                throw Failure(message: reply?.error ?? "Missing sidechain source track reply")
+            }
+            return reply
+        }
+        try check(playback.pause(), "Pause while setting up sidechain source tracks")
+        try await wait(for: "paused sidechain fixture setup", in: playback) { !playback.status.playing }
+        let group = UUID()
+        _ = try await editSidechainSourceTracks(.init(operation: .group, selection: [audio], trackId: group))
+        let sent = try await editSidechainSourceTracks(.init(operation: .send, trackId: audio, send: .init(operation: .add)))
+        let beat = try await editSidechainSourceTracks(.init(operation: .add, kind: "beat"))
+        guard let send = sent.tracks?.first(where: { $0.id == audio })?.sends?.last,
+              let beatTrack = beat.selection?.first?.track else {
+            throw Failure(message: "Missing Return or Beat sidechain source")
+        }
+        _ = try await editSidechainSourceTracks(.init(operation: .send, trackId: audio, send:
+            .init(operation: .update, id: send.id, returnId: send.returnId, gainDb: 0, tap: .preFader)))
+        let row = try await editSidechainSourceTracks(.init(operation: .addSubtrack, trackId: beatTrack))
+        guard let subtrack = row.selection?.first?.subtrack, let sample = placedSource.incoming?.first else {
+            throw Failure(message: "Missing Beat row or sample")
+        }
+        let loaded = try await playback.document(.init(operation: .beatSample, clip: sample, subtrack: subtrack))
+        try check(loaded.project != nil, "Load the Beat sidechain sample")
+        func placeBeat(_ request: TimelineClipPlacement) async throws -> TimelineClipPlacement.Reply {
+            try check(playback.place(request), "Queue a Beat sidechain pattern edit")
+            var reply: TimelineClipPlacement.Reply?
+            try await wait(for: "Beat sidechain pattern edit", in: playback) {
+                reply = playback.takeClipEdit()
+                return reply != nil
+            }
+            guard let reply, reply.error == nil else {
+                throw Failure(message: reply?.error ?? "Missing Beat sidechain pattern reply")
+            }
+            return reply
+        }
+        let beatClip = try await placeBeat(.init(tracks: [], clips: [], command:
+            .init(action: .addPattern, clips: [], primary: nil, track: beatTrack, frame: 0)))
+        guard let pattern = beatClip.incoming?.first else { throw Failure(message: "Missing Beat sidechain clip") }
+        _ = try await placeBeat(.init(tracks: [], clips: [], editor:
+            .init(operation: .beatStep, clip: pattern, id: subtrack, tick: 0, velocity: 127)))
+        try check(playback.seek(0) && playback.toggle(), "Play all sidechain source types")
+        var previousSource = audio
+        for (source, groupName) in [(midi, "Tracks"), (beatTrack, "Tracks"), (group, "Groups"), (send.returnId, "Returns")] {
+            let reassigned = try await editModulation(.init(operation: .source, id: route.id, track: source))
+            try check(reassigned.routes.last?.track == source && reassigned.sources.contains {
+                $0.track == source && $0.group == groupName && $0.available == true
+            }, "Select the source from the native \(groupName) catalog")
+            let previous = previousSource
+            playback.monitorSidechain(route.id, source: previous, enabled: true)
+            playback.monitorSidechain(route.id, source: source, enabled: true)
+            defer {
+                playback.monitorSidechain(route.id, source: previous, enabled: false)
+                playback.monitorSidechain(route.id, source: source, enabled: false)
+            }
+            try await wait(for: "telemetry from the reassigned \(groupName) sidechain", in: playback) {
+                guard playback.sidechainReading(route.id, source: previous) == nil,
+                      let reading = playback.sidechainReading(route.id, source: source), reading.input > -90 else {
+                    return false
+                }
+                return abs(reading.value - min(1, max(0, (reading.input + 36) / 30))) < 0.001
+            }
+            previousSource = source
+        }
+        _ = try await editModulation(.init(operation: .source, id: route.id, track: audio))
         _ = try await editEffect(.init(operation: .power, id: eq.id, enabled: false))
         let inactive = try await editModulation(.init(operation: .power, id: route.id, enabled: false))
         try check(inactive.routes.last?.enabled == false, "Bypass a modulation route")
@@ -1363,28 +1448,35 @@ struct PlaybackSmoke {
         try check(playback.status.playing, "Live effect transfers preserve playback")
     }
 
-    private static func checkSidechainResponse(_ route: UUID, rate: UInt64, in playback: TimelinePlayback) async throws {
+    private static func checkSidechainResponse(_ route: UUID, source: UUID, draft: TimelineCatalogUnitEdit, rate: UInt64, in playback: TimelinePlayback) async throws {
         let curve = TimelinePlayback.sidechainCurve(lower: -36, upper: -6, amplitude: false, invert: true)
         let amplitude = TimelinePlayback.sidechainCurve(lower: -36, upper: -6, amplitude: true, invert: true)
         try check(curve.count == 161 && amplitude.count == 161 && abs(curve[80] - 0.5) < 0.001 &&
                   amplitude[80] > curve[80] && abs(curve[0] - 1) < 0.001 && abs(curve[160]) < 0.001,
                   "Draw both inverted response curves with the shared sidechain mapping")
 
-        try check(playback.sidechainReading(route) == nil, "Skip sidechain readings while its graph is hidden")
-        playback.monitorSidechain(route, enabled: true)
-        defer { playback.monitorSidechain(route, enabled: false) }
+        try check(playback.sidechainReading(route, source: source) == nil, "Skip sidechain readings while its graph is hidden")
+        playback.monitorSidechain(route, source: source, enabled: true)
+        defer { playback.monitorSidechain(route, source: source, enabled: false) }
         try check(playback.setLoop(true, range: 0...rate) && playback.seek(0), "Loop the sidechain source")
         if !playback.status.playing { try check(playback.toggle(), "Play through the sidechain") }
-        try await wait(for: "live sidechain input and mapped value", in: playback) {
-            guard let reading = playback.sidechainReading(route), (0..<1).contains(reading.value), reading.value > 0 else {
+        func readsSavedMapping() -> Bool {
+            guard let reading = playback.sidechainReading(route, source: source), (0..<1).contains(reading.value), reading.value > 0 else {
                 return false
             }
             let expected = 1 - (reading.input + 36) / 30
             return abs(reading.value - expected) < 0.001
         }
+        try await wait(for: "live sidechain input and mapped value", in: playback) { readsSavedMapping() }
+        playback.previewEffect(draft)
+        try await wait(for: "live sidechain mapping draft", in: playback) {
+            playback.sidechainReading(route, source: source).map { $0.input > -90 && $0.value == 0 } == true
+        }
+        playback.previewEffect(nil)
+        try await wait(for: "restored sidechain mapping on cancellation", in: playback) { readsSavedMapping() }
         try check(playback.pause(), "Pause the sidechain plot")
         try await wait(for: "cleared sidechain readings", in: playback) {
-            !playback.status.playing && playback.sidechainReading(route) == nil
+            !playback.status.playing && playback.sidechainReading(route, source: source) == nil
         }
         try check(playback.toggle(), "Resume catalog playback")
     }
