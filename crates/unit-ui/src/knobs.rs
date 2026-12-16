@@ -23,10 +23,76 @@ const TOOLTIP_COLUMN_GAP: f32 = 8.0;
 const DIAGRAM_SIZE: Vec2 = Vec2::new(10.0, 6.0);
 
 #[derive(Clone, Copy)]
-struct ParameterScale {
-    position: fn(f32) -> f32,
-    value: fn(f32) -> f32,
-    step: fn(f32, f32) -> f32,
+enum ParameterScale {
+    Custom {
+        position: fn(f32) -> f32,
+        value: fn(f32) -> f32,
+        step: fn(f32, f32) -> f32,
+    },
+    Frequency(FrequencyScale),
+}
+
+#[derive(Clone, Copy)]
+struct FrequencyScale {
+    lower: f32,
+    upper: f32,
+    normalized: bool,
+}
+
+impl FrequencyScale {
+    fn hertz(self, value: f32) -> f32 {
+        if self.normalized {
+            self.lower + value * (self.upper - self.lower)
+        } else {
+            value
+        }
+    }
+
+    fn parameter_value(self, hertz: f32) -> f32 {
+        if self.normalized {
+            (hertz - self.lower) / (self.upper - self.lower)
+        } else {
+            hertz
+        }
+    }
+
+    fn format(self, value: f32) -> String {
+        let hertz = self.hertz(value);
+        if self.lower < 20.0 {
+            format!("{hertz:.2} Hz")
+        } else {
+            format_frequency(hertz)
+        }
+    }
+}
+
+impl ParameterScale {
+    fn position(self, value: f32) -> f32 {
+        match self {
+            Self::Custom { position, .. } => position(value),
+            Self::Frequency(scale) => {
+                (scale.hertz(value) / scale.lower).ln() / (scale.upper / scale.lower).ln()
+            }
+        }
+    }
+
+    fn value(self, position: f32) -> f32 {
+        match self {
+            Self::Custom { value, .. } => value(position),
+            Self::Frequency(scale) => {
+                scale.parameter_value(scale.lower * (scale.upper / scale.lower).powf(position))
+            }
+        }
+    }
+
+    fn step(self, value: f32, direction: f32) -> f32 {
+        match self {
+            Self::Custom { step, .. } => step(value, direction),
+            Self::Frequency(scale) => {
+                scale.parameter_value(scale.hertz(value) * 2_f32.powf(direction / 24.0))
+            }
+        }
+    }
 }
 
 const DEFAULT_FINE_DRAG_SENSITIVITY: f32 = 0.1;
@@ -90,6 +156,34 @@ impl KnobSpec {
         }
     }
 
+    /// The standard logarithmic frequency control for a parameter stored in hertz.
+    pub fn frequency(name: &'static str, range: RangeInclusive<f32>, reset: f32) -> Self {
+        let lower = *range.start();
+        let upper = *range.end();
+        let mut spec = Self::new(name, range, reset, 1.0);
+        spec.scale = Some(ParameterScale::Frequency(FrequencyScale {
+            lower,
+            upper,
+            normalized: false,
+        }));
+        spec
+    }
+
+    /// The same frequency control for a parameter stored as a linear 0–1 fraction.
+    pub fn normalized_frequency(
+        name: &'static str,
+        range: RangeInclusive<f32>,
+        reset: f32,
+    ) -> Self {
+        let mut spec = Self::new(name, 0.0..=1.0, reset, 1.0);
+        spec.scale = Some(ParameterScale::Frequency(FrequencyScale {
+            lower: *range.start(),
+            upper: *range.end(),
+            normalized: true,
+        }));
+        spec
+    }
+
     /// Scale the face, diagrams and labels while keeping the shared input behavior.
     pub fn display_scale(mut self, scale: f32) -> Self {
         assert!(scale.is_finite() && scale > 0.0);
@@ -109,7 +203,7 @@ impl KnobSpec {
         value: fn(f32) -> f32,
         step: fn(f32, f32) -> f32,
     ) -> Self {
-        self.scale = Some(ParameterScale {
+        self.scale = Some(ParameterScale::Custom {
             position,
             value,
             step,
@@ -213,7 +307,7 @@ impl KnobSpec {
                 .clamp(0.0, 1.0);
         }
         if let Some(scale) = self.scale {
-            return (scale.position)(value).clamp(0.0, 1.0);
+            return scale.position(value).clamp(0.0, 1.0);
         }
         if self.cyclic {
             return ((value - self.min) / self.period()).rem_euclid(1.0);
@@ -235,7 +329,9 @@ impl KnobSpec {
                 .clamp(self.min, self.max);
         }
         if let Some(scale) = self.scale {
-            return (scale.value)(normalized.clamp(0.0, 1.0)).clamp(self.min, self.max);
+            return scale
+                .value(normalized.clamp(0.0, 1.0))
+                .clamp(self.min, self.max);
         }
         if self.cyclic {
             let step = self.discrete_step.unwrap();
@@ -261,7 +357,7 @@ impl KnobSpec {
         }
         self.scale.map_or_else(
             || (value / self.keyboard_step + change).round() * self.keyboard_step,
-            |scale| (scale.step)(value, change * self.keyboard_step),
+            |scale| scale.step(value, change * self.keyboard_step),
         )
     }
     fn period(self) -> f32 {
@@ -716,7 +812,12 @@ fn base_knob(
     value_text: Option<&str>,
     edit_range: Option<RangeInclusive<f32>>,
 ) -> Response {
-    let natural_size = if spec.diagram.is_some()
+    let frequency = match spec.scale {
+        Some(ParameterScale::Frequency(scale)) => Some(scale),
+        _ => None,
+    };
+    let natural_size = if frequency.is_some()
+        || spec.diagram.is_some()
         || spec.value_label.is_some()
         || spec.endpoint_labels.is_some()
         || spec.mode_labels().is_some()
@@ -775,6 +876,12 @@ fn base_knob(
             .as_ref()
             .map_or(value, |range| value.clamp(*range.start(), *range.end()))
     };
+    let edit_positions = edit_range.as_ref().map(|range| {
+        [
+            spec.normalized(*range.start()),
+            spec.normalized(*range.end()),
+        ]
+    });
     if !marker_press && ui.is_enabled() && ui.input(|input| input.focused) {
         if response.clicked()
             || response.drag_started()
@@ -803,17 +910,18 @@ fn base_knob(
                 let next = spec.drag_position(
                     current + (delta.x - delta.y) * fine * spec.drag_factor() / 150.0,
                 );
-                let next = edit_range.as_ref().map_or(next, |range| {
-                    next.clamp(
-                        spec.normalized(*range.start()),
-                        spec.normalized(*range.end()),
-                    )
-                });
+                let next = edit_positions.map_or(next, |[min, max]| next.clamp(min, max));
                 // Keep fractional movement between frames so stepped knobs respond to slow drags.
                 data.insert_temp(drag_id, next);
                 next
             });
-            *value = limit(spec.value(normalized));
+            // Return the exact cutoff at the clamp. Log scale round trips can
+            // otherwise land a few millihertz before the selected boundary.
+            *value = match edit_range.as_ref().zip(edit_positions) {
+                Some((range, [min, _])) if normalized == min => *range.start(),
+                Some((range, [_, max])) if normalized == max => *range.end(),
+                _ => limit(spec.value(normalized)),
+            };
         }
         if ui.memory(|memory| memory.has_focus(response.id)) {
             ui.memory_mut(|memory| {
@@ -997,21 +1105,39 @@ fn base_knob(
                     mark(spec.normalized(spec.reset), false);
                 }
             }
-            if let Some(format) = spec.value_label {
+            if let Some(label) = spec
+                .value_label
+                .map(|format| format(*value))
+                .or_else(|| frequency.map(|scale| scale.format(*value)))
+            {
                 painter.text(
                     center - Vec2::new(0.0, OUTER_RADIUS + 2.0),
                     egui::Align2::CENTER_BOTTOM,
-                    format(*value),
+                    label,
                     crate::fonts::numeric(9.0),
                     theme::palette(ui.ctx()).text,
                 );
             }
-            if let Some(labels) = spec.endpoint_labels {
-                for (value, label) in [(spec.min, labels[0]), (spec.max, labels[1])] {
+            let labels = spec
+                .endpoint_labels
+                .map(|labels| labels.map(std::borrow::Cow::Borrowed))
+                .or_else(|| {
+                    frequency.map(|scale| {
+                        [scale.lower, scale.upper].map(|hertz| {
+                            std::borrow::Cow::Owned(if hertz >= 1000.0 {
+                                format!("{}k", hertz / 1000.0)
+                            } else {
+                                hertz.to_string()
+                            })
+                        })
+                    })
+                });
+            if let Some(labels) = labels {
+                for (value, label) in [spec.min, spec.max].into_iter().zip(labels) {
                     painter.text(
                         point(spec.normalized(value), OUTER_RADIUS + 4.0),
                         egui::Align2::CENTER_TOP,
-                        label,
+                        label.as_ref(),
                         crate::fonts::numeric(9.0),
                         theme::palette(ui.ctx()).text,
                     );
@@ -1093,7 +1219,9 @@ fn base_knob(
             );
         }
     }
-    let tooltip_value = value_text.map_or_else(|| (spec.format)(*value), str::to_owned);
+    let tooltip_value = value_text.map(str::to_owned).unwrap_or_else(|| {
+        frequency.map_or_else(|| (spec.format)(*value), |scale| scale.format(*value))
+    });
     let tooltip_ui = |ui: &mut Ui| {
         let [name, value] = [
             format!("{}:", tooltip_name.unwrap_or(spec.name)),
@@ -1128,6 +1256,46 @@ fn base_knob(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catalog_frequency_knobs_share_the_log_scale_and_keyboard_step() {
+        use daw_unit_core::ModulationParameter as P;
+        let presets = [
+            P::Frequency,
+            P::EqBandFrequency,
+            P::EqLowFrequency,
+            P::EqHighFrequency,
+            P::ColorFrequency,
+            P::StereoSpreadLowerFrequency,
+            P::StereoSpreadUpperFrequency,
+            P::OttLowFrequency,
+            P::OttHighFrequency,
+            P::PlateHighPass,
+            P::PlateLowPass,
+            P::AmbientTone,
+            P::ChorusRate,
+            P::LfoRate,
+        ];
+        let mut specs: Vec<_> = presets
+            .into_iter()
+            .map(crate::parameter_knobs::destination)
+            .collect();
+        specs.extend(
+            (0..daw_unit_core::HARMONIC_FREQUENCY_RANGES.len())
+                .map(crate::parameter_knobs::harmonic_frequency),
+        );
+        for spec in specs {
+            let Some(ParameterScale::Frequency(curve)) = spec.scale else {
+                panic!("{} must use the shared frequency scale", spec.name);
+            };
+            let midpoint = (curve.lower * curve.upper).sqrt();
+            assert!((spec.normalized(curve.parameter_value(midpoint)) - 0.5).abs() < 0.000_001);
+            let next = spec.keyboard_value(curve.parameter_value(midpoint), 1.0);
+            assert!((curve.hertz(next) / midpoint - 2_f32.powf(1.0 / 24.0)).abs() < 0.000_001);
+            assert!((curve.hertz(spec.value(0.0)) / curve.lower - 1.0).abs() < 0.000_001);
+            assert!((curve.hertz(spec.value(1.0)) / curve.upper - 1.0).abs() < 0.000_001);
+        }
+    }
 
     fn frame(
         ctx: &egui::Context,

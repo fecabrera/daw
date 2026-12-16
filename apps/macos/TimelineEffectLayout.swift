@@ -89,9 +89,10 @@ struct TimelineEffectLayout {
         }
         let lo = endpoint(spec.range.lowerBound)
         let hi = endpoint(spec.range.upperBound)
-        if spec.scale == .frequency { return .audioFrequency }
+        if spec.scale == .frequency {
+            return spec.range.lowerBound < 20 ? .decimal("Hz", digits: 2, min: lo, max: hi) : .frequency(lo, hi)
+        }
         switch (type, field) {
-        case ("daw.harmonic-lift", "frequency_hz"): return .frequency(nil, nil)
         case ("daw.harmonic-lift", "gain_db"): return .decimal("dB", digits: 1, min: "0", max: "+24")
         case ("daw.harmonic-lift", "input_db"): return .decimal("dB", digits: 1, min: "−60", max: "+12")
         case ("daw.ambient-reverb", "tone"): return .ambientTone
@@ -148,23 +149,29 @@ struct TimelineEffectLayout {
 
     func bandWidth(index: Int) -> CGFloat { bandFields(index: index).count == 2 ? 157 : Self.stripWidth }
 
-    func knob(_ field: String, band: Int?) -> TimelineEffectKnobSpec? {
+    func knob(_ field: String, band: Int?, values: [String: TimelineEffectValue] = [:]) -> TimelineEffectKnobSpec? {
         typealias Spec = TimelineEffectKnobSpec
         let gain = Spec(-1000...12, reset: 0, center: 0, scale: .gain)
         let percent = Spec(0...1, reset: 0)
         let frequency = Spec.frequency()
+        func crossover(_ spec: Spec, before upper: String? = nil, after lower: String? = nil) -> Spec {
+            let current = values[field]?.number ?? spec.reset
+            let minimum = lower.flatMap { values[$0]?.number }.map { min(current, $0 + 1) } ?? spec.range.lowerBound
+            let maximum = upper.flatMap { values[$0]?.number }.map { max(current, $0 - 1) } ?? spec.range.upperBound
+            return spec.limited(to: max(spec.range.lowerBound, minimum)...min(spec.range.upperBound, maximum))
+        }
         switch (type, field) {
         case (_, "level_db"), (_, "volume_db"), (_, "output_gain_db"), (_, "input_gain_db"): return gain
         case ("daw.harmonic-lift", "frequency_hz"):
             let bands = [20.0...250, 250...500, 500...2000, 2000...4000, 4000...6000, 6000...12000]
             let defaults = [135.0, 375, 1250, 3000, 5000, 9000]
             guard let band, bands.indices.contains(band) else { return nil }
-            return .init(bands[band], reset: defaults[band])
+            return .frequency(bands[band], reset: defaults[band])
         case ("daw.eq3", "frequency_hz"): return .frequency(reset: band == 0 ? 250 : 2500)
-        case ("daw.stereo-spread", "lower_frequency_hz"): return .frequency(reset: 20)
-        case ("daw.stereo-spread", "upper_frequency_hz"): return .frequency(reset: 20_000)
+        case ("daw.stereo-spread", "lower_frequency_hz"): return crossover(.frequency(reset: 20), before: "upper_frequency_hz")
+        case ("daw.stereo-spread", "upper_frequency_hz"): return crossover(.frequency(reset: 20_000), after: "lower_frequency_hz")
         case (_, "frequency_hz"), (_, "lower_frequency_hz"), (_, "upper_frequency_hz"): return frequency
-        case (_, "color_frequency_hz"): return .init(250...2000, reset: 750, scale: .logarithmic)
+        case (_, "color_frequency_hz"): return .frequency(250...2000, reset: 750)
         case (_, "q"): return .init(0.1...10, reset: 0.707, scale: .logarithmic)
         case ("daw.harmonic-lift", "gain_db"): return .init(0...24)
         case (_, "gain_db"): return .init(-24...24, center: 0)
@@ -175,8 +182,8 @@ struct TimelineEffectLayout {
         case (_, "limit_db"): return .init(-24...0)
         case ("daw.chorus", "delay_ms"): return .init(5...30, reset: 15)
         case ("daw.chorus", "feedback"): return .init(-0.8...0.8, center: 0)
-        case ("daw.chorus", "rate_hz"): return .init(0.05...10, reset: 0.8, scale: .logarithmic)
-        case (_, "rate_hz"): return .init(0.01...20, reset: 2, scale: .logarithmic)
+        case ("daw.chorus", "rate_hz"): return .frequency(0.05...10, reset: 0.8)
+        case (_, "rate_hz"): return .frequency(0.01...20, reset: 2)
         case ("daw.chorus", "stereo_phase_degrees"): return .init(-180...180, reset: 90, center: 0)
         case (_, "direction_degrees"), (_, "stereo_phase_degrees"), (_, "sync_phase_degrees"): return .init(-180...180, center: 0)
         case (_, "voices"): return .init(1...4, reset: 2, step: 1)
@@ -189,8 +196,8 @@ struct TimelineEffectLayout {
         case (_, "release_ms"): return .init(10...2000, reset: 100, scale: .logarithmic)
         case (_, "knee_db"): return .init(0...24, reset: 6)
         case (_, "lookahead_ms"): return .init(0...10, reset: 1)
-        case (_, "low_frequency_hz"): return .init(20...2000, reset: 250, scale: .logarithmic)
-        case (_, "high_frequency_hz"): return .init(200...20_000, reset: 2500, scale: .logarithmic)
+        case ("daw.ott", "low_frequency_hz"): return crossover(.frequency(20...2000, reset: 250), before: "high_frequency_hz")
+        case ("daw.ott", "high_frequency_hz"): return crossover(.frequency(200...20_000, reset: 2500), after: "low_frequency_hz")
         case (_, "strength_octaves"): return .init(0...6, reset: 1)
         case ("daw.saturator", "drive_db"): return .init(-36...36, center: 0)
         case ("daw.plate-reverb", "drive_db"): return .init(0...12, reset: 2.4)
@@ -205,8 +212,8 @@ struct TimelineEffectLayout {
         case (_, "decay_seconds"): return .init(0.3...15, reset: 3, scale: .logarithmic)
         case ("daw.shimmer-reverb", "predelay_ms"): return .init(0...1000)
         case (_, "predelay_ms"): return .init(0...300)
-        case (_, "highpass_hz"): return .init(20...1000, reset: 20, scale: .logarithmic)
-        case (_, "lowpass_hz"): return .init(500...15_000, reset: 15_000, scale: .logarithmic)
+        case (_, "highpass_hz"): return .frequency(20...1000, reset: 20)
+        case (_, "lowpass_hz"): return .frequency(500...15_000, reset: 15_000)
         case ("daw.shimmer-reverb", "size"): return .init(0...1, reset: 0.75)
         case ("daw.shimmer-reverb", "rate"): return .init(0...1, reset: 0.390625)
         case ("daw.shimmer-reverb", "depth"): return .init(0...1, reset: 0.429688)
@@ -214,7 +221,7 @@ struct TimelineEffectLayout {
         case (_, "dry_wet"), (_, "width"): return .init(0...1, reset: 1)
         case ("daw.exciter", "gain"): return .init(-1...1, center: 0)
         case (_, "gain"): return .init(0...1, reset: 0.2)
-        case ("daw.ambient-reverb", "tone"): return .init(0...1, reset: 0.5, scale: .ambientTone)
+        case ("daw.ambient-reverb", "tone"): return .ambientFrequency()
         case ("daw.drive", "tone"), ("daw.drive-v2", "tone"): return .init(0...1, reset: 0.5, center: 0.5)
         case ("daw.ambient-reverb", "bloom"): return .init(0...1, reset: 0.5)
         case ("daw.ambient-reverb", "motion"): return .init(0...1, reset: 0.4975)

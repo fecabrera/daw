@@ -19,16 +19,9 @@ fn spread_intensity(name: &'static str) -> KnobSpec {
         .format(percentage)
         .endpoint_labels("−100", "+100")
 }
-fn frequency(name: &'static str, reset: f32) -> KnobSpec {
-    KnobSpec::new(name, 20.0..=20_000.0, reset, 1.0)
-        .scale(
-            |v| (v / 20.0).log10() / 3.0,
-            |p| 20.0 * 1000_f32.powf(p),
-            |v, d| v * 2_f32.powf(d / 24.0),
-        )
-        .value_label(knobs::format_frequency)
-        .format(knobs::format_frequency)
-        .endpoint_labels("20", "20k")
+/// Full-range frequency control shared by effects, instruments, and sidechains.
+pub fn frequency(name: &'static str, reset: f32) -> KnobSpec {
+    KnobSpec::frequency(name, 20.0..=20_000.0, reset)
 }
 fn eq_gain() -> KnobSpec {
     KnobSpec::new("EQ gain", -24.0..=24.0, 0.0, 0.1)
@@ -71,26 +64,7 @@ fn ott_frequency(low: bool) -> KnobSpec {
     } else {
         ("Mid/High crossover", 200.0, 20_000.0, 2500.0)
     };
-    KnobSpec::new(name, min..=max, reset, 1.0)
-        .scale(
-            if low {
-                |v| (v / 20.0).log10() / 2.0
-            } else {
-                |v| (v / 200.0).log10() / 2.0
-            },
-            if low {
-                |p| 20.0 * 100_f32.powf(p)
-            } else {
-                |p| 200.0 * 100_f32.powf(p)
-            },
-            |v, d| v * 2_f32.powf(d / 24.0),
-        )
-        .value_label(knobs::format_frequency)
-        .format(knobs::format_frequency)
-        .endpoint_labels(
-            if low { "20" } else { "200" },
-            if low { "2k" } else { "20k" },
-        )
+    KnobSpec::frequency(name, min..=max, reset)
 }
 pub fn destination(parameter: Parameter) -> KnobSpec {
     match parameter {
@@ -133,24 +107,8 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             )
             .value_label(|v| format!("{v:.2} s"))
             .format(|v| format!("{v:.2} s")),
-        Parameter::PlateHighPass => KnobSpec::new("High-pass", 20.0..=1000.0, 20.0, 1.0 / 24.0)
-            .scale(
-                |v| (v / 20.0).ln() / (50.0_f32).ln(),
-                |p| 20.0 * (50.0_f32).powf(p),
-                |v, d| v * 2.0_f32.powf(d),
-            )
-            .value_label(knobs::format_frequency)
-            .format(knobs::format_frequency)
-            .endpoint_labels("20", "1k"),
-        Parameter::PlateLowPass => KnobSpec::new("Low-pass", 500.0..=15000.0, 15000.0, 1.0 / 24.0)
-            .scale(
-                |v| (v / 500.0).ln() / (30.0_f32).ln(),
-                |p| 500.0 * (30.0_f32).powf(p),
-                |v, d| v * 2.0_f32.powf(d),
-            )
-            .value_label(knobs::format_frequency)
-            .format(knobs::format_frequency)
-            .endpoint_labels("500", "15k"),
+        Parameter::PlateHighPass => KnobSpec::frequency("High-pass", 20.0..=1000.0, 20.0),
+        Parameter::PlateLowPass => KnobSpec::frequency("Low-pass", 500.0..=15_000.0, 15_000.0),
         Parameter::PlateDrive => KnobSpec::new("Drive", 0.0..=12.0, 2.4, 0.12)
             .value_label(|v| format!("{:.0}%", v / 12.0 * 100.0))
             .format(|v| format!("{:.0}%", v / 12.0 * 100.0))
@@ -170,15 +128,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .value_label(|v| format!("{:.0}%", v * 100.0))
             .format(|v| format!("{:.0}%", v * 100.0)),
         // Keep the persisted Tone value normalized while presenting its cutoff in Hz.
-        Parameter::AmbientTone => KnobSpec::new("Frequency", 0.0..=1.0, 0.5, 1.0)
-            .scale(
-                |v| ((20.0 + 100.0 * v) / 20.0).ln() / 6.0_f32.ln(),
-                |p| (20.0 * 6.0_f32.powf(p) - 20.0) / 100.0,
-                |v, d| ((20.0 + 100.0 * v) * 2.0_f32.powf(d / 24.0) - 20.0) / 100.0,
-            )
-            .value_label(|v| knobs::format_frequency(20.0 + 100.0 * v))
-            .format(|v| knobs::format_frequency(20.0 + 100.0 * v))
-            .endpoint_labels("20", "120"),
+        Parameter::AmbientTone => KnobSpec::normalized_frequency("Frequency", 20.0..=120.0, 0.5),
         Parameter::AmbientMotion => KnobSpec::new("Modulation", 0.0..=1.0, 0.4975, 0.01)
             .value_label(|v| format!("{:.0}%", v * 100.0))
             .format(|v| format!("{:.0}%", v * 100.0)),
@@ -188,15 +138,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             .value_label(|v| format!("{:.0}%", v * 100.0))
             .format(|v| format!("{:.0}%", v * 100.0))
             .endpoint_labels("−80", "+80"),
-        Parameter::ChorusRate => KnobSpec::new("Rate", 0.05..=10.0, 0.8, 1.0 / 24.0)
-            .scale(
-                |v| (v / 0.05).ln() / (200.0_f32).ln(),
-                |p| 0.05 * 200.0_f32.powf(p),
-                |v, d| v * 2.0_f32.powf(d),
-            )
-            .value_label(|v| format!("{v:.2} Hz"))
-            .format(|v| format!("{v:.2} Hz"))
-            .endpoint_labels("0.05", "10"),
+        Parameter::ChorusRate => KnobSpec::frequency("Rate", 0.05..=10.0, 0.8),
         Parameter::ChorusPhase => KnobSpec::new("Stereo phase", -180.0..=180.0, 90.0, 1.0)
             .centered(0.0)
             .value_label(|v| format!("{v:.0}°"))
@@ -378,15 +320,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
             crate::lfo_controls::phase_spec(parameter.label())
         }
         Parameter::LfoDepth => percent("LFO depth", 1.0),
-        Parameter::LfoRate => KnobSpec::new("LFO rate", 0.01..=20.0, 2.0, 0.01)
-            .scale(
-                |v| (v / 0.01).ln() / 2000_f32.ln(),
-                |p| 0.01 * 2000_f32.powf(p),
-                |v, d| v * 2_f32.powf(d / 24.0),
-            )
-            .value_label(|v| format!("{v:.2} Hz"))
-            .format(|v| format!("{v:.2} Hz"))
-            .endpoint_labels("0.01", "20"),
+        Parameter::LfoRate => KnobSpec::frequency("LFO rate", 0.01..=20.0, 2.0),
         Parameter::Pitch => knobs::pitch_spec(),
         Parameter::Amplitude => percent("Level", 1.0),
         Parameter::OscillatorCents => knobs::cents_spec(),
@@ -417,15 +351,7 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
         Parameter::EqBandQ | Parameter::EqLowQ | Parameter::EqHighQ => {
             destination(Parameter::Resonance).named(parameter.label())
         }
-        Parameter::ColorFrequency => KnobSpec::new("Color frequency", 250.0..=2000.0, 750.0, 1.0)
-            .scale(
-                |v| (v / 250.0).log2() / 3.0,
-                |p| 250.0 * 8_f32.powf(p),
-                |v, d| v * 2_f32.powf(d / 24.0),
-            )
-            .value_label(knobs::format_frequency)
-            .format(knobs::format_frequency)
-            .endpoint_labels("250", "2k"),
+        Parameter::ColorFrequency => KnobSpec::frequency("Color frequency", 250.0..=2000.0, 750.0),
         Parameter::Resonance => KnobSpec::new(
             "Resonance",
             0.1..=10.0,
@@ -903,14 +829,11 @@ pub fn amount(parameter: Parameter) -> KnobSpec {
 /// Fixed harmonic branch roles share their physical ranges across hosts.
 pub fn harmonic_frequency(index: usize) -> KnobSpec {
     let [min, max] = daw_unit_core::HARMONIC_FREQUENCY_RANGES[index];
-    KnobSpec::new(
+    KnobSpec::frequency(
         "Frequency",
         min..=max,
         daw_unit_core::HARMONIC_FREQUENCY_DEFAULTS[index],
-        1.0,
     )
-    .value_label(knobs::format_frequency)
-    .format(knobs::format_frequency)
 }
 pub fn harmonic_gain() -> KnobSpec {
     KnobSpec::new("Gain", 0.0..=24.0, 0.0, 0.1)

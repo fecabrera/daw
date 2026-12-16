@@ -228,9 +228,7 @@ fn filter_frequency(
     reset: f32,
     limits: std::ops::RangeInclusive<f32>,
 ) -> egui::Response {
-    let spec = daw_unit_ui::parameter_knobs::destination(ModulationParameter::EqBandFrequency)
-        .named(name)
-        .reset_to(reset);
+    let spec = daw_unit_ui::parameter_knobs::frequency(name, reset);
     ui.add_enabled_ui(limits.start() < limits.end(), |ui| {
         knobs::row(ui, value, knobs::CHOICE_SIZE, |ui, value| {
             ui.add(Knob::new(value, spec).limited_to(limits))

@@ -40,6 +40,7 @@ compile() {
 compile_project_smoke() {
     compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
         "$source_dir/TimelineCatalogData.swift" "$source_dir/TimelineTrackKnob.swift" "$source_dir/TimelineEffectNumber.swift" \
+        "$source_dir/TimelineEffectLayout.swift" \
         "$source_dir/TimelineEffectBandDrag.swift" "$source_dir/TimelineEffectPlotDrag.swift" \
         "$source_dir/TimelinePattern.swift" "$source_dir/TimelineZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
         "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimelineTimingReadout.swift" \

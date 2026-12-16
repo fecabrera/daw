@@ -1481,7 +1481,7 @@ private extension TimelineInstrumentView {
                         lfoNoteRate(owner, path: base + ["note_rate"], values: values)
                     } else {
                         numeric("Rate", owner: owner, path: base + ["rate_hz"], values: values, range: 0.01...20,
-                                reset: 2, readout: .decimal("Hz", digits: 2, min: "0.01", max: "20"), scale: .logarithmic)
+                                reset: 2, readout: .decimal("Hz", digits: 2, min: "0.01", max: "20"), scale: .frequency)
                     }
                 }
             }

@@ -30,6 +30,7 @@ struct ProjectSmoke {
         checkBeatStepHandoff()
         checkLowerPaneFocus()
         checkControlDetents()
+        checkCatalogFrequencyKnobs()
         checkTimingReadoutMotion()
         checkTempoDragMotion()
         let returns = TimelineReturnBankLayout(rowCount: 5, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
@@ -767,6 +768,48 @@ struct ProjectSmoke {
         precondition(abs(lowPass.adjusting(1000, by: -1) - 1000 * exp2(-1.0 / 24)) < 0.000_001)
         precondition(highPass.value(at: 1) == 237.9 && highPass.adjusting(237, by: 1) == 237.9)
         precondition(lowPass.value(at: 0) == 237.9 && lowPass.adjusting(238, by: -1) == 237.9)
+    }
+
+    private static func checkCatalogFrequencyKnobs() {
+        let fields: [(String, String, ClosedRange<Double>)] = [
+            ("daw.filter", "frequency_hz", 20...20_000), ("daw.auto-filter", "frequency_hz", 20...20_000),
+            ("daw.eq3", "frequency_hz", 20...20_000), ("daw.multiband-eq", "frequency_hz", 20...20_000),
+            ("daw.exciter", "frequency_hz", 20...20_000),
+            ("daw.drive", "color_frequency_hz", 250...2000), ("daw.drive-v2", "color_frequency_hz", 250...2000),
+            ("daw.stereo-spread", "lower_frequency_hz", 20...20_000),
+            ("daw.stereo-spread", "upper_frequency_hz", 20...20_000),
+            ("daw.ott", "low_frequency_hz", 20...2000), ("daw.ott", "high_frequency_hz", 200...20_000),
+            ("daw.plate-reverb", "highpass_hz", 20...1000), ("daw.plate-reverb", "lowpass_hz", 500...15_000),
+            ("daw.ambient-reverb", "lowpass_hz", 500...15_000),
+            ("daw.auto-filter", "rate_hz", 0.01...20), ("daw.chorus", "rate_hz", 0.05...10)
+        ]
+        let factor = exp2(1.0 / 24)
+        func check(_ spec: TimelineEffectKnobSpec?, range: ClosedRange<Double>) {
+            guard let spec else { preconditionFailure("Missing catalog frequency knob") }
+            precondition(spec.isFrequency && spec.range == range)
+            let midpoint = sqrt(range.lowerBound * range.upperBound)
+            precondition(abs(spec.position(midpoint) - 0.5) < 0.000_001)
+            precondition(abs(spec.adjusting(midpoint, by: 1) / midpoint - factor) < 0.000_001)
+        }
+        for (type, field, range) in fields {
+            check(TimelineEffectLayout(type: type).knob(field, band: nil), range: range)
+        }
+        for (band, range) in [20.0...250, 250...500, 500...2000, 2000...4000, 4000...6000, 6000...12_000].enumerated() {
+            check(TimelineEffectLayout(type: "daw.harmonic-lift").knob("frequency_hz", band: band), range: range)
+        }
+        let tone = TimelineEffectLayout(type: "daw.ambient-reverb").knob("tone", band: nil)
+        precondition(tone?.isFrequency == true && tone?.range == 0...1)
+        precondition(abs((tone?.adjusting(0.5, by: 1) ?? 0) - (70 * factor - 20) / 100) < 0.000_001)
+        for (type, lowField, highField) in [("daw.ott", "low_frequency_hz", "high_frequency_hz"),
+                                           ("daw.stereo-spread", "lower_frequency_hz", "upper_frequency_hz")] {
+            let layout = TimelineEffectLayout(type: type)
+            let values: [String: TimelineEffectValue] = [lowField: .number(530), highField: .number(670)]
+            let low = layout.knob(lowField, band: nil, values: values)
+            let high = layout.knob(highField, band: nil, values: values)
+            precondition(low?.value(at: 1) == 669 && high?.value(at: 0) == 531)
+            precondition(low?.range == layout.knob(lowField, band: nil)?.range &&
+                         high?.range == layout.knob(highField, band: nil)?.range)
+        }
     }
 
     static func checkPlotDrags() {

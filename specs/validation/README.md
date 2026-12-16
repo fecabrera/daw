@@ -16,6 +16,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
+| Frequency controls | [Catalog frequency knobs](#catalog-frequency-knobs) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
@@ -33,6 +34,24 @@ The signed Native Preview passed the project and playback smoke checks.
 Formatting, strict workspace Clippy, and the debug and release workspace tests
 passed. Both workspace runs used the documented native Audio Unit registration
 exclusion.
+
+## Catalog frequency knobs
+
+The egui test checks each frequency preset's logarithmic midpoint, endpoint
+values, and octave step. It includes the six Harmonic Lift ranges and the
+normalized Ambient Reverb control. Native Preview checks the catalog ranges,
+the same step ratio, and the edit limits for paired cutoffs.
+
+The [before-and-after gallery](../../docs/development/repository-instructions/frequency-knobs.md#before-and-after)
+compares 30 cases in both desktop apps. Captures use the same saved setting
+for each control and show the production widget design. Keyboard stepping is
+verified separately by the automated checks.
+
+The signed Native Preview and its project smoke check passed. The playback
+smoke check passed on a retry after a timeout waiting for oscillator modulation.
+Formatting, strict workspace Clippy, and the debug and release workspace tests
+passed after the sidechain drag reached its exact cutoff limit. Both workspace
+runs used the documented native Audio Unit registration exclusion.
 
 ## Native instrument and hosted modulation display
 

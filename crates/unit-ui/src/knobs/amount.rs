@@ -55,13 +55,13 @@ impl AmountScale {
     fn native_position(self, value: f32) -> f32 {
         self.native_scale.map_or_else(
             || (value - self.native_min) / (self.native_max - self.native_min),
-            |scale| (scale.position)(value),
+            |scale| scale.position(value),
         )
     }
     fn native_value(self, position: f32) -> f32 {
         self.native_scale.map_or_else(
             || self.native_min + position * (self.native_max - self.native_min),
-            |scale| (scale.value)(position),
+            |scale| scale.value(position),
         )
     }
     fn to_native(self, magnitude: f32) -> f32 {
@@ -137,7 +137,7 @@ impl AmountScale {
                     .round()
                     * self.native_keyboard_step
             },
-            |s| (s.step)(native, direction * delta),
+            |s| s.step(native, direction * delta),
         );
         let amount = self.amount_from_native(next);
         if matches!(self.mapping, AmountMapping::Octaves) {

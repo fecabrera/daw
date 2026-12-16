@@ -690,10 +690,10 @@ private struct TimelineEffectControls: View {
                                 let reset = defaultSplits.indices.contains(index)
                                     ? defaultSplits[index].object?["upper_hz"]?.number : nil
                                 TimelineEffectNumber(name: "Crossover \(index + 1)–\(index + 2)", value: value,
-                                                     spec: .init(minimum...maximum, reset: reset ?? sqrt(minimum * maximum),
-                                                                 scale: .logarithmic),
+                                                     spec: .frequency(reset: reset ?? sqrt(minimum * maximum),
+                                                                      editRange: minimum...maximum),
                                                      accent: accent, railColor: railColor, knobSize: TimelineKnobFace.compactSize,
-                                                     readout: .frequency("20", "20k"),
+                                                     readout: .audioFrequency,
                                                      liveEdit: knobEdit("upper_hz", band: index, bandId: id).map(TimelineEffectValue.number)) { newValue in
                                     edit(.init(operation: .parameter, id: effect.id, band: index, bandId: id,
                                                field: "upper_hz", value: .number(newValue)))
@@ -1367,7 +1367,7 @@ private struct TimelineEffectControls: View {
                 let exciterFrequency = type == "daw.exciter" && field == "frequency_hz"
                 let shape = values["shape"]?.choice
                 let reset = exciterFrequency ? (shape == "low_shelf" ? 250.0 : 2500.0) : factoryValue?.number
-                let spec = layout.knob(field, band: band)?.withReset(reset)
+                let spec = layout.knob(field, band: band, values: values)?.withReset(reset)
                 TimelineEffectNumber(name: name, value: number, spec: spec,
                                      accent: accent, railColor: railColor,
                                      knobSize: variableBands && band != nil && type != "daw.exciter"

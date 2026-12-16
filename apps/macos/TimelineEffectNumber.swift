@@ -22,12 +22,33 @@ struct TimelineEffectKnobSpec {
         self.step = step
     }
 
-    static func frequency(reset: Double = 1000, editRange: ClosedRange<Double>? = nil) -> Self {
-        .init(20...20_000, reset: reset, scale: .frequency, editRange: editRange)
+    static func frequency(_ range: ClosedRange<Double> = 20...20_000, reset: Double = 1000,
+                          editRange: ClosedRange<Double>? = nil) -> Self {
+        .init(range, reset: reset, scale: .frequency, editRange: editRange)
+    }
+
+    static func ambientFrequency(reset: Double = 0.5) -> Self {
+        .init(0...1, reset: reset, scale: .ambientTone)
+    }
+
+    var isFrequency: Bool { scale == .frequency || scale == .ambientTone }
+
+    private var hertzRange: ClosedRange<Double> { scale == .ambientTone ? 20...120 : range }
+
+    private func hertz(_ value: Double) -> Double {
+        scale == .ambientTone ? hertzRange.lowerBound + value * (hertzRange.upperBound - hertzRange.lowerBound) : value
+    }
+
+    private func frequencyParameter(_ hertz: Double) -> Double {
+        scale == .ambientTone ? (hertz - hertzRange.lowerBound) / (hertzRange.upperBound - hertzRange.lowerBound) : hertz
     }
 
     func withReset(_ value: Double?) -> Self {
         .init(range, reset: value ?? reset, center: center, scale: scale, step: step, editRange: editRange)
+    }
+
+    func limited(to editRange: ClosedRange<Double>) -> Self {
+        .init(range, reset: reset, center: center, scale: scale, step: step, editRange: editRange)
     }
 
     func constrained(_ value: Double) -> Double {
@@ -36,7 +57,7 @@ struct TimelineEffectKnobSpec {
 
     func adjusting(_ value: Double, by direction: Double) -> Double {
         // The shared frequency knob takes 24 steps per octave in egui.
-        if scale == .frequency { return constrained(value * exp2(direction / 24)) }
+        if isFrequency { return constrained(frequencyParameter(hertz(value) * exp2(direction / 24))) }
         if let step { return constrained(value + direction * step) }
         return self.value(at: position(value) + direction * 0.01)
     }
@@ -52,8 +73,9 @@ struct TimelineEffectKnobSpec {
             return 0.5 + (bounded < 0 ? -0.5 : 0.5) * (0.5 - gain.position(-abs(bounded))) / span
         case .modulationQ:
             return 0.5 + (bounded < 0 ? -0.5 : 0.5) * log1p(abs(bounded) / 0.1) / log1p(range.upperBound / 0.1)
-        case .ambientTone: return log(1 + 5 * bounded) / log(6)
-        case .logarithmic, .frequency: return log(bounded / range.lowerBound) / log(range.upperBound / range.lowerBound)
+        case .logarithmic, .frequency, .ambientTone:
+            let bounds = hertzRange
+            return log(hertz(bounded) / bounds.lowerBound) / log(bounds.upperBound / bounds.lowerBound)
         case .linear: return (bounded - range.lowerBound) / (range.upperBound - range.lowerBound)
         }
     }
@@ -67,8 +89,8 @@ struct TimelineEffectKnobSpec {
             gainModulationValue(at: position)
         case .modulationQ:
             (position < 0.5 ? -0.1 : 0.1) * expm1(abs(2 * position - 1) * log1p(range.upperBound / 0.1))
-        case .ambientTone: (pow(6, position) - 1) / 5
-        case .logarithmic, .frequency: range.lowerBound * pow(range.upperBound / range.lowerBound, position)
+        case .logarithmic, .frequency, .ambientTone:
+            frequencyParameter(hertzRange.lowerBound * pow(hertzRange.upperBound / hertzRange.lowerBound, position))
         case .linear: range.lowerBound + position * (range.upperBound - range.lowerBound)
         }
         let snapped = step.map { (value / $0).rounded() * $0 } ?? value
@@ -498,9 +520,9 @@ struct TimelineEffectNumber: View {
                 return next
             }))
             .onTapGesture(count: 2) { if enabled { commit(spec.reset) } }
-            .focusable(spec.scale == .frequency && enabled)
+            .focusable(spec.isFrequency && enabled)
             .onKeyPress(keys: [.upArrow, .rightArrow, .downArrow, .leftArrow], phases: [.down, .repeat]) { press in
-                guard spec.scale == .frequency, enabled, !focused else { return .ignored }
+                guard spec.isFrequency, enabled, !focused else { return .ignored }
                 let direction: Double = press.key == .upArrow || press.key == .rightArrow ? 1 : -1
                 commit(spec.adjusting(value, by: direction))
                 return .handled
