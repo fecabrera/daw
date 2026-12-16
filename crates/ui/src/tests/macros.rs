@@ -160,7 +160,7 @@ fn macro_panel_uses_one_knob_per_strip_plus_power_add_and_shared_route_controls(
             unit.response.rect.height(),
             panels::unit_height(false) - 2.0 * panels::UNIT_VERTICAL_MARGIN
         );
-        let knob_count = shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Circle(c) if (c.radius - 9.0).abs() < 0.01 && c.center.y < unit.header.rect.bottom() + 60.0)).count();
+        let knob_count = shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::Circle(c) if (c.radius - 10.0).abs() < 0.01 && c.center.y < unit.header.rect.bottom() + 60.0)).count();
         assert_eq!(knob_count, 2);
         let first_knob = Pos2::new(
             unit.header.rect.right() + 1.0 + midi_editor::UNIT_STRIP_WIDTH * 0.5,

@@ -323,14 +323,14 @@ fn track_headers_keep_compact_knobs_and_height_without_numeric_fields() {
                     } else {
                         Pos2::new(header.right() - 47.0, header.center().y)
                     };
-                    let radius = (knobs::SIZE / 2.0 - 5.0) * knobs::HEADER_SIZE / knobs::SIZE;
+                    let radius = 10.0 * knobs::HEADER_SIZE / knobs::SIZE;
                     assert!(shapes.iter().any(|shape| matches!(&shape.shape,
                         egui::Shape::Circle(c) if c.center.distance(center) < 1.0 && (c.radius - radius).abs() < 0.01)),
                         "small knob at {center:?}: {:?}", shapes.iter().filter_map(|s| match &s.shape {
                             egui::Shape::Circle(c) if header.contains(c.center) => Some((c.center, c.radius)), _ => None
                         }).collect::<Vec<_>>());
                     assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
-                        egui::Shape::Circle(c) if c.center.distance(center) < 1.0 && (c.radius - 9.0).abs() < 0.01)));
+                        egui::Shape::Circle(c) if c.center.distance(center) < 1.0 && (c.radius - 10.0).abs() < 0.01)));
                 }
                 if !has_pan {
                     let name = shapes

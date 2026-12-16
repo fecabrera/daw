@@ -20,6 +20,21 @@ Horizontal separators below the ruler and between rows span the gap.
 In the SwiftUI preview, extend each lane's row shading and selection highlight
 through the gap.
 
+## Shared knob face
+
+Use the Native Preview knob face in the shared egui knob painter for Timeline,
+Mixer, instrument, and unit controls. At the standard 28-point size, use a
+10-point face radius and a 13-point outer rail radius. Scale those radii with
+the control size. Keep the outline, pointer, and reference ticks one point
+wide. Use the input surface color for the rail and the selected accent for the
+value arc. Tint the face and outline with low-opacity primary text color.
+Keep the compact Timeline face at 22 points within its 28-point slot.
+
+Gain fills from the minimum. Pan shows the distance and direction from center.
+Keep each parameter's reference marks, labels, and modulation indicators.
+Shape and mode selectors use a neutral rail and highlight the selected diagram
+or label.
+
 ## SwiftUI Timeline Preview appearance
 
 Expose System, Dark, and Light in the native Settings window. Store the

@@ -2837,8 +2837,9 @@ fn auto_filter_note_rate_is_bounded_ordered_and_labeled_and_resets_to_a_quarter_
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::LineSegment { points, .. }
-                    if points.iter().all(|point| rect.contains(*point))
-                        && (points[0].distance(points[1]) - 5.0).abs() < 0.01 =>
+                    if points
+                        .iter()
+                        .all(|point| point.distance(rect.center()) < 7.0) =>
                 {
                     Some((points[1] - rect.center()).normalized())
                 }
@@ -3025,7 +3026,7 @@ fn auto_filter_diagrams_and_bounded_mode_selector_match_their_controls() {
                 .iter()
                 .filter_map(|s| match &s.shape {
                     egui::Shape::Path(path)
-                        if path.stroke.width == 2.0
+                        if path.stroke.width == 3.0
                             && path.points.iter().all(|point| mode.contains(*point)) =>
                     {
                         Some(path)
@@ -3036,7 +3037,7 @@ fn auto_filter_diagrams_and_bounded_mode_selector_match_their_controls() {
             assert_eq!(arcs.len(), 1);
             assert_eq!(
                 arcs[0].stroke.color,
-                egui::epaint::ColorMode::Solid(theme::palette(&ctx).border)
+                egui::epaint::ColorMode::Solid(theme::palette(&ctx).input)
             );
             let center = mode.center();
             // The neutral arc spans only the two upper choices, rather than a full circle.
@@ -3404,7 +3405,7 @@ fn compressor_peak_rms_paint_uses_the_shared_neutral_arc_and_choice_labels() {
             assert_eq!(arcs.len(), 1);
             assert_eq!(
                 arcs[0].stroke.color,
-                egui::epaint::ColorMode::Solid(theme::palette(&ctx).border)
+                egui::epaint::ColorMode::Solid(theme::palette(&ctx).input)
             );
             assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::LineSegment {points,..} if points.iter().all(|point| rect.contains(*point)) && points[0].distance(points[1]) <= 3.1)));
         }
