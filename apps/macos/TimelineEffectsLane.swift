@@ -474,6 +474,9 @@ struct TimelineEffectsLane: View {
 
     @ViewBuilder private func catalogMenu(before: UUID?) -> some View {
         ForEach(catalog) { folder in
+            if folder.name == "VST3", folder.id != catalog.first?.id {
+                Divider()
+            }
             Menu(folder.name) {
                 ForEach(folder.entries) { entry in
                     Button(entry.name) { add(entry.id, before) }

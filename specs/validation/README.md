@@ -144,6 +144,14 @@ Cargo formatting, strict Clippy, and the debug and release workspace suites
 passed. Both workspace suites used the documented native Audio Unit
 registration exclusion.
 
+## Native Effects Lane menu divider
+
+Before-and-after popup captures used the same folder list in a temporary
+SwiftUI window. The native Add Effect menu showed one divider between
+Analysis and VST3. VST3 and CLAP stayed in the same group. The egui Add
+menu already inserts a divider before its external plug-in folders.
+The signed Native Preview passed the project and playback smoke checks.
+
 ## Native instrument and hosted modulation display
 
 Compared the instrument control readings, hosted parameter readings, and
