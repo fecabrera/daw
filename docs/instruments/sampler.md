@@ -8,7 +8,7 @@ Sampler plays a selected audio region for each MIDI note. It is a source compone
 
 1. In Instrument, select a regular layer and add Sampler from Sources in the component catalog. This replaces its existing source. A layer can contain Sampler, Oscillator, or Granulizer. Adding Oscillator to an existing Oscillator adds another strip.
 2. Drop one WAV, MP3, AAC-LC, or Opus file onto a regular MIDI or beat-subtrack layer to add or replace its source with Sampler. Dropping directly onto an existing Sampler or Granulizer loads its sample and retains that unit’s controls and connections. You can also select **Choose Sample** in the empty preview or **Choose sample…** in the header menu. Supported formats and limits match [clip import](../views/timeline.md#supported-imports).
-3. To use a Timeline audio clip, drag it over the Instrument view button, then drop it onto a Sampler or Granulizer. This also works inside a beat subtrack. The Timeline clip stays in place. Its visible trim, repeats, and stretch are retained; track gain, pan, and effects are not captured.
+3. In either app, drag a Timeline audio clip over the Instrument view button, then drop it onto a Sampler or Granulizer. This also works inside a beat subtrack. The Timeline clip stays in place. The sample uses the clip's visible trim, repeat timing, and stretch.
 4. Play MIDI notes to audition the sample.
 
 ### Edit the sample region

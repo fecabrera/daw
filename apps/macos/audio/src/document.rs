@@ -56,7 +56,9 @@ pub(super) enum Request {
     LayerSample {
         track: Id,
         layer: Id,
-        path: PathBuf,
+        path: Option<PathBuf>,
+        clip: Option<Id>,
+        #[serde(default)]
         replace_source: bool,
     },
 }
@@ -357,13 +359,7 @@ impl Jobs {
                     let cancelled = || cancel.load(super::Ordering::Acquire);
                     let next = match (clip, path) {
                         (Some(id), None) => {
-                            let source = live
-                                .project
-                                .tracks
-                                .iter()
-                                .flat_map(|track| &track.clips)
-                                .find(|clip| clip.id == id)
-                                .ok_or("The source clip is unavailable.")?;
+                            let source = sample_source(&live.project, id)?;
                             live.with_beat_sampler_clip(subtrack, source, &cancelled)
                                 .map_err(message)?
                         }
@@ -390,22 +386,34 @@ impl Jobs {
                 track,
                 layer,
                 path,
+                clip,
                 replace_source,
             } => {
                 let before = Box::new(playback.session.project.clone());
                 let cancel = shared.cancelled.clone();
                 Box::new(move || {
                     let cancelled = || cancel.load(super::Ordering::Acquire);
-                    let data = daw_media::decode_audio_cached(
-                        &path,
-                        live.project.sample_rate_hz,
-                        &cancelled,
-                    )
-                    .map_err(message)?;
-                    let next = if replace_source {
-                        live.with_layer_sampler_decoded(track, layer, &path, data, &cancelled)
-                    } else {
-                        live.with_sampler_decoded(track, layer, &path, data, &cancelled)
+                    let next = match (clip, path) {
+                        (Some(id), None) if !replace_source => {
+                            let source = sample_source(&live.project, id)?;
+                            live.with_sampler_clip_cancellable(track, layer, source, &cancelled)
+                        }
+                        (None, Some(path)) => {
+                            let data = daw_media::decode_audio_cached(
+                                &path,
+                                live.project.sample_rate_hz,
+                                &cancelled,
+                            )
+                            .map_err(message)?;
+                            if replace_source {
+                                live.with_layer_sampler_decoded(
+                                    track, layer, &path, data, &cancelled,
+                                )
+                            } else {
+                                live.with_sampler_decoded(track, layer, &path, data, &cancelled)
+                            }
+                        }
+                        _ => return Err("Choose one audio file or clip.".into()),
                     }
                     .map_err(message)?;
                     let peaks = waveforms::snapshot(&next, &cancelled);
@@ -746,6 +754,15 @@ fn notice(summary: &str, warnings: &[String]) -> String {
         .filter(|value| !value.is_empty())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn sample_source(project: &Project, id: Id) -> Result<&daw_core::Clip, String> {
+    project
+        .tracks
+        .iter()
+        .flat_map(|track| &track.clips)
+        .find(|clip| clip.id == id)
+        .ok_or_else(|| "The source clip is unavailable.".into())
 }
 
 fn message(error: impl std::fmt::Display) -> String {

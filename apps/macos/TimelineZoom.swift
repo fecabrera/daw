@@ -426,6 +426,7 @@ struct TimelineZoomInput: NSViewRepresentable {
     var modifierKeysChanged: ((NSEvent.ModifierFlags) -> Void)? = nil
     var primaryClick: (CGPoint) -> Void = { _ in }
     var primaryRelease: () -> Void = {}
+    var primaryDrag: (CGPoint, Bool) -> Bool = { _, _ in false }
     var secondaryClick: (CGPoint) -> Void = { _ in }
     var contextClick: (CGPoint) -> Bool = { _ in false }
     var cancelGesture: () -> Bool = { false }
@@ -441,6 +442,7 @@ struct TimelineZoomInput: NSViewRepresentable {
         view.modifierKeysChanged = modifierKeysChanged
         view.primaryClick = primaryClick
         view.primaryRelease = primaryRelease
+        view.primaryDrag = primaryDrag
         view.secondaryClick = secondaryClick
         view.contextClick = contextClick
         view.cancelGesture = cancelGesture
@@ -458,6 +460,7 @@ struct TimelineZoomInput: NSViewRepresentable {
         var modifierKeysChanged: ((NSEvent.ModifierFlags) -> Void)?
         var primaryClick: ((CGPoint) -> Void)?
         var primaryRelease: (() -> Void)?
+        var primaryDrag: ((CGPoint, Bool) -> Bool)?
         var contextClick: ((CGPoint) -> Bool)?
         var secondaryClick: ((CGPoint) -> Void)?
         var cancelGesture: (() -> Bool)?
@@ -510,6 +513,9 @@ struct TimelineZoomInput: NSViewRepresentable {
                 }
                 if event.type == .leftMouseDown || event.type == .leftMouseDragged || event.type == .leftMouseUp {
                     if event.type == .leftMouseDown && self.visibleRect.contains(point) { self.primaryClick?(point) }
+                    if event.type != .leftMouseDown, self.primaryDrag?(point, event.type == .leftMouseUp) == true {
+                        return nil
+                    }
                     if event.type == .leftMouseUp { self.primaryRelease?() }
                     self.pointerModifiers?(modifiers)
                     return event

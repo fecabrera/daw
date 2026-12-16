@@ -8,6 +8,9 @@ struct TimelineWorkflowScenario: Equatable {
     let workspace: Workspace
     let catalog: TimelineCatalogKind
     var unitCase: UnitCase? = nil
+    var samplerClipAction: SamplerClipAction? = nil
+
+    enum SamplerClipAction: Equatable { case begin(UUID), hover, release }
 
     struct UnitCase: Decodable, Equatable {
         enum Page: String, Decodable { case effects, layer, lfos, envelopes, main }
@@ -39,6 +42,8 @@ struct TimelineWorkflowEvidence: View {
     @State private var fixtureID = "demo"
     @State private var scenario: TimelineWorkflowScenario?
     @State private var display = TimelineDisplaySnapshot()
+    @State private var samplerDropReply: TimelineDocumentReply?
+    @State private var samplerDropError: String?
     private let theme = TimelineTheme.graphite
     private let accent = TimelineAccent.lime.color
 
@@ -51,7 +56,16 @@ struct TimelineWorkflowEvidence: View {
                              inputDevice: nil, midiConnected: false, recordingChanged: { _ in },
                              exportSelectionChanged: { _ in }, displaySnapshot: display,
                              recoveredProject: { _, _ in }, separationAvailable: false, separateClip: { _ in },
-                             loadBeatSample: { _, _, _ in }, loadLayerSample: { _, _, _, _ in })
+                             loadBeatSample: { _, _, _ in }, loadLayerSample: { track, layer, _, clip, _ in
+                                 Task {
+                                     do {
+                                         samplerDropReply = try await playback.document(.init(operation: .layerSample,
+                                                                                                clip: clip, track: track, layer: layer))
+                                     } catch {
+                                         samplerDropError = error.localizedDescription
+                                     }
+                                 }
+                             })
                     .id(fixtureID)
             } else {
                 ProgressView()
@@ -104,12 +118,79 @@ struct TimelineWorkflowEvidence: View {
             }
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
+            try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
             try await captureUnits(window, output: output, recovery: recovery)
             NSApp.terminate(nil)
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureSamplerDrop(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        // Set up this project before attaching a TimelineView, which polls edit replies.
+        let playback = try TimelinePlayback(manifest: manifest, accessURL: nil,
+                                            recoveryRoot: recovery.appending(path: "sampler-clip-drop"))
+        _ = try await playback.loadDocument()
+        try await addTrack("midi", using: playback)
+        let project = try await playback.loadDocument()
+        guard let clip = project.tracks.first?.clips.first,
+              let track = project.tracks.first(where: { $0.kind == "midi" }),
+              let layer = track.instrument?.layers?.first,
+              playback.changeTiming(.catalogUnits(.init(kind: .components, entries: ["daw.sampler"],
+                                                        track: track.id, owner: layer.id))) else {
+            throw TimelineAudioPreferences.Error(message: "Could not install the Sampler clip-drop fixture.")
+        }
+        let installDeadline = ContinuousClock.now + .seconds(10)
+        var installed: TimelineProject?
+        while ContinuousClock.now < installDeadline {
+            if let reply = await playback.takeTimingEdit() {
+                if let error = reply.error { throw TimelineAudioPreferences.Error(message: error) }
+                installed = reply.project
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard let installed else {
+            throw TimelineAudioPreferences.Error(message: "Timed out installing the Sampler clip-drop fixture.")
+        }
+        self.project = installed
+        self.playback = playback
+        fixtureID = "sampler-clip-drop"
+        scenario = .init(workspace: .timeline, catalog: .effects)
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("before", window: window, output: output)
+        scenario?.samplerClipAction = .begin(clip.id)
+        try await Task.sleep(for: .milliseconds(250))
+        scenario?.samplerClipAction = .hover
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("hover", window: window, output: output)
+        scenario?.samplerClipAction = .release
+        let dropDeadline = ContinuousClock.now + .seconds(10)
+        while samplerDropReply == nil, ContinuousClock.now < dropDeadline {
+            if let samplerDropError { throw TimelineAudioPreferences.Error(message: samplerDropError) }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard let updated = samplerDropReply?.project,
+              updated.tracks.first?.clips == project.tracks.first?.clips,
+              let sampler = updated.tracks.first(where: { $0.id == track.id })?.instrument?.layers?.first?.state["sampler"]?.object,
+              sampler["input"]?.object?["asset_id"]?.choice.flatMap(UUID.init(uuidString:)) == clip.assetId else {
+            throw TimelineAudioPreferences.Error(message: "The clip drop did not assign the Sampler source.")
+        }
+        self.project = updated
+        fixtureID = "sampler-clip-dropped"
+        scenario = .init(workspace: .instrument, catalog: .components,
+                         unitCase: .init(image: "sampler-clip-after.png", track: track.id, page: .layer, layer: layer.id))
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("after", window: window, output: output)
+    }
+
+    @MainActor
+    private func saveSamplerDrop(_ state: String, window: NSWindow, output: URL) throws {
+        let name = "sampler-clip-\(state).png"
+        try save(window, to: output.appending(path: name))
+        print("SCREENSHOT \(name)")
     }
 
     private struct UnitFixture: Decodable {

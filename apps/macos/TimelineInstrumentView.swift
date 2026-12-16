@@ -191,6 +191,8 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
     var loadModulation: (TimelineInstrumentEdit.Component, UUID) async -> TimelineModulation? = { _, _ in nil }
     var audioDrop: (UUID, URL, Bool) -> Void = { _, _, _ in }
     var audioDropEnabled = false
+    var sampleClipTarget: UUID?
+    var reportSampleDropFrame: (UUID, CGRect) -> Void = { _, _ in }
     var canTransferComponents: (TimelineInstrumentEdit.ComponentDrop) -> Bool = { _ in false }
     var effectDropTabs: TimelineInstrumentEffectTabs?
     var effectDropLayer: UUID?
@@ -746,6 +748,18 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
             column(granular ? "Out" : "Sample") { gain(owner, ["sampler", "gain_db"], values) }
         }
         .modifier(TimelineSampleFileDrop(enabled: audioDropEnabled, tint: accent) { audioDrop(owner, $0, false) })
+        .overlay {
+            if sampleClipTarget == owner {
+                RoundedRectangle(cornerRadius: Shell.cornerRadius)
+                    .strokeBorder(accent, lineWidth: 1.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+        .onGeometryChange(for: TimelineLayerStripDropArea.self, of: TimelineLayerStripDropArea.init) { area in
+            reportSampleDropFrame(owner, area.visible.offsetBy(dx: area.frame.minX, dy: area.frame.minY))
+        }
+        .onDisappear { reportSampleDropFrame(owner, .null) }
     }
 
     private func sampleMenu(_ label: String, owner: UUID, hasInput: Bool) -> some View {

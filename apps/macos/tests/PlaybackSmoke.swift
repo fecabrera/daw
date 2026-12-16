@@ -50,6 +50,7 @@ struct PlaybackSmoke {
         let project = try await TimelineProject.load(manifest)
         try await checkAudioDefaults(manifest)
         try await checkFinderDrop(manifest)
+        try await checkLayerSampleClip(manifest)
         try await checkRecording()
         try await checkCrashRecovery()
         try await checkLiveNotePitch()
@@ -2704,6 +2705,66 @@ struct PlaybackSmoke {
         let duplicate = await playback.takeWaveforms()
         try check(duplicate.isEmpty, "Publish source previews once")
         try check(Data(contentsOf: openedManifest) == fixture, "Preparing previews preserves the opened project")
+    }
+
+    private static func checkLayerSampleClip(_ manifest: URL) async throws {
+        let folder = recoveryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var document = try JSONSerialization.jsonObject(with: Data(contentsOf: manifest)) as! [String: Any]
+        var tracks = document["tracks"] as! [[String: Any]]
+        var clips = tracks[0]["clips"] as! [[String: Any]]
+        clips[0]["source_offset_frame"] = 480
+        clips[0]["length_frames"] = 6_000
+        clips[0]["repeat"] = ["length_frames": 2_400, "phase_frame": 300]
+        clips[0]["stretch"] = ["source_frames": 1, "output_frames": 2]
+        tracks[0]["clips"] = clips
+        document["tracks"] = tracks
+        var assets = document["assets"] as! [[String: Any]]
+        for index in assets.indices {
+            var source = assets[index]["source"] as! [String: Any]
+            if source["path_kind"] as? String == "relative", let path = source["path"] as? String {
+                source["path"] = manifest.deletingLastPathComponent().appending(path: path).standardizedFileURL.path
+                source["path_kind"] = "absolute"
+                assets[index]["source"] = source
+            }
+        }
+        document["assets"] = assets
+        let fixture = folder.appending(path: "project.json")
+        try JSONSerialization.data(withJSONObject: document).write(to: fixture)
+
+        let playback = try playbackFixture(manifest: fixture, accessURL: folder)
+        let original = try await playback.loadDocument()
+        guard let clip = original.tracks.first?.clips.first else { throw Failure(message: "Missing sample source clip") }
+        try check(playback.editTracks(.init(operation: .add, kind: "midi")), "Queue the Sampler track")
+        var trackReply: TimelinePlayback.TrackMoveReply?
+        try await wait(for: "Sampler track", in: playback) {
+            trackReply = playback.takeTrackMove()
+            return trackReply != nil
+        }
+        guard let track = trackReply?.selection?.first?.track else { throw Failure(message: "Missing Sampler track") }
+        try check(playback.changeTiming(.catalogUnits(.init(kind: .components, entries: ["daw.sampler"], track: track))),
+                  "Install Sampler")
+        var unitReply: TimelinePlayback.TimingReply?
+        try await wait(for: "Sampler installation", in: playback) {
+            unitReply = await playback.takeTimingEdit()
+            return unitReply != nil
+        }
+        guard let layer = unitReply?.project?.tracks.first(where: { $0.id == track })?.instrument?.layers?.first else {
+            throw Failure(message: "Missing Sampler layer")
+        }
+        let reply = try await playback.document(.init(operation: .layerSample, clip: clip.id, track: track, layer: layer.id))
+        guard let updated = reply.project, let sampler = updated.tracks.first(where: { $0.id == track })?
+            .instrument?.layers?.first?.state["sampler"]?.object, let input = sampler["input"]?.object else {
+            throw Failure(message: "Missing assigned Sampler input")
+        }
+        try check(input["asset_id"]?.choice.flatMap(UUID.init(uuidString:)) == clip.assetId
+            && input["source_offset_frame"]?.number == 480 && input["length_frames"]?.number == 6_000
+            && input["repeat"]?.object?["length_frames"]?.number == 2_400 && input["repeat"]?.object?["phase_frame"]?.number == 300
+            && input["stretch"]?.object?["source_frames"]?.number == 1 && input["stretch"]?.object?["output_frames"]?.number == 2,
+                  "Native clip assignment preserves trim, repeats, and stretch")
+        try check(sampler["start_frame"]?.number == 0 && sampler["end_frame"]?.number == 6_000
+            && updated.tracks.first?.clips == original.tracks.first?.clips && updated.assets.count == original.assets.count,
+                  "Sampler selects the full visible clip and preserves the arrangement and source set")
     }
 
     private static func writeMonoSource(_ url: URL) throws {

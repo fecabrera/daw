@@ -196,14 +196,14 @@ struct TimelineApp: App {
                                              else { url.stopAccessingSecurityScopedResource() }
                                          }
                                      }
-                                 }, loadLayerSample: { track, layer, url, replace in
+                                 }, loadLayerSample: { track, layer, url, clip, replace in
                                      Task {
                                          guard !fileBusy, let playback = self.project?.playback else { return }
-                                         let scoped = url.startAccessingSecurityScopedResource()
-                                         let result = await perform(.init(operation: .layerSample, path: url.path, track: track,
+                                         let scoped = url?.startAccessingSecurityScopedResource() == true
+                                         let result = await perform(.init(operation: .layerSample, path: url?.path, clip: clip, track: track,
                                                                           layer: layer, replaceSource: replace),
                                                                     title: "Preparing sample…", exclusive: true)
-                                         if scoped {
+                                         if scoped, let url {
                                              if result { playback.retainAudioAccess(url) }
                                              else { url.stopAccessingSecurityScopedResource() }
                                          }

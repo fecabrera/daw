@@ -21,6 +21,32 @@ private final class TimelineBeatEditorDropGeometry {
     var rows: [UUID: CGRect] = [:]
 }
 
+@MainActor
+private final class TimelineInstrumentTabDropArea {
+    weak var view: NSView?
+
+    func containsPointer() -> Bool {
+        guard let view, let window = view.window else { return false }
+        return view.visibleRect.contains(view.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    }
+}
+
+private struct TimelineInstrumentTabDropProbe: NSViewRepresentable {
+    let area: TimelineInstrumentTabDropArea
+
+    func makeNSView(context: Context) -> NSView {
+        let view = Probe()
+        area.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) {}
+
+    private final class Probe: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
 struct TimelineView: View {
     private enum Workspace {
         case timeline, instrument, mixer
@@ -191,7 +217,7 @@ struct TimelineView: View {
     let separationAvailable: Bool
     let separateClip: (UUID) -> Void
     let loadBeatSample: (UUID, URL?, UUID?) -> Void
-    let loadLayerSample: (UUID, UUID, URL, Bool) -> Void
+    let loadLayerSample: (UUID, UUID, URL?, UUID?, Bool) -> Void
 
     @Environment(\.timelineFrameLayout) private var frameLayout
     @Environment(\.timelineThemePalette) private var palette
@@ -290,6 +316,10 @@ struct TimelineView: View {
     @State private var commandHeld = false
     @GestureState private var draggingClip = false
     @State private var clipDrag: ClipDrag?
+    @State private var samplerClipDrag: SamplerClipDrag?
+    @State private var instrumentTabDropArea = TimelineInstrumentTabDropArea()
+    @State private var samplerDropFrame = CGRect.null
+    @State private var clipDropRootFrame = CGRect.zero
     @State private var beatEditorDropGeometry = TimelineBeatEditorDropGeometry()
     @State private var beatEditorHeaderFocused = false
     @State private var beatEditorReordering = false
@@ -1047,8 +1077,12 @@ struct TimelineView: View {
                 guard let track else { return nil }
                 return await playback.instrumentModulation(component, owner: owner, track: track)
             }, audioDrop: { layer, url, replace in
-                if canEditTimeline, let track { loadLayerSample(track, layer, url, replace) }
-            }, audioDropEnabled: canEditTimeline, canTransferComponents: { drop in
+                if canEditTimeline, let track { loadLayerSample(track, layer, url, nil, replace) }
+            }, audioDropEnabled: canEditTimeline,
+               sampleClipTarget: samplerClipDrag.flatMap { samplerDropFrame.contains($0.point) ? $0.layer : nil },
+               reportSampleDropFrame: { layer, frame in
+                if samplerClipDrag?.layer == layer { samplerDropFrame = frame }
+            }, canTransferComponents: { drop in
                 guard canEditTracks, let track else { return false }
                 return playback.canTransferComponents(drop, track: track)
             }, effectDropTabs: instrumentEffectTabs,
@@ -1331,6 +1365,10 @@ struct TimelineView: View {
                 }
             }
         }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { clipDropRootFrame = $0 }
+        .background {
+            TimelineZoomInput(primaryClick: { _ in cancelSamplerClipDrag() }, primaryDrag: routeSamplerClipDrag) { _, _ in false }
+        }
         .onChange(of: keyboardFocus) { _, focus in
             if focus == .editor { clipKeyboardScope = .editor }
         }
@@ -1382,7 +1420,7 @@ struct TimelineView: View {
         .onChange(of: selectedTracks) { _, selection in
             if !selection.isEmpty { mixerMasterSelected = false }
             catalogComponentLayer = nil
-            instrumentPage = .all
+            instrumentPage = samplerClipDrag.map { .layer($0.layer) } ?? .all
 #if WORKFLOW_EVIDENCE
             if let unitCase = workflowScenario?.unitCase {
                 instrumentPage = unitCase.instrumentPage
@@ -1451,6 +1489,20 @@ struct TimelineView: View {
 #if WORKFLOW_EVIDENCE
         .onChange(of: workflowScenario, initial: true) { _, scenario in
             guard let scenario else { return }
+            if let action = scenario.samplerClipAction {
+                switch action {
+                case .begin(let clipID):
+                    if let clip = previewTracks.lazy.flatMap(\.clips).first(where: { $0.id == clipID }) {
+                        _ = beginSamplerClipDrag(clip, at: .zero)
+                    }
+                case .hover, .release:
+                    if !samplerDropFrame.isNull {
+                        let point = CGPoint(x: samplerDropFrame.midX, y: samplerDropFrame.midY)
+                        updateSamplerClipDrag(at: point, ended: action == .release)
+                    }
+                }
+                return
+            }
             switch scenario.workspace {
             case .timeline: switchWorkspace(.timeline)
             case .instrument: switchWorkspace(.instrument)
@@ -3273,7 +3325,7 @@ struct TimelineView: View {
             signaturePreview = nil
         } else if selectionDrag != nil {
             cancelSelectionDrag()
-        } else if clipDrag != nil {
+        } else if clipDrag != nil || samplerClipDrag != nil {
             cancelClipDrag()
         } else if trackDragSelection != nil {
             cancelTrackDrag()
@@ -4093,6 +4145,13 @@ struct TimelineView: View {
         var location: CGPoint
     }
 
+    private struct SamplerClipDrag {
+        let clip: UUID
+        let row: TimelineProject.Row.ID
+        let layer: UUID
+        var point: CGPoint
+    }
+
     private var laneTop: CGFloat {
         rulerHeight + 1 + (workspace != .instrument ? arrangementHeight : 0)
     }
@@ -4121,6 +4180,8 @@ struct TimelineView: View {
                     beginClipDrag(track: track, clip: clip, mode: mode, gesture: drag)
                 }
                 clipDrag?.location = drag.location
+                let point = CGPoint(x: timelineFrame.minX + drag.location.x, y: timelineFrame.minY + drag.location.y)
+                if openSamplerForClipDrag(at: point) { return }
                 beatSampleTarget = beatSampleDrop(at: drag.location)
                 updateClipPreview(free: shiftHeld, copy: optionHeld)
             }
@@ -4149,6 +4210,82 @@ struct TimelineView: View {
                     submitAudio(false)
                 }
             }
+    }
+
+    private func openSamplerForClipDrag(at point: CGPoint) -> Bool {
+        guard appearsActive, instrumentTabDropArea.containsPointer(),
+              let drag = clipDrag, case .move = drag.mode, drag.sources.count == 1,
+              let clip = drag.sources.first?.clip else { return false }
+        return beginSamplerClipDrag(clip, at: point)
+    }
+
+    private func beginSamplerClipDrag(_ clip: TimelineProject.Clip, at point: CGPoint) -> Bool {
+        guard workspace == .timeline, !documentExclusive,
+              catalogAssets.contains(where: { $0.id == clip.assetId && $0.catalogType == "Audio" }),
+              let (row, layer) = firstSamplerDropTarget() else { return false }
+        switchWorkspace(.instrument)
+        samplerClipDrag = .init(clip: clip.id, row: row, layer: layer, point: point)
+        samplerDropFrame = .null
+        selectedTracks = [row]
+        recordingTrack = row
+        if row.subtrack != nil { collapsedTracks.remove(row.track) }
+        instrumentPage = .layer(layer)
+        if appearsActive { NSCursor.operationNotAllowed.set() }
+        return true
+    }
+
+    private func firstSamplerDropTarget() -> (TimelineProject.Row.ID, UUID)? {
+        func samplerLayer(_ instrument: TimelineProject.Instrument?) -> UUID? {
+            instrument?.layers?.first { $0.state["sampler"]?.object != nil }?.id
+        }
+        for track in previewTracks {
+            if track.kind == "midi", let layer = samplerLayer(track.instrument) {
+                return (.init(track: track.id), layer)
+            }
+            for subtrack in track.beat?.subtracks ?? [] {
+                if let layer = samplerLayer(subtrack.instrument) {
+                    return (.init(track: track.id, subtrack: subtrack.id), layer)
+                }
+            }
+        }
+        return nil
+    }
+
+    // The Timeline gesture view is removed when Instrument opens. Finish the same
+    // mouse drag through the window monitor that remains attached to the workspace.
+    private func routeSamplerClipDrag(_ location: CGPoint, ended: Bool) -> Bool {
+        let point = CGPoint(x: clipDropRootFrame.minX + location.x, y: clipDropRootFrame.minY + location.y)
+        guard samplerClipDrag != nil else { return !ended && openSamplerForClipDrag(at: point) }
+        if appearsActive {
+            updateSamplerClipDrag(at: point, ended: ended)
+        } else {
+            cancelSamplerClipDrag()
+        }
+        return true
+    }
+
+    private func updateSamplerClipDrag(at point: CGPoint, ended: Bool) {
+        guard let drag = samplerClipDrag else { return }
+        guard workspace == .instrument, canEditTimeline, selectedTracks == [drag.row],
+              instrumentPage == .layer(drag.layer) else {
+            cancelSamplerClipDrag()
+            return
+        }
+        let overSampler = samplerDropFrame.contains(point)
+        if ended {
+            cancelSamplerClipDrag()
+            if overSampler { loadLayerSample(drag.row.subtrack ?? drag.row.track, drag.layer, nil, drag.clip, false) }
+        } else {
+            samplerClipDrag?.point = point
+            if appearsActive { (overSampler ? NSCursor.dragCopy : .operationNotAllowed).set() }
+        }
+    }
+
+    private func cancelSamplerClipDrag() {
+        guard samplerClipDrag != nil else { return }
+        if appearsActive { NSCursor.arrow.set() }
+        samplerClipDrag = nil
+        samplerDropFrame = .null
     }
 
     private func beatSampleDrop(at point: CGPoint) -> UUID? {
@@ -4802,6 +4939,7 @@ struct TimelineView: View {
     }
 
     private func cancelClipDrag() {
+        cancelSamplerClipDrag()
         if clipDrag != nil { cancelledClipDrag = true }
         clearClipPreview()
     }
@@ -5708,6 +5846,9 @@ struct TimelineView: View {
                 }
             }
             .modifier(GlassControlFace(active: active, position: position, neutralSelection: true))
+        }
+        .background {
+            if view == .instrument { TimelineInstrumentTabDropProbe(area: instrumentTabDropArea) }
         }
         .disabled(documentExclusive)
         .help("Show \(view.title)")

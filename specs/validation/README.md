@@ -175,6 +175,17 @@ plot and the two-oscillator layout fit in both apps.
 The full macOS workflow also passed formatting, strict Clippy, debug and
 release workspace tests, Audio Unit registration, CLI, and native playback.
 
+## Native Sampler clip drops
+
+The native screenshot workflow exercises the Instrument handoff and the
+Sampler drop target. The `sampler-clip-before.png`, `sampler-clip-hover.png`,
+and `sampler-clip-after.png` captures show the source clip, drop outline,
+and loaded waveform. The workflow verifies that the original arrangement
+clip remains in place. The native playback smoke fixture uses a 480-frame
+source offset, a 2,400-frame repeat with a 300-frame phase, and a 2× stretch
+to verify the saved sampler input through the document worker. The full macOS
+workflow passed, including native playback.
+
 ## Sampler preview and control alignment
 
 The 2× workflow captures compare the empty and loaded Sampler states in
