@@ -1095,7 +1095,7 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
     }
 
     private func addStrip(_ name: String, action: @escaping () -> Void) -> some View {
-        TimelineUnitAddButton(title: name, action: action).disabled(!acceptsEdits)
+        TimelineUnitAddStrip(title: name, action: action).disabled(!acceptsEdits)
     }
 
     private func numeric(_ name: String, owner: UUID, path: [String], values: StateValues,

@@ -41,13 +41,19 @@ struct TimelineEffectModulation: View {
     }
 
     var body: some View {
-        HStack(spacing: Self.gap) {
-            Rectangle().fill(border).frame(width: 2).padding(.horizontal, 4)
-            connections
-            TimelineUnitAddButton(title: "Add Modulation") { edit(.init(operation: .add)) }
-                .disabled(!acceptsEdits || model.destinations.isEmpty)
+        let routes = routes
+        HStack(spacing: 0) {
+            Rectangle().fill(border)
+                .frame(width: 2, height: TimelineUnitStyle.unitHeight)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            HStack(spacing: Self.gap) {
+                if !routes.isEmpty { connections(routes) }
+                TimelineUnitAddStrip(title: "Add Modulation") { edit(.init(operation: .add)) }
+                    .disabled(!acceptsEdits || model.destinations.isEmpty)
+            }
+            .padding(TimelineUnitStyle.inset)
         }
-        .padding(.vertical, 4)
         .controlSize(.small)
         .disabled(!editable)
         .task(id: LoadContext(revision: projectRevision, state: state)) {
@@ -55,8 +61,7 @@ struct TimelineEffectModulation: View {
         }
     }
 
-    private var connections: some View {
-        let routes = routes
+    private func connections(_ routes: [TimelineModulation.Route]) -> some View {
         let ids = routes.map(\.id)
         let layout = TimelineEffectStripDragLayout(widths: routes.map {
             Self.connectionWidth + ($0.sidechain == nil ? 0 : Self.gap + TimelineSidechainControls.width)

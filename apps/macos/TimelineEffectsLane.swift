@@ -632,7 +632,7 @@ private struct TimelineEffectControls: View {
     }
 
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: TimelineUnitStyle.stripGap) {
             if type == "daw.eq3" || type == "daw.multiband-eq" {
                 responsePlot(.equalizer, title: "Response", width: 266)
             }
@@ -651,7 +651,7 @@ private struct TimelineEffectControls: View {
             if type == "daw.loudness-meter" { loudnessStrips }
             bandBank
             if variableBands {
-                TimelineUnitAddButton(title: type == "daw.multiband-eq" ? "Add EQ Band" : "Add Band") {
+                TimelineUnitAddStrip(title: type == "daw.multiband-eq" ? "Add EQ Band" : "Add Band") {
                     edit(.init(operation: .addBand, id: effect.id))
                 }
                 .disabled(!acceptsEdits)
@@ -660,7 +660,7 @@ private struct TimelineEffectControls: View {
                 strip(title: column.title, columns: column.rows, in: state, width: column.width)
             }
         }
-        .padding(4)
+        .padding(TimelineUnitStyle.inset)
         .disabled(!editable)
         .onDisappear { responseLoader.stop() }
         .onChange(of: acceptsEdits) { _, active in
@@ -1621,7 +1621,7 @@ struct TimelineUnitMenu<Content: View>: View {
     }
 }
 
-struct TimelineUnitAddButton: View {
+struct TimelineUnitAddStrip: View {
     let title: String
     let action: () -> Void
 

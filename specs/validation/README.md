@@ -175,6 +175,18 @@ plot and the two-oscillator layout fit in both apps.
 The full macOS workflow also passed formatting, strict Clippy, debug and
 release workspace tests, Audio Unit registration, CLI, and native playback.
 
+## Native add strips
+
+The Native Preview workflow captures Add Band and Add Modulation in the
+Multiband EQ open-modulation case and Add Layer in the Macro Main case.
+At 2× scale, the Add Modulation center moved from 58 and 34 pixels from
+its adjacent dividers to 42 pixels from each divider. The three add glyphs
+match pixel for pixel in captures with the same enabled state. Add Layer
+keeps its before-capture geometry. The Compressor sidechain mapping capture
+shows the shared add strip after the populated modulation controls.
+The screenshot workflow and native project smoke checks passed.
+The full macOS workflow passed, including the native playback check.
+
 ## Native Effects Lane menu divider
 
 Before-and-after popup captures used the same folder list in a temporary
