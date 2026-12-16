@@ -33,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Clear the previous source's readings when a sidechain source changes.
+- In the egui app, arrow keys now double or halve filter and EQ Q in 24 steps.
 
 ## [0.1.5] - 2026-12-14
 

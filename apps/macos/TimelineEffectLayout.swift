@@ -170,7 +170,8 @@ struct TimelineEffectLayout {
         case ("daw.stereo-spread", "upper_frequency_hz"): return crossover(.frequency(reset: 20_000), after: "lower_frequency_hz")
         case (_, "frequency_hz"), (_, "lower_frequency_hz"), (_, "upper_frequency_hz"): return frequency
         case (_, "color_frequency_hz"): return .frequency(250...2000, reset: 750)
-        case (_, "q"): return .init(0.1...10, reset: 0.707, scale: .logarithmic)
+        case ("daw.auto-filter", "q"), ("daw.filter", "q"), ("daw.eq3", "q"),
+             ("daw.multiband-eq", "q"): return .resonance()
         case ("daw.harmonic-lift", "gain_db"): return .init(0...24)
         case (_, "gain_db"): return .init(-24...24, center: 0)
         case ("daw.harmonic-lift", "input_db"): return .init(-60...12)

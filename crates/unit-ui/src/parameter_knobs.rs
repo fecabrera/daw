@@ -334,24 +334,10 @@ pub fn destination(parameter: Parameter) -> KnobSpec {
         | Parameter::EqLowGain
         | Parameter::EqMidGain
         | Parameter::EqHighGain => eq_gain().named(parameter.label()),
-        Parameter::EqBandQ | Parameter::EqLowQ | Parameter::EqHighQ => {
-            destination(Parameter::Resonance).named(parameter.label())
+        Parameter::EqBandQ | Parameter::EqLowQ | Parameter::EqHighQ | Parameter::Resonance => {
+            KnobSpec::resonance(parameter.label())
         }
         Parameter::ColorFrequency => KnobSpec::frequency("Color frequency", 250.0..=2000.0, 750.0),
-        Parameter::Resonance => KnobSpec::new(
-            "Resonance",
-            0.1..=10.0,
-            std::f32::consts::FRAC_1_SQRT_2,
-            0.01,
-        )
-        .scale(
-            |v| (v / 0.1).log10() / 2.0,
-            |p| 0.1 * 100_f32.powf(p),
-            |v, d| v * 2_f32.powf(d / 24.0),
-        )
-        .value_label(|v| format!("Q {v:.2}"))
-        .format(|v| format!("Q {v:.2}"))
-        .endpoint_labels("0.1", "10"),
         Parameter::DryWet => percent("Dry/wet", 1.0).endpoint_labels("Dry", "Wet"),
         Parameter::DriveGain => KnobSpec::normalized_drive("Drive gain", 0.0..=36.0, 0.2, 0.36),
         Parameter::Tone => percent("Drive tone", 0.5)

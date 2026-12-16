@@ -9,7 +9,13 @@ struct TimelineEffectKnobSpec {
     let step: Double?
     private let editRange: ClosedRange<Double>
 
-    enum Scale { case linear, logarithmic, logarithmicFromZero, frequency, gain, ambientTone, modulationGain, modulationQ, drive }
+    enum Scale {
+        case linear, logarithmic, logarithmicFromZero, frequency, resonance, gain, ambientTone
+        case modulationGain, modulationQ, drive
+    }
+
+    private static let minimumQ = 0.1
+    private static let octaveSteps = 24.0
 
     init(_ range: ClosedRange<Double>, reset: Double = 0, center: Double? = nil,
          scale: Scale = .linear, step: Double? = nil, editRange: ClosedRange<Double>? = nil) {
@@ -31,6 +37,10 @@ struct TimelineEffectKnobSpec {
         .init(0...1, reset: reset, scale: .ambientTone)
     }
 
+    static func resonance(reset: Double = 1 / sqrt(2)) -> Self {
+        .init(minimumQ...10, reset: reset, scale: .resonance)
+    }
+
     /// A parameter stored in dB, with a keyboard step in dB.
     static func drive(_ db: ClosedRange<Double>, reset: Double = 0, step: Double) -> Self {
         .init(db, reset: reset, center: db.lowerBound < 0 ? 0 : nil, scale: .drive, step: step)
@@ -48,7 +58,7 @@ struct TimelineEffectKnobSpec {
     }
 
     var isFrequency: Bool { scale == .frequency || scale == .ambientTone }
-    var supportsArrowKeys: Bool { isFrequency || scale == .drive }
+    var supportsArrowKeys: Bool { isFrequency || scale == .resonance || scale == .modulationQ || scale == .drive }
     var hasSteppedDrag: Bool { step != nil && scale != .drive }
 
     private var hertzRange: ClosedRange<Double> { scale == .ambientTone ? 20...120 : range }
@@ -75,7 +85,13 @@ struct TimelineEffectKnobSpec {
 
     func adjusting(_ value: Double, by direction: Double) -> Double {
         // The shared frequency knob takes 24 steps per octave in egui.
-        if isFrequency { return constrained(frequencyParameter(hertz(value) * exp2(direction / 24))) }
+        if isFrequency { return constrained(frequencyParameter(hertz(value) * exp2(direction / Self.octaveSteps))) }
+        if scale == .resonance { return constrained(value * exp2(direction / Self.octaveSteps)) }
+        if scale == .modulationQ {
+            let sign = value < 0 ? -1.0 : 1.0
+            let native = (Self.minimumQ + abs(value)) * exp2(sign * direction / Self.octaveSteps)
+            return constrained(sign * (native - Self.minimumQ))
+        }
         if let step { return constrained(value + direction * step) }
         return self.value(at: position(value) + direction * 0.01)
     }
@@ -90,8 +106,9 @@ struct TimelineEffectKnobSpec {
             let span = 0.5 - gain.position(range.lowerBound)
             return 0.5 + (bounded < 0 ? -0.5 : 0.5) * (0.5 - gain.position(-abs(bounded))) / span
         case .modulationQ:
-            return 0.5 + (bounded < 0 ? -0.5 : 0.5) * log1p(abs(bounded) / 0.1) / log1p(range.upperBound / 0.1)
-        case .logarithmic, .frequency, .ambientTone:
+            return 0.5 + (bounded < 0 ? -0.5 : 0.5)
+                * log1p(abs(bounded) / Self.minimumQ) / log1p(range.upperBound / Self.minimumQ)
+        case .logarithmic, .resonance, .frequency, .ambientTone:
             let bounds = hertzRange
             return log(hertz(bounded) / bounds.lowerBound) / log(bounds.upperBound / bounds.lowerBound)
         case .drive where center != nil:
@@ -108,8 +125,9 @@ struct TimelineEffectKnobSpec {
         case .modulationGain:
             gainModulationValue(at: position)
         case .modulationQ:
-            (position < 0.5 ? -0.1 : 0.1) * expm1(abs(2 * position - 1) * log1p(range.upperBound / 0.1))
-        case .logarithmic, .frequency, .ambientTone:
+            (position < 0.5 ? -Self.minimumQ : Self.minimumQ)
+                * expm1(abs(2 * position - 1) * log1p(range.upperBound / Self.minimumQ))
+        case .logarithmic, .resonance, .frequency, .ambientTone:
             frequencyParameter(hertzRange.lowerBound * pow(hertzRange.upperBound / hertzRange.lowerBound, position))
         case .drive where center != nil:
             (2 * position - 1) * (position < 0.5 ? -range.lowerBound : range.upperBound)
@@ -343,6 +361,7 @@ struct TimelineModulationAmount: Equatable {
         let digits: ClosedRange<Int> = switch unit {
         case "%", "°", "bits": 0...0
         case "dB", "ms", "cents", ":1": 1...1
+        case "Q": 2...2
         default: 0...2
         }
         let text = (value * displayScale).formatted(decimal.sign(strategy: .always()).precision(.fractionLength(digits)))
@@ -528,15 +547,17 @@ struct TimelineEffectNumber: View {
     private func knob(_ spec: TimelineEffectKnobSpec) -> some View {
         let displayedValue = description(dragging ?? value)
         let arcStart = readout == .gain ? 0 : spec.center.map(spec.position) ?? 0
-        let referencePositions = readout?.referenceValues.map(spec.position) ?? []
+        let resetPosition = spec.position(spec.reset)
+        let primaryReference = spec.scale == .resonance ? resetPosition : 0.5
+        let referencePositions = spec.scale == .resonance ? [resetPosition] : readout?.referenceValues.map(spec.position) ?? []
         let ticks = referencePositions.isEmpty ? TimelineKnobFace.centerIndicator : referencePositions
         let indicators = endpoints == nil ? ticks : ticks + [0, 1]
-        let resetPosition = spec.position(spec.reset)
         let indicator = modulation()
         let liveValue = indicator?.live.map { "Modulated value \(description($0))" }
         return TimelineKnobFace(position: spec.position(dragging ?? value), zero: arcStart,
                                 accent: accent, railColor: railColor, size: knobSize,
-                                referencePositions: referencePositions, modulated: indicator != nil,
+                                referencePositions: referencePositions, primaryReference: primaryReference,
+                                modulated: indicator != nil,
                                 modulationRange: indicator?.range?.map(spec.position),
                                 modulationPositions: [indicator?.live, indicator?.high].compactMap { $0 }.map(spec.position))
             .contentShape(Rectangle())

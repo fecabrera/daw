@@ -18,6 +18,7 @@ documentation or validation record.
 
 Use the [shared drive presets](drive-knobs.md) for unipolar and bipolar
 drive controls in both apps.
+Use the [Auto-filter Q preset](q-knobs.md) for filter and EQ Q controls.
 
 ### Tooltips and dropdowns
 

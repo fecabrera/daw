@@ -133,7 +133,7 @@ Amounts retain their existing stored units, bounds, and routing meaning. Zero re
 | Frequency / Color frequency | ±6 / ±3 octaves | Derive the octave coordinate from the native logarithmic frequency scale. The native frequency keyboard operation becomes 1/24 octave per key press. |
 | Auto-filter LFO strength | ±6 octaves | Reuse the native linear octave scale, 0.1-octave keyboard steps and whole-octave marks. |
 | Auto-filter LFO sync/stereo phase | ±180° | Reuse the shared centered phase scale and one-degree keyboard steps. |
-| Resonance | ±10 Q | Mirror the native logarithmic Q curve around neutral; zero magnitude starts at the native 0.1 Q minimum. Reuse the native multiplicative keyboard operation. |
+| Resonance | ±10 Q | Mirror the Auto-filter logarithmic Q curve around neutral. Zero amount maps to the 0.1 Q minimum. One keyboard step applies a 1/24-doubling interval to the underlying Q. |
 | Oscillator Gain / Sampler Gain / Level / Volume | ±24 dB | Mirror the native gain attenuation curve and gain reference marks, retaining 0.1 dB keyboard steps. Bounds stay finite rather than adding an infinity amount. |
 | Amplitude | ±1 linear gain offset | Use the destination’s linear percentage scale and display the signed Amount from −100% to +100%. |
 | Dry/Wet / Drive Gain / Tone / Color strength / LFO Depth | ±1 normalized offset | Reuse the native percentage profile and one-percentage-point keyboard steps. Display signed percentages and ±100 endpoint labels. |

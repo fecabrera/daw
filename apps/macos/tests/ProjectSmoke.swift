@@ -32,6 +32,7 @@ struct ProjectSmoke {
         checkControlDetents()
         checkCatalogFrequencyKnobs()
         checkCatalogDriveKnobs()
+        checkCatalogQKnobs()
         checkTimingReadoutMotion()
         checkTempoDragMotion()
         let returns = TimelineReturnBankLayout(rowCount: 5, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
@@ -769,6 +770,34 @@ struct ProjectSmoke {
         precondition(abs(lowPass.adjusting(1000, by: -1) - 1000 * exp2(-1.0 / 24)) < 0.000_001)
         precondition(highPass.value(at: 1) == 237.9 && highPass.adjusting(237, by: 1) == 237.9)
         precondition(lowPass.value(at: 0) == 237.9 && lowPass.adjusting(238, by: -1) == 237.9)
+    }
+
+    private static func checkCatalogQKnobs() {
+        let cases: [(String, Int?)] = [
+            ("daw.auto-filter", nil), ("daw.filter", nil),
+            ("daw.eq3", 0), ("daw.eq3", 2), ("daw.multiband-eq", 0),
+        ]
+        let locale = Locale(identifier: "en_US")
+        let next = exp2(1.0 / 24)
+        for (type, band) in cases {
+            let layout = TimelineEffectLayout(type: type)
+            let knob = layout.knob("q", band: band)!
+            let readout = layout.readout("q", spec: knob)!
+            precondition(knob.scale == .resonance && knob.supportsArrowKeys && !knob.hasSteppedDrag)
+            precondition(knob.range == 0.1...10 && knob.reset == 1 / sqrt(2))
+            precondition(abs(knob.value(at: 0.25) - 0.1 * sqrt(10)) < 1e-12)
+            precondition(abs(knob.position(1) - 0.5) < 1e-12)
+            precondition(knob.adjusting(1, by: 1) == next)
+            precondition(abs(knob.adjusting(next, by: -1) - 1) < 1e-12)
+            precondition(knob.adjusting(10, by: 1) == 10 && knob.adjusting(0.1, by: -1) == 0.1)
+            precondition(readout.endpoints! == ("0.1", "10"))
+            precondition(readout.label(next, locale: locale) == "Q 1.03")
+            precondition(readout.input("Q 1.03", locale: locale) == 1.03)
+        }
+        let amount = TimelineModulationAmount(parameter: "resonance", limit: 10)
+        precondition(amount.knob.supportsArrowKeys && amount.knob.value(at: 0.5) == 0)
+        precondition(abs(amount.knob.adjusting(0.9, by: 1) - (next - 0.1)) < 1e-12)
+        precondition(amount.label(-2.5, locale: locale) == "Q -2.50")
     }
 
     private static func checkCatalogDriveKnobs() {

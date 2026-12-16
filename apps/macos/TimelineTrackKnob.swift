@@ -154,6 +154,7 @@ struct TimelineKnobFace: View {
     let size: CGFloat
     var choiceAngle: Double? = nil
     var referencePositions: [Double] = []
+    var primaryReference = 0.5
     var modulated = false
     var modulationRange: [Double]? = nil
     var modulationPositions: [Double] = []
@@ -188,7 +189,7 @@ struct TimelineKnobFace: View {
                 let marks = referencePositions.isEmpty ? Self.centerIndicator : referencePositions
                 for mark in marks {
                     let radians = angle(mark).radians
-                    let emphasized = mark == 0.5
+                    let emphasized = mark == primaryReference
                     let innerRadius = (emphasized ? 11 : 12) * paintScale
                     let outerRadius = (emphasized ? 14 : 13.5) * paintScale
                     let tick = Path {

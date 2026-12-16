@@ -186,6 +186,23 @@ impl KnobSpec {
         spec
     }
 
+    /// The Auto-filter Q scale, from 0.1 to 10 with 24 key steps per doubling.
+    pub fn resonance(name: &'static str) -> Self {
+        fn format(value: f32) -> String {
+            format!("Q {value:.2}")
+        }
+
+        Self::new(name, 0.1..=10.0, std::f32::consts::FRAC_1_SQRT_2, 1.0)
+            .scale(
+                |value| (value / 0.1).log10() / 2.0,
+                |position| 0.1 * 100_f32.powf(position),
+                |value, direction| value * 2_f32.powf(direction / 24.0),
+            )
+            .value_label(format)
+            .format(format)
+            .endpoint_labels("0.1", "10")
+    }
+
     /// A drive parameter stored in dB, with a keyboard step in dB.
     /// A negative lower bound makes the drive bipolar around 0 dB.
     pub fn drive(name: &'static str, db: RangeInclusive<f32>, reset_db: f32, step_db: f32) -> Self {
@@ -1338,6 +1355,28 @@ fn base_knob(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn catalog_q_knobs_use_the_auto_filter_scale_and_keyboard_ratio() {
+        use daw_unit_core::ModulationParameter as P;
+
+        for parameter in [P::Resonance, P::EqLowQ, P::EqHighQ, P::EqBandQ] {
+            let q = crate::parameter_knobs::destination(parameter);
+            assert_eq!([q.value(0.0), q.value(1.0)], [0.1, 10.0]);
+            assert_eq!(q.reset, std::f32::consts::FRAC_1_SQRT_2);
+            assert_eq!(q.normalized(1.0), 0.5);
+            assert!((q.value(0.25) - 0.1 * 10_f32.sqrt()).abs() < 1e-6);
+            let next = q.keyboard_value(1.0, 1.0);
+            assert!((next - 2_f32.powf(1.0 / 24.0)).abs() < 1e-6);
+            assert!((q.keyboard_value(next, -1.0) - 1.0).abs() < 1e-6);
+            assert_eq!((q.format)(next), "Q 1.03");
+            assert_eq!(q.endpoint_labels, Some(["0.1", "10"]));
+
+            let amount = crate::parameter_knobs::amount(parameter);
+            assert_eq!(amount.value(0.5), 0.0);
+            assert!((amount.keyboard_value(0.9, 1.0) - (next - 0.1)).abs() < 1e-6);
+        }
+    }
+
     #[test]
     fn catalog_drive_knobs_share_percent_arcs_and_keep_parameter_steps() {
         use daw_unit_core::ModulationParameter as P;

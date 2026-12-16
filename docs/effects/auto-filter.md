@@ -5,6 +5,8 @@ Auto-filter combines a stereo filter with a repeating frequency sweep. Add it to
 Use **Auto-filter** for repeating tonal movement, rhythmic sweeps and stereo filter motion.
 
 [Filter](filter.md) provides the same Cutoff and Out controls with a static cutoff.
+Select the Resonance knob and use the arrow keys for finer changes. It takes
+24 steps to double or halve Q.
 
 ## Controls
 

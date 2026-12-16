@@ -16,7 +16,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
-| Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Native knob arc](#native-knob-arc) |
+| Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
@@ -70,6 +70,26 @@ render the knob components in isolation.
 Cargo formatting and strict workspace Clippy passed. Both the debug and
 release workspace test runs passed with the documented
 `--skip native_audio_component_registration_and_host_calls` exclusion.
+
+## Catalog Q knobs
+
+The [comparison](../../docs/development/repository-instructions/q-knobs.md#before-and-after)
+renders Auto-filter, Filter, both 3-band EQ Q controls, Multiband EQ, and
+signed Q modulation at the same saved values in both apps. The egui
+renderings match pixel for pixel before and after. Native Preview marks the
+same reset position as egui and shows signed Q amounts to two decimal places.
+
+The shared egui knob tests check the 0.1–10 range, logarithmic positions,
+reset, readout, and 24-step keyboard ratio. Signed amounts retain a neutral
+center and apply the same keyboard ratio to the underlying Q.
+
+All 94 shared knob and unit UI tests passed. The signed Native Preview build
+and its project smoke check passed, including both Q keyboard directions
+and editing the formatted Q readout.
+
+Cargo formatting, strict workspace Clippy, and both debug and release
+workspace tests passed. Both workspace test runs used the documented native
+Audio Unit registration exclusion.
 
 ## Native knob arc
 
