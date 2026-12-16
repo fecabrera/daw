@@ -1,13 +1,16 @@
 """Run SoundDesk regression checks and collect evidence outside the checkout."""
 
 import argparse
+import ctypes
 import datetime
 import json
+import math
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,11 +35,75 @@ NEXTEST_LINE = re.compile(r"^\s*(PASS|FAIL|LEAK|TIMEOUT|SKIP)\s+(?:\[[^\]]+\]\s+
 ANSI_ESCAPE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 
-def is_png(path):
+def png_dimensions(path):
     if not path.is_file():
-        return False
+        return None
     with path.open("rb") as image:
-        return image.read(8) == b"\x89PNG\r\n\x1a\n"
+        header = image.read(24)
+    if len(header) == 24 and header[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR":
+        width, height = struct.unpack(">II", header[16:])
+        if width and height:
+            return width, height
+    return None
+
+
+def display_scale():
+    try:
+        if sys.platform == "darwin":
+            scale = float(subprocess.check_output([
+                "/usr/bin/osascript", "-l", "JavaScript", "-e",
+                'ObjC.import("AppKit"); function run() { return Number($.NSScreen.screens.objectAtIndex(0).backingScaleFactor); }',
+            ], stderr=subprocess.DEVNULL, text=True, timeout=5))
+        elif sys.platform == "win32":
+            from ctypes import wintypes
+
+            monitor_from_point = ctypes.windll.user32.MonitorFromPoint
+            monitor_from_point.argtypes = (wintypes.POINT, wintypes.DWORD)
+            monitor_from_point.restype = wintypes.HMONITOR
+            monitor = monitor_from_point(wintypes.POINT(0, 0), 1)
+            factor = ctypes.c_int()
+            get_scale = ctypes.windll.shcore.GetScaleFactorForMonitor
+            get_scale.argtypes = (wintypes.HMONITOR, ctypes.POINTER(ctypes.c_int))
+            scale = factor.value / 100 if get_scale(monitor, ctypes.byref(factor)) == 0 else 1
+        elif sys.platform.startswith("linux"):
+            scale = gtk_display_scale()
+        else:
+            scale = 1
+    except (OSError, AttributeError, ValueError, subprocess.SubprocessError):
+        return 1
+    return min(max(scale, 1), 4) if math.isfinite(scale) else 1
+
+
+def gtk_display_scale():
+    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
+        return 1
+    gtk = ctypes.CDLL("libgtk-4.so.1")
+    gtk.gtk_init_check.restype = ctypes.c_int
+    if not gtk.gtk_init_check():
+        return 1
+    glib = ctypes.CDLL("libgio-2.0.so.0")
+    gtk.gdk_display_get_default.restype = ctypes.c_void_p
+    gtk.gdk_display_get_monitors.argtypes = (ctypes.c_void_p,)
+    gtk.gdk_display_get_monitors.restype = ctypes.c_void_p
+    glib.g_list_model_get_item.argtypes = (ctypes.c_void_p, ctypes.c_uint)
+    glib.g_list_model_get_item.restype = ctypes.c_void_p
+    glib.g_object_unref.argtypes = (ctypes.c_void_p,)
+    glib.g_object_unref.restype = None
+    display = gtk.gdk_display_get_default()
+    monitor = glib.g_list_model_get_item(gtk.gdk_display_get_monitors(display), 0) if display else None
+    if not monitor:
+        return 1
+    try:
+        scale = getattr(gtk, "gdk_monitor_get_scale", None)
+        if scale:
+            scale.restype = ctypes.c_double
+        else:
+            scale = gtk.gdk_monitor_get_scale_factor
+            scale.restype = ctypes.c_int
+        scale.argtypes = (ctypes.c_void_p,)
+        return scale(monitor)
+    finally:
+        glib.g_object_unref(monitor)
 
 
 class Evidence:
@@ -102,8 +169,9 @@ class Evidence:
         log = (self.output / result["logs"][0]).read_text(encoding="utf-8", errors="replace")
         lines = (ANSI_ESCAPE.sub("", line).strip() for line in log.splitlines())
         expected = {line.partition(" ")[2] for line in lines if line.startswith("SCREENSHOT ")}
-        valid = {path.name for path in images if is_png(path)}
-        if not expected or expected != valid or len(valid) != len(images):
+        valid = {path.name: dimensions for path in images if (dimensions := png_dimensions(path))}
+        result["screenshot_dimensions"] = {self.relative(directory / name): size for name, size in valid.items()}
+        if not expected or expected != valid.keys() or len(valid) != len(images):
             result["status"] = "failed"
             result["error"] = "Screenshot receipts are missing or do not match the PNG files."
             print(result["error"], flush=True)
@@ -112,12 +180,15 @@ class Evidence:
         output = self.screenshots / "gtk"
         output.mkdir()
         result["screenshots"] = []
+        result["screenshot_dimensions"] = {}
         for name in ("native.png", "custom.png"):
             source = directory / name
-            if is_png(source):
+            if dimensions := png_dimensions(source):
                 destination = output / name
                 shutil.copyfile(source, destination)
-                result["screenshots"].append(self.relative(destination))
+                path = self.relative(destination)
+                result["screenshots"].append(path)
+                result["screenshot_dimensions"][path] = dimensions
         if len(result["screenshots"]) != 2:
             result["status"] = "failed"
             result["error"] = "The GTK smoke check did not write both window screenshots."
@@ -160,7 +231,10 @@ class Evidence:
         lines += ["", "## Screenshots", ""]
         for result in self.results:
             for path in result.get("screenshots", []):
-                lines.append(f"- [{Path(path).stem}]({path})")
+                dimensions = result["screenshot_dimensions"].get(path)
+                size = f" ({dimensions[0]} × {dimensions[1]} px)" if dimensions else ""
+                image = Path(path)
+                lines.append(f"- [{image.parent.name}/{image.stem}]({path}){size}")
         lines += ["", "## Coverage limits", "", *(f"- {limit}" for limit in LIMITS), "",
                   "Individual cases are in [the JSON report](report.json) and the suite logs."]
         (self.output / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -173,7 +247,7 @@ LIMITS = [
     "Screenshots exercise listed UI scenarios. Headless tests, including DSP and CLI cases, have logs.",
     "The suite covers tested workflows and combinations. It does not enumerate every setting value or every combination.",
     "Physical audio and MIDI devices, third-party plug-in editors, model downloads, and installation require separate validation.",
-    "Egui screenshots render the application controls offscreen. Native Preview screenshots are macOS-only and cover the views named in the report.",
+    "Egui workflow screenshots render offscreen. Native Preview captures its macOS window and separate effect-control samples.",
 ]
 
 
@@ -201,6 +275,7 @@ def main():
         capture_env = {**os.environ, "TEMP": scratch, "TMP": scratch, "TMPDIR": scratch,
                        "XDG_CONFIG_HOME": local, "XDG_DATA_HOME": local, "XDG_STATE_HOME": local,
                        "APPDATA": local, "LOCALAPPDATA": local}
+        capture_env["DAW_WORKFLOW_DISPLAY_SCALE"] = str(display_scale())
         if args.ci_logs:
             evidence.import_ci(ci_steps, args.ci_logs)
             if ci_steps.get("gtk_window", {}).get("outcome") == "success":

@@ -457,7 +457,7 @@ struct ProjectSmoke {
             .padding(16)
             .background(theme.palette!.background)
             .environment(\.colorScheme, scheme))
-            renderer.scale = 2
+            renderer.scale = NSScreen.screens.first?.backingScaleFactor ?? 1
             guard let image = renderer.cgImage,
                   let data = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else {
                 throw CocoaError(.fileWriteUnknown)

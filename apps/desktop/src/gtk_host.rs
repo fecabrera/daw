@@ -589,6 +589,8 @@ fn save_snapshot(window: &gtk4::ApplicationWindow, name: &str) {
         });
     let snapshot = gtk4::Snapshot::new();
     let paintable = gtk4::WidgetPaintable::new(Some(window));
+    let scale = window.scale_factor() as f32;
+    snapshot.scale(scale, scale);
     paintable.snapshot(&snapshot, window.width() as f64, window.height() as f64);
     if let Some(node) = snapshot.to_node()
         && let Some(renderer) = window.renderer()

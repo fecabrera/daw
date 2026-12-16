@@ -144,6 +144,20 @@ Cargo formatting, strict Clippy, and the debug and release workspace suites
 passed. Both workspace suites used the documented native Audio Unit
 registration exclusion.
 
+### HiDPI workflow screenshots
+
+A macOS Retina run captured all four catalogs in the native Timeline,
+Instrument, and Mixer window. It produced 12 native window PNGs at
+2300 × 1400 pixels and five native effect-control samples. The 28 egui
+PNGs measured 2560 × 1600 pixels at 2× and 1280 × 800 pixels in a separate
+1× fallback run. The headless native control samples measured 560 × 140
+pixels at 1×. The evidence runner records PNG dimensions in the report.
+
+The macOS workflow run passed formatting, strict Clippy, and the debug and
+release workspace suites with the documented Audio Unit registration
+exclusion. The separate Audio Unit registration check, CLI smoke checks,
+and Native Preview project and playback checks also passed.
+
 ## Native Effects Lane menu divider
 
 Before-and-after popup captures used the same folder list in a temporary

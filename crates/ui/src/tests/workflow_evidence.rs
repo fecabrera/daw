@@ -13,7 +13,12 @@ fn capture_workflow_evidence() {
         PathBuf::from(std::env::var_os("DAW_WORKFLOW_SCREENSHOTS").expect("evidence path"));
     assert!(output.is_absolute() && output.is_dir());
     let ctx = context();
-    ctx.set_pixels_per_point(1.0);
+    let scale = std::env::var("DAW_WORKFLOW_DISPLAY_SCALE")
+        .ok()
+        .and_then(|scale| scale.parse::<f32>().ok())
+        .filter(|scale| (1.0..=4.0).contains(scale))
+        .unwrap_or(1.0);
+    ctx.set_pixels_per_point(scale);
     let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/demo");
     let mut app = DawUi {
         session: daw_project::Session::open(&demo).unwrap(),
@@ -171,16 +176,28 @@ fn capture(
         if settle == 2 {
             let primitives = ctx.tessellate(frame.shapes, frame.pixels_per_point);
             assert!(!primitives.is_empty(), "no UI rendered for {name}");
-            let mut pixels = vec![[0.0; 3]; WIDTH * HEIGHT];
+            let scale = frame.pixels_per_point;
+            let width = (WIDTH as f32 * scale).round() as usize;
+            let height = (HEIGHT as f32 * scale).round() as usize;
+            let bounds = Rect::from_min_max(Pos2::ZERO, Pos2::new(width as f32, height as f32));
+            let mut pixels = vec![[0.0; 3]; width * height];
             for primitive in primitives {
                 let Primitive::Mesh(mesh) = primitive.primitive else {
                     panic!("unsupported paint callback in {name}");
                 };
                 let texture = &textures[&mesh.texture_id];
+                let clip = Rect::from_min_max(
+                    primitive.clip_rect.min * scale,
+                    primitive.clip_rect.max * scale,
+                )
+                .intersect(bounds);
                 for triangle in mesh.indices.chunks_exact(3) {
-                    let vertices =
-                        [triangle[0], triangle[1], triangle[2]].map(|i| mesh.vertices[i as usize]);
-                    paint_triangle(&mut pixels, vertices, primitive.clip_rect, texture);
+                    let vertices = [triangle[0], triangle[1], triangle[2]].map(|index| {
+                        let mut vertex = mesh.vertices[index as usize];
+                        vertex.pos *= scale;
+                        vertex
+                    });
+                    paint_triangle(&mut pixels, width, vertices, clip, texture);
                 }
             }
             let data: Vec<u8> = pixels
@@ -193,7 +210,7 @@ fn capture(
                 "blank screenshot for {name}"
             );
             let file = fs::File::create(output.join(format!("{name}.png"))).unwrap();
-            let mut encoder = png::Encoder::new(file, WIDTH as u32, HEIGHT as u32);
+            let mut encoder = png::Encoder::new(file, width as u32, height as u32);
             encoder.set_color(png::ColorType::Rgb);
             encoder.set_depth(png::BitDepth::Eight);
             encoder
@@ -212,6 +229,7 @@ fn capture(
 
 fn paint_triangle(
     pixels: &mut [[f32; 3]],
+    stride: usize,
     vertices: [egui::epaint::Vertex; 3],
     clip: Rect,
     texture: &ColorImage,
@@ -222,10 +240,6 @@ fn paint_triangle(
     if area.abs() < 0.0001 {
         return;
     }
-    let clip = clip.intersect(Rect::from_min_size(
-        Pos2::ZERO,
-        Vec2::new(WIDTH as f32, HEIGHT as f32),
-    ));
     let x0 = a.x.min(b.x).min(c.x).floor().max(clip.min.x.ceil()) as usize;
     let x1 = a.x.max(b.x).max(c.x).ceil().min(clip.max.x.ceil()) as usize;
     let y0 = a.y.min(b.y).min(c.y).floor().max(clip.min.y.ceil()) as usize;
@@ -260,7 +274,7 @@ fn paint_triangle(
                 f32::from(texel[index]) * tint / 255.0
             };
             let opacity = channel(3) / 255.0;
-            for (index, destination) in pixels[y * WIDTH + x].iter_mut().enumerate() {
+            for (index, destination) in pixels[y * stride + x].iter_mut().enumerate() {
                 *destination = channel(index) + (1.0 - opacity) * *destination;
             }
         }

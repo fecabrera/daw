@@ -11,6 +11,7 @@ workflow_evidence=0
 tracked_only=0
 if [ "$build_mode" = "--workflow-evidence" ]; then
     workflow_evidence=1
+    destination="$build_dir/SoundDesk (Workflow Evidence).app"
     : "${DAW_WORKFLOW_SCREENSHOTS:?Set the workflow evidence directory}"
     if [ "${2:-}" = "--playback" ]; then
         build_mode=--check-playback
@@ -69,13 +70,6 @@ if [ "$build_mode" = "--check-effect-monitor" ]; then
     exec "$build_dir/project-smoke" --effect-monitor
 fi
 
-if [ "$build_mode" = "--workflow-evidence" ]; then
-    mkdir -p "$build_dir"
-    compile_project_smoke
-    "$build_dir/project-smoke" "$root_dir/examples/demo/project.json"
-    exec "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS"
-fi
-
 app_version=$(cd "$root_dir" && python3 tools/app_version.py show)
 
 # Publish a fresh bundle so macOS sees the embedded icon on repeated builds.
@@ -107,11 +101,17 @@ for source in "$source_dir"/*.swift; do
     fi
     set -- "$@" "$source"
 done
+if [ "$workflow_evidence" = 1 ]; then
+    set -- -D WORKFLOW_EVIDENCE "$@"
+fi
 compile -O "$@" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
     -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
 cp "$source_dir/Info.plist" "$bundle/Contents/Info.plist"
+if [ "$workflow_evidence" = 1 ]; then
+    /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.sounddesk.workflow-evidence' "$bundle/Contents/Info.plist"
+fi
 /usr/libexec/PlistBuddy -c "Add :CFBundleShortVersionString string $app_version" "$bundle/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Add :CFBundleVersion string $app_version" "$bundle/Contents/Info.plist"
 printf '%s\n' "$app_version" > "$bundle/Contents/Resources/VERSION.txt"
@@ -128,12 +128,13 @@ mv "$bundle" "$destination"
 bundle="$destination"
 printf '%s\n' "$bundle"
 
-if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ]; then
+if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ] || [ "$workflow_evidence" = 1 ]; then
     compile_project_smoke
     "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
 fi
 
 if [ "$workflow_evidence" = 1 ]; then
+    "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
     "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS"
 fi
 

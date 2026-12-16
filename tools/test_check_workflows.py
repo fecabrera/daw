@@ -1,10 +1,12 @@
+import base64
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from check_workflows import Evidence
+from check_workflows import Evidence, display_scale
 
 
 class WorkflowEvidenceTest(unittest.TestCase):
@@ -35,6 +37,31 @@ class WorkflowEvidenceTest(unittest.TestCase):
             ])
             self.assertEqual(evidence.finish(), 1)
             self.assertEqual(evidence.results[-1]["screenshots"], [])
+
+    def test_capture_reports_png_dimensions(self):
+        image = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2UAAAAASUVORK5CYII="
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = Evidence(Path(temp))
+            evidence.captures("native", "Native window", [
+                sys.executable, "-c",
+                "import os, pathlib, sys; "
+                "pathlib.Path(os.environ['DAW_WORKFLOW_SCREENSHOTS'], 'window.png').write_bytes(bytes.fromhex(sys.argv[1])); "
+                "print('SCREENSHOT window.png')",
+                image.hex(),
+            ])
+            self.assertEqual(evidence.finish(), 0)
+            self.assertEqual(evidence.results[-1]["screenshot_dimensions"], {
+                "screenshots/native/window.png": (1, 1),
+            })
+
+    def test_macos_display_scale_and_fallback(self):
+        with patch("check_workflows.sys.platform", "darwin"), \
+             patch("check_workflows.subprocess.check_output", return_value="2\n") as probe:
+            self.assertEqual(display_scale(), 2)
+            probe.side_effect = OSError("no display")
+            self.assertEqual(display_scale(), 1)
 
 
 if __name__ == "__main__":

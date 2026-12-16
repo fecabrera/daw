@@ -196,6 +196,9 @@ struct TimelineView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+#if WORKFLOW_EVIDENCE
+    @Environment(\.timelineWorkflowScenario) private var workflowScenario
+#endif
 
     @State private var modulationRevision: UInt64 = 0
     @State private var previewTracks: [TimelineProject.Track] = []
@@ -1438,6 +1441,20 @@ struct TimelineView: View {
             }
             .sharedBackgroundVisibility(.hidden)
         }
+#if WORKFLOW_EVIDENCE
+        .onChange(of: workflowScenario, initial: true) { _, scenario in
+            guard let scenario else { return }
+            switch scenario.workspace {
+            case .timeline: switchWorkspace(.timeline)
+            case .instrument: switchWorkspace(.instrument)
+            case .mixer: switchWorkspace(.mixer)
+            }
+            catalogBinding(scenario.catalog).wrappedValue = true
+            if selectedTracks.isEmpty, let track = project.tracks.first(where: { $0.kind == "midi" }) {
+                selectedTracks = [.init(track: track.id)]
+            }
+        }
+#endif
         .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
             playbackReadings.frame = frame
             restoreDisplay(project.display)

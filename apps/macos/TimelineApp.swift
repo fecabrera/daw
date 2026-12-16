@@ -16,7 +16,11 @@ private final class TimelineAppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct TimelineApp: App {
     @NSApplicationDelegateAdaptor(TimelineAppDelegate.self) private var appDelegate
-    init() { timeline_plugins_dispatch_scan() }
+    init() {
+#if !WORKFLOW_EVIDENCE
+        timeline_plugins_dispatch_scan()
+#endif
+    }
     private struct LoadedProject {
         let timeline: TimelineProject
         let playback: TimelinePlayback
@@ -145,6 +149,14 @@ struct TimelineApp: App {
     }
 
     var body: some Scene {
+#if WORKFLOW_EVIDENCE
+        Window("SoundDesk (Native Preview)", id: "workflow-evidence") {
+            TimelineWorkflowEvidence()
+                .toolbar(removing: .title)
+        }
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .defaultSize(width: 1150, height: 700)
+#else
         Window("SoundDesk (Native Preview)", id: "timeline") {
             Group {
                 if let project {
@@ -432,6 +444,7 @@ struct TimelineApp: App {
                 .preferredColorScheme((themeMode ?? appearance).colorScheme)
         }
         .windowResizability(.contentSize)
+#endif
     }
 
     private var separationModels: TimelineSeparationModels {
