@@ -37,6 +37,12 @@ exclusion.
 
 ## Catalog frequency knobs
 
+The native Instrument LFO Rate uses the shared frequency preset directly.
+Its [before-and-after component captures](../../docs/development/repository-instructions/frequency-knobs.md#harmonic-lift-and-rates)
+match pixel for pixel at 0.01 Hz, 2 Hz, and 20 Hz.
+The three egui catalog preset tests and the signed Native Preview project
+smoke check passed for the standard component rule.
+
 The egui test checks each frequency preset's logarithmic midpoint, endpoint
 values, and octave step. It includes the six Harmonic Lift ranges and the
 normalized Ambient Reverb control. Native Preview checks the catalog ranges,

@@ -47,3 +47,8 @@ sizes.
 ### Harmonic Lift and rates
 
 ![Before and after for all six Harmonic Lift frequency ranges, Chorus Rate, the instrument LFO Rate, and Auto-filter LFO Rate](../../assets/screenshots/frequency-knobs/harmonics-and-rates.png)
+
+The native Instrument LFO Rate now calls the frequency preset directly.
+Its minimum, reset, and maximum render identically to the prior setup.
+
+![Native Instrument LFO Rate before and after, shown at 0.01 Hz, 2 Hz, and 20 Hz](../../assets/screenshots/frequency-knobs/native-lfo-preset.png)

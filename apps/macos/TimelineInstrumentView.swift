@@ -1098,15 +1098,24 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
         TimelineUnitAddButton(title: name, action: action).disabled(!acceptsEdits)
     }
 
+    private func numeric(_ name: String, owner: UUID, path: [String], values: StateValues,
+                         range: ClosedRange<Double>, reset: Double, step: Double? = nil,
+                         readout: TimelineEffectKnobReadout? = nil,
+                         scale: TimelineEffectKnobSpec.Scale? = nil, center: Double? = nil,
+                         stripControl: Bool = false) -> some View {
+        numeric(name, owner: owner, path: path, values: values,
+                spec: .init(range, reset: reset, center: center,
+                            scale: scale ?? (readout == .gain ? .gain : .linear), step: step),
+                readout: readout, stripControl: stripControl)
+    }
+
     @ViewBuilder private func numeric(_ name: String, owner: UUID, path: [String], values: StateValues,
-                                      range: ClosedRange<Double>, reset: Double, step: Double? = nil,
-                                      readout: TimelineEffectKnobReadout? = nil,
-                                      scale: TimelineEffectKnobSpec.Scale? = nil, center: Double? = nil,
+                                      spec: TimelineEffectKnobSpec, readout: TimelineEffectKnobReadout? = nil,
                                       stripControl: Bool = false) -> some View {
-        if let number = value(at: path, in: values, owner: parameterDraft?.operation == .parameters ? owner : nil)?.number, range.lowerBound < range.upperBound {
+        if let number = value(at: path, in: values, owner: parameterDraft?.operation == .parameters ? owner : nil)?.number,
+           spec.range.lowerBound < spec.range.upperBound {
             TimelineEffectNumber(name: name, value: number,
-                                 spec: .init(range, reset: reset, center: center,
-                                             scale: scale ?? (readout == .gain ? .gain : .linear), step: step),
+                                 spec: spec,
                                  accent: accent, railColor: railColor, readout: readout,
                                  stripControl: stripControl,
                                  modulation: { controlIndicator(owner, path) },
@@ -1480,8 +1489,9 @@ private extension TimelineInstrumentView {
                     if value(at: base + ["rate_mode"], in: values)?.choice == "note" {
                         lfoNoteRate(owner, path: base + ["note_rate"], values: values)
                     } else {
-                        numeric("Rate", owner: owner, path: base + ["rate_hz"], values: values, range: 0.01...20,
-                                reset: 2, readout: .decimal("Hz", digits: 2, min: "0.01", max: "20"), scale: .frequency)
+                        numeric("Rate", owner: owner, path: base + ["rate_hz"], values: values,
+                                spec: .frequency(0.01...20, reset: 2),
+                                readout: .decimal("Hz", digits: 2, min: "0.01", max: "20"))
                     }
                 }
             }
