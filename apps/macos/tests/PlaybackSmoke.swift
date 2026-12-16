@@ -45,6 +45,7 @@ struct PlaybackSmoke {
         }
         try checkCrossfadeShading()
         try checkThemeCatalog()
+        try await checkSeparationValidationShutdown()
         let manifest = URL(fileURLWithPath: CommandLine.arguments[1])
         let original = try Data(contentsOf: manifest)
         let project = try await TimelineProject.load(manifest)
@@ -522,6 +523,47 @@ struct PlaybackSmoke {
         try check(reply?.project?.tracks.filter { $0.groupId == group }.map(\.id) == selected,
                   "Redo restores the same group ID and children")
         try await wait(for: "restored unsaved edit", in: playback) { playback.status.project_modified }
+    }
+
+    private static func checkSeparationValidationShutdown() async throws {
+        guard timeline_audio_separation_available() else { return }
+        let suite = "SoundDesk-separation-shutdown-\(UUID())"
+        guard let defaults = UserDefaults(suiteName: suite) else {
+            throw Failure(message: "Open isolated separation preferences")
+        }
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set("/fixture/cpu.onnx", forKey: TimelineSeparationPreferences.Kind.cpu.key)
+        defaults.set("/fixture/coreml.onnx", forKey: TimelineSeparationPreferences.Kind.coreml.key)
+        let (started, signalStart) = AsyncStream<Void>.makeStream()
+        let (release, releaseSignal) = AsyncStream<Void>.makeStream()
+        var calls: [Bool] = []
+        let preferences = TimelineSeparationPreferences(defaults: defaults) { _, coreml, _ in
+            calls.append(coreml)
+            signalStart.yield(())
+            for await _ in release { break }
+            return .init(stems: "Vocals, Drums, Bass, Other", count: 4, bytes: 1, error: nil)
+        }
+        let recheck = Task { await preferences.revalidate() }
+        var startedIterator = started.makeAsyncIterator()
+        _ = await startedIterator.next()
+        var terminationCompleted = false
+        let (quitting, signalQuit) = AsyncStream<Void>.makeStream()
+        let termination = Task {
+            signalQuit.yield(())
+            await preferences.finishForTermination()
+            terminationCompleted = true
+        }
+        var quitIterator = quitting.makeAsyncIterator()
+        _ = await quitIterator.next()
+        let finishedBeforeValidation = terminationCompleted
+        releaseSignal.finish()
+        await termination.value
+        await recheck.value
+        try check(!finishedBeforeValidation && terminationCompleted && preferences.checking == nil,
+                  "Wait for model validation before allowing termination")
+        try check(calls == [false] && preferences.details.isEmpty &&
+                  defaults.string(forKey: TimelineSeparationPreferences.Kind.cpu.key) == "/fixture/cpu.onnx",
+                  "Ignore a late success and keep saved models without starting CoreML validation on quit")
     }
 
     private static func checkStemSeparation(_ manifest: URL, model: String, expectedCount: Int? = nil) async throws -> [String] {

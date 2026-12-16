@@ -633,7 +633,7 @@ struct TimelineApp: App {
                     loadError = error
                     return
                 }
-                await project?.playback.closeRecoveryStorage()
+                await finishTermination()
                 NSApp.reply(toApplicationShouldTerminate: true)
             }
         case .installUpdate:
@@ -642,11 +642,16 @@ struct TimelineApp: App {
                 return
             }
             Task {
-                await project?.playback.closeRecoveryStorage()
+                await finishTermination()
                 appDelegate.requestQuit = nil
                 NSApp.terminate(nil)
             }
         }
+    }
+
+    private func finishTermination() async {
+        await separationPreferences.finishForTermination()
+        await project?.playback.closeRecoveryStorage()
     }
 
     private func cancelFileDialog() {

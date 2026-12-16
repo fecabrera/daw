@@ -35,6 +35,11 @@ Do not accept or persist a candidate until validation succeeds. Retain a differe
 
 Successful validation returns `ModelInfo` with the probed `StemSet` and selected file’s byte length. Read file metadata on the worker, check cancellation, and publish the path and information together. Cache details per `ModelKind` in UI validation state; do not persist them in Settings or the project. Retain previous details during a candidate check and on a rejected/cancelled replacement. Clear them with the path, on failed validation of the accepted file, or when a settings replacement invalidates that path. Superseded workers cannot publish old details.
 
+On macOS, an approved quit or update restart cancels model validation and
+waits for its worker to return before terminating the app. Shutdown prevents
+the launch recheck from starting a second model. This lets ONNX Runtime
+finish any active native call before its process-wide resources are released.
+
 Below each validated model selector, use Small secondary text for the stem count, stereo/44.1 kHz format, and decimal-MB file size, followed by the stem names. Align both lines with the selector’s value column and allow wrapping. Do not read model files, load a backend, or infer while painting. Stem names and audio format come from the validated HTDemucs contract; they are not assumed to be standard ONNX metadata. Optional ONNX descriptions, authors and licenses may be absent and are not invented. Native load and inference remain uninterruptible.
 
 Either validated model enables separation, subject to the existing job/dialog guards. Apple Silicon macOS supports CoreML-only, CPU-only, or both; Windows/Linux support CPU. Intel macOS remains unsupported. Clearing one model retains the other. Both validated paths prefer CoreML, with the separate CPU model as optional fallback.

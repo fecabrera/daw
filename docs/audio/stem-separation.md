@@ -14,6 +14,9 @@ Select either a four-stem or six-stem model in each existing model picker. The C
 
 Selection loads the model and runs a short stereo test. A failed check rejects the new path and retains a different, previously accepted model. If the failed path was already selected, it is cleared. Cancel also retains the previous model and waits for the current native operation to return. Saved paths are checked again when the app starts; failed checks remove the invalid selection. Model validation does not change the project.
 
+If you quit the native macOS app during validation, it cancels the check and
+waits for the active model operation to finish before closing.
+
 After validation, small text below each selected model shows its stem count, stem names, stereo/44.1 kHz audio format, and file size in MB. File size refers to the selected ONNX file, not runtime memory use. These details come from the successful validation and supported model format; they are checked again at startup. Clearing a model removes its details. A failed or cancelled replacement retains the previous model’s details.
 
 ### Backend selection and memory

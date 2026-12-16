@@ -21,6 +21,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native quit during model validation
+
+The reported shutdown crash showed AppKit tearing down ONNX Runtime while
+the launch recheck was still loading a stem-separation model. The native
+playback smoke test holds a validation worker open during shutdown. It
+checks that termination waits for the worker, that a late success cannot
+publish, and that the launch recheck leaves the next saved model alone.
+The native playback smoke run also passed model validation and separation
+with the owned ONNX fixture. All macOS workflow checks passed, and the
+production Swift app type-checked.
+
 ## GTK window screenshots
 
 [Linux x64 CI](https://github.com/fecabrera/daw/actions/runs/49785655901/job/153379888826)

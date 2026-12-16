@@ -143,6 +143,7 @@ if [ "$build_mode" = "--check-playback" ]; then
         "$source_dir/TimelinePattern.swift" "$source_dir/TimelinePlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
         "$source_dir/TimelineCatalogData.swift" \
         "$source_dir/TimelineAudioPreferences.swift" "$source_dir/TimelineMIDIPreferences.swift" "$source_dir/TimelineDocument.swift" \
+        "$source_dir/TimelineSeparationSettings.swift" \
         "$source_dir/TimelinePageFrame.swift" "$source_dir/TimelineRecording.swift" \
         "$source_dir/TimelineClipPlacement.swift" "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineFadeGeometry.swift" "$source_dir/TimelineTrackMove.swift" \
         "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \

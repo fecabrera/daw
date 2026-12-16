@@ -17,9 +17,21 @@ final class TimelineSeparationPreferences {
     var details: [Kind: TimelineSeparationModels.ModelInfo] = [:]
     var checking: Kind?
     var error: String?
+    private let defaults: UserDefaults
+    private let validateModel: @MainActor (String, Bool, TimelineSeparationModels.Validation) async throws
+        -> TimelineSeparationModels.ModelInfo
     private var validation: TimelineSeparationModels.Validation?
+    private var validationTask: Task<Void, Never>?
     private var cancelled = false
     private var verified = false
+    private var shuttingDown = false
+
+    init(defaults: UserDefaults = .standard,
+         validateModel: @escaping @MainActor (String, Bool, TimelineSeparationModels.Validation) async throws
+             -> TimelineSeparationModels.ModelInfo = TimelineSeparationModels.validate) {
+        self.defaults = defaults
+        self.validateModel = validateModel
+    }
 
     var models: TimelineSeparationModels {
         .init(cpu: details[.cpu] == nil ? nil : paths[.cpu],
@@ -27,21 +39,22 @@ final class TimelineSeparationPreferences {
     }
 
     func revalidate() async {
-        guard !verified, timeline_audio_separation_available() else { return }
+        guard !shuttingDown, !verified, timeline_audio_separation_available() else { return }
         verified = true
         for kind in Kind.allCases {
-            guard let path = UserDefaults.standard.string(forKey: kind.key), !path.isEmpty else { continue }
+            guard !shuttingDown else { return }
+            guard let path = defaults.string(forKey: kind.key), !path.isEmpty else { continue }
             paths[kind] = path
             await validate(path, kind: kind)
         }
     }
 
     func select(_ kind: Kind) async {
-        guard checking == nil else { return }
+        guard !shuttingDown, checking == nil else { return }
         let panel = NSOpenPanel()
         panel.title = "Choose \(kind.name)"
         panel.allowedContentTypes = [UTType(filenameExtension: "onnx") ?? .data]
-        guard await panel.begin() == .OK, let url = panel.url, checking == nil else { return }
+        guard await panel.begin() == .OK, let url = panel.url, !shuttingDown, checking == nil else { return }
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         await validate(url.path, kind: kind)
@@ -50,7 +63,7 @@ final class TimelineSeparationPreferences {
     func clear(_ kind: Kind) {
         paths[kind] = nil
         details[kind] = nil
-        UserDefaults.standard.removeObject(forKey: kind.key)
+        defaults.removeObject(forKey: kind.key)
     }
 
     func cancel() {
@@ -58,20 +71,39 @@ final class TimelineSeparationPreferences {
         validation?.cancel()
     }
 
+    func finishForTermination() async {
+        shuttingDown = true
+        guard let task = validationTask else { return }
+        cancel()
+        // ONNX Runtime can stay inside model loading after cancellation is requested.
+        await task.value
+    }
+
     private func validate(_ path: String, kind: Kind) async {
-        guard checking == nil else { return }
+        guard !shuttingDown, checking == nil else { return }
         let job = TimelineSeparationModels.Validation()
         validation = job
         checking = kind
         error = nil
         cancelled = false
-        defer { checking = nil; validation = nil }
+        let task = Task { await performValidation(path, kind: kind, job: job) }
+        validationTask = task
+        await task.value
+    }
+
+    private func performValidation(_ path: String, kind: Kind, job: TimelineSeparationModels.Validation) async {
+        defer {
+            checking = nil
+            validation = nil
+            validationTask = nil
+        }
+        guard !cancelled else { return }
         do {
-            let info = try await TimelineSeparationModels.validate(path, coreml: kind == .coreml, validation: job)
+            let info = try await validateModel(path, kind == .coreml, job)
             guard !cancelled else { return }
             paths[kind] = path
             details[kind] = info
-            UserDefaults.standard.set(path, forKey: kind.key)
+            defaults.set(path, forKey: kind.key)
         } catch {
             guard !cancelled else { return }
             if paths[kind] == path { clear(kind) }
