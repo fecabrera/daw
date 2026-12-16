@@ -30,13 +30,37 @@ if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Develope
     export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
 fi
 sdk=$(xcrun --sdk macosx --show-sdk-path)
-app_version=$(cd "$root_dir" && python3 tools/app_version.py show)
 
 compile() {
     xcrun --sdk macosx swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
         -sdk "$sdk" -target "$(uname -m)-apple-macosx26.0" \
         -module-cache-path "$build_dir/module-cache" "$@"
 }
+
+compile_project_smoke() {
+    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
+        "$source_dir/TimelineCatalogData.swift" "$source_dir/TimelineTrackKnob.swift" "$source_dir/TimelineEffectNumber.swift" \
+        "$source_dir/TimelineEffectBandDrag.swift" "$source_dir/TimelineEffectPlotDrag.swift" \
+        "$source_dir/TimelinePattern.swift" "$source_dir/TimelineZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
+        "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimelineTimingReadout.swift" \
+        "$source_dir/TimelineReturnBank.swift" "$source_dir/TimelineClipPlacement.swift" \
+        "$source_dir/TimelineEditorClipGestures.swift" "$source_dir/TimelinePianoKeyboard.swift" \
+        "$source_dir/TimelineAppearance.swift" "$source_dir/TimelineGrid.swift" "$source_dir/TimelineLoopBand.swift" \
+        "$source_dir/TimelineClipPointer.swift" "$source_dir/TimelinePageFrame.swift" \
+        "$source_dir/TimelineBeatValue.swift" "$source_dir/TimelineInlineNameField.swift" \
+        "$source_dir/TimelineEditCommands.swift" \
+        "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineMIDIPreferences.swift" \
+        "$source_dir/tests/ProjectSmoke.swift" \
+        -o "$build_dir/project-smoke"
+}
+
+if [ "$build_mode" = "--check-effect-monitor" ]; then
+    mkdir -p "$build_dir"
+    compile_project_smoke
+    exec "$build_dir/project-smoke" --effect-monitor
+fi
+
+app_version=$(cd "$root_dir" && python3 tools/app_version.py show)
 
 # Publish a fresh bundle so macOS sees the embedded icon on repeated builds.
 mkdir -p "$build_dir"
@@ -89,20 +113,7 @@ bundle="$destination"
 printf '%s\n' "$bundle"
 
 if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ]; then
-    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
-        "$source_dir/TimelineCatalogData.swift" "$source_dir/TimelineTrackKnob.swift" "$source_dir/TimelineEffectNumber.swift" \
-        "$source_dir/TimelineEffectBandDrag.swift" "$source_dir/TimelineEffectPlotDrag.swift" \
-        "$source_dir/TimelinePattern.swift" "$source_dir/TimelineZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
-        "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimelineTimingReadout.swift" \
-        "$source_dir/TimelineReturnBank.swift" "$source_dir/TimelineClipPlacement.swift" \
-        "$source_dir/TimelineEditorClipGestures.swift" "$source_dir/TimelinePianoKeyboard.swift" \
-        "$source_dir/TimelineAppearance.swift" "$source_dir/TimelineGrid.swift" "$source_dir/TimelineLoopBand.swift" \
-        "$source_dir/TimelineClipPointer.swift" "$source_dir/TimelinePageFrame.swift" \
-        "$source_dir/TimelineBeatValue.swift" "$source_dir/TimelineInlineNameField.swift" \
-        "$source_dir/TimelineEditCommands.swift" \
-        "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineMIDIPreferences.swift" \
-        "$source_dir/tests/ProjectSmoke.swift" \
-        -o "$build_dir/project-smoke"
+    compile_project_smoke
     "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
 fi
 

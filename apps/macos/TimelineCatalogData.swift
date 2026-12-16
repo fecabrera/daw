@@ -304,6 +304,13 @@ struct TimelineEffectTelemetry: Decodable, Equatable, Sendable {
     struct Request: Encodable, Equatable, Sendable {
         let id: UUID
         let includeBody: Bool
+
+        static func monitoring(_ effect: TimelineProject.Effect) -> Self? {
+            let state = effect.unit.state
+            // Installed effects keep their readings even when their catalog entry disappears.
+            guard state["enabled"]?.flag != false || state["modulations"]?.array?.isEmpty == false else { return nil }
+            return .init(id: effect.id, includeBody: state["collapsed"]?.flag != true)
+        }
     }
 
     struct EqualizerResponse: Decodable, Equatable, Sendable {

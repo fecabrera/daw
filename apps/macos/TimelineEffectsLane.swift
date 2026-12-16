@@ -119,15 +119,12 @@ struct TimelineEffectsLane: View {
     }
 
     private var meterRefresh: MeterRefresh {
-        let types = Set(catalog.flatMap(\.entries).map(\.id))
         var leading = TimelineLaneMetrics.horizontalInset
         let spans = effects.compactMap { effect -> MeterSpan? in
             guard let width = effectWidths[effect.id] else { return nil }
             defer { leading += width }
-            guard types.contains(effect.unit.typeId), effect.unit.state["enabled"]?.flag != false else { return nil }
-            return MeterSpan(range: leading..<(leading + width), request: .init(
-                id: effect.id, includeBody: effect.unit.state["collapsed"]?.flag != true
-            ))
+            guard let request = TimelineEffectTelemetry.Request.monitoring(effect) else { return nil }
+            return MeterSpan(range: leading..<(leading + width), request: request)
         }
         return .init(spans: spans, playing: playing)
     }

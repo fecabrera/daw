@@ -5,6 +5,11 @@ import SwiftUI
 @main
 struct ProjectSmoke {
     static func main() async throws {
+        try checkEffectMonitoringRequests()
+        if CommandLine.arguments.dropFirst().first == "--effect-monitor" {
+            print("Timeline effect monitoring checks passed.")
+            return
+        }
         try checkEffectMonitor()
         checkDynamicsPlotOutput()
         await checkLiveEffectResponse()
@@ -945,6 +950,46 @@ struct ProjectSmoke {
         precondition(display.readings.count == 4)
         monitor.spectrumDisplay = display
         precondition(display.readings.last == [-24, -60])
+    }
+
+    private static func checkEffectMonitoringRequests() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let id = UUID()
+        func effect(type: String, state: [String: Any]) throws -> TimelineProject.Effect {
+            let encoded = try JSONSerialization.data(withJSONObject: [
+                "id": id.uuidString, "unit": ["type_id": type, "state": state]
+            ])
+            return try decoder.decode(TimelineProject.Effect.self, from: encoded)
+        }
+        for format in ["vst3", "clap"] {
+            let route = ["parameter": "hosted_value", "target": UUID().uuidString]
+            let plugin = ["identity": ["format": format], "name": "Fixture \(format)"] as [String: Any]
+            var state: [String: Any] = ["plugin": plugin, "enabled": true, "modulations": [route]]
+            let installed = try effect(type: "daw.external", state: state)
+            let request = TimelineEffectTelemetry.Request.monitoring(installed)
+            precondition(request == .init(id: id, includeBody: true),
+                         "Visible installed \(format) effects with modulation must request live control readings without a catalog entry")
+
+            state["enabled"] = false
+            let bypassed = try effect(type: "daw.external", state: state)
+            precondition(TimelineEffectTelemetry.Request.monitoring(bypassed) == request,
+                         "A bypassed hosted effect must keep its modulation assignment dot")
+
+            state["collapsed"] = true
+            let collapsed = try effect(type: "daw.external", state: state)
+            precondition(TimelineEffectTelemetry.Request.monitoring(collapsed) == .init(id: id, includeBody: false),
+                         "A collapsed hosted effect must skip hidden control readings")
+
+            state["modulations"] = []
+            let idle = try effect(type: "daw.external", state: state)
+            precondition(TimelineEffectTelemetry.Request.monitoring(idle) == nil,
+                         "A bypassed effect with no assignments must skip polling")
+        }
+
+        let other = try effect(type: "daw.future-effect", state: [:])
+        precondition(TimelineEffectTelemetry.Request.monitoring(other) == .init(id: id, includeBody: true),
+                     "A newly installed effect must request readings regardless of the effect type")
     }
 
     private static func checkDynamicsPlotOutput() {

@@ -17,6 +17,7 @@ def main():
         "tests": "Workspace tests (Nextest)",
         "au_registration": "Native Audio Unit registration",
         "doctests": "Workspace doctests",
+        "native_effect_monitoring": "Native Preview effect monitoring",
         "gtk_window": "Linux GTK window modes",
         "plugin_hosting": "External plugin hosting",
         "cli": "Headless CLI",

@@ -29,9 +29,22 @@ bypass preserves the assignment while clearing its active range.
 The signed Native Preview passed the project and playback smoke checks. The
 playback check read the configured range and both live values from a sidechain
 route after moving its oscillator. It also checked that a request for a
-different track gets an empty display. The new controls and Granulizer overlay
-were not checked with physical pointer gestures or a side-by-side visual
-comparison. Third-party plug-in editors were not checked visually.
+different track gets an empty display.
+
+Playback screenshots compared egui with Native Preview before and after the
+change. They show the range and live dot on Oscillator Pitch, the scan band
+and active grains in the Granulizer waveform, and the range and live dot on
+the Separation control of a hosted Vocal Doubler VST3. The hosted comparison
+also exposed that the native Effects Lane skipped parameter readings for
+external effects. The corrected capture shows the Separation dot and arc
+while the sidechain graph reports −18.7 dBFS input and a mapped value of
+0.577. Physical pointer gestures and plug-in-owned editors remain unchecked.
+
+The Effects Lane now uses the installed project's effects to request readings.
+The macOS CI check `sh apps/macos/build.sh --check-effect-monitor` also runs
+locally. It checks VST3 and CLAP requests without catalog entries, bypassed
+assignments, and collapsed panels. Restoring the old catalog filter in a
+temporary copy made the first VST3 assertion fail.
 
 Formatting, strict workspace Clippy, and the debug and release workspace
 suites passed. Both suites used the documented native Audio Unit registration

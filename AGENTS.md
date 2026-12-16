@@ -85,3 +85,4 @@ Validation history records past behavior; it does not override later requirement
 | Rule | Enforcement |
 | --- | --- |
 | Use the shared Timeline drop geometry and clip ghost for arranged clips, project sources, and file drops. Keep stationary clips at their normal opacity during project source drags. | `timeline_drop_target` and `paint_clip_drag_ghost` own these behaviors. `source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane` checks preview parity, stationary clip appearance, and new-track placement. |
+| Request Native Preview effect readings from the installed unit and its visibility. | `TimelineEffectTelemetry.Request.monitoring` uses installed state. `sh apps/macos/build.sh --check-effect-monitor` checks VST3, CLAP, bypass, and collapsed panels on macOS CI. |
