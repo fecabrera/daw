@@ -6,7 +6,9 @@ import SwiftUI
 struct ProjectSmoke {
     static func main() async throws {
         if CommandLine.arguments.dropFirst().first == "--workflow-screenshots" {
-            try captureWorkflowScreenshots(at: URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory))
+            try captureWorkflowScreenshots(
+                at: URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory),
+                themes: URL(filePath: CommandLine.arguments[3], directoryHint: .isDirectory))
             return
         }
         try checkEffectMonitoringRequests()
@@ -421,7 +423,7 @@ struct ProjectSmoke {
     }
 
     @MainActor
-    private static func captureWorkflowScreenshots(at directory: URL) throws {
+    private static func captureWorkflowScreenshots(at directory: URL, themes: URL) throws {
         let controls: [(String, String, String, Double)] = [
             ("Filter cutoff", "daw.auto-filter", "frequency_hz", 1200),
             ("Resonance", "daw.auto-filter", "q", 1.5),
@@ -429,9 +431,17 @@ struct ProjectSmoke {
             ("Exciter gain", "daw.exciter", "gain", -0.5),
         ]
         let accent = Color(red: 0.72, green: 0.86, blue: 0.23)
-        for (theme, scheme): (TimelineTheme, ColorScheme) in [
-            (.dark, .dark), (.light, .light), (.silver, .light), (.graphite, .dark), (.midnight, .dark)
-        ] {
+        struct ThemeColors: Decodable { let colors: [String: String] }
+        var inputs: [TimelineTheme: UInt32] = [:]
+        for theme in TimelineTheme.allCases where theme != .native {
+            let data = try Data(contentsOf: themes.appending(path: "\(theme.rawValue).json"))
+            let colors = try JSONDecoder().decode(ThemeColors.self, from: data).colors
+            guard let input = colors["input"], let rgb = UInt32(input.dropFirst(), radix: 16) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            inputs[theme] = rgb
+            let scheme: ColorScheme = theme.mode == .light ? .light : .dark
+            try checkKnobRails(color: theme.levelRail(in: scheme), rgb: rgb, scheme: scheme, label: theme.label)
             let renderer = ImageRenderer(content: HStack(spacing: 16) {
                 ForEach(controls.indices, id: \.self) { index in
                     let (name, type, field, value) = controls[index]
@@ -465,6 +475,42 @@ struct ProjectSmoke {
             let filename = "effect-controls-\(theme.rawValue).png"
             try data.write(to: directory.appending(path: filename))
             print("SCREENSHOT \(filename)")
+        }
+        try checkKnobRails(color: TimelineTheme.native.levelRail(in: .dark), rgb: inputs[.dark]!,
+                           scheme: .dark, label: "Native Dark")
+        try checkKnobRails(color: TimelineTheme.native.levelRail(in: .light), rgb: inputs[.light]!,
+                           scheme: .light, label: "Native Light")
+        let custom = TimelineTheme.Palette(colors: ["input": 0x456789])
+        try checkKnobRails(color: custom.color("input")!, rgb: 0x456789, scheme: .dark, label: "Custom")
+        print("Timeline knob rail palette checks passed.")
+    }
+
+    @MainActor
+    private static func checkKnobRails(color: Color, rgb: UInt32, scheme: ColorScheme, label: String) throws {
+        let expected = [Int((rgb >> 16) & 0xff), Int((rgb >> 8) & 0xff), Int(rgb & 0xff)]
+        let regular = TimelineKnobFace.regularSize
+        let variants: [(CGFloat, Double?)] = [(regular, nil), (TimelineKnobFace.compactSize, nil), (regular, 90)]
+        for (size, angle) in variants {
+            let renderer = ImageRenderer(content: TimelineKnobFace(position: 0, zero: 0, accent: .red,
+                                                                    railColor: color, size: size, choiceAngle: angle)
+                .environment(\.colorScheme, scheme))
+            renderer.scale = 4
+            // Sample the middle of the rail's left edge away from the pointer and reference marks.
+            let x = Int(2.5 * size / regular * renderer.scale)
+            let y = Int(size / 2 * renderer.scale)
+            guard let image = renderer.cgImage,
+                  let sample = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)),
+                  let srgb = CGColorSpace(name: CGColorSpace.sRGB),
+                  let context = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8,
+                                          bytesPerRow: 4, space: srgb,
+                                          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+                  let bytes = context.data?.assumingMemoryBound(to: UInt8.self) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+            let actual = [Int(bytes[0]), Int(bytes[1]), Int(bytes[2])]
+            precondition(bytes[3] == 255 && zip(actual, expected).allSatisfy { abs($0 - $1) <= 1 },
+                         "\(label) knob rail expected \(expected), got \(actual)")
         }
     }
 

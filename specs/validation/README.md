@@ -16,7 +16,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
-| Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc) |
+| Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
@@ -154,6 +154,17 @@ All 20 egui knob tests passed, including the stepped knob test that changes
 Shift during a drag. The signed Native Preview and its project smoke check
 passed. The new check exercises Shift press and release, normal and fine
 travel, and a drag through the reset detent.
+
+## Knob base arc theme colors
+
+Native Preview draws the base arc with the same `input` color as egui.
+The workflow screenshot check samples the rendered regular, compact, and
+choice knob arcs in sRGB. It compares each of the five built-in themes
+with the shared theme file, checks the Native appearance in Light and Dark,
+and checks an overridden `input` color. The 2× before-and-after comparisons
+use the same frequency, Q, and drive controls in each built-in theme.
+All macOS workflow checks passed, including the native pixel check, project
+and playback smoke checks, and workspace debug and release tests.
 
 ## Native knob arc
 

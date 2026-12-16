@@ -26,9 +26,9 @@ tests check the keyboard step size.
 
 ### Native knob arc
 
-The shared SwiftUI knob face shades the unfilled arc to keep it visible
-against the panel. Graphite and Silver show the change at regular and compact
-sizes.
+The shared SwiftUI knob face uses the theme's `input` color for the unfilled
+arc, as in egui. The image records an earlier Graphite and Silver comparison
+at regular and compact sizes.
 
 ![Native knob arcs before and after in Graphite and Silver at minimum, 25%, 65%, and maximum, with bipolar, compact, and choice examples](../../assets/screenshots/frequency-knobs/native-arc.png)
 

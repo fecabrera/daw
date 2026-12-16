@@ -32,6 +32,8 @@ documentation or validation record.
 
 ### Knobs and shared widgets
 
+- Draw the base arc with the current theme's `input` color in both apps.
+
 - Apply Shift fine adjustment to subsequent pointer movement. A press or
   release of Shift during a drag must keep the current knob value.
 
