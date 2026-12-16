@@ -390,7 +390,7 @@ impl DawUi {
                                     fonts::numeric(11.0),
                                     palette.secondary,
                                 );
-                                if ui.place(picker, egui::Button::new("Choose sample…")).clicked() { choose = true; }
+                                if ui.place(picker, egui::Button::new("Choose Sample")).clicked() { choose = true; }
                             }
                             ui.horizontal(|ui| {
                                 ui.spacing_mut().item_spacing.x =

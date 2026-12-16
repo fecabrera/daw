@@ -148,6 +148,14 @@ final class TimelineInstrumentEffectTabs {
     }
 }
 
+private enum TimelineSamplerLayout {
+    static let previewWidth: CGFloat = 270
+    static let previewHeight: CGFloat = 168
+    static let controlHeight: CGFloat = 22
+    static let padding: CGFloat = 6
+    static let gap: CGFloat = 4
+}
+
 struct TimelineInstrumentView<LayerEffects: View>: View {
     typealias Instrument = TimelineProject.Instrument
     typealias StateValues = [String: TimelineEffectValue]
@@ -679,48 +687,61 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
         }
         return unit(granular ? "Granulizer" : "Sampler", owner: owner, values: values,
                     power: path + ["enabled"], collapse: path + ["collapsed"], component: .init(kind: "sampler")) {
-            column("", width: 282) {
-                if let input, let region = sampleRegion(input), length > 0 {
-                    let waveform = waveforms[region.assetId]?.segment(for: region)
-                    let clock = TimelineClock(rate: sampleRate, bpm: tempo)
-                    TimelineInstrumentSamplePlot(name: region.name, waveform: waveform, clock: clock,
-                                                 rate: Double(sampleRate), length: length, start: start, end: end,
-                                                 outputLength: requestedLength, accent: accent,
-                                                 position: { sampler["id"]?.choice.flatMap(UUID.init(uuidString:)).flatMap(plotPosition)?.position },
-                                                 grains: {
-                        guard let grain else { return nil }
-                        if sampler["enabled"]?.flag != false,
-                           let live = sampler["id"]?.choice.flatMap({ grainPositions($0.lowercased()) }) { return live }
-                        return .init(scan: (grain["position"]?.number ?? 0) * (end - start),
-                                     jitter: grain["position_jitter"]?.number ?? 0, positions: [])
-                    }) { start, end in
-                        submit(.init(operation: .parameters, owner: owner, path: path, values: [
-                            .init(path: ["start_frame"], value: .number(start)),
-                            .init(path: ["end_frame"], value: .number(end))
-                        ]))
+            VStack(alignment: .leading, spacing: TimelineSamplerLayout.gap) {
+                Group {
+                    if let input, let region = sampleRegion(input), length > 0 {
+                        let waveform = waveforms[region.assetId]?.segment(for: region)
+                        let clock = TimelineClock(rate: sampleRate, bpm: tempo)
+                        TimelineInstrumentSamplePlot(name: region.name, waveform: waveform, clock: clock,
+                                                     rate: Double(sampleRate), length: length, start: start, end: end,
+                                                     outputLength: requestedLength, accent: accent,
+                                                     position: { sampler["id"]?.choice.flatMap(UUID.init(uuidString:)).flatMap(plotPosition)?.position },
+                                                     grains: {
+                            guard let grain else { return nil }
+                            if sampler["enabled"]?.flag != false,
+                               let live = sampler["id"]?.choice.flatMap({ grainPositions($0.lowercased()) }) { return live }
+                            return .init(scan: (grain["position"]?.number ?? 0) * (end - start),
+                                         jitter: grain["position_jitter"]?.number ?? 0, positions: [])
+                        }) { start, end in
+                            submit(.init(operation: .parameters, owner: owner, path: path, values: [
+                                .init(path: ["start_frame"], value: .number(start)),
+                                .init(path: ["end_frame"], value: .number(end))
+                            ]))
+                        }
+                        .disabled(!acceptsEdits)
+                        .overlay(alignment: .topTrailing) {
+                            sampleMenu("Source", owner: owner, hasInput: true)
+                                .frame(width: 76, height: 17)
+                                .background(stripBackground, in: .rect(cornerRadius: 3))
+                                .padding(.trailing, 3)
+                        }
+                    } else {
+                        VStack(spacing: 7) {
+                            Text("Drop an audio file or clip")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                            sampleMenu("Choose Sample", owner: owner, hasInput: false)
+                                .frame(height: TimelineSamplerLayout.controlHeight)
+                        }
+                        .padding(.bottom, 12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .background(.black.opacity(0.18), in: .rect(cornerRadius: 3))
                     }
-                    .disabled(!acceptsEdits)
-                    .overlay(alignment: .topTrailing) {
-                        sampleMenu("Source", owner: owner, hasInput: true)
-                            .frame(width: 76, height: 17)
-                            .padding(.trailing, 3)
-                    }
-                } else {
-                    ZStack {
-                        Rectangle().fill(.black.opacity(0.19))
-                        sampleMenu("Choose Audio Source", owner: owner, hasInput: false)
-                    }
-                    .frame(height: 168)
                 }
-                HStack(spacing: 5) {
+                .frame(width: TimelineSamplerLayout.previewWidth, height: TimelineSamplerLayout.previewHeight)
+                HStack(spacing: TimelineSamplerLayout.gap) {
                     samplerRoot(owner, values: sampler)
                     if !granular { samplerDuration(owner, values: sampler, frames: end - start) }
                     samplerPicker("Trigger", value: sampler["trigger"]?.choice ?? "one_shot",
-                                  choices: ["one_shot", "gate"]) { change(owner, path + ["trigger"], .choice($0)) }
+                                  choices: ["one_shot", "gate"], width: 76) { change(owner, path + ["trigger"], .choice($0)) }
                     if granular { toggle("Loop", owner: owner, path: path + ["granulizer", "looping"], values: values) }
                 }
-                .padding(.top, 4)
+                .frame(height: TimelineSamplerLayout.controlHeight)
             }
+            .padding(.horizontal, TimelineSamplerLayout.padding)
+            .timelineStripSurface(width: TimelineSamplerLayout.previewWidth + 2 * TimelineSamplerLayout.padding,
+                                  background: stripBackground)
+            .tint(.primary)
             if granular { granulizerColumns(owner, values: values) }
             column(granular ? "Out" : "Sample") { gain(owner, ["sampler", "gain_db"], values) }
         }
@@ -739,7 +760,9 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                 Button("Clear Source") { submit(.init(operation: .sample, owner: owner)) }
             }
         }
+        .menuStyle(.button)
         .controlSize(.small)
+        .tint(.primary)
         .accessibilityLabel("Sample Source")
         .disabled(!acceptsEdits)
     }
@@ -760,13 +783,20 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                      color: nil, muted: nil, reversed: input["reversed"]?.flag, gainDb: nil, fades: nil)
     }
 
-    private func samplerPicker(_ title: String, value: String, choices: [String], change: @escaping (String) -> Void) -> some View {
+    private func samplerPicker(_ title: String, value: String, choices: [String], width: CGFloat,
+                               drawsSurface: Bool = true, change: @escaping (String) -> Void) -> some View {
         Picker(title, selection: Binding(get: { value }, set: { change($0) })) {
-            ForEach(choices, id: \.self) { Text(componentLabel($0)).tag($0) }
+            ForEach(choices, id: \.self) { option in
+                Text(option == "one_shot" ? "One-shot" : componentLabel(option)).tag(option)
+            }
         }
         .labelsHidden()
+        .pickerStyle(.menu)
+        .buttonStyle(.borderless)
         .controlSize(.small)
-        .fixedSize(horizontal: true, vertical: false)
+        .tint(.primary)
+        .frame(width: width, height: TimelineSamplerLayout.controlHeight)
+        .background(drawsSurface ? TimelineControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
         .disabled(!acceptsEdits)
     }
 
@@ -796,20 +826,20 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                 let pitch = (octave + 1) * 12 + note + offset
                 return (0...127).contains(pitch) ? Double(pitch) : nil
             })
-            .frame(width: 32)
-            Rectangle().fill(border).frame(width: 1, height: 18)
+            .frame(width: 43)
+            Rectangle().fill(border).frame(width: 1, height: TimelineSamplerLayout.controlHeight)
             Button {
                 change(owner, path, .number(Double(sharp ? natural : natural + 1)))
             } label: {
-                Text("♯").font(.system(size: 12)).frame(width: 21, height: 20)
+                Text("♯").font(.system(size: 11)).frame(width: 21, height: TimelineSamplerLayout.controlHeight)
             }
-            .buttonStyle(TimelineControlStyle(cornerRadius: 0, selectionFill: sharp ? accent.opacity(0.28) : nil,
+            .buttonStyle(TimelineControlStyle(cornerRadius: 0, selectionFill: sharp ? Color.primary.opacity(0.14) : nil,
                                               drawsSurface: false))
             .disabled(natural == 127 || [4, 11].contains(natural % 12))
             .accessibilityLabel("Sharp")
             .accessibilityAddTraits(sharp ? .isSelected : [])
         }
-        .frame(height: 20)
+        .frame(height: TimelineSamplerLayout.controlHeight)
         .background(TimelineControlStyle.surface, in: .rect(cornerRadius: 4))
         .clipShape(.rect(cornerRadius: 4))
         .disabled(!acceptsEdits)
@@ -818,8 +848,32 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
     private func samplerDuration(_ owner: UUID, values: StateValues, frames: Double) -> some View {
         let mode = values["mode"]?.choice ?? "off"
         let original = max(0.1, frames * 1000 / Double(sampleRate))
-        return HStack(spacing: 3) {
-            samplerPicker("Sample Duration Mode", value: mode, choices: ["off", "time", "bars"]) { mode in
+        return HStack(spacing: 0) {
+            Group {
+                if mode == "off" {
+                    Text(frames > 0 ? original.formatted(.number.precision(.fractionLength(1)).grouping(.never)) + " ms" : "0")
+                        .font(.system(size: 11).monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 4)
+                        .accessibilityLabel("Original Sample Duration")
+                } else {
+                    let bars = mode == "bars"
+                    let field = bars ? "bars" : "time_ms"
+                    TimelineInstrumentValueField(name: bars ? "Duration in Bars" : "Duration in Milliseconds",
+                                                 value: values[field]?.number ?? 1,
+                                                 range: bars ? 1...Double(UInt32.max) : 0.1...max(600_000, original),
+                                                 precision: bars ? 0 : 1, step: bars ? 1 : 0.1,
+                                                 edit: .init(session: knobSession, pending: editPending, preview: { _ in },
+                                                             commit: { commit(.init(operation: .parameter, owner: owner,
+                                                                                    path: ["sampler", field], value: .number($0))) }))
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .frame(width: 60, height: TimelineSamplerLayout.controlHeight)
+            Rectangle().fill(border).frame(width: 1, height: TimelineSamplerLayout.controlHeight)
+            samplerPicker("Sample Duration Mode", value: mode, choices: ["off", "time", "bars"], width: 60,
+                          drawsSurface: false) { mode in
                 var edits = [TimelineInstrumentEdit.Parameter(path: ["mode"], value: .choice(mode))]
                 if values["mode"]?.choice == "off", frames > 0 {
                     edits.append(.init(path: ["time_ms"], value: .number(original)))
@@ -827,26 +881,10 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
                 }
                 submit(.init(operation: .parameters, owner: owner, path: ["sampler"], values: edits))
             }
-            if mode == "off" {
-                Text(original.formatted(.number.precision(.fractionLength(1))) + " ms")
-                    .font(.system(size: 9).monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel("Original Sample Duration")
-            } else {
-                let bars = mode == "bars"
-                let field = bars ? "bars" : "time_ms"
-                TimelineInstrumentValueField(name: bars ? "Duration in Bars" : "Duration in Milliseconds",
-                                             value: values[field]?.number ?? 1,
-                                             range: bars ? 1...Double(UInt32.max) : 0.1...max(600_000, original),
-                                             precision: bars ? 0 : 1, step: bars ? 1 : 0.1,
-                                             edit: .init(session: knobSession, pending: editPending, preview: { _ in },
-                                                         commit: { commit(.init(operation: .parameter, owner: owner,
-                                                                                path: ["sampler", field], value: .number($0))) }))
-                    .frame(width: 46, height: 20)
-                    .background(TimelineControlStyle.surface, in: .rect(cornerRadius: 4))
-                    .disabled(!acceptsEdits)
-            }
         }
+        .background(TimelineControlStyle.surface, in: .rect(cornerRadius: 4))
+        .clipShape(.rect(cornerRadius: 4))
+        .disabled(!acceptsEdits)
     }
 
     @ViewBuilder private func granulizerColumns(_ owner: UUID, values: StateValues) -> some View {

@@ -175,6 +175,18 @@ plot and the two-oscillator layout fit in both apps.
 The full macOS workflow also passed formatting, strict Clippy, debug and
 release workspace tests, Audio Unit registration, CLI, and native playback.
 
+## Sampler preview and control alignment
+
+The 2× workflow captures compare the empty and loaded Sampler states in
+egui and Native Preview. Both empty previews show **Choose Sample** and
+**Drop an audio file or clip**. Native Preview keeps a 270-by-168-point
+preview above the same control row in both states. The root note, duration,
+trigger, and Source controls use neutral styling. The native Time and Bars
+captures keep the waveform and duration editor aligned. Granulizer shares
+the preview and selector layout. The native drop target accepts audio files.
+The 20 egui Sampler tests and the screenshot workflow passed.
+The full macOS workflow passed, including native playback.
+
 ## Native add strips
 
 The Native Preview workflow captures Add Band and Add Modulation in the

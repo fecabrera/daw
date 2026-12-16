@@ -1040,7 +1040,7 @@ fn sampler_preview_reuses_standard_local_grid_and_ruler_at_project_tempo() {
         let empty_preview = app.instrument_ui.samplers[0].waveform;
         assert_eq!(empty_preview.size(), Vec2::new(270.0, 168.0));
         let picker = empty.iter().find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == "Choose sample…" => {
+            egui::Shape::Text(text) if text.galley.text() == "Choose Sample" => {
                 Some(text.pos + text.galley.size() * 0.5)
             }
             _ => None,
