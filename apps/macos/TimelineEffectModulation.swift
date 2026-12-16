@@ -13,11 +13,17 @@ struct TimelineEffectModulation: View {
     let editable: Bool
     let editPending: Bool
     let movePending: Bool
+    let projectRevision: UInt64
     let sidechainPlayback: TimelinePlayback
-    let unitEnabled: Bool
+    var monitorSidechain = true
     let load: () async -> TimelineModulation?
     let liveEdit: TimelineEffectKnobEdit<TimelineModulationEdit>
     let edit: (TimelineModulationEdit) -> Void
+
+    private struct LoadContext: Equatable {
+        let revision: UInt64
+        let state: [String: TimelineEffectValue]
+    }
 
     @State private var model = TimelineModulation()
     @State private var drag: TimelineEffectStripDragPreview?
@@ -44,7 +50,7 @@ struct TimelineEffectModulation: View {
         .padding(.vertical, 4)
         .controlSize(.small)
         .disabled(!editable)
-        .task(id: state) {
+        .task(id: LoadContext(revision: projectRevision, state: state)) {
             if let latest = await load(), !Task.isCancelled { model = latest }
         }
     }
@@ -61,10 +67,11 @@ struct TimelineEffectModulation: View {
             ForEach(Array(routes.enumerated()), id: \.element.id) { index, route in
                 HStack(spacing: Self.gap) {
                     connection(route, index: index)
-                    if let sidechain = route.sidechain {
-                        TimelineSidechainControls(route: route.id, settings: sidechain, background: background,
+                    if let sidechain = route.sidechain, let source = route.track {
+                        TimelineSidechainControls(route: route.id, source: source, settings: sidechain, background: background,
                                                   accent: accent, railColor: railColor, playback: sidechainPlayback,
-                                                  live: unitEnabled && route.enabled, editable: acceptsEdits,
+                                                  live: monitorSidechain && model.sources.contains { $0.track == source && $0.available != false },
+                                                  editable: acceptsEdits,
                                                   liveEdit: liveEdit.map { .init(operation: .sidechain, id: route.id, settings: $0) }) {
                             edit(.init(operation: .sidechain, id: route.id, settings: $0))
                         }

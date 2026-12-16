@@ -6,7 +6,7 @@ use daw_unit_core::{AudioSidechain, SidechainCurve};
 use std::{collections::HashMap, ffi::CStr, os::raw::c_char, sync::Mutex};
 
 #[derive(Default)]
-pub struct Monitors(Mutex<HashMap<Id, Monitor>>);
+pub struct Monitors(Mutex<HashMap<(Id, Id), Monitor>>);
 
 #[derive(Default)]
 struct Monitor {
@@ -16,9 +16,9 @@ struct Monitor {
 
 impl Monitors {
     pub fn refresh(&self, output: Option<&AudioOutput>) {
-        for (&route, monitor) in self.0.lock().unwrap().iter_mut() {
+        for (&(route, source), monitor) in self.0.lock().unwrap().iter_mut() {
             monitor.reading = output
-                .and_then(|output| output.sidechain_reading(route))
+                .and_then(|output| output.sidechain_reading(route, source))
                 .filter(|values| values.iter().all(|value| value.is_finite()))
                 .map_or_else(TimelineAudioPlotPosition::default, |[position, level]| {
                     TimelineAudioPlotPosition {
@@ -35,15 +35,21 @@ impl Monitors {
 unsafe extern "C" fn timeline_audio_monitor_sidechain(
     audio: *const TimelineAudio,
     route: *const c_char,
+    source: *const c_char,
     enabled: bool,
 ) {
     let Ok(route) = Id::try_parse_ascii(unsafe { CStr::from_ptr(route) }.to_bytes()) else {
         return;
     };
+    let Ok(source) = Id::try_parse_ascii(unsafe { CStr::from_ptr(source) }.to_bytes()) else {
+        return;
+    };
     let mut monitors = unsafe { &*audio }.shared.sidechains.0.lock().unwrap();
     if enabled {
-        monitors.entry(route).or_default().views += 1;
-    } else if let std::collections::hash_map::Entry::Occupied(mut monitor) = monitors.entry(route) {
+        monitors.entry((route, source)).or_default().views += 1;
+    } else if let std::collections::hash_map::Entry::Occupied(mut monitor) =
+        monitors.entry((route, source))
+    {
         if monitor.get().views == 1 {
             monitor.remove();
         } else {
@@ -56,8 +62,12 @@ unsafe extern "C" fn timeline_audio_monitor_sidechain(
 unsafe extern "C" fn timeline_audio_sidechain_reading(
     audio: *const TimelineAudio,
     route: *const c_char,
+    source: *const c_char,
 ) -> TimelineAudioPlotPosition {
     let Ok(route) = Id::try_parse_ascii(unsafe { CStr::from_ptr(route) }.to_bytes()) else {
+        return TimelineAudioPlotPosition::default();
+    };
+    let Ok(source) = Id::try_parse_ascii(unsafe { CStr::from_ptr(source) }.to_bytes()) else {
         return TimelineAudioPlotPosition::default();
     };
     unsafe { &*audio }
@@ -66,7 +76,7 @@ unsafe extern "C" fn timeline_audio_sidechain_reading(
         .0
         .lock()
         .unwrap()
-        .get(&route)
+        .get(&(route, source))
         .map_or_else(TimelineAudioPlotPosition::default, |monitor| {
             monitor.reading
         })

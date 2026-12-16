@@ -196,6 +196,7 @@ struct TimelineView: View {
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    @State private var modulationRevision: UInt64 = 0
     @State private var previewTracks: [TimelineProject.Track] = []
     @AppStorage("timeline.catalog.visible") private var catalogVisible = true
     @SceneStorage("timeline.catalog.kind") private var timelineCatalog = TimelineCatalogKind.effects
@@ -1017,7 +1018,7 @@ struct TimelineView: View {
                                    background: laneBackground, stripBackground: trackBackground,
                                    border: trackBorder, accent: accent, railColor: levelRailColor,
                                    editable: canEditTimelineControls && appearsActive, editPending: !canEditTracks,
-                                   sidechainPlayback: playback,
+                                   modulationRevision: modulationRevision, sidechainPlayback: playback,
                                    levels: { playbackReadings.layers[$0] ?? .init() },
                                    plotPosition: { playbackReadings.instrumentPlots[$0] },
                                    resetMeter: { if let track { submitAudio(playback.resetLayerMeter($0, track: track)) } },
@@ -1477,6 +1478,7 @@ struct TimelineView: View {
                 sourceWaveforms = await playback.takeWaveforms()
             } else {
                 timingProject = revision
+                modulationRevision &+= 1
                 catalogAssets = revision.assets
                 if reply.tracksChanged == true {
                     previewTracks = revision.tracks
@@ -1610,6 +1612,7 @@ struct TimelineView: View {
             }
             if playback.takePluginEdit(), let project = try? await playback.loadDocument() {
                 timingProject = project
+                modulationRevision &+= 1
                 catalogAssets = project.assets
             }
             let status = playback.status
@@ -1905,7 +1908,7 @@ struct TimelineView: View {
         else if let pendingTransfer { incoming = pendingTransfer.effects }
         else { incoming = catalogIncoming }
         return TimelineEffectsLane(name: destination, title: layer == nil ? "Effects Lane" : "Layer Effects",
-            effects: effects, catalog: catalogLibrary.effects,
+            effects: effects, sampleRate: currentProject.sampleRateHz, catalog: catalogLibrary.effects,
             background: laneBackground, headerBackground: trackBackground, border: trackBorder, accent: accent,
             editable: canEditTimelineControls && !arrangementDragging && destination != nil,
             editPending: !canEditTracks,
@@ -1949,7 +1952,7 @@ struct TimelineView: View {
             },
             resetEffectOutput: { playback.resetEffectOutput($0) },
             modulation: { await playback.effectModulation($0, on: track) },
-            sidechainPlayback: playback,
+            modulationRevision: modulationRevision, sidechainPlayback: playback,
             railColor: levelRailColor,
             focusOnOpen: layer == nil && workspace == .timeline,
             close: layer == nil ? { savedLowerPane = LowerPane.none.rawValue } : nil,
@@ -2989,6 +2992,7 @@ struct TimelineView: View {
         previewTracks = tracks
         engineTrackIDs = Set(tracks.map(\.id))
         if pendingTrackMove.operation == .midiInput { return }
+        modulationRevision &+= 1
         if reply.tracks != nil { restoreTrackControls(tracks) }
         if let parent = pendingTrackMove.parent { collapsedTracks.remove(parent) }
         if let selection = reply.selection {
@@ -3050,6 +3054,7 @@ struct TimelineView: View {
             playbackError = error
         } else if let revision = reply.project {
             timingProject = revision
+            modulationRevision &+= 1
             catalogAssets = revision.assets
             previewTracks = revision.tracks
             engineTrackIDs = Set(revision.tracks.map(\.id))
@@ -4818,6 +4823,7 @@ struct TimelineView: View {
                     previewTracks[index].clips = track.clips
                 } else {
                     previewTracks.append(track)
+                    modulationRevision &+= 1
                     let rows = project.visibleRows(collapsed: [], in: [track])
                     mutedTracks.formUnion(rows.filter(\.muted).map(\.id))
                     soloedTracks.formUnion(rows.filter(\.soloed).map(\.id))
@@ -5436,6 +5442,7 @@ struct TimelineView: View {
             queuedTiming = nil
         } else if let updated = reply.project {
             timingProject = updated
+            modulationRevision &+= 1
             catalogAssets = updated.assets
             pruneArrangementSelection(in: updated)
             if case .catalogUnits? = pendingTimingEdit?.change { previewTracks = updated.tracks }

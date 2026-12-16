@@ -392,6 +392,7 @@ struct TimelineEffectNumber: View {
     var readout: TimelineEffectKnobReadout?
     var stripControl = false
     var showsEndpoints = true
+    var modulation: () -> TimelineModulationIndicator? = { nil }
     let liveEdit: TimelineEffectKnobEdit<Double>
     let submit: (Double) -> Void
     @State private var draft = ""
@@ -451,9 +452,13 @@ struct TimelineEffectNumber: View {
         let ticks = referencePositions.isEmpty ? TimelineKnobFace.centerIndicator : referencePositions
         let indicators = endpoints == nil ? ticks : ticks + [0, 1]
         let resetPosition = spec.position(spec.reset)
+        let indicator = modulation()
+        let liveValue = indicator?.live.map { "Modulated value \(description($0))" }
         return TimelineKnobFace(position: spec.position(dragging ?? value), zero: arcStart,
                                 accent: accent, railColor: railColor, size: knobSize,
-                                referencePositions: referencePositions)
+                                referencePositions: referencePositions, modulated: indicator != nil,
+                                modulationRange: indicator?.range?.map(spec.position),
+                                modulationPosition: indicator?.live.map(spec.position))
             .contentShape(Rectangle())
             .anchorPreference(key: TimelineStripDragControlBounds.self, value: .bounds) { stripControl ? [$0] : [] }
             .modifier(TimelineEffectKnobDrag(draft: $dragging, value: value, enabled: enabled, edit: liveEdit,
@@ -475,6 +480,7 @@ struct TimelineEffectNumber: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(name)
             .accessibilityValue(displayedValue)
+            .accessibilityHint(liveValue ?? "")
             .accessibilityAdjustableAction { direction in
                 guard enabled else { return }
                 let sign: Double

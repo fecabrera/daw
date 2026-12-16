@@ -97,6 +97,8 @@ bool timeline_audio_can_transfer_effect(const TimelineAudio *audio, const char *
 bool timeline_audio_add_catalog_units(TimelineAudio *audio, const char *request);
 char *timeline_audio_effect_response(const TimelineAudio *audio, const char *effect, const char *band,
                                      const char *preview);
+char *timeline_audio_dynamics_curve(float threshold_db, float ratio, float knee_db, float curve, bool expanding);
+char *timeline_audio_multiband_eq_response(const char *settings, uint32_t sample_rate);
 bool timeline_audio_preview_effect(const TimelineAudio *audio, const char *request);
 bool timeline_audio_preview_note_pitch(const TimelineAudio *audio, const char *request);
 bool timeline_audio_toggle_effect_band_solo(const TimelineAudio *audio, const char *effect, const char *band);
@@ -151,8 +153,8 @@ bool timeline_audio_reset_layer_meter(const TimelineAudio *audio, const char *tr
 char *timeline_audio_take_error(TimelineAudio *audio);
 TimelineAudioPlotPosition timeline_audio_instrument_plot_position(const TimelineAudio *audio, const char *track,
                                                                 const char *id, uint8_t kind);
-void timeline_audio_monitor_sidechain(const TimelineAudio *audio, const char *route, bool enabled);
-TimelineAudioPlotPosition timeline_audio_sidechain_reading(const TimelineAudio *audio, const char *route);
+void timeline_audio_monitor_sidechain(const TimelineAudio *audio, const char *route, const char *source, bool enabled);
+TimelineAudioPlotPosition timeline_audio_sidechain_reading(const TimelineAudio *audio, const char *route, const char *source);
 bool timeline_audio_sidechain_curve(float lower, float upper, bool amplitude, bool invert, float *samples, size_t count);
 char *timeline_audio_instrument_modulation(const TimelineAudio *audio, const char *track, const char *owner, const char *component);
 bool timeline_audio_can_transfer_components(const TimelineAudio *audio, const char *track, const char *transfer);

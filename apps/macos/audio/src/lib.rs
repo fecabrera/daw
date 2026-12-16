@@ -9,6 +9,7 @@ mod edge_edit;
 mod editor;
 mod effect_lane;
 mod effect_modulation;
+mod effect_modulation_display;
 mod effect_plots;
 mod file_drop;
 mod instrument;

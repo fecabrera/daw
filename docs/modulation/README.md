@@ -37,6 +37,10 @@ Amount uses the destination's units. Pitch uses semitones, Amplitude uses percen
 
 Assigned knobs have a status dot. Filled means active; hollow means inactive. Click the dot to open connections and inspect their sources, amounts and state. The outer range arc shows possible movement, and live dots show processed values during playback. The main pointer and readout keep the base setting.
 
+In Native Preview, built-in effect knobs show the range and processed value.
+Open their connections with the dot in the effect header. The 3-band and
+Multiband EQ plots draw the processed response while modulation is active.
+
 ## Destination examples
 
 This table gives examples, not a complete control list. Open a unit's guide for

@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct TimelineSidechainResponse: View {
-    struct Mapping: Equatable {
+    private struct Mapping: Equatable {
         let lower: Double
         let upper: Double
         let amplitude: Bool
@@ -38,7 +38,8 @@ struct TimelineSidechainResponse: View {
     }
 
     let route: UUID
-    let mapping: Mapping
+    let source: UUID
+    let settings: [String: TimelineEffectValue]
     let accent: Color
     let background: Color
     let playback: TimelinePlayback
@@ -50,6 +51,7 @@ struct TimelineSidechainResponse: View {
     @State private var marker: Marker?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    private var mapping: Mapping { .init(settings) }
     private var monitoring: Bool { visible && live }
     private var inputText: String { monitoring ? reading.map { format($0.input, digits: 1) + " dBFS" } ?? "—" : "—" }
     private var valueText: String { monitoring ? reading.map { format($0.value, digits: 3) } ?? "—" : "—" }
@@ -82,25 +84,30 @@ struct TimelineSidechainResponse: View {
             .accessibilityLabel("Sidechain response")
             .accessibilityValue("Input \(inputText), Value \(valueText)")
             .help("Input range: \(format(mapping.lower, digits: 1)) to \(format(mapping.upper, digits: 1)) dBFS")
-            .onChange(of: mapping, initial: true) { _, next in
-                samples = TimelinePlayback.sidechainCurve(lower: next.lower, upper: next.upper,
-                                                           amplitude: next.amplitude, invert: next.invert)
+            .onChange(of: settings, initial: true) { previous, _ in
+                let next = mapping
+                if samples.isEmpty || Mapping(previous) != next {
+                    samples = TimelinePlayback.sidechainCurve(lower: next.lower, upper: next.upper,
+                                                               amplitude: next.amplitude, invert: next.invert)
+                }
                 updateMarker(reading, reset: true)
+            }
+            .onChange(of: reading) { _, current in
+                updateMarker(current)
             }
             .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
             .task(id: monitoring) {
                 reading = nil
                 marker = nil
                 guard monitoring else { return }
-                playback.monitorSidechain(route, enabled: true)
-                defer { playback.monitorSidechain(route, enabled: false) }
+                playback.monitorSidechain(route, source: source, enabled: true)
+                defer { playback.monitorSidechain(route, source: source, enabled: false) }
                 while !Task.isCancelled {
-                    let current = playback.sidechainReading(route)
+                    let current = playback.sidechainReading(route, source: source)
                     if reading != current {
                         reading = current
-                        updateMarker(current)
                     } else if let marker, marker.start != marker.target, marker.settled(at: .now) {
-                        updateMarker(current, reset: true)
+                        self.marker = .init(start: marker.target, target: marker.target, time: .now)
                     }
                     try? await Task.sleep(for: .milliseconds(33))
                 }

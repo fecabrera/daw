@@ -913,3 +913,150 @@ impl ModulationValue {
             && self.weight > 0.0
     }
 }
+
+impl ModulationParameter {
+    /// Translate source offsets to the display values used for the modulation arc.
+    pub fn display_range(self, base: f32, offsets: [f32; 2]) -> [f32; 2] {
+        match self {
+            Self::HostedValue => offsets.map(|o| base + o),
+            Self::ShimmerPreDelay => offsets.map(|o| (base + o).clamp(0.0, 1000.0)),
+            Self::ShimmerSize
+            | Self::ShimmerVowel
+            | Self::ShimmerVowelAmount
+            | Self::ShimmerAmount1
+            | Self::ShimmerAmount2
+            | Self::ShimmerRate
+            | Self::ShimmerDepth
+            | Self::ShimmerLowDamp
+            | Self::ShimmerHighDamp => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::EnvelopeAttack | Self::EnvelopeDecay | Self::EnvelopeRelease => {
+                offsets.map(|o| (base * 2_f32.powf(o)).clamp(0.0, crate::MAX_ENVELOPE_TIME_MS))
+            }
+            Self::EnvelopeSustain
+            | Self::EnvelopeAttackCurve
+            | Self::EnvelopeDecayCurve
+            | Self::EnvelopeReleaseCurve
+            | Self::EnvelopeAttackNote
+            | Self::EnvelopeDecayNote => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::DirectionMixerDirection
+            | Self::AutoFilterSyncPhase
+            | Self::AutoFilterStereoPhase => offsets.map(|o| (base + o).clamp(-180.0, 180.0)),
+            Self::AutoFilterStrength => offsets.map(|o| (base + o).clamp(0.0, 6.0)),
+            Self::DirectionMixerSpread => offsets.map(|o| (base + o).clamp(0.0, 2.0)),
+            Self::OttLowFrequency => offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(20.0, 2000.0)),
+            Self::OttHighFrequency => {
+                offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(200.0, 20_000.0))
+            }
+            Self::LimiterInput => offsets.map(|o| (base + o).clamp(-24.0, 24.0)),
+            Self::GrainSize => offsets.map(|o| (base + o).clamp(10.0, 500.0)),
+            Self::GrainOverlap => offsets.map(|o| (base + o).clamp(0.25, 8.0)),
+            Self::GrainSpeed => offsets.map(|o| (base + o).clamp(-4.0, 4.0)),
+            Self::GrainPitch => offsets.map(|o| (base + o).clamp(-48.0, 48.0)),
+            Self::GrainPitchJitter => offsets.map(|o| (base + o).clamp(0.0, 48.0)),
+            Self::GrainPosition | Self::GrainPositionJitter | Self::GrainPan => {
+                offsets.map(|o| (base + o).clamp(0.0, 1.0))
+            }
+            Self::LimiterCeiling => offsets.map(|o| (base + o).clamp(-24.0, 0.0)),
+            Self::LimiterRelease => offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(1.0, 2000.0)),
+            Self::LimiterLookahead => offsets.map(|o| (base + o).clamp(0.0, 10.0)),
+            Self::HarmonicInput => offsets.map(|o| (base + o).clamp(-60.0, 12.0)),
+            Self::HarmonicLimit => offsets.map(|o| (base + o).clamp(-24.0, 0.0)),
+            Self::HarmonicDrive | Self::HarmonicPush => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::CompressorThreshold => offsets.map(|o| (base + o).clamp(-60.0, 0.0)),
+            Self::CompressorRatio => offsets.map(|o| (base + o).clamp(1.0, 20.0)),
+            Self::CompressorKnee => offsets.map(|o| (base + o).clamp(0.0, 24.0)),
+            Self::OttLowAttack
+            | Self::OttMidAttack
+            | Self::OttHighAttack
+            | Self::CompressorAttack => offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(0.1, 200.0)),
+            Self::OttLowRelease
+            | Self::OttMidRelease
+            | Self::OttHighRelease
+            | Self::CompressorRelease => {
+                offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(10.0, 2000.0))
+            }
+            Self::OttLowInput
+            | Self::OttMidInput
+            | Self::OttHighInput
+            | Self::OttLowOutput
+            | Self::OttMidOutput
+            | Self::OttHighOutput
+            | Self::EqBandGain
+            | Self::EqLowGain
+            | Self::EqMidGain
+            | Self::EqHighGain => offsets.map(|o| (base + o).clamp(-24.0, 24.0)),
+            Self::ExciterGain => offsets.map(|o| (base + o).clamp(-1.0, 1.0)),
+            Self::SaturatorDrive => offsets.map(|o| (base + o).clamp(-36.0, 36.0)),
+            Self::NoiseColor | Self::CompressorCurve => {
+                offsets.map(|o| (base + o).clamp(-1.0, 1.0))
+            }
+            Self::NoiseWidth => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::PlatePreDelay => offsets.map(|o| base + o.clamp(0.0, 300.0)),
+            Self::PlateDecay => offsets.map(|o| base * 2.0_f32.powf(o).clamp(0.3, 15.0)),
+            Self::PlateHighPass => offsets.map(|o| base * 2.0_f32.powf(o).clamp(20.0, 1000.0)),
+            Self::PlateLowPass => offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(500.0, 15000.0)),
+            Self::PlateDrive => offsets.map(|o| (base + o.clamp(-24.0, 24.0)).clamp(0.0, 12.0)),
+            Self::ReverbWidth => offsets.map(|o| base + o.clamp(0.0, 1.0)),
+            Self::AmbientDecay => offsets.map(|o| base * 2.0_f32.powf(o).clamp(1.0, 60.0)),
+            Self::AmbientBloom => offsets.map(|o| base + o.clamp(0.0, 1.0)),
+            Self::AmbientTone => offsets.map(|o| base + o.clamp(0.0, 1.0)),
+            Self::AmbientMotion => offsets.map(|o| base + o.clamp(0.0, 1.0)),
+            Self::ChorusDelay => offsets.map(|o| (base + o).clamp(5.0, 30.0)),
+            Self::ChorusDepth => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::ChorusFeedback => offsets.map(|o| (base + o).clamp(-0.8, 0.8)),
+            Self::ChorusRate => offsets.map(|o| (base * 2.0_f32.powf(o)).max(0.0)),
+            Self::ChorusPhase => offsets.map(|o| (base + o).clamp(-180.0, 180.0)),
+            Self::ChorusWidth => offsets.map(|o| (base + o).clamp(0.0, 2.0)),
+            Self::TransientAttack | Self::TransientSustain => {
+                offsets.map(|o| (base + o).clamp(-12.0, 12.0))
+            }
+            Self::TransientPump => offsets.map(|o| (base + o).clamp(0.0, 12.0)),
+            Self::TransientSpeed => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+            Self::BitcrusherDrive => offsets.map(|o| (base + o).clamp(0.0, 24.0)),
+            Self::BitcrusherResolution => offsets.map(|o| (base + o).round().clamp(1.0, 24.0)),
+            Self::BitcrusherDownsampling => offsets.map(|o| (base + o).round().clamp(1.0, 40.0)),
+            Self::LfoRate => offsets.map(|o| (base * 2.0_f32.powf(o)).max(0.0)),
+            Self::OscillatorCents => offsets.map(|o| (base + o).clamp(-100.0, 100.0)),
+            Self::OscillatorWidth => offsets.map(|o| (base + o).clamp(0.0, 100.0)),
+            Self::Pitch => offsets.map(|o| base + o.clamp(-96.0, 96.0)),
+            Self::StereoSpreadLowerFrequency
+            | Self::StereoSpreadUpperFrequency
+            | Self::Frequency
+            | Self::EqBandFrequency
+            | Self::EqLowFrequency
+            | Self::EqHighFrequency => {
+                offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(20.0, 20_000.0))
+            }
+            Self::ColorFrequency => offsets.map(|o| (base * 2.0_f32.powf(o)).clamp(250.0, 2000.0)),
+            Self::Resonance | Self::EqBandQ | Self::EqLowQ | Self::EqHighQ => {
+                offsets.map(|o| (base + o).clamp(0.1, 10.0))
+            }
+            Self::DriveInput
+            | Self::OscillatorGain
+            | Self::SamplerGain
+            | Self::NoiseLevel
+            | Self::Level
+            | Self::Volume => {
+                if base <= crate::SILENT_GAIN_DB {
+                    [crate::SILENT_GAIN_DB; 2]
+                } else {
+                    offsets
+                        .map(|o| (base + o.clamp(-96.0, 96.0)).clamp(crate::SILENT_GAIN_DB, 12.0))
+                }
+            }
+            Self::StereoSpreadLowerIntensity | Self::StereoSpreadUpperIntensity => {
+                offsets.map(|o| (base + o).clamp(-1.0, 1.0))
+            }
+            Self::Amplitude
+            | Self::OttLowDepth
+            | Self::OttMidDepth
+            | Self::OttHighDepth
+            | Self::MacroValue
+            | Self::LfoDepth
+            | Self::DryWet
+            | Self::DriveGain
+            | Self::Tone
+            | Self::ColorStrength => offsets.map(|o| (base + o).clamp(0.0, 1.0)),
+        }
+    }
+}

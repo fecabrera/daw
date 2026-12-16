@@ -15,6 +15,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
+| Sidechain | [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
 ## Shared knob face
@@ -36,6 +37,100 @@ Windows and Linux appearance checks were outside this run.
   doctests, with 25 ignored.
 - `sh tools/package_macos.sh release --local` rebuilt the egui app bundle.
   `codesign --verify --deep --strict target/release/SoundDesk.app` passed.
+
+## Live sidechain source and mapping (2026-12-15)
+
+The shared renderer tests routed Audio, MIDI, Beat, Group, and Return sources
+to track effects and Master. For each source, the tests checked the detector
+reading against the mapping, rejected readings for a different source on the
+same route, and verified that modulation changed the destination's audio.
+
+The Native Preview playback smoke tested all five source types. It checked
+that changing the source dropped the previous source's readings, mapping edits
+changed the live value, cancel restored the saved mapping, and pause cleared the
+readouts. The egui app rebuilt and passed its signature check. The CLI smoke
+checks passed. A visual check in Native Preview used a steady −18 dBFS test
+tone. Changing Lower from −36 to −30 dBFS during playback moved the blue dot
+from 0.600 to about 0.500 on the new scale. Pause cleared the dot and readouts.
+The check used a typed knob edit. Direct knob drags and listening checks remain
+unverified.
+
+The Drive screenshots in both apps used the same test project during playback.
+Both showed −18 dBFS input and a mapped value of 0.600. Native Preview showed
+the range arc and live dot on Output Level after the change. The playback
+smoke checked the live value and range on a 3-band EQ knob and received the
+processed response curve. Instrument component and hosted plug-in controls
+remain outside these visual checks.
+
+Formatting, strict workspace Clippy, the debug and release workspace tests,
+and the signed Native Preview project and playback smoke checks passed. The
+workspace test runs used the documented native Audio Unit registration
+exclusion.
+
+## Native Themes folder row
+
+An isolated SwiftUI render checked short and long paths at widths of 230,
+340, and 500 points. Each pair had the same row height. The narrow render
+showed the label, middle-truncated path, and both compact action buttons on
+one line. The egui settings row already truncates the path beside its actions.
+The rebuilt Native Preview passed the project smoke check and strict signature
+verification.
+
+## Native piano roll Root and Scale controls
+
+The signed Native Preview build and its project and playback smoke checks
+passed. The playback check applies Root, Scale, and Snap to scale and reads
+back the saved track options. The egui test for enabling Scale when a root
+is selected also passed. The native menu appearance remains visually unverified.
+
+## Native Compressor drag preview
+
+The Native Preview playback smoke test compares curves sampled from knob
+and plot drafts with the shared dynamics response. It checks that sampling
+leaves the saved response intact. The project and playback smoke checks,
+strict signature verification, and nine egui Compressor curve tests passed.
+Formatting, strict workspace Clippy, and debug and release workspace tests
+passed with the documented native Audio Unit registration exclusion.
+Physical pointer gestures remain unverified.
+
+## Native Expander drag preview
+
+The Native Preview playback smoke check samples Compressor and Expander
+knob and plot drafts, compares them with the shared effect response, and
+checks that saved settings do not change. The Expander check confirms the
+preview extends the output axis to show the full soft knee. Native project
+and playback smoke checks, strict bundle signature verification, and nine
+egui dynamics curve tests passed. Physical pointer gestures remain unverified.
+Formatting, strict workspace Clippy, and debug and release workspace suites
+passed with the documented native Audio Unit registration exclusion.
+
+## Native Multiband Compressor drag preview
+
+The Native Preview playback smoke test compares knob and plot drafts with
+the shared response after reordering band strips. It checks that other
+bands and the saved curve remain unchanged, and that a stale band index
+is rejected. The signed native build and project smoke check passed, as
+did seven egui Multiband Compressor tests. Native pointer gestures remain
+unverified.
+
+Formatting, strict workspace Clippy, and the debug workspace suite passed.
+Both workspace runs excluded the documented native Audio Unit registration
+test.
+
+The release workspace run hit a failure in an oscillator amplitude test.
+That test passed when rerun alone, and all 119 tests in its MIDI test target
+passed on rerun.
+
+## Native Multiband EQ drag preview
+
+The Native Preview playback smoke test checks a reordered band's plot draft
+and an output gain knob draft. The individual band and combined curves
+match the engine response, and previewing leaves the saved response intact.
+The native project and playback smoke checks, bundle signature verification,
+and seven egui EQ graph tests passed. Physical pointer gestures remain
+unverified.
+Formatting, strict workspace Clippy, and debug and release workspace tests
+passed with the documented native Audio Unit registration exclusion.
 
 ## Recent projects and desktop updates merge (2026-12-15)
 

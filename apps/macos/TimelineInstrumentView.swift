@@ -168,6 +168,7 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
     let railColor: Color
     let editable: Bool
     let editPending: Bool
+    let modulationRevision: UInt64
     let sidechainPlayback: TimelinePlayback
     let levels: (UUID) -> TimelinePlayback.Levels
     var plotPosition: (UUID) -> TimelinePlayback.InstrumentPlotPosition? = { _ in nil }
@@ -1021,7 +1022,7 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
             if !collapsed {
                 HStack(spacing: TimelineUnitStyle.stripGap, content: controls).padding(TimelineUnitStyle.inset)
                 if let component, open == true {
-                    componentModulation(component, owner: owner, enabled: enabled,
+                    componentModulation(component, owner: owner,
                                         routes: value(at: modulationRoutes, in: values))
                 }
                 Rectangle().fill(border).frame(width: Shell.capHeight)
@@ -1040,7 +1041,7 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
         .timelineUnitShell(background: stripBackground, border: border, selection: selected ? accent : nil)
     }
 
-    private func componentModulation(_ component: TimelineInstrumentEdit.Component, owner: UUID, enabled: Bool,
+    private func componentModulation(_ component: TimelineInstrumentEdit.Component, owner: UUID,
                                      routes: TimelineEffectValue?) -> some View {
         let request: (TimelineModulationEdit) -> TimelineInstrumentEdit = {
             .init(operation: .modulation, owner: owner, component: component, modulation: $0)
@@ -1048,7 +1049,7 @@ struct TimelineInstrumentView<LayerEffects: View>: View {
         return TimelineEffectModulation(state: ["modulations": routes ?? .array([])], accent: accent,
                                         railColor: railColor, background: stripBackground, border: border,
                                         editable: editable, editPending: editPending, movePending: editPending,
-                                        sidechainPlayback: sidechainPlayback, unitEnabled: enabled,
+                                        projectRevision: modulationRevision, sidechainPlayback: sidechainPlayback,
                                         load: { await loadModulation(component, owner) },
                                         liveEdit: .init(session: knobSession, pending: editPending,
                                                         preview: { preview($0.map(request)) },

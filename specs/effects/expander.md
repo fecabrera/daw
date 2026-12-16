@@ -12,6 +12,9 @@ screen space. The output axis extends when needed to show the entire knee.
 A hard knee places the handle at the threshold corner. Dragging still changes
 Threshold horizontally and Ratio vertically.
 
+Native macOS updates the curve and knee geometry directly from knob and
+plot drafts using the shared Expander response. Release commits the edit.
+
 ## Processing
 
 The linked stereo Peak or RMS detector drives the same gain on both channels.

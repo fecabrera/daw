@@ -427,6 +427,29 @@ final class TimelinePlayback {
         }
     }
 
+    static func dynamicsCurve(_ settings: [String: TimelineEffectValue], expanding: Bool) -> TimelineEffectResponse {
+        guard let threshold = settings["threshold_db"]?.number,
+              let ratio = settings["ratio"]?.number,
+              let knee = settings["knee_db"]?.number,
+              let raw = timeline_audio_dynamics_curve(
+                  Float(threshold), Float(ratio), Float(knee), Float(settings["curve"]?.number ?? 0), expanding
+              ) else { return .init() }
+        defer { timeline_audio_free_string(raw) }
+        return (try? JSONDecoder().decode(TimelineEffectResponse.self,
+                                         from: Data(bytes: raw, count: strlen(raw)))) ?? .init()
+    }
+
+    static func multibandEQResponse(_ settings: [String: TimelineEffectValue],
+                                    sampleRate: UInt32) -> TimelineEffectResponse {
+        guard let json = try? encoded(settings),
+              let raw = json.withCString({ timeline_audio_multiband_eq_response($0, sampleRate) }) else {
+            return .init()
+        }
+        defer { timeline_audio_free_string(raw) }
+        return (try? JSONDecoder().decode(TimelineEffectResponse.self,
+                                         from: Data(bytes: raw, count: strlen(raw)))) ?? .init()
+    }
+
     func effectResponse(_ id: UUID, band: UUID? = nil, preview: TimelineEffectEdit? = nil) async -> TimelineEffectResponse {
         let json = preview.flatMap { try? Self.encoded($0) }
         return await Task.detached(priority: .userInitiated) { [handle] in
@@ -541,12 +564,16 @@ final class TimelinePlayback {
         let value: Double
     }
 
-    func monitorSidechain(_ route: UUID, enabled: Bool) {
-        route.uuidString.withCString { timeline_audio_monitor_sidechain(pointer, $0, enabled) }
+    func monitorSidechain(_ route: UUID, source: UUID, enabled: Bool) {
+        route.uuidString.withCString { route in
+            source.uuidString.withCString { timeline_audio_monitor_sidechain(pointer, route, $0, enabled) }
+        }
     }
 
-    func sidechainReading(_ route: UUID) -> SidechainReading? {
-        let reading = route.uuidString.withCString { timeline_audio_sidechain_reading(pointer, $0) }
+    func sidechainReading(_ route: UUID, source: UUID) -> SidechainReading? {
+        let reading = route.uuidString.withCString { route in
+            source.uuidString.withCString { timeline_audio_sidechain_reading(pointer, route, $0) }
+        }
         return reading.active ? .init(input: Double(reading.position), value: Double(reading.level)) : nil
     }
 

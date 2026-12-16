@@ -201,6 +201,7 @@ pub enum ModulationTarget {
     },
     Sidechain {
         route: Id,
+        source: Id,
     },
     Noise {
         track: Id,
@@ -685,9 +686,10 @@ impl Renderer {
             ModulationTarget::Hosted { unit, parameter } => {
                 self.hosted.as_ref()?.snapshot(unit, parameter)
             }
-            ModulationTarget::Sidechain { route } => {
-                self.sidechains.readings(route).map(parameter_snapshot)
-            }
+            ModulationTarget::Sidechain { route, source } => self
+                .sidechains
+                .readings(route, source)
+                .map(parameter_snapshot),
             ModulationTarget::Envelope { track, layer, unit } => {
                 let index = *self.track_index.get(&track)?;
                 self.midi[index]

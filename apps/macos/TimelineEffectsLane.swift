@@ -45,6 +45,7 @@ struct TimelineEffectsLane: View {
     let name: String?
     var title = "Effects Lane"
     let effects: [TimelineProject.Effect]
+    let sampleRate: UInt32
     let catalog: [TimelineCatalogLibrary.Folder]
     let background: Color
     let headerBackground: Color
@@ -76,6 +77,7 @@ struct TimelineEffectsLane: View {
     let toggleBandSolo: (UUID, UUID) -> Void
     let resetEffectOutput: (UUID) -> Void
     let modulation: (UUID) async -> TimelineModulation?
+    let modulationRevision: UInt64
     let sidechainPlayback: TimelinePlayback
     let railColor: Color
     var focusOnOpen = false
@@ -381,6 +383,7 @@ struct TimelineEffectsLane: View {
                         .padding(4)
                 } else if let entry {
                     TimelineEffectControls(effect: effect, defaults: entry.effectPreview?.unit.state ?? [:],
+                                           sampleRate: sampleRate,
                                            editable: editable && !ghost, editPending: editPending,
                                            pendingBandMoves: pendingBandMoves, accent: accent,
                                            stripBackground: headerBackground, railColor: railColor,
@@ -396,7 +399,8 @@ struct TimelineEffectsLane: View {
                                              background: headerBackground, border: border, editable: editable && !ghost,
                                              editPending: editPending,
                                              movePending: pendingModulationMoves.contains(effect.id),
-                                             sidechainPlayback: sidechainPlayback, unitEnabled: enabled != false && !ghost,
+                                             projectRevision: modulationRevision, sidechainPlayback: sidechainPlayback,
+                                             monitorSidechain: !ghost,
                                              load: { await modulation(effect.id) },
                                              liveEdit: .init(session: knobSession, pending: editPending,
                                                              preview: { if !ghost { previewEffect($0.map(modulationEdit)) } },
@@ -553,6 +557,7 @@ struct TimelineEffectMeter: View {
 private struct TimelineEffectControls: View {
     let effect: TimelineProject.Effect
     let defaults: [String: TimelineEffectValue]
+    let sampleRate: UInt32
     let editable: Bool
     let editPending: Bool
     let pendingBandMoves: Set<UUID>
@@ -603,18 +608,7 @@ private struct TimelineEffectControls: View {
     }
 
     private func settings(applying edit: TimelineEffectEdit?) -> [String: TimelineEffectValue] {
-        var settings = effect.unit.state
-        guard let edit, let parameters = edit.parameters else { return settings }
-        if let index = edit.band {
-            guard var bands = settings["bands"]?.array, bands.indices.contains(index),
-                  var band = bands[index].object else { return settings }
-            band.merge(parameters) { _, proposed in proposed }
-            bands[index] = .object(band)
-            settings["bands"] = .array(bands)
-        } else {
-            settings.merge(parameters) { _, proposed in proposed }
-        }
-        return settings
+        edit?.applyingParameters(to: effect.unit.state) ?? effect.unit.state
     }
     private var type: String { effect.unit.typeId }
     private var bands: [[String: TimelineEffectValue]] { state["bands"]?.array?.compactMap(\.object) ?? [] }
@@ -729,7 +723,8 @@ private struct TimelineEffectControls: View {
             } else {
                 plotStrip("Response", width: 266) {
                     TimelineEffectPlot(kind: .crossover, accent: accent, monitor: monitor,
-                                       bands: frequencyBands, enabled: unitEnabled, controls: crossoverControls,
+                                       bands: frequencyBands, enabled: unitEnabled, liveCurve: plotPreview != nil,
+                                       controls: crossoverControls,
                                        draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
                                        preview: previewPlot, commit: commitPlot, removeBand: removeBand)
                         .equatable()
@@ -917,6 +912,7 @@ private struct TimelineEffectControls: View {
         let bandState = band.flatMap { id in responseBands.first { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id } }
         let enabled = unitEnabled && bandState?["enabled"]?.flag != false
         let settings = bandState ?? responseState
+        let immediateCurve = kind == .dynamics || type == "daw.multiband-eq"
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
         let markers: [TimelineEffectPlot.Marker] = switch kind {
@@ -928,16 +924,25 @@ private struct TimelineEffectControls: View {
         }
         return plotStrip(title, width: width) {
             TimelineLiveView {
-                let sampled = responseLoader.response(for: request)
+                let sampled = switch (kind, type) {
+                case (.dynamics, _):
+                    TimelinePlayback.dynamicsCurve(settings, expanding: type == "daw.expander")
+                case (.equalizer, "daw.multiband-eq"):
+                    TimelinePlayback.multibandEQResponse(settings, sampleRate: sampleRate)
+                default:
+                    responseLoader.response(for: request)
+                }
                 TimelineEffectPlot(kind: kind, accent: accent, points: sampled.points.map(Optional.some), bandCurves: sampled.bands,
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,
-                                   dynamicsGeometry: sampled.dynamics, controls: controls,
+                                   dynamicsGeometry: sampled.dynamics, liveCurve: preview != nil, controls: controls,
                                    draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
                                    preview: previewPlot, commit: commitPlot, removeBand: removeBand)
                     .equatable()
             }
         }
-        .onChange(of: request, initial: true) { _, request in responseLoader.update(request, load: response) }
+        .onChange(of: request, initial: true) { _, request in
+            if !immediateCurve { responseLoader.update(request, load: response) }
+        }
     }
 
     @ViewBuilder private var loudnessStrips: some View {
@@ -1366,6 +1371,11 @@ private struct TimelineEffectControls: View {
                                          ? TimelineKnobFace.compactSize : TimelineKnobFace.regularSize,
                                      readout: layout.readout(field, spec: spec),
                                      stripControl: variableBands && bandId != nil,
+                                     modulation: {
+                                         let key = bandId.map { "\($0.uuidString.lowercased()):\(field)" }
+                                             ?? band.map { "\($0):\(field)" } ?? field
+                                         return monitor?.modulation?[key]
+                                     },
                                      liveEdit: knobEdit(field, band: band, bandId: bandId).map(TimelineEffectValue.number),
                                      submit: { submit(.number($0)) })
                     .disabled((exciterFrequency && (shape == "mid_shelf" || shape == "full_range")) ||

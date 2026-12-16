@@ -11,7 +11,7 @@ use std::collections::HashMap;
 #[derive(Clone, Default)]
 pub(super) struct SourceContext {
     pub choices: Vec<Choice>,
-    pub readings: HashMap<Id, [f32; 2]>,
+    pub readings: HashMap<(Id, Id), [f32; 2]>,
 }
 #[derive(Clone)]
 pub(super) struct Choice {
@@ -35,10 +35,14 @@ impl crate::DawUi {
             .audio_sidechain_routes()
             .iter()
             .filter_map(|(_, r)| {
+                let source = r.sidechain?.track;
+                if !project.tracks.iter().any(|track| track.id == source) {
+                    return None;
+                }
                 self.output
                     .as_ref()?
-                    .modulation_snapshot(daw_engine::ModulationTarget::Sidechain { route: r.id })
-                    .map(|v| (r.id, [v[0], v[1]]))
+                    .sidechain_reading(r.id, source)
+                    .map(|reading| ((r.id, source), reading))
             })
             .collect();
         ctx.data_mut(|d| d.insert_temp(key(), SourceContext { choices, readings }));
@@ -219,7 +223,7 @@ fn number(
 }
 pub(super) fn body(ui: &mut Ui, route: Id, s: &mut AudioSidechain, compact: bool) {
     let height = crate::envelope_panel::body_height(compact);
-    let live = context(ui.ctx()).readings.get(&route).copied();
+    let live = context(ui.ctx()).readings.get(&(route, s.track)).copied();
     for section in 0..4 {
         ui.push_id((route, "audio-mapping", section), |ui| {
             daw_unit_ui::layout::unit_strip_with_width(
@@ -749,16 +753,17 @@ mod tests {
                 ctx.set_pixels_per_point(pixels_per_point);
                 crate::fonts::configure(&ctx);
                 crate::theme::configure(&ctx);
+                let route = Id::from_u128(10);
+                let mut settings = AudioSidechain::new(Id::new_v4());
                 ctx.data_mut(|d| {
                     d.insert_temp(
                         key(),
                         SourceContext {
-                            readings: HashMap::from([(Id::from_u128(10), [input, 0.876])]),
+                            readings: HashMap::from([((route, settings.track), [input, 0.876])]),
                             ..Default::default()
                         },
                     )
                 });
-                let mut settings = AudioSidechain::new(Id::new_v4());
                 let original = settings;
                 let mut rect = egui::Rect::NOTHING;
                 let mut out = ctx.run_ui(
@@ -773,7 +778,7 @@ mod tests {
                         rect = ui
                             .horizontal_top(|ui| {
                                 ui.spacing_mut().item_spacing.x = 0.0;
-                                body(ui, Id::from_u128(10), &mut settings, compact);
+                                body(ui, route, &mut settings, compact);
                             })
                             .response
                             .rect;

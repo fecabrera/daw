@@ -241,6 +241,8 @@ values. Reuse regular compressor modifier locks, fine adjustment, cancellation,
 release-only DAW commits and bounded live plugin gestures. Route both draft values
 in one existing background graph-preview offer; one final effect transaction makes
 both values undoable together. Frequency, other bands, Solo and routing stay intact.
+Native macOS samples the selected band's curve from the active draft. Its
+Response view also follows crossover and threshold drafts while dragging.
 
 ### Curve telemetry
 

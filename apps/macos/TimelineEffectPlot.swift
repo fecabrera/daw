@@ -68,6 +68,7 @@ struct TimelineEffectPlot: View, Equatable {
     var reference: Double?
     var enabled = true
     var dynamicsGeometry: TimelineEffectResponse.Dynamics?
+    var liveCurve = false
     var controls: [TimelineEffectPlotControl] = []
     var draft: TimelineEffectPlotDrag?
     var editable = false
@@ -84,7 +85,7 @@ struct TimelineEffectPlot: View, Equatable {
             && lhs.bandCurves == rhs.bandCurves && lhs.monitor === rhs.monitor && lhs.band == rhs.band
             && lhs.shortTermHistory == rhs.shortTermHistory && lhs.markers == rhs.markers
             && lhs.bands == rhs.bands && lhs.reference == rhs.reference && lhs.enabled == rhs.enabled
-            && lhs.dynamicsGeometry == rhs.dynamicsGeometry && lhs.controls == rhs.controls
+            && lhs.dynamicsGeometry == rhs.dynamicsGeometry && lhs.liveCurve == rhs.liveCurve && lhs.controls == rhs.controls
             && lhs.draft?.control.id == rhs.draft?.control.id && lhs.draft?.values == rhs.draft?.values
             && lhs.editable == rhs.editable && lhs.editPending == rhs.editPending && lhs.canRemoveBand == rhs.canRemoveBand
     }
@@ -220,11 +221,14 @@ struct TimelineEffectPlot: View, Equatable {
     private var foreground: some View {
         let dynamics = enabled && kind == .dynamics
             ? (band.map { monitor?.bands?[$0.uuidString.lowercased()] } ?? monitor?.dynamics) : nil
+        let eq = enabled && kind == .equalizer && !liveCurve ? monitor?.equalizerResponse : nil
+        let curves = eq?.bands ?? bandCurves
         let points = kind == .loudness
-            ? (shortTermHistory ? monitor?.loudness?.shortTerm : monitor?.loudness?.momentary) ?? [] : self.points
+            ? (shortTermHistory ? monitor?.loudness?.shortTerm : monitor?.loudness?.momentary) ?? []
+            : eq?.points.map(Optional.some) ?? self.points
         let selection = selected
         let hover = hovered
-        return Canvas(rendersAsynchronously: true) { context, size in
+        return Canvas(rendersAsynchronously: !liveCurve) { context, size in
             let plot = Self.plotRect(size)
             let ink = enabled ? accent : .secondary
             let bounds = outputRange
@@ -266,7 +270,7 @@ struct TimelineEffectPlot: View, Equatable {
                     }, point: point, color: .orange.opacity(0.6), width: 1)
                 }
             }
-            for curve in bandCurves {
+            for curve in curves {
                 trace(context, count: curve.count, sample: { curve[$0] },
                       point: point, color: .secondary.opacity(0.4), width: 1)
             }

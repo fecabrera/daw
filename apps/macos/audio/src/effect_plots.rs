@@ -36,6 +36,48 @@ fn history(value: Option<LevelHistoryReading>) -> Vec<[f32; 2]> {
         .collect()
 }
 
+fn equalizer_response(
+    effect: &EffectSettings,
+    modulation: &serde_json::Map<String, Value>,
+    rate: u32,
+) -> Option<Value> {
+    let live = |key: &str| {
+        modulation.get(key)?["live"]
+            .as_f64()
+            .map(|value| value as f32)
+    };
+    if !modulation
+        .values()
+        .any(|indicator| indicator["live"].is_number())
+    {
+        return None;
+    }
+    let (bands, output_gain) = match effect {
+        EffectSettings::Eq3(settings) => {
+            let mut current = settings.clone();
+            for (i, band) in current.bands.iter_mut().enumerate() {
+                band.gain_db = live(&format!("{i}:gain_db")).unwrap_or(band.gain_db);
+                band.frequency_hz = live(&format!("{i}:frequency_hz")).unwrap_or(band.frequency_hz);
+                band.q = live(&format!("{i}:q")).unwrap_or(band.q);
+            }
+            (daw_equalizer::response(&current, rate).into(), 0.0)
+        }
+        EffectSettings::MultibandEq(settings) => {
+            let mut current = settings.clone();
+            for band in &mut current.bands {
+                band.gain_db = live(&format!("{}:gain_db", band.id)).unwrap_or(band.gain_db);
+                band.frequency_hz =
+                    live(&format!("{}:frequency_hz", band.id)).unwrap_or(band.frequency_hz);
+                band.q = live(&format!("{}:q", band.id)).unwrap_or(band.q);
+            }
+            let gain = live("output_gain_db").unwrap_or(current.output_gain_db);
+            (super::effect_lane::multiband_eq_bands(&current, rate), gain)
+        }
+        _ => return None,
+    };
+    Some(json!({"points": super::effect_lane::sum_responses(&bands, output_gain), "bands": bands}))
+}
+
 pub fn can_solo(project: &Project, effect: Id, band: Id) -> bool {
     project.all_effects().any(|item| {
         item.id == effect
@@ -58,7 +100,10 @@ pub fn snapshot(
     let requested: HashMap<_, _> = requests.iter().map(|r| (r.id, r.include_body)).collect();
     let mut telemetry = serde_json::Map::new();
     let meter = |value: f32, peak: Option<&daw_unit_core::PeakHold>| json!({"value": value, "peak": peak.map(|peak| peak.peak())});
-    for effect in project.all_effects() {
+    for (owner, effect) in project
+        .effect_chains()
+        .flat_map(|(owner, chain)| chain.iter().map(move |effect| (owner, effect)))
+    {
         let id = effect.id;
         let Some(&include_body) = requested.get(&id) else {
             continue;
@@ -89,6 +134,15 @@ pub fn snapshot(
                     .collect::<Vec<_>>()
             ),
         );
+        let modulation = super::effect_modulation_display::snapshot(output, project, owner, effect);
+        if !modulation.is_empty() {
+            if let Some(response) =
+                equalizer_response(&effect.unit, &modulation, project.sample_rate_hz)
+            {
+                reading.insert("equalizer_response".into(), response);
+            }
+            reading.insert("modulation".into(), Value::Object(modulation));
+        }
         if let Some(output) = output {
             let band_levels = effect
                 .unit
