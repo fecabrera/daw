@@ -1,13 +1,16 @@
 # Audio sidechain modulation
 
-Use an Audio, MIDI, or Beat track, a group, or a Return to control a parameter.
+Use an Audio or MIDI track, a Beat track or subtrack, a group, or a Return to
+control a parameter.
 The connection measures the source's audio and converts the level to a value
 from 0 to 1. It does not add the source audio to the receiving track.
 
 ## Duck a bass from a kick
 
 1. Open the bass unit's modulation controls and add a connection.
-2. In Source, open Tracks and select the kick track.
+2. In Source, open Tracks and select the kick track. For a kick in a Beat track,
+   open that Beat track's submenu and select the kick subtrack. Choose **All**
+   in the submenu to use the complete Beat mix.
 3. Select a gain Destination and turn its Amount knob below zero.
 4. Set Lower and Upper in Mapping to the useful level range of the kick.
 5. Adjust Attack and Release in Mapping. Watch Input and Value during playback.
@@ -26,6 +29,8 @@ Pre-fader measures the source after its effects, before its fader, pan, mute and
 solo gate. Muting a kick can therefore leave its sidechain active. Post-fader
 also follows that source's gain, pan, mute and solo gate. For groups and Returns,
 the measured bus already contains the audible child or send mix.
+An individual Beat subtrack tap measures that subtrack before it joins the
+Beat track mix. Sources that would create feedback are unavailable.
 
 Stereo links both channels. Left and Right use one channel. Mid measures the
 common signal; Side measures the difference. Opposite-polarity channels can

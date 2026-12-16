@@ -131,8 +131,9 @@ fn sidechain_pre_fader_ducks_a_muted_source_and_missing_inverted_source_is_neutr
 fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
     use daw_engine::ModulationTarget;
 
-    for source_kind in ["audio", "midi", "beat", "group", "return"] {
+    for source_kind in ["audio", "midi", "beat", "beat subtrack", "group", "return"] {
         let (mut p, source, destination, route) = setup(48_000);
+        let mut silent_row = None;
         let tap = match source_kind {
             "midi" => {
                 let id = p.project.add_midi_track().unwrap();
@@ -156,10 +157,13 @@ fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
                     .unwrap();
                 id
             }
-            "beat" => {
+            "beat" | "beat subtrack" => {
                 let id = p.project.add_beat_track().unwrap();
                 let mut row = BeatSubtrack::new("Source".into());
                 row.instrument = OscillatorSettings::default().into();
+                if source_kind == "beat subtrack" {
+                    row.effects.push(EffectInstance::limiter());
+                }
                 let row_id = row.id;
                 p.project
                     .edit(Edit::Beat {
@@ -179,7 +183,22 @@ fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
                             .unwrap(),
                     })
                     .unwrap();
-                id
+                if source_kind == "beat subtrack" {
+                    let row = BeatSubtrack::new("Silent".into());
+                    silent_row = Some(row.id);
+                    p.project
+                        .edit(Edit::Beat {
+                            track_id: id,
+                            edit: BeatEdit::Add {
+                                subtrack: Box::new(row),
+                                index: 1,
+                            },
+                        })
+                        .unwrap();
+                    row_id
+                } else {
+                    id
+                }
             }
             "group" => {
                 let id = Id::new_v4();
@@ -230,13 +249,9 @@ fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
             .as_mut()
             .unwrap()
             .track = tap;
-        p.project
-            .tracks
-            .iter_mut()
-            .find(|t| t.id == tap)
-            .unwrap()
-            .effects
-            .push(EffectInstance::limiter());
+        if let Some(track) = p.project.tracks.iter_mut().find(|t| t.id == tap) {
+            track.effects.push(EffectInstance::limiter());
+        }
         p.project.validate().unwrap();
         let mut renderer = Renderer::new(p.clone());
         assert!(renderer.latency_frames() > 0);
@@ -267,6 +282,27 @@ fn sidechain_source_kinds_reach_track_and_master_with_aligned_live_readings() {
             );
         };
         check_reading(&renderer);
+        if let Some(silent_row) = silent_row {
+            let mut silent = p.clone();
+            route_mut(&mut silent, destination)
+                .sidechain
+                .as_mut()
+                .unwrap()
+                .track = silent_row;
+            let mut renderer = Renderer::new(silent);
+            let mut samples = vec![[0.0; 2]; whole.len()];
+            renderer.render_offline(&mut samples);
+            let reading = renderer
+                .modulation_snapshot(ModulationTarget::Sidechain {
+                    route,
+                    source: silent_row,
+                })
+                .unwrap();
+            assert!(
+                reading[0] <= -100.0,
+                "a sibling's audio leaked into the selected subtrack"
+            );
+        }
         let mut dry = p.clone();
         route_mut(&mut dry, destination).amount = 0.0;
         let mut baseline = vec![[0.0; 2]; whole.len()];

@@ -267,7 +267,7 @@ fn output_accepts_macros_and_rejects_sources_and_dedicated_lane_providers() {
     assert!(
         crate::modulation_panel::sources(Some(i))
             .iter()
-            .any(|s| s.label == "Output · Macro 1")
+            .any(|s| s.label == "Macros · Macro 1")
     );
 }
 

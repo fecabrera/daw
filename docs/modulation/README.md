@@ -21,7 +21,11 @@ list. The selected value includes the strip name, for example **Osc 2 · Gain**.
 
 ### Find a compatible source
 
-The Source dropdown starts with None, followed by a divider. Select LFO or Envelope to choose a provider from its instrument-wide lane. Regular layer and Output submenus contain their Macros. Groups with no compatible sources are hidden. The selected value includes the group name so repeated component names remain clear. Source and Destination selectors fill the space inside their strip.
+The Source dropdown starts with None. Select LFO or Envelope to choose a
+provider from its instrument-wide lane. Open Macros to choose a layer or
+Output Macro. Layer Macros show their layer name. The dropdown hides empty
+submenus and places one divider between visible sections. Source and
+Destination selectors fill the space inside their strip.
 
 Envelope, LFO and Macro sources stay within one MIDI instrument. Output sources can reach compatible layer, layer-effect, and track-effect parameters. Audio tracks and the project Master do not have instrument providers, but their effects can receive audio sidechains from tracks, groups and Returns. These appear after a second divider in Source.
 

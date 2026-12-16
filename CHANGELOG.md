@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Choose the complete Beat mix or an individual Beat subtrack as a modulation source.
 - Reopen any of the five most recently opened projects from **File > Open recent** in both desktop apps.
 - Check for and install SoundDesk updates in **Settings > Updates** in both desktop apps. Enable automatic updates to download updates at launch and install them when SoundDesk quits. Flatpak hands the verified update to the system installer.
 - Native Preview is a native SwiftUI app for macOS built on top of the existing
@@ -17,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The modulation Source menu groups Macro providers under Macros and shows one divider between visible sections.
 - The egui audio sidechain Response plot shows the held peak input level and mapped value alongside the live readings.
 - Hold, Resume, and Reset span the width of the Loudness Meter's Out strip in the egui app.
 

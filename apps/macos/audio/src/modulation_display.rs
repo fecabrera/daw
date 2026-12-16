@@ -50,9 +50,7 @@ impl<'a> Sources<'a> {
             }
             let range = if let Some(sidechain) = route.sidechain {
                 self.project
-                    .tracks
-                    .iter()
-                    .any(|track| track.id == sidechain.track)
+                    .has_sidechain_source(sidechain.track)
                     .then_some(ModulationRange::Unipolar)
             } else {
                 self.providers

@@ -3,22 +3,15 @@ use crate::{
     knobs::{self, Knob, KnobSpec},
     rows, theme,
 };
-use daw_core::{Id, Project, TrackKind};
+use daw_core::{Id, Project, SidechainSource};
 use daw_unit_core::*;
 use egui::{Context, Ui};
 use std::collections::HashMap;
 
 #[derive(Clone, Default)]
 pub(super) struct SourceContext {
-    pub choices: Vec<Choice>,
+    pub choices: Vec<SidechainSource>,
     pub readings: HashMap<(Id, Id), [f32; 4]>,
-}
-#[derive(Clone)]
-pub(super) struct Choice {
-    pub id: Id,
-    pub name: String,
-    pub group: &'static str,
-    pub available: bool,
 }
 fn key() -> egui::Id {
     egui::Id::new("audio-sidechain-source-context")
@@ -29,14 +22,13 @@ pub(super) fn context(ctx: &Context) -> SourceContext {
 impl crate::DawUi {
     pub(super) fn sidechain_context(&self, ctx: &Context, destination: Id) {
         let project = &self.session.project;
-        let destination = project.audio_bus_owner(destination);
-        let choices = choices(project, destination);
+        let choices = project.sidechain_sources(destination);
         let readings = project
             .audio_sidechain_routes()
             .iter()
             .filter_map(|(_, r)| {
                 let source = r.sidechain?.track;
-                if !project.tracks.iter().any(|track| track.id == source) {
+                if !project.has_sidechain_source(source) {
                     return None;
                 }
                 self.output
@@ -48,83 +40,106 @@ impl crate::DawUi {
         ctx.data_mut(|d| d.insert_temp(key(), SourceContext { choices, readings }));
     }
 }
-fn choices(project: &Project, destination: Id) -> Vec<Choice> {
-    project
-        .tracks
-        .iter()
-        .map(|t| Choice {
-            id: t.id,
-            name: t.name.clone(),
-            group: match t.kind {
-                TrackKind::Group => "Groups",
-                TrackKind::Return => "Returns",
-                _ => "Tracks",
-            },
-            available: project.sidechain_source_available(destination, t.id),
-        })
-        .collect()
-}
 pub(super) fn source_label(ui: &Ui, settings: AudioSidechain) -> String {
-    context(ui.ctx())
-        .choices
-        .iter()
-        .find(|s| s.id == settings.track)
-        .map_or_else(
-            || "Unavailable".into(),
-            |s| format!("{} · {}", s.group, s.name),
-        )
+    let context = context(ui.ctx());
+    let Some(source) = context.choices.iter().find(|s| s.id == settings.track) else {
+        return "Unavailable".into();
+    };
+    if let Some(beat) = source.beat
+        && let Some(parent) = context.choices.iter().find(|s| s.id == beat)
+    {
+        return if beat == source.id {
+            format!("{} · All", parent.name)
+        } else {
+            format!("{} · {}", source.name, parent.name)
+        };
+    }
+    format!("{} · {}", source.group, source.name)
 }
+
+fn submenu(label: &str, ui: &Ui) -> egui::containers::menu::SubMenuButton<'static> {
+    egui::containers::menu::SubMenuButton::from_button(
+        egui::Button::new(egui::RichText::new(label).small())
+            .right_text(
+                crate::icons::Lucide::ChevronRight
+                    .size(crate::icons::TOOLBAR_ICON_SIZE)
+                    .image(),
+            )
+            .image_tint_follows_text_color(true),
+    )
+    .config(
+        egui::containers::menu::MenuConfig::new().style(crate::menus::small_popup_style(ui.ctx())),
+    )
+}
+
 pub(super) fn source_menu(
     ui: &mut Ui,
     source: &mut Option<ModulationSourceId>,
     settings: &mut Option<AudioSidechain>,
 ) {
     let ctx = context(ui.ctx());
-    if ctx.choices.is_empty() {
-        return;
-    }
-    crate::menus::separator(ui);
+    let mut choice_button = |ui: &mut Ui, choice: &SidechainSource, text: &str| {
+        let response = ui.add_enabled(
+            choice.available,
+            egui::Button::new(egui::RichText::new(text).small())
+                .selected(settings.is_some_and(|s| s.track == choice.id)),
+        );
+        let response = if choice.available {
+            response
+        } else {
+            response.on_hover_text("Feedback cycle")
+        };
+        if response.clicked() {
+            *source = None;
+            if settings.is_none_or(|s| s.track != choice.id) {
+                *settings = Some(AudioSidechain::new(choice.id));
+            }
+            ui.close();
+        }
+    };
     for group in ["Tracks", "Groups", "Returns"] {
-        egui::containers::menu::SubMenuButton::from_button(
-            egui::Button::new(egui::RichText::new(group).small())
-                .right_text(
-                    crate::icons::Lucide::ChevronRight
-                        .size(crate::icons::TOOLBAR_ICON_SIZE)
-                        .image(),
-                )
-                .image_tint_follows_text_color(true),
-        )
-        .config(
-            egui::containers::menu::MenuConfig::new()
-                .style(crate::menus::small_popup_style(ui.ctx())),
-        )
-        .ui(ui, |ui| {
+        let roots = || {
+            ctx.choices
+                .iter()
+                .filter(|s| s.group == group && s.beat.is_none_or(|beat| beat == s.id))
+        };
+        if roots().next().is_none() {
+            continue;
+        }
+        submenu(group, ui).ui(ui, |ui| {
             let width = crate::modulation_panel::source_menu_width(
                 ui,
-                ctx.choices
-                    .iter()
-                    .filter(|s| s.group == group)
-                    .map(|s| s.name.as_str()),
-                false,
+                roots().map(|s| s.name.as_str()),
+                roots().any(|s| s.beat.is_some()),
             );
             crate::menus::layout(ui, width, |ui| {
-                for choice in ctx.choices.iter().filter(|s| s.group == group) {
-                    let response = ui.add_enabled(
-                        choice.available,
-                        egui::Button::new(egui::RichText::new(&choice.name).small())
-                            .selected(settings.is_some_and(|s| s.track == choice.id)),
-                    );
-                    let response = if choice.available {
-                        response
+                for choice in roots() {
+                    if let Some(beat) = choice.beat {
+                        let rows = || {
+                            ctx.choices
+                                .iter()
+                                .filter(|s| s.beat == Some(beat) && s.id != beat)
+                        };
+                        ui.push_id(beat, |ui| {
+                            submenu(&choice.name, ui).ui(ui, |ui| {
+                                let width = crate::modulation_panel::source_menu_width(
+                                    ui,
+                                    std::iter::once("All").chain(rows().map(|s| s.name.as_str())),
+                                    false,
+                                );
+                                crate::menus::layout(ui, width, |ui| {
+                                    choice_button(ui, choice, "All");
+                                    if rows().next().is_some() {
+                                        crate::menus::separator(ui);
+                                    }
+                                    for row in rows() {
+                                        ui.push_id(row.id, |ui| choice_button(ui, row, &row.name));
+                                    }
+                                });
+                            });
+                        });
                     } else {
-                        response.on_hover_text("Feedback cycle")
-                    };
-                    if response.clicked() {
-                        *source = None;
-                        if settings.is_none_or(|s| s.track != choice.id) {
-                            *settings = Some(AudioSidechain::new(choice.id));
-                        }
-                        ui.close();
+                        ui.push_id(choice.id, |ui| choice_button(ui, choice, &choice.name));
                     }
                 }
             });
@@ -492,7 +507,7 @@ pub(super) fn append_sources(
 ) {
     for (_, route) in project.audio_sidechain_routes() {
         let s = route.sidechain.unwrap();
-        let Some(track) = project.tracks.iter().find(|t| t.id == s.track) else {
+        let Some(name) = project.sidechain_source_name(s.track) else {
             continue;
         };
         let provider = SidechainProviderSettings {
@@ -504,9 +519,10 @@ pub(super) fn append_sources(
         sources.push(crate::modulation_panel::Source {
             audio: true,
             id: metadata.id,
-            label: format!("Audio · {}", track.name),
-            layer_name: "Audio sidechain".into(),
-            name: track.name.clone(),
+            label: format!("Audio · {name}"),
+            group: metadata.group,
+            group_name: "Audio sidechain".into(),
+            name,
             scope: metadata.scope,
             range: metadata.output.range,
             enabled: true,

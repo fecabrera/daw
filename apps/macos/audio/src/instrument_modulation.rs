@@ -1,4 +1,4 @@
-use crate::effect_modulation::{Choice, Request, sidechain_sources};
+use crate::effect_modulation::{Choice, Request, provider_source, sidechain_sources};
 use daw_core::{
     Error, Id, InstrumentComponent as Component, InstrumentSettings, Modulation, ModulationSourceId,
 };
@@ -248,7 +248,7 @@ unsafe extern "C" fn timeline_audio_instrument_modulation(
         return ptr::null_mut();
     };
     let nodes: Vec<_> = instrument.provider_destinations().collect();
-    let audio_sources = sidechain_sources(&project, project.audio_bus_owner(track));
+    let audio_sources = sidechain_sources(&project, track);
     let sources = |destination: Option<Id>| {
         instrument
             .modulation_sources()
@@ -262,10 +262,7 @@ unsafe extern "C" fn timeline_audio_instrument_modulation(
                     !daw_unit_core::modulation_would_cycle(&nodes, destination, source.id)
                 })
             })
-            .map(|source| {
-                json!({"source": source.id, "group": source.layer_name, "group_id": source.id.layer,
-                                "label": source.display_name()})
-            })
+            .map(|source| provider_source(source, instrument.main.id))
             .chain(audio_sources.iter().cloned())
             .collect::<Vec<_>>()
     };

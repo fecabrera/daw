@@ -1090,10 +1090,14 @@ struct PlaybackSmoke {
             .init(operation: .beatStep, clip: pattern, id: subtrack, tick: 0, velocity: 127)))
         try check(playback.seek(0) && playback.toggle(), "Play all sidechain source types")
         var previousSource = audio
-        for (source, groupName) in [(midi, "Tracks"), (beatTrack, "Tracks"), (group, "Groups"), (send.returnId, "Returns")] {
+        let sourceCases: [(UUID, String, UUID?)] = [
+            (midi, "Tracks", nil), (beatTrack, "Tracks", beatTrack),
+            (subtrack, "Tracks", beatTrack), (group, "Groups", nil), (send.returnId, "Returns", nil),
+        ]
+        for (source, groupName, beat) in sourceCases {
             let reassigned = try await editModulation(.init(operation: .source, id: route.id, track: source))
             try check(reassigned.routes.last?.track == source && reassigned.sources.contains {
-                $0.track == source && $0.group == groupName && $0.available == true
+                $0.track == source && $0.group == groupName && $0.beat == beat && $0.available == true
             }, "Select the source from the native \(groupName) catalog")
             let previous = previousSource
             playback.monitorSidechain(route.id, source: previous, enabled: true)
@@ -1297,6 +1301,9 @@ struct PlaybackSmoke {
         try check(modulation?.sources.first { $0.track == midi }?.available == false &&
                   modulation?.sources.first { $0.track == audio }?.available == true,
                   "Show the valid sidechain track and disable the feedback source")
+        try check(modulation?.sources.contains { $0.source?.layer == output &&
+            $0.label == "Macro 1" && $0.group == "Macros" && $0.groupId == nil } == true,
+                  "List an Output Macro under Macros without changing its provider ID")
         _ = try await editInstrument(.init(operation: .modulation, owner: originalLayer.id, component: oscillator,
                                            modulation: .init(operation: .add)))
         guard let route = await playback.instrumentModulation(oscillator, owner: originalLayer.id, track: midi)?.routes.first else {
@@ -1366,6 +1373,8 @@ struct PlaybackSmoke {
         try check(layerCurve.points.count == 161, "Read an instrument layer's effect curve")
         let layerModulation = await playback.effectModulation(layerEffect.id, on: midi)
         try check(layerModulation?.destinations.isEmpty == false, "Read an instrument layer's effect modulation")
+        try check(layerModulation?.sources.filter { $0.source?.layer == output && $0.group == "Macros" }.count == 2,
+                  "Group the effect's Macro providers under Macros")
         let movedLayer = try await editInstrument(.init(operation: .placeLayers, layers: [newLayer.id],
                                                         before: originalLayer.id, duplicate: false))
         try check(movedLayer.layers?.map(\.id) == [newLayer.id, originalLayer.id], "Move a complete native layer")

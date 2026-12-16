@@ -915,7 +915,7 @@ fn layer_labels_follow_positions_and_double_click_opens_the_numbered_tab() {
     assert!(
         crate::modulation_panel::sources(instrument)
             .iter()
-            .any(|source| source.id.layer == first && source.label == "Layer 2 · Macro 1")
+            .any(|source| source.id.layer == first && source.label == "Macros · Layer 2 · Macro 1")
     );
     let before = app.session.project.clone();
     app.dirty = false;

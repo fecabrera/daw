@@ -44,7 +44,7 @@ pub(crate) fn source_available(
 }
 impl Project {
     /// Final Output chains accept the parent ID, but providers belong to Output.
-    fn effect_instrument_owner(&self, track: Id, layer: Id) -> Id {
+    pub fn effect_instrument_owner(&self, track: Id, layer: Id) -> Id {
         self.beat(track)
             .filter(|beat| beat.output.id == layer)
             .map_or(track, |beat| beat.output.id)
@@ -231,10 +231,13 @@ impl Project {
                     let pcm = match &effect.unit {
                         EffectSettings::Hosted(settings) => {
                             settings.audio_inputs.iter().all(|input| {
-                                self.sidechain_source_available(
-                                    owner.unwrap_or(self.project_id),
-                                    input.source_track,
-                                )
+                                self.tracks
+                                    .iter()
+                                    .any(|track| track.id == input.source_track)
+                                    && self.sidechain_source_available(
+                                        owner.unwrap_or(self.project_id),
+                                        input.source_track,
+                                    )
                             })
                         }
                         _ => true,

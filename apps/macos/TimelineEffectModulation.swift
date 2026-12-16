@@ -150,7 +150,7 @@ struct TimelineEffectModulation: View {
         let audio = ["Tracks", "Groups", "Returns"].flatMap { group in
             available.filter { $0.track != nil && $0.group == group }
         }
-        if !available.isEmpty { Divider() }
+        if !providers.isEmpty || !audio.isEmpty { Divider() }
         sourceGroups(providers, route: route)
         if !providers.isEmpty && !audio.isEmpty { Divider() }
         sourceGroups(audio, route: route)
@@ -163,14 +163,28 @@ struct TimelineEffectModulation: View {
         ForEach(groups, id: \.self) { key in
             let sources = choices.filter { sourceKey($0) == key }
             Menu(sources.first?.group ?? "Sources") {
-                ForEach(sources) { source in
-                    Button(source.label) {
-                        edit(.init(operation: .source, id: route.id, source: source.source, track: source.track))
+                ForEach(sources.filter { $0.beat == nil || $0.beat == $0.track }) { source in
+                    if let beat = source.beat {
+                        let subtracks = sources.filter { $0.beat == beat && $0.track != beat }
+                        Menu(source.label) {
+                            sourceButton(source, title: "All", route: route)
+                            if !subtracks.isEmpty { Divider() }
+                            ForEach(subtracks) { sourceButton($0, title: $0.label, route: route) }
+                        }
+                    } else {
+                        sourceButton(source, title: source.label, route: route)
                     }
-                    .disabled(source.available == false)
                 }
             }
         }
+    }
+
+    private func sourceButton(_ source: TimelineModulation.Source, title: String,
+                              route: TimelineModulation.Route) -> some View {
+        Button(title) {
+            edit(.init(operation: .source, id: route.id, source: source.source, track: source.track))
+        }
+        .disabled(source.available == false)
     }
 
     @ViewBuilder private func destinationMenu(_ route: TimelineModulation.Route) -> some View {
@@ -193,6 +207,9 @@ struct TimelineEffectModulation: View {
 
     private func sourceLabel(_ route: TimelineModulation.Route) -> String {
         if let source = model.sources.first(where: { $0.source == route.source && $0.track == route.track }) {
+            if let beat = source.beat, let parent = model.sources.first(where: { $0.track == beat }) {
+                return source.track == beat ? label(parent.label, "All") : label(source.label, parent.label)
+            }
             return label(source.group, source.label)
         }
         return route.source == nil && route.track == nil ? "None" : "Unavailable"

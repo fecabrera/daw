@@ -59,8 +59,8 @@ fn macro_catalog_adds_multiple_named_powered_strips_to_layers_and_main() {
         let i = app.session.project.tracks[0].instrument.as_ref().unwrap();
         assert_eq!(i.layers[0].macro_module.controls.len(), 2);
         let sources = crate::modulation_panel::sources(Some(i));
-        assert_eq!(sources[0].label, "Layer 1 · Macro 1");
-        assert_eq!(sources[1].label, "Layer 1 · Macro 2");
+        assert_eq!(sources[0].label, "Macros · Layer 1 · Macro 1");
+        assert_eq!(sources[1].label, "Macros · Layer 1 · Macro 2");
         assert_ne!(sources[0].id, sources[1].id);
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let label = text_rect(&shapes, "Macro 2");
@@ -84,7 +84,7 @@ fn macro_catalog_adds_multiple_named_powered_strips_to_layers_and_main() {
         assert!(
             crate::modulation_panel::sources(Some(i))
                 .iter()
-                .any(|s| s.label == "Output · Macro 1")
+                .any(|s| s.label == "Macros · Macro 1")
         );
         app.session.project.validate().unwrap();
         let saved = serde_json::to_vec(&app.session.project).unwrap();
@@ -462,12 +462,15 @@ fn macro_names_commit_on_enter_and_cancel_without_changing_routes_or_power() {
                     &expected
                 );
                 assert!(app.dirty);
+                let label = if main {
+                    "Macros · Tone"
+                } else {
+                    "Macros · Layer 1 · Tone"
+                };
                 assert!(
                     crate::modulation_panel::sources(Some(&expected))
                         .iter()
-                        .any(|s| s.id == source
-                            && s.label
-                                == format!("{} · Tone", if main { "Output" } else { "Layer 1" }))
+                        .any(|s| s.id == source && s.label == label)
                 );
                 let saved = serde_json::to_vec(&app.session.project).unwrap();
                 assert_eq!(

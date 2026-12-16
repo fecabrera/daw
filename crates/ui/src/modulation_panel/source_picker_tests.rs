@@ -9,7 +9,8 @@ fn source(layer: u128, unit: u128, layer_name: &str, name: &str, scope: Modulati
             unit: daw_core::Id::from_u128(unit),
         },
         label: format!("{layer_name} · {name}"),
-        layer_name: layer_name.into(),
+        group: ModulationSourceGroup::Owner(daw_core::Id::from_u128(layer)),
+        group_name: layer_name.into(),
         name: name.into(),
         scope,
         range: ModulationRange::Unipolar,
@@ -21,23 +22,30 @@ fn example() -> Vec<Source> {
         source(1, 101, "Layer 1", "Envelope 1", ModulationScope::PerNote),
         source(2, 102, "Layer 2", "Envelope 1", ModulationScope::Shared),
         source(2, 103, "Layer 2", "LFO 1", ModulationScope::Shared),
-        source(3, 104, "Output", "Macro 1", ModulationScope::Shared),
+        source(3, 104, "Output", "LFO 2", ModulationScope::Shared),
     ]
 }
 #[test]
 fn sidechain_source_menu_has_exact_section_order_and_browsing_is_read_only() {
     let ctx = egui::Context::default();
-    let source_id = daw_core::Id::new_v4();
     ctx.data_mut(|d| {
         d.insert_temp(
             egui::Id::new("audio-sidechain-source-context"),
             crate::audio_sidechain::SourceContext {
-                choices: vec![crate::audio_sidechain::Choice {
-                    id: source_id,
-                    name: "Kick".into(),
-                    group: "Tracks",
+                choices: [
+                    ("Kick", "Tracks"),
+                    ("Drums", "Groups"),
+                    ("Reverb", "Returns"),
+                ]
+                .into_iter()
+                .map(|(name, group)| daw_core::SidechainSource {
+                    id: daw_core::Id::new_v4(),
+                    name: name.into(),
+                    group,
+                    beat: None,
                     available: true,
-                }],
+                })
+                .collect(),
                 ..Default::default()
             },
         )
@@ -60,6 +68,92 @@ fn sidechain_source_menu_has_exact_section_order_and_browsing_is_read_only() {
     );
     assert_eq!(menu.dividers.len(), 2);
     assert_eq!(selected, original);
+}
+#[test]
+fn beat_sidechain_submenu_lists_all_and_subtracks_and_assigns_the_chosen_id() {
+    use daw_core::{BeatEdit, BeatSubtrack, Edit, Project};
+    let ctx = egui::Context::default();
+    let mut project = Project::default();
+    let drums = project.add_beat_track().unwrap();
+    project.tracks.last_mut().unwrap().name = "Drums".into();
+    let kick = BeatSubtrack::new("Kick".into());
+    let kick_id = kick.id;
+    for (index, row) in [kick, BeatSubtrack::new("Snare".into())]
+        .into_iter()
+        .enumerate()
+    {
+        project
+            .edit(Edit::Beat {
+                track_id: drums,
+                edit: BeatEdit::Add {
+                    subtrack: Box::new(row),
+                    index,
+                },
+            })
+            .unwrap();
+    }
+    ctx.data_mut(|d| {
+        d.insert_temp(
+            egui::Id::new("audio-sidechain-source-context"),
+            crate::audio_sidechain::SourceContext {
+                choices: project.sidechain_sources(project.project_id),
+                ..Default::default()
+            },
+        )
+    });
+    let mut sidechain = None;
+    let mut selected = None;
+    let mut draw = |ui: &mut Ui| {
+        source_picker_with_audio(
+            ui,
+            &mut selected,
+            &mut sidechain,
+            &[],
+            ModulationScope::PerNote,
+        )
+    };
+    let click = |pos, draw: &mut _| {
+        for pressed in [true, false] {
+            frame_with(
+                &ctx,
+                vec![
+                    Event::PointerMoved(pos),
+                    Event::PointerButton {
+                        pos,
+                        button: PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+                &mut *draw,
+            );
+        }
+        frame_with(&ctx, vec![], draw)
+    };
+    let button = frame_with(&ctx, vec![], &mut draw).button;
+    let root = click(button.center(), &mut draw);
+    assert_eq!(root.dividers.len(), 1);
+    assert!(
+        !root
+            .text
+            .iter()
+            .any(|(name, _)| name == "Groups" || name == "Returns")
+    );
+    let tracks = click(text_rect(&root, "Tracks").center(), &mut draw);
+    let submenu = click(text_rect(&tracks, "Drums").center(), &mut draw);
+    let all = text_rect(&submenu, "All");
+    let kick = text_rect(&submenu, "Kick");
+    let snare = text_rect(&submenu, "Snare");
+    assert!(all.bottom() < kick.top() && kick.bottom() < snare.top());
+    assert!(
+        submenu
+            .dividers
+            .iter()
+            .any(|line| line.top() > all.bottom() && line.bottom() < kick.top())
+    );
+    click(kick.center(), &mut draw);
+    assert!(selected.is_none());
+    assert_eq!(sidechain.unwrap().track, kick_id);
 }
 #[test]
 fn groups_keep_layer_identity_order_names_and_scope_filters() {
@@ -87,8 +181,8 @@ fn groups_keep_layer_identity_order_names_and_scope_filters() {
         !groups[0].sources[1].enabled,
         "disabled providers remain selectable"
     );
-    sources[1].layer_name = "Layer 1".into();
-    sources[2].layer_name = "Layer 1".into();
+    sources[1].group_name = "Layer 1".into();
+    sources[2].group_name = "Layer 1".into();
     let groups = source_groups(&sources, ModulationScope::PerNote);
     assert_eq!(
         groups.len(),
@@ -96,6 +190,64 @@ fn groups_keep_layer_identity_order_names_and_scope_filters() {
         "equal names must not merge distinct layers"
     );
     assert_ne!(groups[0].id, groups[1].id);
+}
+
+#[test]
+fn layer_and_output_macros_share_one_submenu_and_keep_their_provider_ids() {
+    let mut instrument = InstrumentSettings::default();
+    instrument.layers[0].macro_module.add();
+    instrument.main.macro_module.add();
+    let layer = &instrument.layers[0];
+    let layer_macro = layer.macro_module.controls[0].id;
+    let main_macro = instrument.main.macro_module.controls[0].id;
+    let sources = sources(Some(&instrument));
+    let groups = source_groups(&sources, ModulationScope::Shared);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(groups[0].name, "Macros");
+    assert_eq!(
+        groups[0]
+            .sources
+            .iter()
+            .map(|s| (s.name.as_str(), s.id.layer, s.id.unit))
+            .collect::<Vec<_>>(),
+        [
+            ("Layer 1 · Macro 1", layer.id, layer_macro),
+            ("Macro 1", instrument.main.id, main_macro),
+        ],
+    );
+    let ctx = egui::Context::default();
+    let mut selected = None;
+    let button = frame(&ctx, &mut selected, &sources, vec![]).button;
+    click(&ctx, &mut selected, &sources, button.center());
+    let menu = frame(&ctx, &mut selected, &sources, vec![]);
+    assert_eq!(menu.dividers.len(), 1);
+    assert!(
+        !menu
+            .text
+            .iter()
+            .any(|(name, _)| name == "Output" || name == "Tracks")
+    );
+    let location = text_rect(&menu, "Macros").center();
+    click(&ctx, &mut selected, &sources, location);
+    let macros = frame(
+        &ctx,
+        &mut selected,
+        &sources,
+        vec![Event::PointerMoved(location)],
+    );
+    click(
+        &ctx,
+        &mut selected,
+        &sources,
+        text_rect(&macros, "Macro 1").center(),
+    );
+    assert_eq!(
+        selected,
+        Some(ModulationSourceId {
+            layer: instrument.main.id,
+            unit: main_macro
+        })
+    );
 }
 struct Frame {
     button: Rect,
@@ -111,6 +263,16 @@ fn frame(
     sources: &[Source],
     events: Vec<Event>,
 ) -> Frame {
+    frame_with(ctx, events, |ui| {
+        source_picker(ui, selected, sources, ModulationScope::PerNote)
+    })
+}
+
+fn frame_with(
+    ctx: &egui::Context,
+    events: Vec<Event>,
+    mut draw: impl FnMut(&mut Ui) -> egui::Response,
+) -> Frame {
     let mut button = Rect::NOTHING;
     let mut output = ctx.run_ui(
         egui::RawInput {
@@ -121,7 +283,7 @@ fn frame(
         },
         |ui| {
             ui.set_width(70.0);
-            button = source_picker(ui, selected, sources, ModulationScope::PerNote).rect;
+            button = draw(ui).rect;
         },
     );
     let mut text = Vec::new();
@@ -365,7 +527,7 @@ fn moving_an_assigned_source_updates_its_submenu_and_selected_owner() {
             .filter(|g| g.sources.iter().any(|s| s.id == id))
             .collect();
         assert_eq!(owners.len(), 1);
-        assert_eq!(owners[0].id, destination);
+        assert_eq!(owners[0].id, ModulationSourceGroup::Owner(destination));
         assert_eq!(owners[0].name, owner_name);
         let moved = owners[0].sources.iter().find(|s| s.id == id).unwrap();
         assert_eq!(moved.label, format!("{owner_name} · {}", moved.name));

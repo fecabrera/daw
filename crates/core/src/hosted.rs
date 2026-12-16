@@ -45,8 +45,7 @@ impl Project {
                 .flat_map(|i|&i.layers).any(|l|matches!(l.hosted,Some(daw_unit_core::HostedSource::Missing(_))))
     }
 
-    /// Parent track ownership is shared by validation, routing and preparation.
-    /// Beat subtrack/layer units resolve to their parent audio bus dependency.
+    /// Audio bus ownership shared by validation, routing and preparation.
     pub fn hosted_units(&self) -> Vec<(Id, &HostedSettings)> {
         let mut units = Vec::new();
         for track in &self.tracks {
@@ -70,19 +69,15 @@ impl Project {
                         .effects
                         .iter()
                         .filter_map(effect)
-                        .map(|s| (track.id, s)),
+                        .map(|s| (beat.output.id, s)),
                 );
-                units.extend(
-                    beat.subtracks
+                units.extend(beat.subtracks.iter().flat_map(|row| {
+                    row.effects
                         .iter()
-                        .flat_map(|row| {
-                            row.effects
-                                .iter()
-                                .filter_map(effect)
-                                .chain(instrument(&row.instrument))
-                        })
-                        .map(|s| (track.id, s)),
-                );
+                        .filter_map(effect)
+                        .chain(instrument(&row.instrument))
+                        .map(|s| (row.id, s))
+                }));
             }
         }
         units.extend(
@@ -219,6 +214,9 @@ impl Project {
         Ok(())
     }
     pub fn hosted_source_available(&self, destination: Id, source: Id) -> bool {
+        if !self.tracks.iter().any(|t| t.id == source) {
+            return false;
+        }
         self.hosted_units()
             .into_iter()
             .find(|(_, s)| s.id == destination)

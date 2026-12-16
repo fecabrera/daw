@@ -30,6 +30,17 @@ renaming/reordering must not change a connection's source. Show unavailable
 choices with a reason where practical. Reuse the same eligibility calculation
 for picker availability and core route validation.
 
+Omit empty submenus and empty sections. Add one divider between adjacent
+visible sections. List Macro providers in a single Macros submenu, using
+their saved owner and provider IDs for routing and their group for presentation.
+
+A Beat track in Tracks opens a submenu with All, a divider, and its subtracks
+in project order. All keeps the Beat track ID. Choosing a subtrack saves its
+stable bus ID in the same field. The saved graph uses the same subtrack →
+Beat Output → Beat track edges as the prepared graph. This allows upstream
+subtracks, including eligible siblings, and rejects feedback through either
+level of the Beat mix.
+
 An audio source reveals sidechain settings in its existing modulation connection
 strip. Ordinary provider selections retain their current presentation. Preserve
 the signed Amount control, its destination-specific units and bounds, power,

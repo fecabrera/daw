@@ -15,7 +15,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
-| Sidechain | [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
+| Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
@@ -37,6 +37,33 @@ The workflow evidence report included both PNGs. The packaging smoke command
 passed with screenshot collection disabled. Strict Clippy passed for the desktop
 crate with `--no-deps`. The broader ARM64 Clippy check reported three existing
 unnecessary casts in `daw-plugin-host`.
+
+## Beat subtrack sidechain sources
+
+The egui picker test opens Tracks and the Beat submenu, checks that All
+appears above the divider and subtracks, and selects Kick by its ID. The
+project test checks sibling source eligibility, feedback rejection, and the
+saved source ID after reopening. The renderer test checks audio modulation
+and detector readings from a Beat subtrack into track and Master effects.
+It also selects a silent sibling to check that the live Beat mix does not
+leak into that subtrack's detector.
+
+The shared Compressor screenshot fixture includes `beat-all-sidechain`
+and `beat-subtrack-sidechain` for egui and Native Preview. These show the
+selected full mix and Kick subtrack in the Source control with the same
+detector and mapping controls.
+
+The egui Source menu tests cover the mixed, provider-only, and audio-only
+section orders and divider counts. They check that empty audio groups are
+absent, and that layer and Output Macros share one submenu while each keeps
+its provider ID. The native playback smoke test checks the Macros group for
+both effect and instrument destinations. The `macro-source` fixture captures
+the selected Macro on both apps.
+
+The 2× macOS captures include all three selected sources in both apps.
+Native project and playback smoke checks, workspace release tests, and the
+full debug rerun passed. The first debug run identified two assertions that
+still expected the previous Macro labels. The rerun used the updated assertions.
 
 ## Sidechain filter frequency knobs
 

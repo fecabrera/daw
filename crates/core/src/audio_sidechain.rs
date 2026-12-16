@@ -1,6 +1,17 @@
 //! Shared source eligibility and the combined audio/control dependency graph.
 use crate::*;
 use std::collections::{HashMap, HashSet};
+
+#[derive(Clone)]
+pub struct SidechainSource {
+    pub id: Id,
+    pub name: String,
+    pub group: &'static str,
+    /// The Beat track shared by the All choice and its subtrack choices.
+    pub beat: Option<Id>,
+    pub available: bool,
+}
+
 impl Project {
     pub fn audio_bus_owner(&self, id: Id) -> Id {
         self.tracks
@@ -13,7 +24,7 @@ impl Project {
             .map_or(id, |t| t.id)
     }
 
-    /// Saved connection owners. Beat instruments resolve to their parent until compilation.
+    /// Saved connection owners use the same bus IDs as the prepared render graph.
     pub fn audio_sidechain_routes(&self) -> Vec<(Id, Modulation)> {
         let mut routes = Vec::new();
         for t in &self.tracks {
@@ -29,16 +40,20 @@ impl Project {
                 routes.extend(
                     beat.output
                         .modulation_routes()
-                        .chain(beat.subtracks.iter().flat_map(|s| {
-                            s.instrument.modulation_routes().chain(
-                                s.effects
-                                    .iter()
-                                    .flat_map(|effect| effect.unit.modulations()),
-                            )
-                        }))
                         .filter(|r| r.sidechain.is_some())
-                        .map(|r| (t.id, *r)),
+                        .map(|r| (beat.output.id, *r)),
                 );
+                routes.extend(beat.subtracks.iter().flat_map(|s| {
+                    s.instrument
+                        .modulation_routes()
+                        .chain(
+                            s.effects
+                                .iter()
+                                .flat_map(|effect| effect.unit.modulations()),
+                        )
+                        .filter(|r| r.sidechain.is_some())
+                        .map(|r| (s.id, *r))
+                }));
             }
         }
         routes.extend(
@@ -59,6 +74,10 @@ impl Project {
                     .into_iter()
                     .map(|p| (t.id, p))
                     .chain(t.sends.iter().map(|s| (t.id, s.return_id)))
+                    .chain(t.beat.iter().flat_map(|beat| {
+                        std::iter::once((beat.output.id, t.id))
+                            .chain(beat.subtracks.iter().map(|s| (s.id, beat.output.id)))
+                    }))
             })
             .chain(self.rendered_return_routes())
             .chain(
@@ -91,7 +110,7 @@ impl Project {
                         self.tracks
                             .iter()
                             .filter(move |t| {
-                                self.tracks.iter().any(|s| s.id == provider)
+                                self.has_sidechain_source(provider)
                                     && self.rendered_providers(t).contains(&provider)
                             })
                             .map(move |t| (t.id, dest))
@@ -101,13 +120,27 @@ impl Project {
     }
     /// Missing identities remain saved and neutral; existing edges must form an acyclic graph.
     pub fn sidechain_order(&self) -> Result<Vec<usize>> {
-        let index: HashMap<_, _> = self
+        let track_count = self.tracks.len();
+        let buses: Vec<_> = self
             .tracks
             .iter()
-            .enumerate()
-            .map(|(i, t)| (t.id, i))
+            .map(|t| t.id)
+            .chain(
+                self.tracks
+                    .iter()
+                    .filter_map(|t| t.beat.as_ref())
+                    .flat_map(|beat| {
+                        std::iter::once(beat.output.id).chain(beat.subtracks.iter().map(|s| s.id))
+                    }),
+            )
             .collect();
-        if index.len() != self.tracks.len() {
+        let index: HashMap<_, _> = buses
+            .iter()
+            .copied()
+            .enumerate()
+            .map(|(i, id)| (id, i))
+            .collect();
+        if index.len() != buses.len() {
             return Err(Error("Duplicate track ID in audio/control graph".into()));
         }
         let edges = self.sidechain_edges();
@@ -150,29 +183,70 @@ impl Project {
                 "Audio sidechain creates an audio/control feedback cycle".into(),
             ));
         }
+        order.retain(|&i| i < track_count);
         Ok(order)
     }
+
+    pub fn has_sidechain_source(&self, source: Id) -> bool {
+        self.tracks.iter().any(|t| t.id == source) || self.beat_subtrack(source).is_some()
+    }
+
+    pub fn sidechain_source_name(&self, source: Id) -> Option<String> {
+        if let Some(t) = self.tracks.iter().find(|t| t.id == source) {
+            return Some(t.name.clone());
+        }
+        let (parent, row) = self.beat_subtrack(source)?;
+        self.tracks
+            .iter()
+            .find(|t| t.id == parent)
+            .map(|t| format!("{} · {}", t.name, row.name))
+    }
+
+    pub fn sidechain_sources(&self, destination: Id) -> Vec<SidechainSource> {
+        let excluded = self.sidechain_downstream(destination);
+        let excluded = &excluded;
+        self.tracks
+            .iter()
+            .flat_map(|t| {
+                let group = match t.kind {
+                    TrackKind::Group => "Groups",
+                    TrackKind::Return => "Returns",
+                    _ => "Tracks",
+                };
+                let make = move |id, name: &str| SidechainSource {
+                    id,
+                    name: name.to_owned(),
+                    group,
+                    beat: t.beat.as_ref().map(|_| t.id),
+                    available: id != self.project_id && !excluded.contains(&id),
+                };
+                std::iter::once(make(t.id, &t.name)).chain(
+                    t.beat
+                        .iter()
+                        .flat_map(|beat| &beat.subtracks)
+                        .map(move |s| make(s.id, &s.name)),
+                )
+            })
+            .collect()
+    }
+
     /// Use this predicate for both source browsing and final transaction validation.
     pub fn sidechain_source_available(&self, destination: Id, source: Id) -> bool {
-        let destination = self.audio_bus_owner(destination);
-        if source == destination
-            || source == self.project_id
-            || !self.tracks.iter().any(|t| t.id == source)
-        {
-            return false;
-        }
+        source != self.project_id
+            && self.has_sidechain_source(source)
+            && !self.sidechain_downstream(destination).contains(&source)
+    }
+
+    fn sidechain_downstream(&self, destination: Id) -> HashSet<Id> {
         let edges = self.sidechain_edges();
         let mut pending = vec![destination];
         let mut visited = HashSet::new();
         while let Some(id) = pending.pop() {
-            if id == source {
-                return false;
-            }
             if visited.insert(id) {
                 pending.extend(edges.iter().filter(|(s, _)| *s == id).map(|(_, d)| *d));
             }
         }
-        true
+        visited
     }
 }
 
@@ -231,6 +305,56 @@ mod tests {
             .push(send);
         assert!(!p.sidechain_source_available(a, ret));
         assert!(p.validate().is_ok());
+    }
+    #[test]
+    fn beat_subtrack_sources_follow_the_render_graph_and_keep_their_identity() {
+        let mut project = Project::default();
+        let beat = project.add_beat_track().unwrap();
+        let kick = BeatSubtrack::new("Kick".into());
+        let snare = BeatSubtrack::new("Snare".into());
+        let (kick_id, snare_id) = (kick.id, snare.id);
+        for (index, row) in [kick, snare].into_iter().enumerate() {
+            project
+                .edit(Edit::Beat {
+                    track_id: beat,
+                    edit: BeatEdit::Add {
+                        subtrack: Box::new(row),
+                        index,
+                    },
+                })
+                .unwrap();
+        }
+        let sources = project.sidechain_sources(snare_id);
+        let beat_choices = sources
+            .iter()
+            .filter(|s| s.beat == Some(beat))
+            .map(|s| (s.id, s.available))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            beat_choices,
+            [(beat, false), (kick_id, true), (snare_id, false)]
+        );
+        assert!(project.sidechain_source_available(beat, kick_id));
+        let set_effect = |track_id, source| Edit::SetEffects {
+            track_id,
+            effects: vec![effect(source)],
+            compact: false,
+        };
+        project.edit(set_effect(snare_id, kick_id)).unwrap();
+        assert!(!project.sidechain_source_available(kick_id, snare_id));
+        let before = project.clone();
+        assert!(project.edit(set_effect(kick_id, snare_id)).is_err());
+        assert_eq!(project, before);
+        let saved = serde_json::to_string(&project).unwrap();
+        let restored: Project = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            restored.audio_sidechain_routes()[0]
+                .1
+                .sidechain
+                .unwrap()
+                .track,
+            kick_id
+        );
     }
     #[test]
     fn sidechain_copy_delete_missing_and_save_round_trip_retain_source_identity() {

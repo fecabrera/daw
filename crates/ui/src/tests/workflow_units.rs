@@ -71,8 +71,44 @@ fn make_fixtures(root: &Path) -> Vec<Fixture> {
                     ("/unit/state/modulations".into(), json!([route])),
                 ],
             ));
+            if entry.key == "compressor" {
+                let beat = project.add_beat_track().unwrap();
+                let kick = daw_core::BeatSubtrack::new("Kick".into());
+                let kick_id = kick.id;
+                for (index, row) in [kick, daw_core::BeatSubtrack::new("Snare".into())]
+                    .into_iter()
+                    .enumerate()
+                {
+                    project
+                        .edit(daw_core::Edit::Beat {
+                            track_id: beat,
+                            edit: daw_core::BeatEdit::Add {
+                                subtrack: Box::new(row),
+                                index,
+                            },
+                        })
+                        .unwrap();
+                }
+                scenarios.extend(
+                    [
+                        ("beat-all-sidechain", beat),
+                        ("beat-subtrack-sidechain", kick_id),
+                    ]
+                    .map(|(name, source)| {
+                        route.id = Id::new_v4();
+                        route.sidechain = Some(AudioSidechain::new(source));
+                        (
+                            name.into(),
+                            vec![
+                                ("/unit/state/modulation_open".into(), json!(true)),
+                                ("/unit/state/modulations".into(), json!([route])),
+                            ],
+                        )
+                    }),
+                );
+            }
         }
-        let cases = scenarios
+        let mut cases: Vec<_> = scenarios
             .into_iter()
             .map(|(name, changes)| {
                 let effect: EffectInstance = changed(&state, &changes);
@@ -82,6 +118,32 @@ fn make_fixtures(root: &Path) -> Vec<Fixture> {
                 case(&unit, name, track.id, Page::Effects, None, changes)
             })
             .collect();
+        if entry.key == "compressor" {
+            let name = "macro-source";
+            let track = add_track(&mut project, name, Page::Layer);
+            let instrument = track.instrument.as_mut().unwrap();
+            instrument.main.macro_module.add();
+            let mut route = Modulation::new(sidechain_parameter(entry.key).unwrap());
+            route.source = Some(ModulationSourceId {
+                layer: instrument.main.id,
+                unit: instrument.main.macro_module.controls[0].id,
+            });
+            let changes = vec![
+                ("/unit/state/modulation_open".into(), json!(true)),
+                ("/unit/state/modulations".into(), json!([route])),
+            ];
+            track
+                .effects
+                .push(changed::<EffectInstance>(&state, &changes).duplicate());
+            cases.push(case(
+                &unit,
+                name.into(),
+                track.id,
+                Page::Effects,
+                None,
+                changes,
+            ));
+        }
         fixtures.push(write_fixture(root, project, unit, entry.name, cases));
     }
 

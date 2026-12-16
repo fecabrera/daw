@@ -878,7 +878,10 @@ impl DawUi {
         self.sidechain_context(
             ui.ctx(),
             target.map_or(self.session.project.project_id, |t| match t {
-                EffectTarget::Track(id) | EffectTarget::Layer { track: id, .. } => id,
+                EffectTarget::Track(id) => id,
+                EffectTarget::Layer { track, layer } => {
+                    self.session.project.effect_instrument_owner(track, layer)
+                }
                 EffectTarget::Master => self.session.project.project_id,
             }),
         );

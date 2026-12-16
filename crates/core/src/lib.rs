@@ -51,6 +51,7 @@ pub use daw_unit_core::{GrainWindow, GranulizerSettings};
 pub use daw_unit_core::{NoiseSettings, NoiseType};
 pub use daw_unit_core::{SATURATOR_TYPE_ID, SaturatorClipMode, SaturatorSettings, SaturatorShape};
 mod audio_sidechain;
+pub use audio_sidechain::SidechainSource;
 mod hosted;
 pub use daw_unit_core::{
     HostedAudioInput, HostedInputChannels, HostedInputId, HostedParameterBinding, HostedRole,

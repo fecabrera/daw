@@ -11,6 +11,10 @@ The [staged implementation plan](beat-tracks-plan.md) defines delivery gates, sh
 The 2026-11-16 Mixer request supersedes the earlier parent-only restriction;
 see [beat subtrack strips](mixer.md#beat-subtrack-strips).
 
+The [audio sidechain modulation contract](../modulation/audio-sidechain-plan.md#source-picker-and-connection-controls)
+extends the Beat MVP. A modulation connection can select All or an individual
+Beat subtrack. The shared audio graph checks the resulting route for feedback.
+
 ## Confirmed requirements
 
 | ID | Requirement | Consequence |

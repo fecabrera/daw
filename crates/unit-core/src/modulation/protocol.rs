@@ -113,6 +113,9 @@ pub trait ModulationSourceSettings {
     fn modulation_name(&self) -> Option<&str> {
         None
     }
+    fn source_menu_group(&self, owner: Uuid) -> ModulationSourceGroup {
+        ModulationSourceGroup::Owner(owner)
+    }
     fn modulation_output(&self) -> ModulationOutputDescriptor {
         Self::MODULATION_OUTPUT
     }
@@ -132,6 +135,7 @@ pub trait ModulationSourceSettings {
                 unit: self.modulation_source_id(),
             },
             layer_name,
+            group: self.source_menu_group(layer),
             name: self.modulation_name(),
             index,
             output: self.modulation_output(),
@@ -160,6 +164,7 @@ impl ModulationSourceSettings for EnvelopeInstance {
 pub struct ModulationSourceInfo<'a> {
     pub id: ModulationSourceId,
     pub layer_name: &'a str,
+    pub group: ModulationSourceGroup,
     pub name: Option<&'a str>,
     /// Zero-based ordinal in this provider's saved instance list.
     pub index: usize,
@@ -168,6 +173,29 @@ pub struct ModulationSourceInfo<'a> {
     pub present: bool,
     pub enabled: bool,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ModulationSourceGroup {
+    Owner(Uuid),
+    Macros,
+}
+
+impl ModulationSourceGroup {
+    pub fn name(self, owner_name: &str) -> &str {
+        match self {
+            Self::Owner(_) => owner_name,
+            Self::Macros => "Macros",
+        }
+    }
+
+    pub fn owner(self) -> Option<Uuid> {
+        match self {
+            Self::Owner(owner) => Some(owner),
+            Self::Macros => None,
+        }
+    }
+}
+
 impl ModulationSourceInfo<'_> {
     /// Use the saved instance name, or the provider type and list ordinal.
     pub fn display_name(&self) -> std::borrow::Cow<'_, str> {
@@ -175,6 +203,16 @@ impl ModulationSourceInfo<'_> {
             || std::borrow::Cow::Owned(format!("{} {}", self.output.name, self.index + 1)),
             std::borrow::Cow::Borrowed,
         )
+    }
+
+    /// Keep layer macros recognizable when they share a submenu with output macros.
+    pub fn menu_name(&self, output: Uuid, owner_name: &str) -> String {
+        let name = self.display_name();
+        if self.group == ModulationSourceGroup::Macros && self.id.layer != output {
+            format!("{owner_name} · {name}")
+        } else {
+            name.into_owned()
+        }
     }
 }
 

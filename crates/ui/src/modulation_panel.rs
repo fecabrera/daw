@@ -5,14 +5,15 @@ use crate::{
     panels, rows, theme,
 };
 use daw_core::{InstrumentSettings, Modulation, ModulationParameter, ModulationSourceId};
-use daw_unit_core::{ModulationRange, ModulationScope};
+use daw_unit_core::{ModulationRange, ModulationScope, ModulationSourceGroup};
 use egui::{Rect, Ui, Vec2};
 #[derive(Clone)]
 pub(super) struct Source {
     pub audio: bool,
     pub id: ModulationSourceId,
     pub label: String,
-    pub layer_name: String,
+    pub group: ModulationSourceGroup,
+    pub group_name: String,
     pub name: String,
     pub scope: ModulationScope,
     pub range: ModulationRange,
@@ -26,19 +27,24 @@ pub(super) fn sources(instrument: Option<&InstrumentSettings>) -> Vec<Source> {
         .collect();
     instrument
         .into_iter()
-        .flat_map(|i| i.modulation_sources())
-        .filter(|source| source.present)
-        .map(|source| {
+        .flat_map(|i| {
+            i.modulation_sources()
+                .map(move |source| (i.main.id, source))
+        })
+        .filter(|(_, source)| source.present)
+        .map(|(output, source)| {
             let layer_name = layer_labels
                 .get(&source.id.layer)
                 .map_or(source.layer_name, String::as_str);
-            let name = source.display_name();
+            let group_name = source.group.name(layer_name);
+            let name = source.menu_name(output, layer_name);
             Source {
                 audio: false,
                 id: source.id,
-                label: format!("{layer_name} · {name}"),
-                layer_name: layer_name.into(),
-                name: name.into_owned(),
+                label: format!("{group_name} · {name}"),
+                group: source.group,
+                group_name: group_name.into(),
+                name,
                 scope: source.scope,
                 range: source.output.range,
                 enabled: source.enabled,
@@ -46,10 +52,10 @@ pub(super) fn sources(instrument: Option<&InstrumentSettings>) -> Vec<Source> {
         })
         .collect()
 }
-/// Group by stable layer identity, retaining instrument and provider order.
+/// Group by menu identity, retaining instrument and provider order.
 /// The caller has already removed missing providers and cyclic connections.
 struct SourceGroup<'a> {
-    id: daw_core::Id,
+    id: ModulationSourceGroup,
     name: &'a str,
     sources: Vec<&'a Source>,
 }
@@ -59,12 +65,12 @@ fn source_groups(sources: &[Source], scope: ModulationScope) -> Vec<SourceGroup<
         .iter()
         .filter(|source| !source.audio && scope.accepts(source.scope))
     {
-        if let Some(group) = groups.iter_mut().find(|group| group.id == source.id.layer) {
+        if let Some(group) = groups.iter_mut().find(|group| group.id == source.group) {
             group.sources.push(source);
         } else {
             groups.push(SourceGroup {
-                id: source.id.layer,
-                name: &source.layer_name,
+                id: source.group,
+                name: &source.group_name,
                 sources: vec![source],
             });
         }
@@ -134,6 +140,8 @@ fn source_picker_with_audio(
         .truncate()
         .show_ui(ui, |ui| {
             let groups = source_groups(sources, scope);
+            let has_providers = !groups.is_empty();
+            let has_audio = !crate::audio_sidechain::context(ui.ctx()).choices.is_empty();
             let width = source_menu_width(
                 ui,
                 std::iter::once("None").chain(groups.iter().map(|g| g.name)),
@@ -151,9 +159,7 @@ fn source_picker_with_audio(
                     *sidechain = None;
                     ui.close();
                 }
-                if !groups.is_empty()
-                    || !crate::audio_sidechain::context(ui.ctx()).choices.is_empty()
-                {
+                if has_providers || has_audio {
                     crate::menus::separator(ui);
                 }
                 for group in groups {
@@ -195,7 +201,12 @@ fn source_picker_with_audio(
                         });
                     });
                 }
-                crate::audio_sidechain::source_menu(ui, selected, sidechain);
+                if has_providers && has_audio {
+                    crate::menus::separator(ui);
+                }
+                if has_audio {
+                    crate::audio_sidechain::source_menu(ui, selected, sidechain);
+                }
             });
         })
         .response
@@ -763,14 +774,16 @@ mod tests {
         }
     }
     fn source(mode: EnvelopeMode) -> Source {
+        let owner = daw_core::Id::new_v4();
         Source {
             audio: false,
             id: ModulationSourceId {
-                layer: daw_core::Id::new_v4(),
+                layer: owner,
                 unit: daw_core::Id::new_v4(),
             },
             label: "Layer 1 · Envelope 1".into(),
-            layer_name: "Layer 1".into(),
+            group: ModulationSourceGroup::Owner(owner),
+            group_name: "Layer 1".into(),
             name: "Envelope 1".into(),
             scope: mode.into(),
             range: ModulationRange::Unipolar,

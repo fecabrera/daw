@@ -230,6 +230,7 @@ struct TimelineModulation: Decodable, Sendable {
         let groupId: UUID?
         let label: String
         let available: Bool?
+        let beat: UUID?
     }
 
     struct Route: Decodable, Identifiable, Sendable {

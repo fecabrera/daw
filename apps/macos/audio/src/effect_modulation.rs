@@ -1,9 +1,10 @@
 use daw_core::{
     EffectChainTarget, EffectSettings, Error, Id, Modulation, ModulationParameter as P,
-    ModulationSourceId, Project, TrackKind,
+    ModulationSourceId, Project,
 };
 use daw_unit_core::{
     AudioSidechain, HARMONIC_BAND_NAMES, ModulationDestinationSettings, ModulationScope,
+    ModulationSourceInfo,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -370,16 +371,26 @@ unsafe extern "C" fn timeline_audio_effect_modulation(
         return ptr::null_mut();
     };
     let target = owner.map_or(EffectChainTarget::Master, EffectChainTarget::Track);
-    let Some(unit) = project.effect_chains().find_map(|(chain_target, chain)| {
+    let beat_bus = owner
+        .and_then(|owner| project.beat(owner))
+        .map(|beat| beat.output.id);
+    let Some((unit, bus)) = project.effect_chains().find_map(|(chain_target, chain)| {
         if chain_target == target
-            || owner.is_some_and(|owner| matches!(chain_target, EffectChainTarget::Layer { track, .. } if track == owner))
+            || matches!(chain_target, EffectChainTarget::Layer { track, .. }
+                if Some(track) == owner || Some(track) == beat_bus)
         {
-            chain.iter().find(|unit| unit.id == id)
+            let bus = match chain_target {
+                EffectChainTarget::Track(track) | EffectChainTarget::Layer { track, .. } => track,
+                EffectChainTarget::Master => project.project_id,
+            };
+            chain
+                .iter()
+                .find(|unit| unit.id == id)
+                .map(|unit| (unit, bus))
         } else {
             None
         }
-    })
-    else {
+    }) else {
         return ptr::null_mut();
     };
     let beat_output = owner
@@ -388,28 +399,29 @@ unsafe extern "C" fn timeline_audio_effect_modulation(
     let instrument = owner
         .and_then(|id| project.instrument_settings(id))
         .or(beat_output.as_ref());
-    let sources = instrument.into_iter().flat_map(|i| i.modulation_sources())
-        .filter(|s| s.present && ModulationScope::Shared.accepts(s.scope))
-        .map(|s| json!({"source": s.id, "group": s.layer_name, "group_id": s.id.layer, "label": s.display_name()}))
+    let sources = instrument
+        .into_iter()
+        .flat_map(|i| i.modulation_sources().map(move |s| (i.main.id, s)))
+        .filter(|(_, s)| s.present && ModulationScope::Shared.accepts(s.scope))
+        .map(|(output, s)| provider_source(s, output))
         .collect::<Vec<_>>();
-    let bus = project.audio_bus_owner(owner.unwrap_or(project.project_id));
     let sources = [sources, sidechain_sources(&project, bus)].concat();
     CString::new(json!({"destinations": destinations(&unit.unit), "sources": sources, "routes": unit.unit.modulations()}).to_string())
         .map_or(ptr::null_mut(), CString::into_raw)
 }
 
+pub(super) fn provider_source(source: ModulationSourceInfo<'_>, output: Id) -> Value {
+    json!({"source": source.id, "group": source.group.name(source.layer_name),
+           "group_id": source.group.owner(), "label": source.menu_name(output, source.layer_name)})
+}
+
 pub(super) fn sidechain_sources(project: &Project, bus: Id) -> Vec<Value> {
     project
-        .tracks
-        .iter()
-        .map(|t| {
-            let group = match t.kind {
-                TrackKind::Group => "Groups",
-                TrackKind::Return => "Returns",
-                _ => "Tracks",
-            };
-            json!({"track": t.id, "group": group, "label": t.name,
-                   "available": project.sidechain_source_available(bus, t.id)})
+        .sidechain_sources(bus)
+        .into_iter()
+        .map(|s| {
+            json!({"track": s.id, "group": s.group, "label": s.name,
+                        "beat": s.beat, "available": s.available})
         })
         .collect()
 }

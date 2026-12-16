@@ -1781,7 +1781,7 @@ fn envelope_inputs_share_strips_markers_source_filtering_and_saved_open_state() 
                     .iter()
                     .any(|source| source.id.layer == owner && source.id.unit == id)
             );
-            let popup = source_submenu(&mut app, &ctx, "Output");
+            let popup = source_submenu(&mut app, &ctx, "Macros");
             let source = popup_label(&popup, "Macro 1");
             click(&mut app, &ctx, source, false);
             assert_eq!(get(&app).modulations[0].source, Some(macro_source));

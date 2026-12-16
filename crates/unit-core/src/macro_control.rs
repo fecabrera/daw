@@ -70,6 +70,9 @@ impl ModulationSourceSettings for MacroInstance {
     fn modulation_name(&self) -> Option<&str> {
         self.name.as_deref()
     }
+    fn source_menu_group(&self, _owner: Uuid) -> ModulationSourceGroup {
+        ModulationSourceGroup::Macros
+    }
     fn modulation_scope(&self) -> ModulationScope {
         ModulationScope::Shared
     }
