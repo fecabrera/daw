@@ -134,6 +134,9 @@ jobs:
       - name: Check Native Preview effect monitoring
         id: native_effect_monitoring
         if: runner.os == 'macOS'
+        env:
+          # SwiftUI macros require full Xcode.
+          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
         run: bash tools/capture_ci_log.sh work/ci-logs/native-effect-monitoring.log sh apps/macos/build.sh --check-effect-monitor
 
       - name: Log Linux disk usage after workspace tests

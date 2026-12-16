@@ -151,6 +151,11 @@ locally. It checks VST3 and CLAP requests without catalog entries, bypassed
 assignments, and collapsed panels. Restoring the old catalog filter in a
 temporary copy made the first VST3 assertion fail.
 
+The CI smoke check failed locally when it inherited the Command Line Tools
+`DEVELOPER_DIR`. Swift could not load `SwiftUIMacros`. The workflow now
+selects full Xcode for that step, and the same effect-monitoring command
+passed locally with the step's environment.
+
 Formatting, strict workspace Clippy, and the debug and release workspace
 suites passed. Both suites used the documented native Audio Unit registration
 exclusion.
