@@ -21901,3 +21901,21 @@ Live snap gestures and physical trackpad feedback still need verification.
 
 - The iPad capture shows New, Open and App Settings before the divider, then Project Settings and Export. The separate Undo and Redo group follows. The simulator workflow passed and confirmed that the exported WAV matches the desktop CLI output. [Local before-and-after toolbar captures](/private/tmp/sd-ipad-toolbar-history-swapped-comparison/index.html).
 - The macOS Xcode scheme built successfully. Its bundle declares SoundDesk as the primary icon and contains both the icon archive and the compiled icon file from the shared Icon Composer source. Verified the bundle and the rendered icon. The Xcode target list was not checked visually after the build. [Compiled macOS icon](/private/tmp/sd-macos-shared-icon-preview/compiled-macos-icon.png).
+
+## Mixer input row above the output destination (2026-12-17)
+
+- Checked the full-width input row under the strip header and above the output destination in egui, native macOS and iPad. Audio and MIDI tracks show their input controls. Beat and Master strips show a disabled None. The iPad workflow captures MIDI and Master together in `mixer-inputs.png`. [Local before-and-after screenshots](/private/tmp/sd-mixer-input-layout-comparison/index.html).
+- All 54 focused egui mixer tests passed. They checked routing order and fader alignment, including a short window with vertical scrolling. The iPad workflow passed, and the exported WAV matched the desktop CLI output. The macOS project smoke check passed. Physical input routing was outside these checks.
+- The full egui UI suite passed (1,190 tests, four ignored). The desktop screenshot workflow passed for egui and native macOS.
+
+## Matching mixer input and destination rows (2026-12-17)
+
+- The egui input labels use the destination label's Small text style and center within the strip. The tests check both properties, select a MIDI channel in the popup, and verify that Master’s None control cannot open a menu. All 55 focused mixer tests and all 1,191 enabled egui UI tests passed.
+- SwiftUI uses the same 21-point row height for both surfaces on macOS and iPadOS. The iPad simulator workflow passed, including the capture with audio, MIDI and Master strips. [Local before-and-after screenshots](/private/tmp/sd-mixer-matching-rows-comparison/index.html).
+- The egui and macOS screenshot workflow passed. In the macOS capture, both routing rows measured 42 pixels at 2× scale.
+
+## Shared egui mixer routing row style (2026-12-17)
+
+- The input and output rows share the same frame size, corner radius, background and border. The output remains read-only. The mixer tests compare both surfaces and verify that clicking the destination does not open a menu or edit the project. [Local before-and-after screenshots](/private/tmp/sd-egui-shared-routing-comparison/index.html).
+- All 55 focused mixer tests and all 1,191 enabled egui UI tests passed.
+- The egui screenshot workflow passed and captured matching routing rows in the Mixer.

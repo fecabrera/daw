@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The egui Mixer shows the recording input above the output destination. Both rows share the same size and style. MIDI tracks expose channel and monitoring choices, and strips without a recording input show a disabled **None**.
 - The modulation Source menu groups Macro providers under Macros and shows one divider between visible sections.
 - The egui audio sidechain Response plot shows the held peak input level and mapped value alongside the live readings.
 - Hold, Resume, and Reset span the width of the Loudness Meter's Out strip in the egui app.

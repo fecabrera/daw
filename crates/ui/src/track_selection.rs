@@ -653,7 +653,7 @@ impl DawUi {
         {
             ui.horizontal(|ui| {
                 ui.label("Input");
-                self.audio_recording_input(ui, id);
+                self.audio_recording_input(ui, id, None);
             });
             menus::separator(ui);
         }

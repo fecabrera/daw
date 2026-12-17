@@ -210,6 +210,8 @@ extension View {
             _ = try await playback.saveAs(parent: folder, name: "Saved Demo")
             switchPage("instrument")
             try await capture("instrument")
+            switchPage("mixer-inputs")
+            try await capture("mixer-inputs")
             switchPage("timeline")
             let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
             guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }

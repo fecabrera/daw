@@ -995,6 +995,29 @@ struct SoundDeskWorkspace: View {
                 .buttonStyle(.plain)
                 .accessibilityLabel("Select Master")
             }
+        } input: {
+            Group {
+                if let row, row.canArm, row.icon == "waveform" {
+                    inputPicker(row, label: "Input", compact: true)
+                        .labelsHidden()
+                        .help("Recording input channels")
+                        .accessibilityLabel("Recording input for \(row.name)")
+                } else if let row, row.id.subtrack == nil, let track, track.kind == "midi" {
+                    UnitMenu(title: "MIDI Input for \(row.name)", value: "MIDI Input",
+                             drawsSurface: false, fillsWidth: true) {
+                        midiInputChoices(track)
+                    }
+                } else {
+                    UnitPicker(title: "Input for \(name)", selection: .constant("None"), options: ["None"],
+                               drawsSurface: false, fillsWidth: true) { $0 }
+                        .labelsHidden()
+                        .disabled(true)
+                }
+            }
+            .controlSize(.small)
+            .tint(.primary)
+            .disabled(!available)
+            .allowsHitTesting(acceptsEdits)
         } rack: {
             if let row, row.id.subtrack == nil, let track, track.kind != "return" {
                 MixerSendRack(sends: track.sends ?? [], returns: returns,
@@ -1013,35 +1036,9 @@ struct SoundDeskWorkspace: View {
             }
         } footer: {
             if let row {
-                VStack(spacing: 5) {
-                    trackControls(row)
-                    if row.canArm, row.icon == "waveform" {
-                        inputPicker(row, label: "Input", compact: true)
-                            .labelsHidden()
-                            .controlSize(.small)
-#if os(iOS)
-                            .padding(.horizontal, 8)
-#endif
-                            .help("Recording input channels")
-                            .accessibilityLabel("Recording input for \(row.name)")
-                    } else if row.id.subtrack == nil, let track, track.kind == "midi" {
-#if os(iOS)
-                        UnitMenu(title: "MIDI Input for \(row.name)", value: "MIDI Input") {
-                            midiInputChoices(track)
-                        }
-                        .padding(.horizontal, 8)
-#else
-                        Menu("MIDI Input") {
-                            midiInputChoices(track)
-                        }
-                        .controlSize(.small)
-                        .tint(.primary)
-                        .accessibilityLabel("MIDI Input for \(row.name)")
-#endif
-                    }
-                }
-                .disabled(!available)
-                .allowsHitTesting(acceptsEdits)
+                trackControls(row)
+                    .disabled(!available)
+                    .allowsHitTesting(acceptsEdits)
             }
         }
         .contextMenu { if !inspector, let row, trackRename?.id != row.id { trackContextMenu(row) } }
@@ -1320,7 +1317,7 @@ struct SoundDeskWorkspace: View {
         return VStack(alignment: .leading, spacing: 0) {
             if primary != nil || master {
                 GeometryReader { geometry in
-                    let fader = max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.footerHeightIncrease))
+                    let fader = max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.inputRowHeight))
                     ScrollView([.horizontal, .vertical]) {
                         HStack(spacing: 0) {
                             if let primary {
@@ -1639,7 +1636,12 @@ struct SoundDeskWorkspace: View {
                     submitAudio(playback.setMasterGain(value))
                 }, switchPage: { page in
                     if page == "instrument" { performTrackCommand(.addMIDI) }
-                    switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
+                    if page == "mixer-inputs" {
+                        switchWorkspace(.mixer)
+                        mixerSourceScroll.scrollTo(edge: .trailing)
+                    } else {
+                        switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
+                    }
                 }, showEffect: { effect, track in
                     let row = SoundDeskProject.Row.ID(track: track, subtrack: nil)
                     selectTrack(row)
@@ -2647,7 +2649,8 @@ struct SoundDeskWorkspace: View {
         let options = AudioRecording.Channels.available(recordingInputChannels)
         return Group {
             if compact {
-                UnitPicker(title: label, selection: selection, options: options) { $0.label }
+                UnitPicker(title: label, selection: selection, options: options,
+                           drawsSurface: false, fillsWidth: true) { $0.label }
             } else {
                 Picker(label, selection: selection) {
                     ForEach(options, id: \.self) { Text($0.label).tag($0) }

@@ -14,14 +14,65 @@ pub(super) const OUT_CONTROL_SPACING: f32 = 8.0;
 const METER_COLUMN_SPACING: f32 = 1.0;
 const FIXED_CONTROL_HEIGHT: f32 = HEADER_HEIGHT
     + knobs::PAN_VISIBLE_HEIGHT
-    + 4.0 * toolbars::CONTROL_HEIGHT
-    + 6.0 * OUT_CONTROL_SPACING;
+    + 5.0 * toolbars::CONTROL_HEIGHT
+    + 7.0 * OUT_CONTROL_SPACING;
 const MIN_FADER_HEIGHT: f32 = 24.0;
-pub(super) const MIN_HEIGHT: f32 = 2.0 * STRIP_PADDING.y
-    + FIXED_CONTROL_HEIGHT
-    + MIN_FADER_HEIGHT
-    + toolbars::CONTROL_HEIGHT
-    + OUT_CONTROL_SPACING;
+pub(super) const MIN_HEIGHT: f32 = 2.0 * STRIP_PADDING.y + FIXED_CONTROL_HEIGHT + MIN_FADER_HEIGHT;
+
+fn routing_row(ui: &mut egui::Ui, width: f32, sense: Sense) -> egui::Response {
+    ui.scope(|ui| {
+        if !sense.interactive() {
+            let widgets = &mut ui.visuals_mut().widgets;
+            widgets.noninteractive = widgets.inactive;
+        }
+        ui.add_sized(
+            [width, toolbars::CONTROL_HEIGHT],
+            egui::Button::new("").corner_radius(5).sense(sense),
+        )
+    })
+    .inner
+}
+
+pub(super) fn input_menu(
+    ui: &mut egui::Ui,
+    id: impl egui::AsIdSalt,
+    label: &str,
+    width: f32,
+    items: impl FnOnce(&mut egui::Ui),
+) {
+    ui.push_id(id, |ui| {
+        let button = routing_row(ui, width, Sense::click()).on_hover_text(label);
+        button.widget_info(|| {
+            egui::WidgetInfo::labeled(egui::WidgetType::ComboBox, button.enabled(), label)
+        });
+        if ui.is_rect_visible(button.rect) {
+            let ink = ui.style().interact(&button).text_color();
+            let icon = Rect::from_center_size(
+                Pos2::new(button.rect.right() - 13.0, button.rect.center().y),
+                Vec2::new(8.0, 5.0),
+            );
+            let galley = egui::WidgetText::from(egui::RichText::new(label).small()).into_galley(
+                ui,
+                Some(egui::TextWrapMode::Truncate),
+                (button.rect.width() - 40.0).max(1.0),
+                egui::TextStyle::Small,
+            );
+            ui.painter()
+                .galley(button.rect.center() - galley.size() * 0.5, galley, ink);
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![icon.left_top(), icon.right_top(), icon.center_bottom()],
+                ink,
+                Stroke::NONE,
+            ));
+        }
+        let max_height = ui.spacing().combo_height;
+        menus::Dropdown::show_from_button(&button, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(max_height)
+                .show(ui, items);
+        });
+    });
+}
 
 fn send_controls_height(count: usize) -> f32 {
     count as f32 * (knobs::HEADER_SIZE + CONTROL_SPACING)
@@ -394,8 +445,7 @@ impl DawUi {
     }
 
     fn mixer_scroll_content(&mut self, ui: &mut egui::Ui) {
-        let base_height = MIN_HEIGHT - toolbars::CONTROL_HEIGHT - OUT_CONTROL_SPACING;
-        let height = (base_height + self.mixer_send_height() + self.mixer_gutter_height())
+        let height = (MIN_HEIGHT + self.mixer_send_height() + self.mixer_gutter_height())
             .max(ui.available_height());
         egui::ScrollArea::vertical()
             .id_salt("mixer_vertical")
@@ -609,11 +659,8 @@ impl DawUi {
 
     fn mixer_destination_label(&self, ui: &mut egui::Ui, destination: &str, width: f32) {
         let palette = theme::palette(ui.ctx());
-        let border = Stroke::new(STRIP_BORDER, palette.border);
-        let (destination_rect, response) =
-            ui.allocate_exact_size(Vec2::new(width, toolbars::CONTROL_HEIGHT), Sense::hover());
-        ui.painter()
-            .rect_stroke(destination_rect, 5.0, border, egui::StrokeKind::Inside);
+        let response = routing_row(ui, width, Sense::hover());
+        let destination_rect = response.rect;
         let text = egui::WidgetText::from(egui::RichText::new(destination).small()).into_galley(
             ui,
             Some(egui::TextWrapMode::Truncate),

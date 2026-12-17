@@ -1138,6 +1138,26 @@ fn gain_and_peak_fields_align_with_marked_columns_in_tracks_and_master() {
             Vec2::new(700.0, 420.0),
             Vec2::new(500.0, 300.0),
         ] {
+            if size.y == 300.0 {
+                frame_sized(&mut app, &ctx, vec![], size);
+                let strip = app.mixer_bounds[&track];
+                for _ in 0..3 {
+                    frame_sized(
+                        &mut app,
+                        &ctx,
+                        vec![
+                            egui::Event::PointerMoved(strip.min + Vec2::splat(50.0)),
+                            egui::Event::MouseWheel {
+                                unit: egui::MouseWheelUnit::Point,
+                                delta: Vec2::new(0.0, -120.0),
+                                modifiers: Default::default(),
+                                phase: egui::TouchPhase::Move,
+                            },
+                        ],
+                        size,
+                    );
+                }
+            }
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
             for id in [Some(track), None] {
                 let fader = app.mixer_faders[&id];
@@ -2007,12 +2027,12 @@ fn mixer_output_destinations_follow_groups_in_both_views_without_master_rows() {
             if view == ViewMode::Timeline {
                 app.toggle_view_panel(ViewPanel::TrackMixer, &ctx);
             }
-            for (id, destination) in [
-                (track, inner_name.as_str()),
-                (inner, outer_name.as_str()),
-                (outer, "Master"),
-                (root, "Master"),
-                (returns, "Master"),
+            for (id, destination, input) in [
+                (track, inner_name.as_str(), "Mono 1"),
+                (inner, outer_name.as_str(), "None"),
+                (outer, "Master", "None"),
+                (root, "Master", "MIDI Input"),
+                (returns, "Master", "None"),
             ] {
                 app.select_track(id, false);
                 let before = app.session.project.clone();
@@ -2020,6 +2040,34 @@ fn mixer_output_destinations_follow_groups_in_both_views_without_master_rows() {
                 let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                 let strip = app.mixer_bounds[&id];
                 assert_destination_row(&shapes, &ctx, strip, Some(destination));
+                let input_label = shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text)
+                            if strip.contains(text.pos) && text.galley.text() == input =>
+                        {
+                            Some(text)
+                        }
+                        _ => None,
+                    })
+                    .expect("mixer input label in its strip");
+                let input_center = input_label.pos.x + input_label.galley.size().x / 2.0;
+                assert!((input_center - strip.center().x).abs() < 0.6);
+                let small = egui::TextStyle::Small.resolve(&ctx.global_style()).size;
+                assert!(
+                    input_label.galley.job.sections.iter().all(|section| section
+                        .format
+                        .font_id
+                        .size
+                        == small)
+                );
+                assert!(
+                    shapes.iter().any(|shape| matches!(&shape.shape,
+                        egui::Shape::Text(text) if strip.contains(text.pos)
+                            && text.galley.text() == destination && text.pos.y > input_label.pos.y
+                    )),
+                    "input precedes the destination"
+                );
                 if app.master_bounds.is_positive()
                     && (view == ViewMode::Mixer
                         || app
@@ -2064,6 +2112,41 @@ fn mixer_output_destinations_follow_groups_in_both_views_without_master_rows() {
     }
 }
 
+#[test]
+fn centered_mixer_input_menu_selects_midi_channels_and_disables_missing_inputs() {
+    let (mut app, _) = fixture();
+    let midi = app.session.project.add_midi_track().unwrap();
+    let ctx = context();
+    app.set_view_mode(ViewMode::Mixer, &ctx);
+    frame(&mut app, &ctx, vec![]);
+
+    let master = app.master_bounds;
+    let none = label_point(&mut app, &ctx, "None", Some(master));
+    click(&mut app, &ctx, none);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(!app.dirty);
+
+    let strip = app.mixer_bounds[&midi];
+    let output = label_point(&mut app, &ctx, "Master", Some(strip));
+    click(&mut app, &ctx, output);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(!app.dirty);
+
+    let input = label_point(&mut app, &ctx, "MIDI Input", Some(strip));
+    click(&mut app, &ctx, input);
+    let channel = label_point(&mut app, &ctx, "Channel 2", None);
+    click(&mut app, &ctx, channel);
+    let track = app
+        .session
+        .project
+        .tracks
+        .iter()
+        .find(|t| t.id == midi)
+        .unwrap();
+    assert_eq!(track.midi_options.input_channel, Some(1));
+    assert!(!egui::Popup::is_any_open(&ctx));
+}
+
 fn assert_destination_row(
     shapes: &[egui::epaint::ClippedShape],
     ctx: &egui::Context,
@@ -2086,26 +2169,31 @@ fn assert_destination_row(
             _ => None,
         })
         .expect("fixed-height mixer header");
-    let borders: Vec<_> = shapes
-        .iter()
-        .filter_map(|shape| match &shape.shape {
+    let destination_top = header_top + panels::HEADER_HEIGHT + toolbars::CONTROL_HEIGHT + 16.0;
+    let row_surface = |top: f32| {
+        shapes.iter().find_map(|shape| match &shape.shape {
             egui::Shape::Rect(r)
-                if r.stroke.width == 1.0
-                    && (r.rect.width() - strip.width() + 16.0).abs() < 0.1
+                if (r.rect.width() - strip.width() + 16.0).abs() < 0.1
                     && (r.rect.height() - toolbars::CONTROL_HEIGHT).abs() < 0.1
                     && r.rect.left() >= strip.left()
                     && r.rect.right() <= strip.right()
-                    && r.rect.top() >= header_top + panels::HEADER_HEIGHT
-                    && r.rect.top() < header_top + panels::HEADER_HEIGHT + 16.0 =>
+                    && (r.rect.top() - top).abs() < 0.1 =>
             {
-                assert_eq!(r.corner_radius, egui::CornerRadius::same(5));
-                Some(r.rect)
+                Some(r)
             }
             _ => None,
         })
-        .collect();
+    };
+    let destination_surface = row_surface(destination_top);
     let Some(destination) = destination else {
-        assert!(borders.is_empty());
+        assert!(destination_surface.is_none());
+        assert!(
+            shapes.iter().any(|shape| matches!(&shape.shape,
+                egui::Shape::Text(text) if strip.contains(text.pos) && text.galley.text() == "None"
+                    && text.pos.y < destination_top
+            )),
+            "Master has no recording input"
+        );
         let header =
             Rect::from_min_size(strip.min, Vec2::new(strip.width(), panels::HEADER_HEIGHT));
         assert!(
@@ -2118,11 +2206,23 @@ fn assert_destination_row(
         );
         return;
     };
-    assert_eq!(borders.len(), 1, "one full-width bordered output indicator");
-    let row = borders[0];
+    let output = destination_surface.expect("full-width output surface");
+    let input = row_surface(destination_top - toolbars::CONTROL_HEIGHT - 8.0)
+        .expect("full-width input surface");
+    assert_eq!(input.rect.size(), output.rect.size());
+    assert_eq!(input.corner_radius, output.corner_radius);
+    let input_disabled = shapes.iter().any(|shape| {
+        matches!(&shape.shape,
+            egui::Shape::Text(text) if input.rect.contains(text.pos) && text.galley.text() == "None"
+        )
+    });
+    if !input_disabled {
+        assert_eq!(input.fill, output.fill);
+        assert_eq!(input.stroke, output.stroke);
+    }
+    let row = output.rect;
     assert!((row.left() - strip.left() - 8.0).abs() < 0.1);
     assert!((strip.right() - row.right() - 8.0).abs() < 0.1);
-    assert!((row.top() - header_top - panels::HEADER_HEIGHT - 8.0).abs() < 0.1);
     if let Some(send) = shapes.iter().find_map(|shape| match &shape.shape {
         egui::Shape::Text(t)
             if t.galley.text() == "Return 1" && strip.contains(t.pos) && t.pos.y > row.bottom() =>

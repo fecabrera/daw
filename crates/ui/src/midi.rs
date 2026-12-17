@@ -683,7 +683,12 @@ impl DawUi {
         })
     }
 
-    pub(super) fn audio_recording_input(&mut self, ui: &mut egui::Ui, track: Id) {
+    pub(super) fn audio_recording_input(
+        &mut self,
+        ui: &mut egui::Ui,
+        track: Id,
+        width: Option<f32>,
+    ) {
         if self.audio_devices.catalog.is_none()
             && !self.audio_devices.busy()
             && self.audio_devices.error.is_none()
@@ -726,24 +731,31 @@ impl DawUi {
         };
         let mut next = selected;
         ui.add_enabled_ui(!self.midi.busy(), |ui| {
-            crate::menus::Dropdown::from_id_salt(("audio-recording-input", track))
-                .selected_text(label(selected))
-                .show_ui(ui, |ui| {
-                    for first in 0..channels {
+            let items = |ui: &mut egui::Ui| {
+                for first in 0..channels {
+                    let route = InputChannels {
+                        first,
+                        stereo: false,
+                    };
+                    ui.selectable_value(&mut next, route, label(route));
+                    if first + 1 < channels {
                         let route = InputChannels {
                             first,
-                            stereo: false,
+                            stereo: true,
                         };
                         ui.selectable_value(&mut next, route, label(route));
-                        if first + 1 < channels {
-                            let route = InputChannels {
-                                first,
-                                stereo: true,
-                            };
-                            ui.selectable_value(&mut next, route, label(route));
-                        }
                     }
-                });
+                }
+            };
+            let id = ("audio-recording-input", track);
+            let label = label(selected);
+            if let Some(width) = width {
+                crate::mixer::input_menu(ui, id, &label, width, items);
+            } else {
+                crate::menus::Dropdown::from_id_salt(id)
+                    .selected_text(label)
+                    .show_ui(ui, items);
+            }
         });
         if next != selected {
             self.midi.audio_inputs.insert(track, (device.clone(), next));

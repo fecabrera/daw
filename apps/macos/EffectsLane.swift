@@ -1619,12 +1619,26 @@ struct UnitPicker<Value: Hashable>: View {
     @Binding var selection: Value
     let options: [Value]
     var drawsSurface = true
+    var fillsWidth = false
     let optionLabel: (Value) -> String
 
-    var body: some View {
+    @ViewBuilder var body: some View {
 #if os(iOS)
+        compactMenu
+#else
+        if fillsWidth {
+            compactMenu
+        } else {
+            Picker(title, selection: $selection) {
+                ForEach(options, id: \.self) { Text(optionLabel($0)).tag($0) }
+            }
+        }
+#endif
+    }
+
+    private var compactMenu: some View {
         UnitMenu(title: title, value: options.contains(selection) ? optionLabel(selection) : "Unavailable",
-                 drawsSurface: drawsSurface) {
+                 drawsSurface: drawsSurface, fillsWidth: fillsWidth) {
             ForEach(options, id: \.self) { option in
                 Button {
                     selection = option
@@ -1637,11 +1651,6 @@ struct UnitPicker<Value: Hashable>: View {
                 }
             }
         }
-#else
-        Picker(title, selection: $selection) {
-            ForEach(options, id: \.self) { Text(optionLabel($0)).tag($0) }
-        }
-#endif
     }
 }
 
@@ -1649,10 +1658,32 @@ struct UnitMenu<Content: View>: View {
     let title: String
     let value: String
     var drawsSurface = true
+    var fillsWidth = false
     @ViewBuilder let content: () -> Content
+    @Environment(\.isEnabled) private var enabled
 
+    @ViewBuilder
     var body: some View {
 #if os(iOS)
+        compactMenu
+#else
+        if fillsWidth {
+            compactMenu
+        } else {
+            Menu(content: content) {
+                Text(value).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .menuStyle(.button)
+            .controlSize(.small)
+            .tint(.primary)
+            .accessibilityLabel(title)
+            .accessibilityValue(value)
+            .help(value)
+        }
+#endif
+    }
+
+    private var compactMenu: some View {
         Menu(content: content) {
             HStack(spacing: 4) {
                 Text(value)
@@ -1663,28 +1694,19 @@ struct UnitMenu<Content: View>: View {
                     .font(.system(size: 8, weight: .semibold))
             }
             .font(.system(size: 11))
-            .foregroundStyle(.primary)
+            .foregroundStyle(fillsWidth && !enabled ? .tertiary : .primary)
             .padding(.horizontal, 6)
             .frame(height: 20)
-            .background(drawsSurface ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
+            .background(drawsSurface && !fillsWidth ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
             .contentShape(Rectangle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
+        .frame(maxWidth: fillsWidth ? .infinity : nil)
+        .background(fillsWidth && drawsSurface ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .help(value)
-#else
-        Menu(content: content) {
-            Text(value).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .menuStyle(.button)
-        .controlSize(.small)
-        .tint(.primary)
-        .accessibilityLabel(title)
-        .accessibilityValue(value)
-        .help(value)
-#endif
     }
 }
 

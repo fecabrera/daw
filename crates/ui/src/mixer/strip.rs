@@ -201,13 +201,13 @@ impl DawUi {
         }
         content.spacing_mut().item_spacing.x = CONTROL_SPACING;
         content.spacing_mut().item_spacing.y = OUT_CONTROL_SPACING;
+        content.add_space(
+            (header_top + HEADER_HEIGHT + OUT_CONTROL_SPACING - content.cursor().top()).max(0.0),
+        );
+        // Match the send and destination rows' inset within the strip.
+        let width = (inner.width() - 2.0 * f32::from(menus::ITEM_PADDING)).max(0.0);
+        self.mixer_input(&mut content, track, width);
         if !target.is_master() {
-            content.add_space(
-                (header_top + HEADER_HEIGHT + OUT_CONTROL_SPACING - content.cursor().top())
-                    .max(0.0),
-            );
-            // Match the send rows' inset within the strip's shared content padding.
-            let width = (inner.width() - 2.0 * f32::from(menus::ITEM_PADDING)).max(0.0);
             match target {
                 StripTarget::Track(track) => {
                     self.mixer_output_destination(&mut content, track, width)
@@ -407,11 +407,6 @@ impl DawUi {
         }
         if let Some(track) = track {
             self.apply_midi_arm(track.id, arm);
-            if track.kind == daw_core::TrackKind::Audio
-                && content.available_height() >= toolbars::CONTROL_HEIGHT
-            {
-                self.audio_recording_input(&mut content, track.id);
-            }
             if self.midi.busy() {
                 gain = previous.gain;
                 pan = previous.pan;
@@ -451,5 +446,64 @@ impl DawUi {
         let meter = target.meter(self);
         meters::reset_on_click(ui, meter, cleared);
         rack_bounds
+    }
+
+    fn mixer_input(&mut self, ui: &mut egui::Ui, track: Option<&daw_core::Track>, width: f32) {
+        use daw_core::{MidiMonitor, TrackKind};
+
+        ui.scope(|ui| {
+            ui.spacing_mut().interact_size.y = toolbars::CONTROL_HEIGHT;
+            match track {
+                Some(track) if track.kind == TrackKind::Audio => {
+                    self.audio_recording_input(ui, track.id, Some(width));
+                }
+                Some(track) if track.kind == TrackKind::Midi => {
+                    let mut options = track.midi_options;
+                    ui.add_enabled_ui(self.editing_enabled(), |ui| {
+                        input_menu(
+                            ui,
+                            ("mixer-midi-input", track.id),
+                            "MIDI Input",
+                            width,
+                            |ui| {
+                                ui.label("Channel");
+                                ui.selectable_value(
+                                    &mut options.input_channel,
+                                    None,
+                                    "All Channels",
+                                );
+                                for channel in 0..16 {
+                                    ui.selectable_value(
+                                        &mut options.input_channel,
+                                        Some(channel),
+                                        format!("Channel {}", channel + 1),
+                                    );
+                                }
+                                menus::separator(ui);
+                                ui.label("Monitor");
+                                for (mode, label) in [
+                                    (MidiMonitor::Auto, "Auto"),
+                                    (MidiMonitor::On, "On"),
+                                    (MidiMonitor::Off, "Off"),
+                                ] {
+                                    ui.selectable_value(&mut options.monitor, mode, label);
+                                }
+                            },
+                        );
+                    });
+                    if options != track.midi_options {
+                        self.edit(Edit::SetMidiOptions {
+                            track_id: track.id,
+                            options,
+                        });
+                    }
+                }
+                _ => {
+                    ui.add_enabled_ui(false, |ui| {
+                        input_menu(ui, "no-input", "None", width, |_| {});
+                    });
+                }
+            }
+        });
     }
 }

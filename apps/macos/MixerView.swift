@@ -6,12 +6,10 @@ import UIKit
 import SwiftUI
 
 enum MixerStripMetrics {
-#if os(iOS)
-    static let footerHeight: CGFloat = 52
-#else
     static let footerHeight: CGFloat = 34
-#endif
-    static let footerHeightIncrease = footerHeight - 34
+    static let routingHeight: CGFloat = 21
+    static let routingGap: CGFloat = 7
+    static let inputRowHeight = routingHeight + routingGap
 }
 
 enum MixerHeader {
@@ -88,9 +86,8 @@ struct MixerView<Strip: View>: View {
             let fader = min(250, max(104, space.size.height * 0.35))
             let visibleSources = Set(sources.map(\.id.track))
             let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
-            let inputHeight: CGFloat = sources.contains(where: \.canArm) ? 24 : 0
-            let height = max(space.size.height, gutter + fader + 197 + inputHeight
-                             + MixerStripMetrics.footerHeightIncrease + CGFloat(sends) * 30)
+            let height = max(space.size.height, gutter + fader + 197
+                             + MixerStripMetrics.inputRowHeight + CGFloat(sends) * 30)
             let masterWidth = masterVisible ? Self.stripWidth : 0
             let available = max(0, space.size.width - masterWidth)
             let sourceReserve = sources.isEmpty ? 0 : min(Self.stripWidth, available * 0.5)
@@ -442,7 +439,7 @@ private struct MixerGutterTransition: Transition {
     }
 }
 
-struct MixerStrip<Header: View, Rack: View, Pan: View, Footer: View>: View {
+struct MixerStrip<Header: View, Input: View, Rack: View, Pan: View, Footer: View>: View {
     let name: String
     let destination: String?
     let ancestors: [Color]
@@ -464,6 +461,7 @@ struct MixerStrip<Header: View, Rack: View, Pan: View, Footer: View>: View {
     let resetPeaks: () -> Void
     let select: () -> Void
     @ViewBuilder let header: () -> Header
+    @ViewBuilder let input: () -> Input
     @ViewBuilder let rack: () -> Rack
     @ViewBuilder let pan: () -> Pan
     @ViewBuilder let footer: () -> Footer
@@ -481,17 +479,23 @@ struct MixerStrip<Header: View, Rack: View, Pan: View, Footer: View>: View {
                         Rectangle().fill(border).frame(height: 1).allowsHitTesting(false)
                     }
                 }
+            input()
+                .frame(maxWidth: .infinity)
+                .frame(height: MixerStripMetrics.routingHeight)
+                .background(SoundDeskControlStyle.surface, in: .rect(cornerRadius: 5))
+                .padding(.horizontal, 8)
+                .padding(.top, MixerStripMetrics.routingGap)
             if let destination {
                 Label(destination, systemImage: "arrow.right")
                     .labelStyle(.titleAndIcon)
                     .font(.system(size: 11, weight: .medium))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 21)
+                    .frame(height: MixerStripMetrics.routingHeight)
                     .background(.quaternary, in: .rect(cornerRadius: 5))
                     .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(border, lineWidth: 1) }
                     .padding(.horizontal, 8)
-                    .padding(.top, 7)
+                    .padding(.top, MixerStripMetrics.routingGap)
                     .help("Output to \(destination)")
                     .accessibilityLabel("Output to \(destination)")
             }

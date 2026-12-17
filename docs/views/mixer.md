@@ -34,7 +34,9 @@ shrink with the strips as you drag into and out of a group drop target.
 The destination gutter expands from left to right.
 Release to commit the move, or press Escape to cancel.
 
-Each non-Master strip shows its output destination just below its header, with a right-arrow icon and a bordered label with rounded corners. Its horizontal and vertical spacing matches the send controls. A track or nested group shows its immediate parent group’s name. Root tracks, root groups and Returns show **Master**. The same labels appear in Timeline’s Track mixer. These labels are read-only.
+The input selector sits below the strip header. It matches the output destination row’s width and height. In egui, both labels use the same text size, and the input label is centered. Audio tracks show their recording channels. **MIDI Input** lets you choose the track’s input channel and monitoring mode. Master, groups, Returns and beat strips show a disabled **None**.
+
+Each non-Master strip shows its output destination below the input selector, with a right-arrow icon and a read-only label. In egui, the two rows use the same background and border. A track or nested group shows its immediate parent group’s name. Root tracks, root groups and Returns show **Master**. The same routing rows appear in Timeline’s Track mixer.
 
 ### Set gain and pan
 
