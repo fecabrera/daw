@@ -21,6 +21,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native Preview Xcode prerequisite (2026-12-16)
+
+A SwiftUI compiler probe reproduced the missing `State` and `Entry` macros
+with Command Line Tools on Apple Silicon. The standard build, effect monitoring
+check, and packaging command stopped before compilation with the new Xcode
+message. A stubbed `xcrun` check verified Swift toolchain selection with an
+unset `DEVELOPER_DIR`, Command Line Tools, and a custom Xcode path.
+
+Shell syntax and formatting checks passed. Workflow validation could not
+complete because Cargo could not resolve `static.crates.io` to download
+dependencies and full Xcode was unavailable. A signed Native Preview build
+and native smoke checks remain unverified.
+
 ## Platform CI package smoke and macOS test duration
 
 The [macOS job](https://github.com/fecabrera/daw/actions/runs/49886434254/job/153735534075)

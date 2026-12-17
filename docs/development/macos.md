@@ -131,7 +131,11 @@ reorder Returns.
 
 Install the Rust and native prerequisites above. Build with Xcode 27.2 or a
 newer stable Xcode and run on macOS 26 or later. The build uses the macOS SDK
-in Xcode. Set `DEVELOPER_DIR` to use a different Xcode installation.
+and SwiftUI compiler plug-ins in full Xcode. If you only have Command Line
+Tools, install and open Xcode before building. The build uses
+`/Applications/Xcode.app` for Swift when `DEVELOPER_DIR` is unset or points to
+Command Line Tools. Set `DEVELOPER_DIR` to the `Contents/Developer` directory
+of a different Xcode installation to use it.
 
 ```sh
 sh apps/macos/build.sh

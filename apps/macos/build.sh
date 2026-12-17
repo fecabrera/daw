@@ -43,13 +43,19 @@ fi
 
 swift_xcrun() (
     # SwiftUI macros need full Xcode. Keep Cargo on its workspace toolchain.
-    if [ "$workflow_evidence" = 1 ] && [ -d "$xcode_dir" ]; then
+    if [ -d "$xcode_dir" ]; then
         case "${DEVELOPER_DIR:-}" in
             ''|[!/]*|*/CommandLineTools|*/CommandLineTools/) export DEVELOPER_DIR="$xcode_dir" ;;
         esac
     fi
     exec xcrun --sdk macosx "$@"
 )
+
+if ! swift_xcrun xcodebuild -version >/dev/null; then
+    echo 'Native Preview requires full Xcode for SwiftUI compiler plug-ins.' >&2
+    echo 'Install and open Xcode, or set DEVELOPER_DIR to the installed Xcode Contents/Developer directory.' >&2
+    exit 1
+fi
 
 sdk=$(swift_xcrun --show-sdk-path)
 
