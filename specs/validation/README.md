@@ -21,6 +21,30 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Platform CI package smoke and macOS test duration
+
+The [macOS job](https://github.com/fecabrera/daw/actions/runs/49886434254/job/153735534075)
+passed its workspace, native monitoring, plug-in hosting, Intel target, and CLI
+checks. It entered workflow evidence collection after 74 minutes and exceeded
+the 90-minute job limit. In an [earlier successful job](https://github.com/fecabrera/daw/actions/runs/49723729984/job/153173330940),
+the workspace test step took 53 minutes and Nextest reported 8 minutes of test
+execution. macOS CI now generates line-table debug information and keeps the
+workspace SDK selection for the native Rust build. Swift uses full Xcode
+without optimizing the screenshot app. The evidence build uses the release
+Rust audio library after the test-profile library crashed inside CoreAudio
+during device discovery in local validation. The macOS test job has a
+120-minute limit. Hosted timing is pending.
+
+Local debug and release workspace tests, Audio Unit registration, native
+playback, and workflow lint passed. The macOS evidence runner checked 368 egui
+screenshots and 358 native screenshots outside the checkout.
+
+The [Linux job](https://github.com/fecabrera/daw/actions/runs/49886434254/job/153762606306)
+received a Docker Hub authorization error before the package smoke test started.
+The job now pulls the official Ubuntu 24.04 image from Amazon ECR Public. Both
+archived x64 packages passed their GTK smoke checks in that container on an arm64
+host. The AppImage runtime required explicit QEMU execution on that host.
+
 ## Native quit during model validation
 
 The reported shutdown crash showed AppKit tearing down ONNX Runtime while

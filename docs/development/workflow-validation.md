@@ -34,6 +34,12 @@ platform job reuses its existing test results, runs the evidence scenarios,
 and uploads the report and screenshots as a workflow artifact. GitHub Actions
 retains the artifacts for 14 days.
 
+The macOS evidence build uses the workspace SDK selection for Cargo and full
+Xcode for Swift. It builds the Swift screenshot bundle with optimizations
+disabled and uses the release Rust audio library for native playback checks.
+The macOS test job has a 120-minute limit to allow for cold builds and captures
+of both apps.
+
 | Check | Evidence |
 | --- | --- |
 | Workspace tests | Individual results for project and source handling, editing, MIDI, beats, transport, effects, instruments, settings, and audio processing. |

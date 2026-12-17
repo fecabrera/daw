@@ -23,7 +23,8 @@ jobs:
   test:
     name: Test
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 90
+    # macOS runs native playback checks and captures both desktop apps.
+    timeout-minutes: ${{ startsWith(inputs.platform, 'macOS ') && 120 || 90 }}
     defaults:
       run:
         shell: bash
@@ -39,13 +40,15 @@ jobs:
           mkdir -p work/ci-logs
           printf 'Runner: %s / %s\nCommit: %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$GITHUB_SHA" > work/ci-logs/runner.log
 
-      - name: Reduce Linux test build disk usage
-        if: runner.os == 'Linux'
+      - name: Reduce test build debug information
+        if: runner.os == 'Linux' || runner.os == 'macOS'
         run: |
           printf '%s\n' \
             'CARGO_PROFILE_TEST_DEBUG=line-tables-only' \
-            'CARGO_PROFILE_DEV_DEBUG=line-tables-only' \
-            'CARGO_INCREMENTAL=0' >> "$GITHUB_ENV"
+            'CARGO_PROFILE_DEV_DEBUG=line-tables-only' >> "$GITHUB_ENV"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            echo 'CARGO_INCREMENTAL=0' >> "$GITHUB_ENV"
+          fi
 
       - name: Set up native build
         id: setup
@@ -347,7 +350,7 @@ jobs:
             docker run --rm \
               --mount "type=bind,source=$PWD/target/release,target=/packages,readonly" \
               --mount "type=bind,source=$PWD/tools/check_ubuntu_packages.sh,target=/check-packages,readonly" \
-              ubuntu:24.04 sh /check-packages
+              public.ecr.aws/docker/library/ubuntu:24.04 sh /check-packages
 
       - name: Upload Linux tarball
         id: linux_artifact

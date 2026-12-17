@@ -6,12 +6,15 @@ root_dir=$(cd "$source_dir/../.." && pwd)
 build_dir="$root_dir/target/macos"
 destination="$build_dir/SoundDesk (Native Preview).app"
 cargo_profile=release
+artifact_profile=release
+swift_optimization=-O
 build_mode="${1:-}"
 workflow_evidence=0
 tracked_only=0
 if [ "$build_mode" = "--workflow-evidence" ]; then
     workflow_evidence=1
     destination="$build_dir/SoundDesk (Workflow Evidence).app"
+    swift_optimization=-Onone
     : "${DAW_WORKFLOW_SCREENSHOTS:?Set the workflow evidence directory}"
     if [ "${2:-}" = "--playback" ]; then
         build_mode=--check-playback
@@ -32,16 +35,26 @@ if [ "$build_mode" = "--package" ]; then
         /*.app) destination="$3" ;;
         *) echo 'Provide an absolute .app path.' >&2; exit 2 ;;
     esac
-else
-    artifact_profile=release
 fi
-if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
-    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+xcode_dir=/Applications/Xcode.app/Contents/Developer
+if [ "$workflow_evidence" = 0 ] && [ -z "${DEVELOPER_DIR:-}" ] && [ -d "$xcode_dir" ]; then
+    export DEVELOPER_DIR="$xcode_dir"
 fi
-sdk=$(xcrun --sdk macosx --show-sdk-path)
+
+swift_xcrun() (
+    # SwiftUI macros need full Xcode. Keep Cargo on its workspace toolchain.
+    if [ "$workflow_evidence" = 1 ] && [ -d "$xcode_dir" ]; then
+        case "${DEVELOPER_DIR:-}" in
+            ''|[!/]*|*/CommandLineTools|*/CommandLineTools/) export DEVELOPER_DIR="$xcode_dir" ;;
+        esac
+    fi
+    exec xcrun --sdk macosx "$@"
+)
+
+sdk=$(swift_xcrun --show-sdk-path)
 
 compile() {
-    xcrun --sdk macosx swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
+    swift_xcrun swiftc -swift-version 6 -warnings-as-errors -parse-as-library \
         -sdk "$sdk" -target "$(uname -m)-apple-macosx26.0" \
         -module-cache-path "$build_dir/module-cache" "$@"
 }
@@ -104,7 +117,7 @@ done
 if [ "$workflow_evidence" = 1 ]; then
     set -- -D WORKFLOW_EVIDENCE "$@"
 fi
-compile -O "$@" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
+compile "$swift_optimization" "$@" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
     -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$bundle/Contents/MacOS/SoundDeskTimelinePreview"

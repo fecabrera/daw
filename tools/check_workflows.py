@@ -359,16 +359,11 @@ def main():
             ]
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env)
         if sys.platform == "darwin":
-            xcode = Path("/Applications/Xcode.app/Contents/Developer")
-            native_env = dict(capture_env)
-            selected = Path(native_env.get("DEVELOPER_DIR", ""))
-            if xcode.is_dir() and (not selected.is_absolute() or selected.name == "CommandLineTools"):
-                native_env["DEVELOPER_DIR"] = str(xcode)
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
                 native.append("--playback")
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
-            evidence.captures("native-macos", label, native, env=native_env)
+            evidence.captures("native-macos", label, native, env=capture_env)
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 
