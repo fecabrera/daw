@@ -66,19 +66,19 @@ compile() {
 }
 
 compile_project_smoke() {
-    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
-        "$source_dir/TimelineCatalogData.swift" "$source_dir/TimelineTrackKnob.swift" "$source_dir/TimelineEffectNumber.swift" \
-        "$source_dir/TimelineEffectLayout.swift" \
-        "$source_dir/TimelineEffectBandDrag.swift" "$source_dir/TimelineEffectPlotDrag.swift" \
-        "$source_dir/TimelinePattern.swift" "$source_dir/TimelineZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
-        "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimelineTimingReadout.swift" \
-        "$source_dir/TimelineReturnBank.swift" "$source_dir/TimelineClipPlacement.swift" \
-        "$source_dir/TimelineEditorClipGestures.swift" "$source_dir/TimelinePianoKeyboard.swift" \
-        "$source_dir/TimelineAppearance.swift" "$source_dir/TimelineGrid.swift" "$source_dir/TimelineLoopBand.swift" \
-        "$source_dir/TimelineClipPointer.swift" "$source_dir/TimelinePageFrame.swift" \
-        "$source_dir/TimelineBeatValue.swift" "$source_dir/TimelineInlineNameField.swift" \
-        "$source_dir/TimelineEditCommands.swift" \
-        "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineMIDIPreferences.swift" \
+    compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
+        "$source_dir/CatalogData.swift" "$source_dir/TrackKnob.swift" "$source_dir/EffectNumber.swift" \
+        "$source_dir/EffectLayout.swift" \
+        "$source_dir/EffectBandDrag.swift" "$source_dir/EffectPlotDrag.swift" \
+        "$source_dir/ClipPattern.swift" "$source_dir/WorkspaceZoom.swift" "$source_dir/TimelineSnapFeedback.swift" \
+        "$source_dir/TimelinePlayheadFollow.swift" "$source_dir/TimelineTrackMove.swift" "$source_dir/TimingReadout.swift" \
+        "$source_dir/ReturnBank.swift" "$source_dir/TimelineClipPlacement.swift" \
+        "$source_dir/EditorClipGestures.swift" "$source_dir/PianoKeyboard.swift" \
+        "$source_dir/SoundDeskAppearance.swift" "$source_dir/TimelineGrid.swift" "$source_dir/TimelineLoopBand.swift" \
+        "$source_dir/TimelineClipPointer.swift" "$source_dir/SoundDeskPageFrame.swift" \
+        "$source_dir/BeatValue.swift" "$source_dir/InlineNameField.swift" \
+        "$source_dir/SoundDeskEditCommands.swift" \
+        "$source_dir/TimelineClipCommand.swift" "$source_dir/MIDIPreferences.swift" \
         "$source_dir/tests/ProjectSmoke.swift" \
         -o "$build_dir/project-smoke"
 }
@@ -127,7 +127,16 @@ compile "$swift_optimization" "$@" -import-objc-header "$source_dir/audio/includ
     -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
-cp "$source_dir/Info.plist" "$bundle/Contents/Info.plist"
+# Xcode can migrate these keys to generated build settings. The standalone
+# bundle still needs its own identity, executable and recording permission.
+plist="$bundle/Contents/Info.plist"
+cp "$source_dir/Info.plist" "$plist"
+plutil -replace CFBundleExecutable -string SoundDeskTimelinePreview "$plist"
+plutil -replace CFBundleIdentifier -string com.sounddesk.timeline-preview "$plist"
+plutil -replace CFBundleName -string 'SoundDesk (Native Preview)' "$plist"
+plutil -replace CFBundleDisplayName -string 'SoundDesk (Native Preview)' "$plist"
+plutil -replace CFBundlePackageType -string APPL "$plist"
+plutil -replace NSMicrophoneUsageDescription -string 'SoundDesk uses the selected audio input when recording armed audio tracks.' "$plist"
 if [ "$workflow_evidence" = 1 ]; then
     /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.sounddesk.workflow-evidence' "$bundle/Contents/Info.plist"
 fi
@@ -158,12 +167,12 @@ if [ "$workflow_evidence" = 1 ]; then
 fi
 
 if [ "$build_mode" = "--check-playback" ]; then
-    compile "$source_dir/TimelineProject.swift" "$source_dir/TimelineClock.swift" \
-        "$source_dir/TimelinePattern.swift" "$source_dir/TimelinePlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
-        "$source_dir/TimelineCatalogData.swift" \
-        "$source_dir/TimelineAudioPreferences.swift" "$source_dir/TimelineMIDIPreferences.swift" "$source_dir/TimelineDocument.swift" \
-        "$source_dir/TimelineSeparationSettings.swift" \
-        "$source_dir/TimelinePageFrame.swift" "$source_dir/TimelineRecording.swift" \
+    compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
+        "$source_dir/ClipPattern.swift" "$source_dir/SoundDeskPlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
+        "$source_dir/CatalogData.swift" \
+        "$source_dir/AudioPreferences.swift" "$source_dir/MIDIPreferences.swift" "$source_dir/SoundDeskDocument.swift" \
+        "$source_dir/SeparationSettings.swift" \
+        "$source_dir/SoundDeskPageFrame.swift" "$source_dir/AudioRecording.swift" \
         "$source_dir/TimelineClipPlacement.swift" "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineFadeGeometry.swift" "$source_dir/TimelineTrackMove.swift" \
         "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
         -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \

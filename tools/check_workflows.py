@@ -295,6 +295,7 @@ LIMITS = [
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-root", type=Path, default=Path(tempfile.gettempdir()))
+    parser.add_argument("--ipad", action="store_true", help="also exercise the Apple Silicon iPad simulator")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--screenshots-only", action="store_true", help="rerun the screenshot scenarios only")
     mode.add_argument("--ci-logs", type=Path, help="reuse platform CI checks from DAW_WORKFLOW_CI_STEPS and this log directory")
@@ -364,6 +365,10 @@ def main():
                 native.append("--playback")
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
             evidence.captures("native-macos", label, native, env=capture_env)
+        if args.ipad:
+            evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
+                sys.executable, ROOT / "apps/ipad/workflow.py",
+            ])
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

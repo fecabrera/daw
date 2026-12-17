@@ -118,3 +118,8 @@ ort-sys = { git = "https://github.com/pykeio/ort", rev = "f2a5f73c9dd9ff36823034
 # Provider-policy compatibility patch; upstream processing is retained unchanged.
 [patch."https://github.com/Valkyra-Labs/charon-audio"]
 charon-audio = { path = "vendor/charon-audio" }
+
+[profile.ipad]
+inherits = "release"
+lto = false
+codegen-units = 16

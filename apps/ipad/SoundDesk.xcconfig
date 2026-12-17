@@ -1,0 +1,25 @@
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphoneos iphonesimulator
+IPHONEOS_DEPLOYMENT_TARGET = 26.0
+TARGETED_DEVICE_FAMILY = 2
+SUPPORTS_MACCATALYST = NO
+ARCHS = arm64
+PRODUCT_BUNDLE_IDENTIFIER = org.sounddesk.ipad
+PRODUCT_NAME = SoundDesk
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES
+CURRENT_PROJECT_VERSION = 1
+MARKETING_VERSION = 0.1
+SWIFT_VERSION = 6.0
+SWIFT_OBJC_BRIDGING_HEADER = apps/macos/audio/include/TimelineAudio.h
+RUST_TARGET = aarch64-apple-ios
+RUST_TARGET[sdk=iphonesimulator*] = aarch64-apple-ios-sim
+LIBRARY_SEARCH_PATHS = "$(SRCROOT)/target/$(RUST_TARGET)/ipad"
+OTHER_LDFLAGS = -ldaw_macos_audio -framework CoreAudio -framework CoreMIDI -framework AudioToolbox -lc++ -framework Accelerate
+ALWAYS_SEARCH_USER_PATHS = NO
+
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Record audio onto SoundDesk tracks.
+ENABLE_USER_SCRIPT_SANDBOXING = NO

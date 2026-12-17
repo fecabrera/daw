@@ -120,10 +120,16 @@ impl Progress {
 }
 
 /// Whether the native backend is available on this build target.
-pub const AVAILABLE: bool = !cfg!(all(target_os = "macos", target_arch = "x86_64"));
+pub const AVAILABLE: bool = !cfg!(any(
+    target_os = "ios",
+    all(target_os = "macos", target_arch = "x86_64")
+));
+#[cfg(target_os = "ios")]
+pub const UNAVAILABLE_REASON: &str = "Stem separation is unavailable on iPadOS";
+#[cfg(not(target_os = "ios"))]
 pub const UNAVAILABLE_REASON: &str = "Stem separation is unavailable on Intel macOS";
 
-#[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+#[cfg(not(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))))]
 mod backend;
 
 /// Load the selected backend and check a short inference through the same
@@ -140,11 +146,11 @@ pub fn validate_model(
             kind.name()
         )));
     }
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+    #[cfg(not(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))))]
     {
         backend::validate_model(kind, path, progress)
     }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    #[cfg(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64")))]
     {
         let _ = path;
         Err(Error(UNAVAILABLE_REASON.into()))
@@ -159,11 +165,11 @@ pub fn separate(
     progress: &Progress,
 ) -> Result<Output, Error> {
     progress.check()?;
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+    #[cfg(not(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))))]
     {
         backend::separate(samples, models, directory, progress)
     }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    #[cfg(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64")))]
     {
         let _ = (samples, models, directory);
         Err(Error(UNAVAILABLE_REASON.into()))
@@ -174,7 +180,7 @@ pub fn separate(
 mod tests {
     use super::*;
     #[test]
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
+    #[cfg(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64")))]
     fn unsupported_target_fails_without_loading_models() {
         let error = separate(
             &[[0.0; 2]],
@@ -186,7 +192,7 @@ mod tests {
         assert_eq!(error.to_string(), UNAVAILABLE_REASON);
     }
     #[test]
-    #[cfg(not(all(target_os = "macos", target_arch = "x86_64")))]
+    #[cfg(not(any(target_os = "ios", all(target_os = "macos", target_arch = "x86_64"))))]
     fn missing_models_invalid_audio_and_cancellation_fail_without_output() {
         let directory = std::env::temp_dir().join("daw-separation-no-output");
         let p = Progress::default();

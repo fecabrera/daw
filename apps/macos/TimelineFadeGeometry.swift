@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct TimelineFadeGeometry {
-    let fade: TimelineProject.Clip.Fade
+    let fade: SoundDeskProject.Clip.Fade
     let left: Bool
     let edge: CGFloat
     let titleHeight: CGFloat
@@ -16,7 +16,7 @@ struct TimelineFadeGeometry {
     var full: CGFloat { crossfade ? edge : handle.x }
     var shape: CGPoint { point(at: CGFloat(fade.midpointPosition ?? 0.5)) }
 
-    static func edges(for clip: TimelineProject.Clip, titleHeight: CGFloat, height: CGFloat,
+    static func edges(for clip: SoundDeskProject.Clip, titleHeight: CGFloat, height: CGFloat,
                       pointsPerFrame: Double) -> [Self] {
         [
             .init(fade: clip.fades?.fadeIn ?? .init(), left: true, edge: 0,
@@ -107,7 +107,7 @@ struct TimelineCrossfadeLayout: Equatable {
     var leadingHeaderOffset: CGFloat { leadingOverlap - leadingExtension }
     var trailingHeaderOffset: CGFloat { trailingExtension - trailingOverlap }
 
-    static func resolve(_ clips: [TimelineProject.Clip], pointsPerFrame: Double) -> [UUID: Self] {
+    static func resolve(_ clips: [SoundDeskProject.Clip], pointsPerFrame: Double) -> [UUID: Self] {
         let owners = clips.filter { $0.fades?.fadeIn.crossfade == true || $0.fades?.fadeOut.crossfade == true }
         guard !owners.isEmpty else { return [:] }
         let byStart = Dictionary(grouping: clips, by: \.startFrame)

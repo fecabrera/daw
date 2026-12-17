@@ -2,8 +2,8 @@
 use super::{Command, TimelineAudio, midi};
 use daw_core::{Edit, HostedSettings, Id, Project};
 use daw_plugin_host::{
-    CocoaEditorWindow, HostClient, HostService, NativeNotification, PluginIdentity, PluginRegistry,
-    ScanMode, StateBank,
+    HostClient, HostService, NativeNotification, PluginIdentity, PluginRegistry, ScanMode,
+    StateBank,
 };
 use daw_project::{Session, SessionHistory};
 use serde_json::json;
@@ -24,11 +24,18 @@ thread_local! {
     static HOST: RefCell<Option<Hosting>> = const { RefCell::new(None) };
 }
 
+#[cfg(target_os = "macos")]
+use daw_plugin_host::CocoaEditorWindow;
+
 struct Editor {
+    #[cfg(target_os = "macos")]
     window: CocoaEditorWindow,
     native: Id,
+    #[cfg(target_os = "macos")]
     size: (u32, u32),
+    #[cfg(target_os = "macos")]
     focused: bool,
+    #[cfg(target_os = "macos")]
     scale: f64,
 }
 
@@ -239,6 +246,14 @@ impl Hosting {
         Ok(json!({"ports": ports, "editor": metadata.editor_supported}))
     }
 
+    #[cfg(target_os = "ios")]
+    fn open_editor(&mut self, _: &HostedSettings, _: &StateBank) -> daw_plugin_host::Result<()> {
+        Err(daw_plugin_host::Error::Invalid(
+            "Desktop plugin editors require macOS".into(),
+        ))
+    }
+
+    #[cfg(target_os = "macos")]
     fn open_editor(
         &mut self,
         settings: &HostedSettings,
@@ -364,6 +379,8 @@ impl Hosting {
                 reading.plugin_snapshot.clone(),
             )
         };
+        #[cfg(target_os = "ios")]
+        drop(states);
         let Some(project) = project else { return };
         if self.owner != Some(project.project_id) {
             self.close_project();
@@ -445,6 +462,7 @@ impl Hosting {
                         }
                     }
                 }
+                #[cfg(target_os = "macos")]
                 NativeNotification::Resize(w, h) => {
                     if let Some(editor) = self.editors.get_mut(&unit)
                         && let Ok(size) = self.service.native.resize_editor(editor.native, w, h)
@@ -471,52 +489,55 @@ impl Hosting {
             _ => true,
         });
         self.submit_edits(audio);
-        let mut closing = Vec::new();
-        let mut reattach = Vec::new();
-        for (&id, editor) in &mut self.editors {
-            if !ids.contains(&id) || !editor.window.visible() {
-                closing.push(id);
-                continue;
-            }
-            if self
-                .service
-                .current_native(id)
-                .is_some_and(|native| native != editor.native)
-            {
-                reattach.push(id);
-                continue;
-            }
-            let scale = editor.window.scale(1.0);
-            if scale != editor.scale {
-                let _ = self.service.native.editor_scale(editor.native, scale);
-                editor.scale = scale;
-            }
-            let size = editor.window.size();
-            if size != editor.size {
-                if let Ok(size) = self
-                    .service
-                    .native
-                    .resize_editor(editor.native, size.0, size.1)
-                {
-                    editor.size = size;
+        #[cfg(target_os = "macos")]
+        {
+            let mut closing = Vec::new();
+            let mut reattach = Vec::new();
+            for (&id, editor) in &mut self.editors {
+                if !ids.contains(&id) || !editor.window.visible() {
+                    closing.push(id);
+                    continue;
                 }
-                editor.window.resize(editor.size.0, editor.size.1);
-            }
-            let focused = editor.window.focused();
-            if focused != editor.focused {
-                let _ = self.service.native.editor_focus(editor.native, focused);
-                editor.focused = focused;
-            }
-        }
-        for id in closing {
-            self.close_editor(id);
-        }
-        if let Some((_, states)) = states {
-            for id in reattach {
-                if let Some(settings) = project.hosted_unit(id)
-                    && let Err(error) = self.open_editor(settings, &states)
+                if self
+                    .service
+                    .current_native(id)
+                    .is_some_and(|native| native != editor.native)
                 {
-                    self.notice = Some(error.to_string());
+                    reattach.push(id);
+                    continue;
+                }
+                let scale = editor.window.scale(1.0);
+                if scale != editor.scale {
+                    let _ = self.service.native.editor_scale(editor.native, scale);
+                    editor.scale = scale;
+                }
+                let size = editor.window.size();
+                if size != editor.size {
+                    if let Ok(size) =
+                        self.service
+                            .native
+                            .resize_editor(editor.native, size.0, size.1)
+                    {
+                        editor.size = size;
+                    }
+                    editor.window.resize(editor.size.0, editor.size.1);
+                }
+                let focused = editor.window.focused();
+                if focused != editor.focused {
+                    let _ = self.service.native.editor_focus(editor.native, focused);
+                    editor.focused = focused;
+                }
+            }
+            for id in closing {
+                self.close_editor(id);
+            }
+            if let Some((_, states)) = states {
+                for id in reattach {
+                    if let Some(settings) = project.hosted_unit(id)
+                        && let Err(error) = self.open_editor(settings, &states)
+                    {
+                        self.notice = Some(error.to_string());
+                    }
                 }
             }
         }

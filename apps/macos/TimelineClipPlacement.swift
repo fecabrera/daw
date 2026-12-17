@@ -6,11 +6,11 @@ struct TimelineClipSnapGeometry {
         let frame: Double
     }
 
-    let clock: TimelineClock
+    let clock: ProjectClock
     let scale: Double
     let sampleRate: UInt32
 
-    func patternStart(at x: CGFloat, clips: [TimelineProject.Clip], snapClips: [TimelineProject.Clip], free: Bool)
+    func patternStart(at x: CGFloat, clips: [SoundDeskProject.Clip], snapClips: [SoundDeskProject.Clip], free: Bool)
         -> (frame: UInt64, target: Double?)? {
         guard scale.isFinite, scale > 0 else { return nil }
         let position = Double(x) * Double(sampleRate) / scale
@@ -30,7 +30,7 @@ struct TimelineClipSnapGeometry {
         return (target.map { clock.boundedFrame($0, within: 0...UInt64.max, scale: scale, snap: false) } ?? raw, target)
     }
 
-    func groupDelta(_ translation: Double, clips: [TimelineProject.Clip], free: Bool,
+    func groupDelta(_ translation: Double, clips: [SoundDeskProject.Clip], free: Bool,
                     edges: [(frames: [UInt64], anchors: [UInt64])]) -> (frames: Double, snap: Snap?) {
         let raw = (translation * Double(sampleRate) / scale).rounded()
         let minimum = -Double(clips.map(\.startFrame).min() ?? 0)
@@ -41,7 +41,7 @@ struct TimelineClipSnapGeometry {
         return (snap?.delta ?? bounded, snap)
     }
 
-    func editEdge(_ translation: Double, clip: TimelineProject.Clip, left: Bool,
+    func editEdge(_ translation: Double, clip: SoundDeskProject.Clip, left: Bool,
                   kind: TimelineClipPlacement.Edge.Kind, free: Bool,
                   limits: ClosedRange<UInt64>?) -> (frames: Int64, target: Double?) {
         let edge = left ? clip.startFrame : clip.endFrame
@@ -91,7 +91,7 @@ struct TimelineClipSnapGeometry {
     func delta(_ delta: Double, minimum: Double, maximum: Double,
                edges: [(frames: [UInt64], anchors: [UInt64])]) -> Snap? {
         let radius = 6 * Double(sampleRate) / scale
-        var grid: (target: TimelineClock.GridTarget, snap: Snap)?
+        var grid: (target: ProjectClock.GridTarget, snap: Snap)?
         var boundary: (distance: Double, snap: Snap)?
         for pair in edges {
             for frame in pair.frames {
@@ -157,9 +157,9 @@ struct TimelineClipPlacement: Encodable, Equatable {
     }
 
     struct MoveSource {
-        let clip: TimelineProject.Clip
+        let clip: SoundDeskProject.Clip
         let track: UUID
-        let neighbors: [TimelineProject.Clip]
+        let neighbors: [SoundDeskProject.Clip]
         let copyID = UUID()
     }
 
@@ -194,7 +194,7 @@ struct TimelineClipPlacement: Encodable, Equatable {
         let delta: Int64
         var levelDelta: Double = 0
 
-        static func beatLength(of clip: TimelineProject.Clip, to length: UInt64) -> Self? {
+        static func beatLength(of clip: SoundDeskProject.Clip, to length: UInt64) -> Self? {
             guard length != clip.lengthFrames else { return nil }
             let distance = max(length, clip.lengthFrames) - min(length, clip.lengthFrames)
             guard let magnitude = Int64(exactly: distance) else { return nil }
@@ -204,7 +204,7 @@ struct TimelineClipPlacement: Encodable, Equatable {
     }
 
     struct Catalog: Encodable, Equatable {
-        let kind: TimelineCatalogKind
+        let kind: CatalogKind
         let entries: [String]
         let track: UUID?
         let newTrack: UUID?
@@ -222,7 +222,7 @@ struct TimelineClipPlacement: Encodable, Equatable {
         let path: String
         let prepared: Bool
 
-        func keepFragmentIDs(in preview: inout TimelineProject.Track, from original: TimelineProject.Track,
+        func keepFragmentIDs(in preview: inout SoundDeskProject.Track, from original: SoundDeskProject.Track,
                              ids: inout [UUID: UUID]) {
             guard prepared else { return }
             let originalIDs = Set(original.clips.map(\.id))
@@ -298,14 +298,14 @@ struct TimelineClipPlacement: Encodable, Equatable {
         var tick: UInt32?
         var velocity: UInt8?
         var bars: UInt8?
-        var resolution: TimelineProject.Asset.BeatPattern.Resolution?
+        var resolution: SoundDeskProject.Asset.BeatPattern.Resolution?
         var gainDb: Double?
         var steps: [Step]?
         var name: String?
         var transpose: Int?
-        var channels: TimelineProject.Clip.Channels?
+        var channels: SoundDeskProject.Clip.Channels?
         var left: Bool?
-        var fade: TimelineProject.Clip.Fade?
+        var fade: SoundDeskProject.Clip.Fade?
         var edits: [EditorEdit]?
         var clips: [UUID]?
         var fadeChange: FadeChange?
@@ -324,13 +324,13 @@ struct TimelineClipPlacement: Encodable, Equatable {
     struct MIDIChanges: Encodable, Equatable {
         let clip: UUID
         var remove: [UUID] = []
-        var notes: [TimelineProject.Asset.MIDI.Note] = []
+        var notes: [SoundDeskProject.Asset.MIDI.Note] = []
         var preserveOverlaps = false
 
-        static func copySelection(in changes: [Self]) -> Set<TimelineMIDINoteID>? {
+        static func copySelection(in changes: [Self]) -> Set<MIDINoteID>? {
             guard !changes.isEmpty, changes.allSatisfy({ $0.remove.isEmpty && !$0.notes.isEmpty }) else { return nil }
             return Set(changes.flatMap { change in
-                change.notes.map { TimelineMIDINoteID(clip: change.clip, note: $0.id) }
+                change.notes.map { MIDINoteID(clip: change.clip, note: $0.id) }
             })
         }
     }
@@ -338,7 +338,7 @@ struct TimelineClipPlacement: Encodable, Equatable {
     struct MIDIGap: Encodable, Equatable {
         let track: UUID
         let frame: UInt64
-        let note: TimelineProject.Asset.MIDI.Note
+        let note: SoundDeskProject.Asset.MIDI.Note
     }
 
     struct MIDIVelocityEdit: Equatable {
@@ -386,9 +386,9 @@ struct TimelineClipPlacement: Encodable, Equatable {
     }
 
     struct Reply: Decodable {
-        let tracks: [TimelineProject.Track]?
+        let tracks: [SoundDeskProject.Track]?
         let trackOrder: [UUID]?
-        let assets: [TimelineProject.Asset]?
+        let assets: [SoundDeskProject.Asset]?
         let error: String?
         let incoming: [UUID]?
         let destination: UUID?
@@ -396,12 +396,12 @@ struct TimelineClipPlacement: Encodable, Equatable {
     }
 }
 
-struct TimelineMIDINoteID: Hashable {
+struct MIDINoteID: Hashable {
     let clip: UUID
     let note: UUID
 }
 
-struct TimelineMIDIPitchPreview: Encodable, Equatable {
+struct MIDIPitchPreview: Encodable, Equatable {
     struct Note: Encodable, Equatable {
         let clip: UUID
         let note: UUID

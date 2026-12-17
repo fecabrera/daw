@@ -1,0 +1,1131 @@
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+import SwiftUI
+
+struct AudioEditor: View {
+    typealias Clip = SoundDeskProject.Clip
+    typealias EditorEdit = TimelineClipPlacement.EditorEdit
+    typealias Edge = TimelineClipPlacement.Edge
+
+    let track: SoundDeskProject.Track
+    let clip: Clip?
+    let asset: SoundDeskProject.Asset?
+    let selection: [Clip]
+    let selectedAudio: [Clip]
+    let accent: Color
+    let border: Color
+    let headerBackground: Color
+    let palette: SoundDeskTheme.Palette?
+    let clock: ProjectClock
+    let playhead: UInt64
+    let playing: Bool
+    let sampleRate: UInt32
+    let editable: Bool
+    let showsClipOptions: Bool
+    let optionHeld: Bool
+    let fitRequest: Int
+    let reveal: EditorReveal?
+    let clipControls: EditorClipControls
+    let clipEditMenu: EditorEditMenu
+    @Binding var loopRange: ClosedRange<UInt64>
+    @Binding var shiftHeld: Bool
+    @Binding var loopEnabled: Bool
+    let loopTint: Color
+    let frameLimit: UInt64
+    let select: (Clip) -> Void
+    let seek: (UInt64) -> Void
+    let edit: (EditorEdit) -> Void
+    let reportError: (String) -> Void
+    let audioCommand: (TimelineClipCommand, Clip) -> Void
+    let canAudioCommand: (TimelineClipCommand, Clip) -> Bool
+    let waveform: (Clip, GraphicsContext, CGRect, Double) -> Void
+    let fadeWaveforms: (Clip, TimelineFadeGeometry, CGRect, [Clip], GraphicsContext) -> Void
+    let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
+
+    @State private var zoom = 0.0
+    @State private var zoomSpan: Double?
+    @State private var waveformZoom = 0.0
+    @State private var showTransients = false
+    @State private var transientDetails = false
+    @State private var transientReply: SoundDeskPlayback.TransientReply?
+    @State private var sourceTempos: [UUID: String] = [:]
+    @State private var fadeLimits: [UInt64] = []
+    @State private var horizontalOffset: CGFloat = 0
+    @State private var scroll = ScrollPosition(x: 0)
+    @Environment(\.appearsActive) private var appearsActive
+    @GestureState private var pointerDown = false
+    @State private var edgeDrag: EditorClipEdgeDrag?
+    @State private var clipDrag = EditorClipGestures()
+    @State private var gestureCancelled = false
+    @State private var edgeSnap = TimelineSnapFeedback<Double>()
+    @State private var hoveredClip: UUID?
+    private static let viewportCoordinates = "Audio Editor waveform"
+    private let rulerHeight = TimelineRulerMetrics.height
+    private let titleHeight: CGFloat = 19
+
+    private struct AnalysisInput: Equatable {
+        let visible: [Clip]
+        let focus: Clip?
+        let neighbors: [Clip]
+    }
+
+    private var trackEnd: UInt64 { track.clips.map(\.endFrame).max() ?? 0 }
+    private var trackLength: Double { Double(max(1, frameLimit, trackEnd)) }
+    private var zoomRange: ClosedRange<Double> {
+        min(0, zoom, log2((zoomSpan ?? trackLength) / trackLength))...max(10, zoom)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let panelWidth = showsClipOptions ? timelineEditorOptionsWidth(in: geometry.size.width) : 0
+            let viewport = max(1, geometry.size.width - panelWidth - (showsClipOptions ? 1 : 0))
+            VStack(spacing: 0) {
+                toolbar(viewport: viewport, compact: geometry.size.width < 850)
+                Rectangle().fill(border).frame(height: 1)
+                HStack(spacing: 0) {
+                    if showsClipOptions {
+                        AudioClipOptions(
+                            clip: clip.flatMap { clipControls.selection.ids.contains($0.id) ? $0 : nil },
+                            asset: asset, sourceTempo: clip.flatMap { sourceTempos[$0.assetId] },
+                            sampleRate: sampleRate, accent: accent, border: border, background: headerBackground,
+                            editable: editable, fadeLimits: fadeLimits, selection: selection,
+                            audioSelection: selectedAudio.isEmpty ? nil : selectedAudio, shiftHeld: shiftHeld,
+                            edit: edit, reportError: reportError
+                        )
+                        .id(selection.map(\.id) + [clip?.id].compactMap { $0 })
+                        .frame(width: panelWidth)
+                        Rectangle().fill(border).frame(width: 1)
+                    }
+                    waveformViewport(viewport)
+                }
+            }
+        }
+        .onAppear { if zoomSpan == nil { zoomSpan = trackLength } }
+        .onChange(of: appearsActive) { _, active in if !active { _ = cancelInteraction() } }
+        .onChange(of: editable) { _, active in if !active { _ = cancelInteraction() } }
+        .onChange(of: clipControls.cancellation) { _, _ in _ = cancelInteraction() }
+        .onChange(of: shiftHeld) { _, _ in updatePlacement() }
+        .onChange(of: optionHeld) { _, _ in updatePlacement() }
+        .onChange(of: pointerDown) { _, held in
+            if !held {
+                _ = cancelInteraction()
+                gestureCancelled = false
+            }
+        }
+        .onDisappear { _ = cancelInteraction() }
+        .onChange(of: clip?.id) { _, _ in fadeLimits = [] }
+        .sheet(isPresented: $transientDetails) {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Transient Details").font(.headline)
+                ScrollView {
+                    Text(transientReply?.error ?? "Transient details are unavailable.")
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button("Close") { transientDetails = false }
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+            .padding(20)
+            .frame(width: 410, height: 230)
+            .onExitCommand { transientDetails = false }
+            .tint(accent)
+        }
+    }
+
+    private func toolbar(viewport: CGFloat, compact: Bool) -> some View {
+        EditorToolbar {
+            clipEditMenu
+            Divider().frame(height: 20)
+            Toggle("Show transients", isOn: $showTransients).tint(.primary)
+            if showTransients, transientReply == nil {
+                ProgressView().controlSize(.small).accessibilityLabel("Analyzing transients")
+            } else if showTransients, let error = transientReply?.error {
+                Button("Details") { transientDetails = true }
+                    .disabled(!editable)
+                    .help(error)
+                    .accessibilityLabel("Transient Details")
+            }
+            Divider().frame(height: 20)
+            ForEach([TimelineClipCommand.split, .normalize, .reverse, .mute, .separate], id: \.self) { command in
+                Button(command == .mute && clip?.muted == true ? "Enable" : command.label) {
+                    if let clip { audioCommand(command, clip) }
+                }
+                .tint(.primary)
+                .disabled(!editable || clip.map { !canAudioCommand(command, $0) } ?? true)
+            }
+            Spacer(minLength: 4)
+            FitZoomControls(
+                fitLabel: "Fit Clip", fitEnabled: clip != nil, accent: accent,
+                vertical: .init(value: $waveformZoom, range: 0...3, label: "Waveform height"),
+                horizontal: .init(value: $zoom, range: zoomRange, label: "Audio editor zoom"),
+                compact: compact, fit: { fit(viewport) }
+            )
+        }
+    }
+
+    private func waveformViewport(_ viewport: CGFloat) -> some View {
+        GeometryReader { geometry in
+            let scale = viewport / (zoomSpan ?? trackLength) * exp2(zoom) * Double(sampleRate)
+            let visible = horizontalOffset..<(horizontalOffset + viewport)
+            let shown = clipDrag.preview?.clips ?? track.clips
+            let end = max(frameLimit, trackEnd, clipDrag.preview?.clips.map(\.endFrame).max() ?? 0)
+            let width = max(viewport, x(end, scale))
+            let layouts = TimelineCrossfadeLayout.resolve(shown, pointsPerFrame: scale / Double(sampleRate))
+            let clips = shown.filter {
+                x($0.startFrame, scale) < visible.upperBound && x($0.endFrame, scale) > visible.lowerBound
+            }
+            let originalClips = track.clips.filter {
+                edgeDrag?.clip.id == $0.id || clipDrag.movingClip == $0.id ||
+                    (x($0.startFrame, scale) - 6 < visible.upperBound && x($0.endFrame, scale) + 6 > visible.lowerBound)
+            }
+            let grid = TimelineGrid(clock: clock, scale: scale, offset: horizontalOffset,
+                                    viewport: viewport, palette: palette)
+            let input = AnalysisInput(visible: showTransients ? originalClips : [], focus: clip,
+                neighbors: track.clips.filter { neighbor in
+                    clip.map { neighbor.endFrame == $0.startFrame || neighbor.startFrame == $0.endFrame } ?? false
+                })
+            VStack(spacing: 0) {
+                EditorRuler(label: "Audio ruler", grid: grid, clock: clock,
+                                    framesPerPoint: Double(sampleRate) / scale, limit: frameLimit, border: border,
+                                    loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
+                                    loopTint: loopTint, seek: seek)
+                    .background(headerBackground)
+                Rectangle().fill(border).frame(height: 1)
+                ScrollView(.horizontal) {
+                    let height = max(0, geometry.size.height - rulerHeight - 1)
+                    ZStack(alignment: .topLeading) {
+                        grid.lines(.lanes).frame(width: viewport).offset(x: horizontalOffset).allowsHitTesting(false)
+                        emptyWaveform(width: width, height: height, viewport: viewport, scale: scale)
+                        ForEach(clips) { clip in
+                            let left = x(clip.startFrame, scale)
+                            let clipWidth = max(1, x(clip.endFrame, scale) - left)
+                            audioClip(clip, width: clipWidth, height: height, scale: scale,
+                                      visible: (visible.lowerBound - left)..<(visible.upperBound - left),
+                                      hasCrossfade: layouts[clip.id] != nil)
+                                .offset(x: left)
+                        }
+                        fadeArtwork(shown, scale: scale, visible: visible, height: height)
+                        if !layouts.isEmpty {
+                            crossfadeChrome(shown, layouts: layouts, scale: scale, visible: visible, height: height)
+                        }
+                        ForEach(originalClips) { clip in
+                            clipHitArea(clip, start: x(clip.startFrame, scale),
+                                        width: Double(min(clip.firstCycleFrames, clip.lengthFrames)) / Double(sampleRate) * scale,
+                                        height: height, viewport: viewport, scale: scale)
+                        }
+                        crossfadeHits(scale: scale, height: height, visible: visible, viewport: viewport)
+                        ForEach(originalClips) { clip in
+                            if editable {
+                                clipEdges(clip, scale: scale, height: height)
+                                if (!optionHeld || edgeDrag?.kind.isFade == true),
+                                   hoveredClip == clip.id || self.clip?.id == clip.id || edgeDrag?.clip.id == clip.id {
+                                    fadeHandles(clip, scale: scale, height: height)
+                                }
+                            }
+                        }
+                        if let marqueeRect = clipDrag.rectangle {
+                            Rectangle().fill(accent.opacity(0.15))
+                                .overlay { Rectangle().strokeBorder(accent, lineWidth: 1) }
+                                .frame(width: marqueeRect.width, height: marqueeRect.height)
+                                .offset(x: marqueeRect.minX, y: marqueeRect.minY)
+                                .allowsHitTesting(false).accessibilityHidden(true)
+                        }
+                    }
+                    .frame(width: width, height: height, alignment: .topLeading)
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active(let point):
+                            hoveredClip = clips.first {
+                                (x($0.startFrame, scale)..<x($0.endFrame, scale)).contains(point.x)
+                            }?.id
+                        case .ended: hoveredClip = nil
+                        }
+                    }
+                    .clipped()
+                    .background { OverlayScrollers().accessibilityHidden(true) }
+                }
+                .coordinateSpace(.named(Self.viewportCoordinates))
+                .modifier(EditorNavigation(position: $scroll, zoom: $zoom, range: zoomRange,
+                    rulerHeight: rulerHeight + 1,
+                    verticalZoom: { waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
+                    playhead: .init(frame: playhead, x: x(playhead, scale), playing: playing && !clipControls.active,
+                                    looping: loopEnabled)))
+                .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
+                    if horizontalOffset != max(0, x) {
+                        horizontalOffset = max(0, x)
+                        updatePlacement()
+                        updateMarquee()
+                    }
+                }
+                .background {
+                    WorkspaceZoomInput(cancelGesture: cancelInteraction) { _, _ in false }
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                let position = x(playhead, scale) - horizontalOffset
+                let band = TimelineRulerMetrics.loopBandHeight
+                if (0..<viewport).contains(position) {
+                    VStack(spacing: 0) {
+                        Image(systemName: "triangle.fill").font(.system(size: 9)).rotationEffect(.degrees(180))
+                        Rectangle().fill(accent.opacity(0.85)).frame(width: 1)
+                    }
+                    .foregroundStyle(accent)
+                    .frame(width: 10, height: max(0, geometry.size.height - band))
+                    .offset(x: position + 0.5 - 5, y: band)
+                    .allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+            .clipped()
+            .task(id: input) { await updateAnalysis(input) }
+            .onChange(of: fitRequest, initial: true) { old, new in
+                if old != new || reveal == nil { fit(viewport) }
+            }
+            .onChange(of: reveal, initial: true) { _, request in
+                if let request, let clip = track.clips.first(where: { $0.id == request.clip }) {
+                    scroll.scrollTo(x: x(clip.startFrame, scale))
+                }
+            }
+        }
+    }
+
+    private func fit(_ viewport: CGFloat) {
+        if let clip { fitClip(clip, viewport: viewport) }
+    }
+
+    private func fitClip(_ clip: Clip, viewport: CGFloat) {
+        let length = Double(max(1, min(clip.lengthFrames, clip.firstCycleFrames)))
+        zoom = log2((zoomSpan ?? trackLength) / length)
+        scroll.scrollTo(x: Double(clip.startFrame) * viewport / length)
+    }
+
+    private func x(_ frame: UInt64, _ scale: Double) -> Double {
+        Double(frame) / Double(sampleRate) * scale
+    }
+
+    private func updateAnalysis(_ input: AnalysisInput) async {
+        let asset = input.focus?.assetId
+        let tempoAsset = asset.flatMap { sourceTempos[$0] == nil ? $0 : nil }
+        guard input.focus != nil || !input.visible.isEmpty else {
+            transientReply = .init(markers: [:], error: nil)
+            return
+        }
+        transientReply = input.visible.isEmpty ? .init(markers: [:], error: nil) : nil
+        let reply = await analyze(.init(clips: input.visible.map(\.id), focusClip: input.focus?.id, tempoAsset: tempoAsset))
+        guard !Task.isCancelled else { return }
+        transientReply = reply ?? .init(markers: [:], error: "Audio analysis could not start.")
+        fadeLimits = reply?.crossfadeLimits ?? []
+        if let tempoAsset { sourceTempos[tempoAsset] = reply?.sourceTempo ?? "Unavailable" }
+    }
+
+    private func audioClip(_ clip: SoundDeskProject.Clip, width: CGFloat, height: CGFloat, scale: Double,
+                           visible: Range<CGFloat>, hasCrossfade: Bool) -> some View {
+        let selected = clipControls.selection.ids.contains(clip.id)
+        let moving = clipDrag.request?.clips.contains { $0.id == clip.id } == true && clipDrag.preview != nil
+        let framesPerPoint = Double(sampleRate) / scale
+        let firstWidth = min(width, Double(clip.firstCycleFrames) / framesPerPoint)
+        let ghostWidth = width - firstWidth
+        return Group {
+            VStack(spacing: 0) {
+                Text(clip.name).font(.caption.weight(.semibold)).lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
+                    .frame(width: firstWidth, height: titleHeight)
+                    .background(accent.opacity(0.18))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .opacity(hasCrossfade ? 0 : 1)
+                Canvas { context, size in
+                    let bounds = CGRect(origin: .zero, size: size)
+                    let first = CGRect(x: 0, y: 0, width: firstWidth, height: size.height)
+                    let ghost = CGRect(x: firstWidth, y: 0, width: ghostWidth, height: size.height)
+                    for (region, opacity) in [(first, 1.0), (ghost, 0.38)] where
+                        region.width > 0 && region.maxX > visible.lowerBound && region.minX < visible.upperBound {
+                        var layer = context
+                        layer.clip(to: Path(region))
+                        layer.opacity = opacity
+                        waveform(clip, layer, bounds, exp2(waveformZoom))
+                    }
+                    if showTransients, let markers = transientReply?.markers[clip.id.uuidString.lowercased()] {
+                        let step = scale / Double(sampleRate)
+                        let left = max(0, visible.lowerBound)
+                        let right = min(size.width, visible.upperBound)
+                        var lines = Path()
+                        var columns: Set<Int> = []
+                        for marker in markers {
+                            var x = Double(marker.frame) * step
+                            let period = marker.period.map { Double($0) * step }
+                            if let period, period > 0, x < left { x += ceil((left - x) / period) * period }
+                            while x >= left && x < right {
+                                let column = Int(x)
+                                if columns.insert(column).inserted {
+                                    lines.move(to: CGPoint(x: Double(column) + 0.5, y: 0))
+                                    lines.addLine(to: CGPoint(x: Double(column) + 0.5, y: size.height))
+                                }
+                                guard let period, period > 0 else { break }
+                                x += max(1, ceil(1 / period)) * period
+                            }
+                        }
+                        for (region, opacity) in [(first, 0.62), (ghost, 0.28)] where region.width > 0 {
+                            var layer = context
+                            layer.clip(to: Path(region))
+                            layer.stroke(lines, with: .color(accent.opacity(opacity)), lineWidth: 1)
+                        }
+                    }
+                }
+            }
+            .background(alignment: .leading) {
+                accent.opacity(0.07).frame(width: firstWidth)
+            }
+            .background(alignment: .trailing) {
+                accent.opacity(0.035).frame(width: ghostWidth)
+            }
+            .overlay {
+                let start = Double(clip.startFrame)
+                Canvas { context, size in
+                    let range = (start + visible.lowerBound * framesPerPoint)..<(start + visible.upperBound * framesPerPoint)
+                    for frame in clock.repeatBoundaries(for: clip, pattern: false, visible: range,
+                                                        framesPerPoint: framesPerPoint) {
+                        let line = CGRect(x: (frame - start) / framesPerPoint, y: 0, width: 1, height: size.height)
+                        context.fill(Path(line), with: .color(border))
+                    }
+                }
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
+            .overlay {
+                if !hasCrossfade {
+                    Rectangle().strokeBorder(selected || moving ? accent : border,
+                        style: .init(lineWidth: selected || moving ? 2 : 1, dash: moving ? [4, 3] : []))
+                }
+            }
+        }
+        .frame(width: width, height: height)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func clipHitArea(_ clip: Clip, start: CGFloat, width: CGFloat, height: CGFloat,
+                             viewport: CGFloat, scale: Double) -> some View {
+        Color.clear.frame(width: width, height: height).contentShape(Rectangle())
+        .onTapGesture { select(clip) }
+        .accessibilityLabel(clip.name)
+        .accessibilityAddTraits(clipControls.selection.ids.contains(clip.id) ? [.isButton, .isSelected] : .isButton)
+        .accessibilityAction { select(clip) }
+        .overlay(alignment: .top) {
+            if editable {
+                Color.clear.frame(width: width, height: min(titleHeight, height))
+                    .contentShape(Rectangle())
+                    .pointerStyle(TimelineClipEdgePointer.style(clipDrag.movingClip == nil ? .openHand : optionHeld ? .dragCopy : .closedHand))
+                    .onTapGesture { select(clip) }
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { fitClip(clip, viewport: viewport) })
+                    .gesture(moveGesture(clip, scale: scale))
+                    .accessibilityHidden(true)
+            }
+        }
+        .contextMenu { clipMenu(clip) }
+        .offset(x: start)
+    }
+
+    private func emptyWaveform(width: CGFloat, height: CGFloat, viewport: CGFloat, scale: Double) -> some View {
+        Color.clear.frame(width: width, height: height).contentShape(Rectangle())
+            .gesture(SpatialTapGesture(coordinateSpace: .named(Self.viewportCoordinates)).onEnded { tap in
+                guard editable, let point = emptyOrigin(tap.location, scale: scale) else { return }
+                if !shiftHeld && !SoundDeskEvent.modifierFlags.contains(.command) {
+                    clipControls.select(.init(ids: [], primary: nil))
+                }
+                let frame = clock.framePlacement(point.x / scale * Double(sampleRate),
+                    within: 0...max(trackEnd, frameLimit), scale: scale, snap: !shiftHeld).frame
+                seek(frame)
+            })
+            .gesture(marqueeGesture(scale: scale, size: CGSize(width: viewport, height: height)))
+            .accessibilityHidden(true)
+    }
+
+    private func emptyOrigin(_ point: CGPoint, scale: Double) -> CGPoint? {
+        EditorClipGestures.emptyPoint(point, offset: horizontalOffset,
+                                              pointsPerFrame: scale / Double(sampleRate), clips: track.clips)
+    }
+
+    private func marqueeGesture(scale: Double, size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .named(Self.viewportCoordinates))
+            .updating($pointerDown) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !gestureCancelled, editable, appearsActive else { return }
+                if !clipDrag.selecting {
+                    guard !SoundDeskEvent.modifierFlags.contains(.command),
+                          clipDrag.beginMarquee(at: value.startLocation, offset: horizontalOffset, size: size,
+                                               pointsPerFrame: scale / Double(sampleRate), clips: track.clips,
+                                               toggles: shiftHeld, controls: clipControls) else { return }
+                }
+                updateMarquee(to: value.location)
+            }
+            .onEnded { value in
+                guard clipDrag.selecting, !gestureCancelled, editable, appearsActive else { return }
+                updateMarquee(to: value.location)
+                endInteraction()
+            }
+    }
+
+    private func updateMarquee(to point: CGPoint? = nil) {
+        clipDrag.updateMarquee(to: point, offset: horizontalOffset, clips: track.clips, controls: clipControls)
+    }
+
+    private func moveGesture(_ clip: Clip, scale: Double) -> some Gesture {
+        DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .updating($pointerDown) { _, active, _ in active = true }
+            .onChanged { value in
+                guard !gestureCancelled, editable, appearsActive else { return }
+                if clipDrag.movingClip == nil {
+                    let geometry = TimelineClipSnapGeometry(clock: clock, scale: scale, sampleRate: sampleRate)
+                    let additive = shiftHeld || (SoundDeskEvent.modifierFlags.contains(.command) && !optionHeld)
+                    guard clipDrag.beginMove(clip.id, at: horizontalOffset, geometry: geometry,
+                                             extending: additive, controls: clipControls) else { return }
+                }
+                updatePlacement(translation: value.translation.width)
+            }
+            .onEnded { value in
+                guard clipDrag.movingClip != nil, !gestureCancelled, editable, appearsActive else { return }
+                clipDrag.finishMove(translation: value.translation.width, offset: horizontalOffset,
+                                    free: shiftHeld, copy: optionHeld, controls: clipControls)
+            }
+    }
+
+    private func fadeArtwork(_ clips: [Clip], scale: Double,
+                             visible: Range<CGFloat>, height: CGFloat) -> some View {
+        Canvas { context, size in
+            for clip in clips {
+                let start = x(clip.startFrame, scale) - visible.lowerBound
+                let draggingFade = edgeDrag?.kind.isFade == true && edgeDrag?.clip.id == clip.id
+                let active = hoveredClip == clip.id || self.clip?.id == clip.id || draggingFade
+                for geometry in TimelineFadeGeometry.edges(for: clip, titleHeight: titleHeight, height: height,
+                                                           pointsPerFrame: scale / Double(sampleRate)) {
+                    let inFirstCycle = geometry.left || clip.firstCycleFrames >= clip.lengthFrames
+                    geometry.paint(in: context, offset: start, viewport: 0...size.width,
+                                   showCurve: active, showHandles: inFirstCycle && active && (!optionHeld || draggingFade)) { bounds in
+                        fadeWaveforms(clip, geometry, bounds, clips, context)
+                    }
+                }
+            }
+        }
+        .frame(width: visible.upperBound - visible.lowerBound, height: height)
+        .clipped()
+        .offset(x: visible.lowerBound)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func crossfadeHits(scale: Double, height: CGFloat, visible: Range<CGFloat>, viewport: CGFloat) -> some View {
+        let owners = track.clips.filter { $0.fades?.fadeIn.crossfade == true || $0.fades?.fadeOut.crossfade == true }
+        return ForEach(owners) { clip in
+            let start = x(clip.startFrame, scale)
+            let edges = TimelineFadeGeometry.edges(for: clip, titleHeight: titleHeight, height: height,
+                                                   pointsPerFrame: scale / Double(sampleRate))
+            ForEach(edges.filter {
+                $0.crossfade && $0.duration > 0 && (clipDrag.movingClip == clip.id ||
+                    (start + min($0.zero, $0.full) < visible.upperBound && start + max($0.zero, $0.full) > visible.lowerBound))
+            }, id: \.left) { edge in
+                clipHitArea(clip, start: start + min(edge.zero, edge.full),
+                            width: edge.duration, height: height, viewport: viewport, scale: scale)
+                    .onHover { active in
+                        if active { hoveredClip = clip.id }
+                        else if hoveredClip == clip.id { hoveredClip = nil }
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    private func crossfadeChrome(_ clips: [Clip], layouts: [UUID: TimelineCrossfadeLayout],
+                                 scale: Double, visible: Range<CGFloat>, height: CGFloat) -> some View {
+        Canvas { context, size in
+            for clip in clips {
+                guard let layout = layouts[clip.id] else { continue }
+                let start = x(clip.startFrame, scale) - visible.lowerBound + layout.leadingHeaderOffset
+                let end = x(clip.endFrame, scale) - visible.lowerBound + layout.trailingHeaderOffset
+                guard end > start, start < size.width, end > 0 else { continue }
+                let bounds = CGRect(x: start, y: 0, width: end - start, height: size.height)
+                let moving = clipDrag.request?.clips.contains { $0.id == clip.id } == true && clipDrag.preview != nil
+                let selected = clipControls.selection.ids.contains(clip.id)
+                let title = CGRect(x: start, y: 0, width: bounds.width, height: titleHeight)
+                var header = context
+                header.clip(to: Path(title))
+                header.fill(Path(title), with: .color(headerBackground))
+                header.fill(Path(title), with: .color(accent.opacity(selected ? 0.29 : 0.18)))
+                header.draw(Text(clip.name).font(.caption.weight(.semibold)),
+                            at: CGPoint(x: start + 6, y: title.midY), anchor: .leading)
+                let line: CGFloat = selected || moving ? 2 : 1
+                context.stroke(Path(bounds.insetBy(dx: line / 2, dy: line / 2)),
+                               with: .color(selected || moving ? accent : border),
+                               style: .init(lineWidth: line, dash: moving ? [4, 3] : []))
+            }
+        }
+        .frame(width: visible.upperBound - visible.lowerBound, height: height)
+        .clipped().offset(x: visible.lowerBound)
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func clipMenu(_ clip: Clip) -> some View {
+        TimelineClipMenuItems(context: true,
+                              label: { $0 == .mute && clip.muted == true ? "Enable" : $0.label },
+                              enabled: { editable && canAudioCommand($0, clip) },
+                              perform: { audioCommand($0, clip) })
+    }
+
+    @ViewBuilder
+    private func fadeHandles(_ clip: Clip, scale: Double, height: CGFloat) -> some View {
+        let edges = TimelineFadeGeometry.edges(for: clip, titleHeight: titleHeight, height: height,
+                                             pointsPerFrame: scale / Double(sampleRate))
+        ForEach(edges.filter { $0.left || clip.firstCycleFrames >= clip.lengthFrames }, id: \.left) { geometry in
+            fadeHandle(clip, geometry: geometry, kind: .fadeDuration, at: geometry.handle, scale: scale)
+            if geometry.duration > 0 {
+                fadeHandle(clip, geometry: geometry, kind: .fadeShape, at: geometry.shape, scale: scale)
+            }
+        }
+    }
+
+    private func fadeHandle(_ clip: Clip, geometry: TimelineFadeGeometry, kind: Edge.Kind,
+                            at position: CGPoint, scale: Double) -> some View {
+        edgeHandle(clip, left: geometry.left, kind: kind, scale: scale, bodyHeight: geometry.bodyHeight,
+                   width: 10, height: 10)
+            .offset(x: x(clip.startFrame, scale) + position.x - 5, y: position.y - 5)
+            .accessibilityLabel(geometry.left ? "Fade In" : "Fade Out")
+    }
+
+    private func clipEdges(_ clip: Clip, scale: Double, height: CGFloat) -> some View {
+        let start = x(clip.startFrame, scale)
+        let end = x(clip.endFrame, scale)
+        let width = min(6, (end - start) / 2)
+        let bodyHeight = max(0, height - titleHeight)
+        return ForEach(clip.firstCycleFrames < clip.lengthFrames ? [true] : [true, false], id: \.self) { left in
+            let touches = track.clips.contains { other in
+                other.id != clip.id && (left ? other.endFrame == clip.startFrame : other.startFrame == clip.endFrame)
+            }
+            VStack(spacing: 0) {
+                edgeHandle(clip, left: left, kind: .repeat, scale: scale, bodyHeight: bodyHeight,
+                           width: width, height: min(titleHeight, height))
+                edgeHandle(clip, left: left, kind: touches ? .boundary : .trim, scale: scale, bodyHeight: bodyHeight,
+                           width: width, height: bodyHeight)
+            }
+            .offset(x: left ? start : end - width)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func edgeHandle(_ clip: Clip, left: Bool, kind: Edge.Kind, scale: Double, bodyHeight: CGFloat,
+                            width: CGFloat, height: CGFloat) -> some View {
+        Color.clear.frame(width: width, height: height)
+            .contentShape(Rectangle())
+            .pointerStyle(TimelineClipEdgePointer.style(
+                TimelineClipEdgePointer.cursor(for: kind, left: left, option: optionHeld, shift: shiftHeld)))
+            .onTapGesture { select(clip) }
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global)
+                .updating($pointerDown) { _, active, _ in active = true }
+                .onChanged { value in
+                    guard !gestureCancelled, editable, appearsActive else { return }
+                    if edgeDrag == nil {
+                        guard !clipControls.active, !kind.isFade || !optionHeld else { return }
+                        let includesClip = selectedAudio.contains { $0.id == clip.id }
+                        let extends = !SoundDeskEvent.modifierFlags.intersection([.shift, .command]).isEmpty
+                        let targets = includesClip ? selectedAudio.map(\.id) :
+                            [clip.id] + (extends ? selectedAudio.map(\.id) : [])
+                        let bounds = kind == .repeat
+                            ? clipControls.loopBounds([clip.id] + targets.filter { $0 != clip.id }, left) : nil
+                        let geometry = TimelineClipSnapGeometry(clock: clock, scale: scale, sampleRate: sampleRate)
+                        edgeDrag = .init(clip: clip, clips: targets, kind: kind, left: left, geometry: geometry,
+                                         initialOffset: horizontalOffset, edgeBounds: bounds, bodyHeight: bodyHeight)
+                        clipControls.active = true
+                        if !includesClip { select(clip) }
+                    }
+                    edgeDrag?.translation = value.translation
+                    updatePlacement()
+                }
+                .onEnded { value in
+                    guard var drag = edgeDrag, !gestureCancelled, editable, appearsActive else { return }
+                    drag.translation = value.translation
+                    let event = SoundDeskInput.event
+                    let flags = event?.type == .leftMouseUp ? event?.modifierFlags : nil
+                    let modifiers = flags ?? SoundDeskEvent.modifierFlags
+                    let edit = drag.edit(offset: horizontalOffset, free: modifiers.contains(.shift),
+                                         stretch: modifiers.contains(.option))
+                    previewEdge(edit)
+                    endInteraction()
+                    if edit.request.delta != 0 || edit.request.levelDelta != 0 {
+                        clipControls.commit(.init(tracks: [], clips: [], edge: edit.request))
+                    }
+                })
+    }
+
+    private func updatePlacement(translation: CGFloat? = nil) {
+        if let edgeDrag {
+            previewEdge(edgeDrag.edit(offset: horizontalOffset, free: shiftHeld, stretch: optionHeld))
+        } else {
+            clipDrag.updateMove(translation: translation, offset: horizontalOffset,
+                                free: shiftHeld, copy: optionHeld, controls: clipControls)
+        }
+    }
+
+    private func previewEdge(_ edit: (request: TimelineClipPlacement.Edge, target: Double?)) {
+        let placement = edit.request.delta == 0 && edit.request.levelDelta == 0 ? nil
+            : TimelineClipPlacement(tracks: [], clips: [], edge: edit.request)
+        clipDrag.updatePreview(placement, controls: clipControls)
+        edgeSnap.update(clipDrag.preview != nil || placement == nil ? edit.target : nil)
+    }
+
+    private func endInteraction(restoreSelection: Bool = false) {
+        clipDrag.end(clipControls, restoreSelection: restoreSelection)
+        edgeDrag = nil
+        edgeSnap.reset()
+    }
+
+    private func cancelInteraction() -> Bool {
+        guard edgeDrag != nil || clipDrag.movingClip != nil || clipDrag.selecting else { return false }
+        endInteraction(restoreSelection: true)
+        gestureCancelled = pointerDown
+        return true
+    }
+
+}
+
+
+struct ClipInspector: View {
+    let clips: [SoundDeskProject.Clip]
+    let clip: SoundDeskProject.Clip?
+    let tracks: [SoundDeskProject.Track]
+    let assets: [SoundDeskProject.Asset]
+    let editable: Bool
+    let sampleRate: UInt32
+    let shiftHeld: Bool
+    let accent: Color
+    let border: Color
+    let background: Color
+    let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
+    let edit: (TimelineClipPlacement.EditorEdit) -> Void
+    let reportError: (String) -> Void
+
+    private struct AnalysisInput: Equatable {
+        let reference: SoundDeskProject.Clip?
+        let neighbors: [SoundDeskProject.Clip]
+        let tempoAsset: UUID?
+    }
+
+    @State private var analysis: (AnalysisInput, SoundDeskPlayback.TransientReply)?
+
+    var body: some View {
+        let asset = assets.first { $0.id == clip?.assetId }
+        let audio = clips.filter { item in assets.contains { $0.id == item.assetId && $0.catalogType == "Audio" } }
+        let reference = audio.first { $0.id == clip?.id } ?? audio.first
+        let track = tracks.first { $0.clips.contains { $0.id == reference?.id } }
+        let neighbors = track?.clips.filter { neighbor in
+            reference.map { neighbor.endFrame == $0.startFrame || neighbor.startFrame == $0.endFrame } ?? false
+        } ?? []
+        let input = AnalysisInput(reference: reference, neighbors: neighbors,
+                                  tempoAsset: audio.count == 1 ? reference?.assetId : nil)
+        let reply = analysis?.0 == input ? analysis?.1 : nil
+        return AudioClipOptions(clip: clip, asset: asset, sourceTempo: reply?.sourceTempo,
+            sampleRate: sampleRate, accent: accent, border: border, background: background,
+            editable: editable, fadeLimits: reply?.crossfadeLimits ?? [], showsHeader: false,
+            selection: clips, audioSelection: audio,
+            beatAssets: assets.filter { $0.beatPattern != nil }.map(\.id),
+            shiftHeld: shiftHeld, edit: edit, reportError: reportError)
+        .id(clips.map(\.id) + [clip?.id].compactMap { $0 })
+        .task(id: input) {
+            analysis = nil
+            guard let reference,
+                  let result = await analyze(.init(clips: [], focusClip: reference.id, tempoAsset: input.tempoAsset)),
+                  !Task.isCancelled else { return }
+            analysis = (input, result)
+        }
+    }
+}
+
+private struct AudioClipOptions: View {
+    typealias Clip = SoundDeskProject.Clip
+    typealias Edit = TimelineClipPlacement.EditorEdit
+
+    let clip: Clip?
+    let asset: SoundDeskProject.Asset?
+    let sourceTempo: String?
+    let sampleRate: UInt32
+    let accent: Color
+    let border: Color
+    let background: Color
+    let editable: Bool
+    let fadeLimits: [UInt64]
+    var showsHeader = true
+    var selection: [Clip] = []
+    var audioSelection: [Clip]? = nil
+    var beatAssets: [UUID] = []
+    var shiftHeld = false
+    let edit: (Edit) -> Void
+    let reportError: (String) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if showsHeader {
+                EditorSidebarHeader(title: "Clip Options") { EmptyView() }
+                Rectangle().fill(border).frame(height: 1).allowsHitTesting(false)
+            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let clip {
+                        fields(for: clip).id(clip.id)
+                    } else {
+                        Text("Select a clip").foregroundStyle(.secondary).frame(height: 30)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10)
+                .background { OverlayScrollers().accessibilityHidden(true) }
+            }
+        }
+        .font(.caption)
+        .controlSize(.small)
+        .background(background)
+    }
+
+    private func fields(for clip: Clip) -> some View {
+        let clips = selection.isEmpty ? [clip] : selection
+        let audio = audioSelection ?? [clip]
+        let multiple = clips.count > 1
+        return VStack(alignment: .leading, spacing: 0) {
+            row("Name") {
+                if multiple {
+                    Text("Multiple clips selected").foregroundStyle(.secondary)
+                } else {
+                    TransportReadout(label: "Clip name", value: clip.name, dragEnabled: false,
+                        editor: .init(text: { $0 }, parse: { name in
+                            guard !name.isEmpty,
+                                  !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
+                            return name
+                        }, invalidMessage: "Enter a valid clip name."),
+                        text: { $0 }, adjusted: { name, _ in name },
+                        update: { edit(.init(operation: .audioName, clip: clip.id, name: $0)) }, reportError: reportError)
+                    .help(clip.name)
+                    .disabled(!editable)
+                }
+            }
+            let path = asset?.source?.path ?? ""
+            let source = if multiple { "Multiple clips selected" }
+                else if asset?.catalogType == "MIDI" { "MIDI pattern" }
+                else if asset?.catalogType == "Beats" { "Beat pattern" }
+                else { path.isEmpty ? asset?.name ?? clip.name : URL(fileURLWithPath: path).lastPathComponent }
+            row("Source") { Text(source).lineLimit(1).foregroundStyle(.secondary).help(path.isEmpty ? source : path) }
+            if !multiple, !audio.isEmpty {
+                row("Source tempo") { Text(sourceTempo ?? "Analyzing…").foregroundStyle(.secondary) }
+            }
+            clipNumber(.gain, primary: clip, clips: clips)
+            if asset?.catalogType != "Beats" {
+                let beatIDs = Set(beatAssets)
+                clipNumber(.transpose, primary: clip, clips: clips.filter { !beatIDs.contains($0.assetId) })
+            }
+            if let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first {
+                channelRows(audio)
+                if audio.count > 1 {
+                    Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
+                        .foregroundStyle(.secondary)
+                        .padding(.top, 5)
+                }
+                fadeOptions(reference, targets: audio, left: true)
+                fadeOptions(reference, targets: audio, left: false)
+            }
+        }
+    }
+
+    private func channelRows(_ clips: [Clip]) -> some View {
+        return Group {
+            row("Channels") {
+                HStack(spacing: 8) {
+                    MixTogglePair(
+                        label: "Channel selection",
+                        leading: .init(symbol: "L", label: "Left channel", isOn: channel(clips, \.left),
+                                       fill: accent.opacity(0.28), isSegment: true),
+                        trailing: .init(symbol: "R", label: "Right channel", isOn: channel(clips, \.right),
+                                        fill: accent.opacity(0.28), isSegment: true)
+                    )
+                    Spacer(minLength: 0)
+                    AudioOptionCheckbox(label: "Invert channels", isOn: channel(clips, \.isSwapped))
+                }
+            }
+            row("Polarity") {
+                AudioOptionCheckbox(label: "Invert polarity", isOn: channel(clips, \.inverted))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
+        }
+        .disabled(!editable)
+    }
+
+    private func channel(_ clips: [Clip], _ key: WritableKeyPath<Clip.Channels, Bool>) -> Binding<Bool> {
+        Binding(get: { clips.allSatisfy { ($0.channels ?? .init())[keyPath: key] } }, set: { value in
+            submit(clips.compactMap { clip in
+                var channels = clip.channels ?? .init()
+                guard channels[keyPath: key] != value else { return nil }
+                channels[keyPath: key] = value
+                return .init(operation: .audioChannels, clip: clip.id, channels: channels)
+            })
+        })
+    }
+
+    private enum ClipNumber: String {
+        case gain = "Gain"
+        case transpose = "Transpose"
+
+        var range: ClosedRange<Double> { self == .gain ? -1000...60 : -48...48 }
+        var step: Double { self == .gain ? 0.1 : 1 }
+        var unit: String { self == .gain ? "dB" : "semitones" }
+
+        func value(_ clip: Clip) -> Double { self == .gain ? clip.gainDb ?? 0 : Double(clip.transpose ?? 0) }
+
+        func text(_ value: Double) -> String {
+            if self == .transpose { return "\(Int(value)) semitones" }
+            return value <= -1000 ? "−∞ dB" : String(format: "%.1f dB", value)
+        }
+
+        func parse(_ draft: String) -> Double? {
+            let number = draft.hasSuffix(unit)
+                ? String(draft.dropLast(unit.count)).trimmingCharacters(in: .whitespaces)
+                : draft
+            if self == .transpose { return Int(number).flatMap { (-48...48).contains($0) ? Double($0) : nil } }
+            if ["−∞", "-∞", "-inf"].contains(number) { return -1000 }
+            return AudioClipOptions.decimal(number).flatMap { value in
+                value.isFinite ? min(range.upperBound, max(range.lowerBound, value)) : nil
+            }
+        }
+    }
+
+    private enum ClipNumberChange: Equatable {
+        case saved, offset(Double), absolute(Double)
+    }
+
+    private func clipNumber(_ number: ClipNumber, primary: Clip, clips: [Clip]) -> some View {
+        let values = clips.map(number.value)
+        let primaryValue = number.value(primary)
+        let movable = number == .gain ? values.filter { $0 > -1000 } : values
+        let fromSilence = movable.isEmpty
+        let range = fromSilence ? 0...120 :
+            (number.range.lowerBound - (movable.min() ?? 0))...(number.range.upperBound - (movable.max() ?? 0))
+        let multiple = values.count > 1
+        let readout: (ClipNumberChange) -> String = { change in
+            switch change {
+            case .saved:
+                values.allSatisfy { $0 == primaryValue } ? number.text(primaryValue) : "Multiple values"
+            case .offset(let delta):
+                multiple ? String(format: number == .gain ? "%+.2f dB" : "%+.0f semitones", delta)
+                    : number.text(fromSilence ? -60 + delta : primaryValue + delta)
+            case .absolute(let value):
+                number.text(value)
+            }
+        }
+        return row(number.rawValue) {
+            TransportReadout(label: number.rawValue, value: ClipNumberChange.saved, shiftHeld: shiftHeld,
+                commitsOnRelease: true, dragLimits: { _ in (range.lowerBound / number.step)...(range.upperBound / number.step) },
+                editor: .init(text: { _ in number.text(primaryValue) },
+                              parse: { number.parse($0).map(ClipNumberChange.absolute) },
+                              invalidMessage: "Enter a valid \(number.rawValue.lowercased())."),
+                text: readout, adjusted: { _, units in
+                    let resolution = number == .gain && shiftHeld ? 10.0 : 1
+                    let delta = (units * resolution).rounded(.towardZero) * number.step / resolution
+                    return delta == 0 ? .saved : .offset(delta)
+                }, update: { change in
+                    submit(clips.compactMap { clip in
+                        let original = number.value(clip)
+                        let value: Double
+                        switch change {
+                        case .saved: return nil
+                        case .absolute(let next): value = next
+                        case .offset(let delta):
+                            if fromSilence { value = -60 + delta }
+                            else if number == .gain, original <= -1000 { return nil }
+                            else { value = original + delta }
+                        }
+                        let bounded = min(number.range.upperBound, max(number.range.lowerBound, value))
+                        guard bounded != original else { return nil }
+                        return number == .gain
+                            ? .init(operation: .audioGain, clip: clip.id, gainDb: bounded)
+                            : .init(operation: .audioTranspose, clip: clip.id, transpose: Int(bounded))
+                    })
+                }, reportError: reportError)
+            .disabled(!editable)
+        }
+    }
+
+    private func submit(_ edits: [Edit]) {
+        guard let first = edits.first else { return }
+        edit(edits.count == 1 ? first : .init(operation: .batch, clip: first.clip, edits: edits))
+    }
+
+    private func fadeOptions(_ clip: Clip, targets: [Clip], left: Bool) -> some View {
+        let title = left ? "Fade in" : "Fade out"
+        let fade = (left ? clip.fades?.fadeIn : clip.fades?.fadeOut) ?? .init()
+        let crossfade = fade.crossfade == true
+        let index = left ? 0 : 1
+        let crossfadeLimit = fadeLimits.indices.contains(index) ? fadeLimits[index] : 0
+        let limit = crossfade ? crossfadeLimit : clip.lengthFrames - 1
+        let rate = Double(sampleRate)
+        let effectiveFrames = min(fade.lengthFrames, limit)
+        let duration = Double(effectiveFrames) * 1000 / rate
+        let level = (Double(fade.midpoint) - 0.5) * 200
+        let midpoint = Double(fade.midpointPosition ?? 0.5)
+        let position = (crossfade ? 1 - midpoint : midpoint) * 100
+        let apply: (Edit.FadeChange) -> Void = { change in
+            edit(.init(operation: .audioFades, clip: clip.id, left: left, clips: targets.map(\.id), fadeChange: change))
+        }
+        return VStack(alignment: .leading, spacing: 0) {
+            Rectangle().fill(border).frame(height: 1).padding(.vertical, 6)
+            Text(title).foregroundStyle(.secondary).frame(height: 30, alignment: .leading)
+            row("Mode") {
+                BinaryPicker(label: title + " mode", titles: ("Fade", "Crossfade"),
+                                     secondEnabled: crossfadeLimit > 0 || crossfade,
+                                     selection: Binding(get: { crossfade }, set: { value in
+                    apply(.init(crossfade: value))
+                }))
+                .disabled(!editable)
+            }
+            number("Duration", duration, accessibility: title + " duration",
+                   range: 0...(Double(limit) * 1000 / rate), step: 1, unit: "ms", enabled: limit > 0,
+                   text: { String(format: "%.0f ms", $0) }) { value in
+                let frames = (value * rate / 1000).rounded()
+                let next = frames >= Double(limit) ? limit : UInt64(frames)
+                let delta = next >= fade.lengthFrames ? Int64(clamping: next - fade.lengthFrames)
+                    : -Int64(clamping: fade.lengthFrames - next)
+                if delta != 0 { apply(.init(durationDelta: delta)) }
+            }
+            number("Shape", level, accessibility: title + " shape", range: -70...70, step: 1, unit: "%", enabled: duration > 0,
+                   text: { String(format: "%.0f%%", $0) }) { value in
+                apply(.init(levelDelta: (value - level) / 200))
+            }
+            number("Position", position, accessibility: title + " position", range: 15...85, step: 0.5, unit: "%",
+                   enabled: duration > 0, text: { String(format: "%g%%", ($0 * 10).rounded() / 10) }) { value in
+                apply(.init(positionDelta: (value - position) / 100))
+            }
+        }
+    }
+
+    private func number(
+        _ label: String, _ value: Double, accessibility: String? = nil, range: ClosedRange<Double>,
+        step: Double, unit: String, enabled: Bool = true, text: @escaping (Double) -> String,
+        update: @escaping (Double) -> Void
+    ) -> some View {
+        let name = accessibility ?? label
+        let bounded: (Double) -> Double = { min(range.upperBound, max(range.lowerBound, $0)) }
+        return row(label) {
+            TransportReadout(label: name, value: value, shiftHeld: shiftHeld, commitsOnRelease: true,
+                dragLimits: { origin in ((range.lowerBound - origin) / step)...((range.upperBound - origin) / step) },
+                editor: .init(text: text, parse: { draft in
+                    let number = draft.hasSuffix(unit)
+                        ? String(draft.dropLast(unit.count)).trimmingCharacters(in: .whitespaces)
+                        : draft
+                    return Self.decimal(number).flatMap { $0.isFinite ? bounded($0) : nil }
+                }, invalidMessage: "Enter a valid value for \(name.lowercased())."),
+                text: text, adjusted: { origin, offset in bounded(origin + offset * step) },
+                update: { if $0 != value { update($0) } }, reportError: reportError)
+            .disabled(!editable || !enabled)
+        }
+    }
+
+    private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 8) {
+            Text(label).frame(width: 68, alignment: .leading)
+            content().frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 30)
+    }
+
+    nonisolated private static func decimal(_ text: String) -> Double? {
+        Double(text.replacingOccurrences(of: ",", with: "."))
+    }
+}
+
+#if os(macOS)
+private struct AudioOptionCheckbox: NSViewRepresentable {
+    let label: String
+    @Binding var isOn: Bool
+
+    func makeCoordinator() -> BooleanOptionTarget { BooleanOptionTarget(value: $isOn) }
+
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(checkboxWithTitle: "Invert", target: context.coordinator,
+                              action: #selector(BooleanOptionTarget.toggle(_:)))
+        button.controlSize = .small
+        button.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        button.setAccessibilityLabel(label)
+        return button
+    }
+
+    func updateNSView(_ button: NSButton, context: Context) {
+        context.coordinator.value = $isOn
+        let state: NSControl.StateValue = isOn ? .on : .off
+        if button.state != state { button.state = state }
+        let enabled = context.environment.isEnabled
+        if button.isEnabled != enabled { button.isEnabled = enabled }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+}
+
+struct BinaryPicker: NSViewRepresentable {
+    let label: String
+    let titles: (String, String)
+    var secondEnabled = true
+    @Binding var selection: Bool
+
+    func makeCoordinator() -> BooleanOptionTarget { BooleanOptionTarget(value: $selection) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let popup = NSPopUpButton(frame: .zero, pullsDown: false)
+        popup.controlSize = .small
+        popup.font = .systemFont(ofSize: NSFont.systemFontSize(for: .small))
+        popup.contentTintColor = .labelColor
+        popup.addItems(withTitles: [titles.0, titles.1])
+        popup.menu?.autoenablesItems = false
+        popup.target = context.coordinator
+        popup.action = #selector(BooleanOptionTarget.select(_:))
+        popup.setAccessibilityLabel(label)
+        return popup
+    }
+
+    func updateNSView(_ popup: NSPopUpButton, context: Context) {
+        context.coordinator.value = $selection
+        if let item = popup.item(at: 1), item.isEnabled != secondEnabled { item.isEnabled = secondEnabled }
+        let selected = selection ? 1 : 0
+        if popup.indexOfSelectedItem != selected { popup.selectItem(at: selected) }
+        let enabled = context.environment.isEnabled
+        if popup.isEnabled != enabled { popup.isEnabled = enabled }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        let intrinsic = nsView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? intrinsic.width, height: intrinsic.height)
+    }
+}
+
+@MainActor
+final class BooleanOptionTarget: NSObject {
+    var value: Binding<Bool>
+
+    init(value: Binding<Bool>) { self.value = value }
+
+    @objc func toggle(_ sender: NSButton) { value.wrappedValue = sender.state == .on }
+    @objc func select(_ sender: NSPopUpButton) { value.wrappedValue = sender.indexOfSelectedItem == 1 }
+}
+#else
+private struct AudioOptionCheckbox: View {
+    let label: String
+    @Binding var isOn: Bool
+    var body: some View { Toggle(label, isOn: $isOn).toggleStyle(.button) }
+}
+struct BinaryPicker: View {
+    let label: String
+    let titles: (String, String)
+    var secondEnabled = true
+    @Binding var selection: Bool
+    var body: some View {
+        Picker(label, selection: $selection) {
+            Text(titles.0).tag(false)
+            Text(titles.1).tag(true).disabled(!secondEnabled)
+        }.labelsHidden().tint(.primary)
+    }
+}
+#endif

@@ -54,10 +54,10 @@ consumers through their existing shared knob definitions.
 
 | Parameter | Reference | egui | Native Preview |
 | --- | --- | --- | --- |
-| Frequency or rate in hertz | [Multiband EQ frequency](frequency-knobs.md) | `KnobSpec::frequency` or `normalized_frequency` | `TimelineEffectKnobSpec.frequency` or `ambientFrequency` |
-| Unipolar drive | [Drive Gain](drive-knobs.md) | `KnobSpec::drive`, `normalized_drive`, or `drive_intensity` | `TimelineEffectKnobSpec.drive`, `normalizedDrive`, or `driveIntensity` |
-| Bipolar drive | [Multiband Exciter Gain](drive-knobs.md) | `KnobSpec::drive` or `normalized_drive` | `TimelineEffectKnobSpec.drive` or `normalizedDrive` |
-| Filter resonance or EQ Q | [Auto-filter Resonance](q-knobs.md) | `KnobSpec::resonance` | `TimelineEffectKnobSpec.resonance` |
+| Frequency or rate in hertz | [Multiband EQ frequency](frequency-knobs.md) | `KnobSpec::frequency` or `normalized_frequency` | `EffectKnobSpec.frequency` or `ambientFrequency` |
+| Unipolar drive | [Drive Gain](drive-knobs.md) | `KnobSpec::drive`, `normalized_drive`, or `drive_intensity` | `EffectKnobSpec.drive`, `normalizedDrive`, or `driveIntensity` |
+| Bipolar drive | [Multiband Exciter Gain](drive-knobs.md) | `KnobSpec::drive` or `normalized_drive` | `EffectKnobSpec.drive` or `normalizedDrive` |
+| Filter resonance or EQ Q | [Auto-filter Resonance](q-knobs.md) | `KnobSpec::resonance` | `EffectKnobSpec.resonance` |
 
 Supply the unit's limits, reset, and stored units through the preset. Use
 20 Hz to 20 kHz for full-range audio frequency controls. Keep narrower

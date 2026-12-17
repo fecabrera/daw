@@ -95,14 +95,14 @@ pub(super) fn create_directory(source: &Path, target: &Path) -> io::Result<()> {
     }
     #[cfg(windows)]
     return windows::create_directory(&source, &target);
-    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[cfg(any(target_os = "macos", target_os = "ios", target_os = "linux"))]
     {
         use std::{ffi::CString, os::unix::ffi::OsStrExt};
         let source = CString::new(source.as_os_str().as_bytes())?;
         let target = CString::new(target.as_os_str().as_bytes())?;
         // SAFETY: The terminated strings stay live for the synchronous system call.
         let result = unsafe {
-            #[cfg(target_os = "macos")]
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
             {
                 libc::renamex_np(source.as_ptr(), target.as_ptr(), libc::RENAME_EXCL)
             }
@@ -122,7 +122,7 @@ pub(super) fn create_directory(source: &Path, target: &Path) -> io::Result<()> {
         }
         Ok(())
     }
-    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "ios", target_os = "linux")))]
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
         "Atomic directory publication is unavailable",

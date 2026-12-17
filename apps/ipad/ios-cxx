@@ -1,0 +1,10 @@
+#!/bin/bash
+# rubberband-sys 0.1.4 also passes a macOS deployment flag on iOS.
+args=()
+for arg in "$@"; do
+    case "$arg" in
+        -mmacos-version-min=*) ;;
+        *) args+=("$arg") ;;
+    esac
+done
+exec xcrun clang++ "${args[@]}"

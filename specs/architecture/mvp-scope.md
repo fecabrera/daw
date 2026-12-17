@@ -22,7 +22,7 @@ Use a combination of ASD-STE100 principles and Plain Language (PL) for project d
 
 Build a small multitrack audio editor for macOS, Linux, and Windows. A user must be able to import recordings, arrange clips, adjust the mix, save and reopen a project, and export a stereo or mono WAV, MP3 or AAC file.
 
-Use egui for the cross-platform desktop app and SwiftUI for the native macOS app. Keep the audio engine independent of both interfaces. Future targets are iPadOS and Android. Mobile delivery is outside the MVP.
+Use egui for the cross-platform desktop app and SwiftUI for the native macOS app. Keep the audio engine independent of both interfaces. iPadOS has a development target. Android remains a future target. Mobile delivery is outside the MVP.
 
 Provide a headless command-line mode from the start, using the same project model and audio engine as the desktop interface.
 
@@ -513,3 +513,7 @@ local processing and keeps downstream buses live. Preparation runs on workers
 with guarded progress, cancellation cleanup and complete publication. The dedicated
 contract supersedes earlier menu lists that omit Bounce. See
 [Bounce validation](../validation/bounce.md) for executed checks and native limits.
+
+## Native iPad editor
+
+The [shared Xcode project](../../docs/development/ipad.md) builds separate macOS and iPadOS apps. Both use the native SwiftUI workspace and Rust session for live playback, edits, history, project storage and offline export. Keep session logic shared. Isolate AppKit menus, windows and pointers from UIKit document pickers, touch gestures and audio session setup. The iPad target excludes desktop plug-in hosting and stem separation. Mobile distribution remains outside the desktop MVP.

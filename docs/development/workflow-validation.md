@@ -66,3 +66,7 @@ by separate playback and DSP checks. Continuous settings and combinations use
 representative values.
 Physical audio and MIDI devices, external plug-in editors, model downloads,
 and update installation require separate verification.
+
+## iPad editor
+
+On an [iPad development host](ipad.md), run `python3 tools/check_workflows.py --screenshots-only --ipad`. The check creates a disposable iPad (A16) simulator and collects a copy of the four-track demo with the desktop CLI. It checks live playback, a master gain edit, undo, Save As and WAV export. It compares the WAV with the CLI export and records Timeline, Mixer, Instrument and the export picker under `screenshots/ipad`. The simulator is deleted afterwards. Check touch input, external Files providers and device audio separately.

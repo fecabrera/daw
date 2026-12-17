@@ -3,7 +3,7 @@
 Use Auto-filter's shared Q knob for the resonance controls in Auto-filter
 and Filter, the low and high Q controls in 3-band EQ, and each Multiband EQ
 band. Use `KnobSpec::resonance` in egui and
-`TimelineEffectKnobSpec.resonance` in Native Preview.
+`EffectKnobSpec.resonance` in Native Preview.
 
 - Use the logarithmic range from 0.1 to 10, with Q 1 at the center.
 - Show two decimal places in the value label and mark the reset position

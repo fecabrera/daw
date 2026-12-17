@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The experimental iPad app brings the native Timeline, Instrument and Mixer to touch screens with live playback, project editing, saving and mix export.
 - Native Preview is a native SwiftUI app for macOS built on top of the existing
   audio engine. Native Preview is packaged as a signed macOS app and disk image
   with corresponding source and relinking instructions.
@@ -21,7 +22,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The modulation Source menu groups Macro providers under Macros and shows one divider between visible sections.
 - The egui audio sidechain Response plot shows the held peak input level and mapped value alongside the live readings.
 - Hold, Resume, and Reset span the width of the Loudness Meter's Out strip in the egui app.
-
 - The egui app's knobs use wider value arcs, subtle face outlines, and short
   pointers.
 - In the egui app, sidechain and built-in unit frequency knobs use the

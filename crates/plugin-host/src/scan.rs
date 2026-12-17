@@ -4,7 +4,7 @@ use crate::{
 };
 use libloading::Library;
 use serde::{Deserialize, Serialize};
-#[cfg(not(target_os = "windows"))]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 use std::ffi::c_void;
 use std::{
     ffi::{CString, c_char},
@@ -283,6 +283,12 @@ impl Drop for VstModule {
     }
 }
 impl VstModule {
+    #[cfg(target_os = "ios")]
+    pub(crate) unsafe fn open(_: &Path) -> Result<Self> {
+        Err(Error::Invalid("VST3 is unavailable on iPadOS".into()))
+    }
+
+    #[cfg(not(target_os = "ios"))]
     pub(crate) unsafe fn open(path: &Path) -> Result<Self> {
         let executable = crate::module_executable(PluginFormat::Vst3, path)?;
         #[cfg(target_os = "macos")]

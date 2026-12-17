@@ -10,6 +10,8 @@ crate-type = ["cdylib"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 daw-desktop-update = { path = "../../../crates/desktop-update" }
+
+[target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 daw-theme.workspace = true
 daw-core.workspace = true
 daw-recording = { workspace = true, features = ["native-midi"] }

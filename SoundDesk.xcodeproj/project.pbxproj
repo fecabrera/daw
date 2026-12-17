@@ -1,0 +1,275 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 70;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		000000000000000000000008 /* apps/ipad/SoundDesk.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000005 /* apps/ipad/SoundDesk.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		000000000000000000000005 /* apps/ipad/SoundDesk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = apps/ipad/SoundDesk.swift; sourceTree = "<group>"; };
+		000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = apps/macos/SoundDesk.xcconfig; sourceTree = "<group>"; };
+		000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = apps/ipad/SoundDesk.xcconfig; sourceTree = "<group>"; };
+		00000000000000000000000B /* SoundDesk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SoundDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000015 /* SoundDesk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = SoundDesk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		000000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				tests/PlaybackSmoke.swift,
+				tests/ProjectSmoke.swift,
+			);
+			target = 00000000000000000000000A /* SoundDesk macOS */;
+		};
+		00000000000000000000001B /* PBXFileSystemSynchronizedBuildFileExceptionSet */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				SoundDeskUpdates.swift,
+				SoundDeskWorkflowEvidence.swift,
+				tests/PlaybackSmoke.swift,
+				tests/ProjectSmoke.swift,
+			);
+			target = 000000000000000000000014 /* SoundDesk iPadOS */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		000000000000000000000004 /* apps/macos */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (000000000000000000000011 /* PBXFileSystemSynchronizedBuildFileExceptionSet */, 00000000000000000000001B /* PBXFileSystemSynchronizedBuildFileExceptionSet */, ); explicitFileTypes = {}; explicitFolders = (); path = apps/macos; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		000000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				000000000000000000000004 /* apps/macos */,
+				000000000000000000000005 /* apps/ipad/SoundDesk.swift */,
+				000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */,
+				000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */,
+				00000000000000000000000B /* SoundDesk.app */,
+				000000000000000000000015 /* SoundDesk.app */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		00000000000000000000000A /* SoundDesk macOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 00000000000000000000000C /* Build configuration list for PBXNativeTarget "SoundDesk macOS" */;
+			buildPhases = (
+				00000000000000000000000D /* Build Rust audio engine */,
+				00000000000000000000000E /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000004 /* apps/macos */,
+			);
+			name = "SoundDesk macOS";
+			productName = "SoundDesk macOS";
+			productReference = 00000000000000000000000B /* SoundDesk.app */;
+			productType = "com.apple.product-type.application";
+		};
+		000000000000000000000014 /* SoundDesk iPadOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 000000000000000000000016 /* Build configuration list for PBXNativeTarget "SoundDesk iPadOS" */;
+			buildPhases = (
+				000000000000000000000017 /* Build Rust audio engine */,
+				000000000000000000000018 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				000000000000000000000004 /* apps/macos */,
+			);
+			name = "SoundDesk iPadOS";
+			productName = "SoundDesk iPadOS";
+			productReference = 000000000000000000000015 /* SoundDesk.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		000000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+			};
+			buildConfigurationList = 000000000000000000000002 /* Build configuration list for PBXProject "SoundDesk" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 000000000000000000000003;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				00000000000000000000000A /* SoundDesk macOS */,
+				000000000000000000000014 /* SoundDesk iPadOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		00000000000000000000000D /* Build Rust audio engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust audio engine";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh apps/build-xcode.sh";
+		};
+		000000000000000000000017 /* Build Rust audio engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputPaths = (
+			);
+			name = "Build Rust audio engine";
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "sh apps/build-xcode.sh";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		00000000000000000000000E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		000000000000000000000018 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				000000000000000000000008 /* apps/ipad/SoundDesk.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		00000000000000000000001E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		00000000000000000000001F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		000000000000000000000028 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
+				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Debug;
+		};
+		000000000000000000000029 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_IDENTITY = "Apple Development";
+				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
+				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Release;
+		};
+		000000000000000000000032 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Debug;
+		};
+		000000000000000000000033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */;
+			buildSettings = {
+				CODE_SIGN_STYLE = Manual;
+				DEVELOPMENT_TEAM = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
+				PROVISIONING_PROFILE_SPECIFIER = "";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		000000000000000000000002 /* Build configuration list for PBXProject "SoundDesk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00000000000000000000001E /* Debug */,
+				00000000000000000000001F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		00000000000000000000000C /* Build configuration list for PBXNativeTarget "SoundDesk macOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000028 /* Debug */,
+				000000000000000000000029 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		000000000000000000000016 /* Build configuration list for PBXNativeTarget "SoundDesk iPadOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				000000000000000000000032 /* Debug */,
+				000000000000000000000033 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 000000000000000000000001 /* Project object */;
+}

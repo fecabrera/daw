@@ -15,11 +15,11 @@ struct TimelineGrid {
     let scale: Double
     let offset: CGFloat
     let viewport: CGFloat
-    let ticks: [TimelineClock.Tick]
-    let palette: TimelineTheme.Palette?
+    let ticks: [ProjectClock.Tick]
+    let palette: SoundDeskTheme.Palette?
 
-    init(clock: TimelineClock, scale: Double, offset: CGFloat, viewport: CGFloat,
-         palette: TimelineTheme.Palette? = nil, ticks: [TimelineClock.Tick]? = nil) {
+    init(clock: ProjectClock, scale: Double, offset: CGFloat, viewport: CGFloat,
+         palette: SoundDeskTheme.Palette? = nil, ticks: [ProjectClock.Tick]? = nil) {
         self.scale = scale
         self.offset = offset
         self.viewport = viewport

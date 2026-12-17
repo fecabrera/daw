@@ -1,6 +1,6 @@
 import Foundation
 
-struct TimelineTrackEdit: Encodable {
+struct TrackEdit: Encodable {
     enum Operation: String, Encodable {
         case move, group, ungroup, rename, delete, add, duplicate, collapse, mix
         case addChild = "add_child"
@@ -25,16 +25,16 @@ struct TimelineTrackEdit: Encodable {
     var kind: String?
     var name: String?
     var collapsed: Bool?
-    var targets: [TimelineProject.Row.ID]?
+    var targets: [SoundDeskProject.Row.ID]?
     var mute: Bool?
-    var send: TimelineMixerSendEdit?
+    var send: MixerSendEdit?
     var index: Int?
-    var midiInput: TimelineProject.Track.MIDIInput?
+    var midiInput: SoundDeskProject.Track.MIDIInput?
     var pitch: UInt8?
     var stops: [UUID]?
 }
 
-struct TimelineMixerSendEdit: Encodable {
+struct MixerSendEdit: Encodable {
     enum Operation: String, Encodable { case add, update, remove }
 
     let operation: Operation
@@ -42,20 +42,20 @@ struct TimelineMixerSendEdit: Encodable {
     var returnId: UUID?
     var enabled: Bool?
     var gainDb: Double?
-    var tap: TimelineProject.Send.Tap?
+    var tap: SoundDeskProject.Send.Tap?
 }
 
-struct TimelineMixerTrackOrder {
+struct MixerTrackOrder {
     let pressedRow: Int
     let firstRow: Int
     let source: Int
-    let selection: [TimelineProject.Row.ID]
+    let selection: [SoundDeskProject.Row.ID]
     let movingBranches: [Range<Int>]
     let movingRows: [Int]
     let remainingRows: [Int]
     let remainingPositions: [Int: Int]
 
-    init?(at pressedRow: Int, in rows: [TimelineProject.Row], selected: Set<TimelineProject.Row.ID>) {
+    init?(at pressedRow: Int, in rows: [SoundDeskProject.Row], selected: Set<SoundDeskProject.Row.ID>) {
         let pressed = rows[pressedRow].id
         let selected = selected.contains(pressed) ? selected : [pressed]
         var span = rows.indices
@@ -64,7 +64,7 @@ struct TimelineMixerTrackOrder {
             span = (beat + 1)..<Self.branchEnd(at: beat, in: rows)
         }
 
-        var selection: [TimelineProject.Row.ID] = []
+        var selection: [SoundDeskProject.Row.ID] = []
         var branches: [Range<Int>] = []
         var remaining: [Int] = []
         var row = span.lowerBound
@@ -101,18 +101,18 @@ struct TimelineMixerTrackOrder {
         row >= firstRow && row < firstRow + movingRows.count + remainingRows.count && remainingPositions[row] == nil
     }
 
-    static func branchEnd(at index: Int, in rows: [TimelineProject.Row]) -> Int {
+    static func branchEnd(at index: Int, in rows: [SoundDeskProject.Row]) -> Int {
         rows[(index + 1)...].firstIndex { $0.depth <= rows[index].depth } ?? rows.endIndex
     }
 }
 
-struct TimelineMixerTrackDrop: Equatable {
+struct MixerTrackDrop: Equatable {
     let parent: UUID?
     let before: UUID?
     let entersGroup: Bool
 }
 
-extension TimelineProject.Track {
+extension SoundDeskProject.Track {
     static func subtreeEnd(at index: Int, in tracks: [Self]) -> Int {
         var branch = Set([tracks[index].id])
         var end = index + 1

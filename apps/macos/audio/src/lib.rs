@@ -1,4 +1,4 @@
-#![cfg(target_os = "macos")]
+#![cfg(any(target_os = "macos", target_os = "ios"))]
 //! Control-thread bridge for the experimental SwiftUI Timeline. AudioOutput owns the callback.
 
 mod arrangement;
@@ -27,6 +27,7 @@ mod sidechain;
 mod themes;
 mod track_move;
 mod transients;
+#[cfg(target_os = "macos")]
 mod updates;
 mod waveforms;
 

@@ -1,0 +1,296 @@
+#if WORKFLOW_EVIDENCE
+import AppKit
+import SwiftUI
+
+struct SoundDeskWorkflowScenario: Equatable {
+    enum Workspace: String, CaseIterable { case timeline, instrument, mixer }
+
+    let workspace: Workspace
+    let catalog: CatalogKind
+    var unitCase: UnitCase? = nil
+    var samplerClipAction: SamplerClipAction? = nil
+
+    enum SamplerClipAction: Equatable { case begin(UUID), hover, release }
+
+    struct UnitCase: Decodable, Equatable {
+        enum Page: String, Decodable { case effects, layer, lfos, envelopes, main }
+
+        let image: String
+        let track: UUID
+        let page: Page
+        let layer: UUID?
+
+        var instrumentPage: InstrumentPage {
+            switch page {
+            case .layer: layer.map(InstrumentPage.layer) ?? .all
+            case .lfos: .lfos
+            case .envelopes: .envelopes
+            case .effects, .main: .all
+            }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var soundDeskWorkflowScenario: SoundDeskWorkflowScenario?
+}
+
+struct SoundDeskWorkflowEvidence: View {
+    @State private var windowReference = WindowReference()
+    @State private var project: SoundDeskProject?
+    @State private var playback: SoundDeskPlayback?
+    @State private var fixtureID = "demo"
+    @State private var scenario: SoundDeskWorkflowScenario?
+    @State private var display = DisplaySnapshot()
+    @State private var samplerDropReply: SoundDeskDocumentReply?
+    @State private var samplerDropError: String?
+    private let theme = SoundDeskTheme.graphite
+    private let accent = SoundDeskAccent.lime.color
+
+    var body: some View {
+        Group {
+            if let playback, let project {
+                SoundDeskWorkspace(project: project, playback: playback, accent: accent, theme: theme,
+                             documentUpdate: nil, documentActivity: nil, documentExclusive: false,
+                             sourceOperationRunning: false, sourceWarnings: [], sourceActionsAvailable: { _ in },
+                             inputDevice: nil, midiConnected: false, recordingChanged: { _ in },
+                             exportSelectionChanged: { _ in }, displaySnapshot: display,
+                             recoveredProject: { _, _ in }, separationAvailable: false, separateClip: { _ in },
+                             loadBeatSample: { _, _, _ in }, loadLayerSample: { track, layer, _, clip, _ in
+                                 Task {
+                                     do {
+                                         samplerDropReply = try await playback.document(.init(operation: .layerSample,
+                                                                                                clip: clip, track: track, layer: layer))
+                                     } catch {
+                                         samplerDropError = error.localizedDescription
+                                     }
+                                 }
+                             })
+                    .id(fixtureID)
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(minWidth: 760, minHeight: 420)
+        .modifier(SoundDeskPageFrame(settings: .init(), accent: accent))
+        .tint(accent)
+        .environment(\.soundDeskThemePalette, theme.palette)
+        .environment(\.soundDeskWorkflowScenario, scenario)
+        .preferredColorScheme(.dark)
+        .background(WindowReader(reference: windowReference))
+        .task { await capture() }
+    }
+
+    @MainActor
+    private func capture() async {
+        do {
+            guard let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_SCREENSHOTS"],
+                  let manifest = Bundle.main.url(forResource: "project", withExtension: "json", subdirectory: "demo") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let output = URL(filePath: path, directoryHint: .isDirectory)
+            let recovery = FileManager.default.temporaryDirectory.appending(path: "native-recovery", directoryHint: .isDirectory)
+            let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+            _ = try await playback.loadDocument()
+            try await addTrack("midi", using: playback)
+            try await addTrack("beat", using: playback)
+            self.project = try await playback.loadDocument()
+            self.playback = playback
+
+            for _ in 0..<100 {
+                if windowReference.window?.isVisible == true { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard let window = windowReference.window, window.isVisible else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            for workspace in SoundDeskWorkflowScenario.Workspace.allCases {
+                for catalog in CatalogKind.allCases {
+                    scenario = .init(workspace: workspace, catalog: catalog)
+                    // Let SwiftUI apply the selection and lay out the workspace and toolbar.
+                    try await Task.sleep(for: .milliseconds(250))
+                    let name = "\(workspace.rawValue)-\(catalog.rawValue).png"
+                    try save(window, to: output.appending(path: name))
+                    print("SCREENSHOT \(name)")
+                }
+            }
+            // Fit the unit strip and attached modulation plots in the same capture.
+            window.setContentSize(NSSize(width: 1600, height: 800))
+            try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
+            try await captureUnits(window, output: output, recovery: recovery)
+            NSApp.terminate(nil)
+        } catch {
+            FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
+            exit(EXIT_FAILURE)
+        }
+    }
+
+    @MainActor
+    private func captureSamplerDrop(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        // Set up this project before attaching a SoundDeskWorkspace, which polls edit replies.
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                            recoveryRoot: recovery.appending(path: "sampler-clip-drop"))
+        _ = try await playback.loadDocument()
+        try await addTrack("midi", using: playback)
+        let project = try await playback.loadDocument()
+        guard let clip = project.tracks.first?.clips.first,
+              let track = project.tracks.first(where: { $0.kind == "midi" }),
+              let layer = track.instrument?.layers?.first,
+              playback.changeTiming(.catalogUnits(.init(kind: .components, entries: ["daw.sampler"],
+                                                        track: track.id, owner: layer.id))) else {
+            throw AudioPreferences.Error(message: "Could not install the Sampler clip-drop fixture.")
+        }
+        let installDeadline = ContinuousClock.now + .seconds(10)
+        var installed: SoundDeskProject?
+        while ContinuousClock.now < installDeadline {
+            if let reply = await playback.takeTimingEdit() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                installed = reply.project
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard let installed else {
+            throw AudioPreferences.Error(message: "Timed out installing the Sampler clip-drop fixture.")
+        }
+        self.project = installed
+        self.playback = playback
+        fixtureID = "sampler-clip-drop"
+        scenario = .init(workspace: .timeline, catalog: .effects)
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("before", window: window, output: output)
+        scenario?.samplerClipAction = .begin(clip.id)
+        try await Task.sleep(for: .milliseconds(250))
+        scenario?.samplerClipAction = .hover
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("hover", window: window, output: output)
+        scenario?.samplerClipAction = .release
+        let dropDeadline = ContinuousClock.now + .seconds(10)
+        while samplerDropReply == nil, ContinuousClock.now < dropDeadline {
+            if let samplerDropError { throw AudioPreferences.Error(message: samplerDropError) }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard let updated = samplerDropReply?.project,
+              updated.tracks.first?.clips == project.tracks.first?.clips,
+              let sampler = updated.tracks.first(where: { $0.id == track.id })?.instrument?.layers?.first?.state["sampler"]?.object,
+              sampler["input"]?.object?["asset_id"]?.choice.flatMap(UUID.init(uuidString:)) == clip.assetId else {
+            throw AudioPreferences.Error(message: "The clip drop did not assign the Sampler source.")
+        }
+        self.project = updated
+        fixtureID = "sampler-clip-dropped"
+        scenario = .init(workspace: .instrument, catalog: .components,
+                         unitCase: .init(image: "sampler-clip-after.png", track: track.id, page: .layer, layer: layer.id))
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("after", window: window, output: output)
+    }
+
+    @MainActor
+    private func saveSamplerDrop(_ state: String, window: NSWindow, output: URL) throws {
+        let name = "sampler-clip-\(state).png"
+        try save(window, to: output.appending(path: name))
+        print("SCREENSHOT \(name)")
+    }
+
+    private struct UnitFixture: Decodable {
+        let unit: String
+        let cases: [SoundDeskWorkflowScenario.UnitCase]
+    }
+
+    @MainActor
+    private func captureUnits(_ window: NSWindow, output: URL, recovery: URL) async throws {
+        guard let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"] else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let root = URL(filePath: path, directoryHint: .isDirectory)
+        let fixtures = try JSONDecoder().decode([UnitFixture].self, from: Data(contentsOf: root.appending(path: "index.json")))
+        for fixture in fixtures {
+            let manifest = root.appending(path: fixture.unit).appending(path: "project.json")
+            let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+            let project = try await playback.loadDocument()
+            self.project = project
+            self.playback = playback
+            fixtureID = fixture.unit
+            for unitCase in fixture.cases {
+                guard project.tracks.contains(where: { $0.id == unitCase.track }) else {
+                    throw AudioPreferences.Error(message: "Missing unit fixture track for \(unitCase.image)")
+                }
+                let workspace: SoundDeskWorkflowScenario.Workspace = unitCase.page == .effects ? .timeline : .instrument
+                scenario = .init(workspace: workspace, catalog: workspace == .timeline ? .effects : .components,
+                                 unitCase: unitCase)
+                // Allow the production track selection and instrument page to settle.
+                try await Task.sleep(for: .milliseconds(250))
+                let url = output.appending(path: unitCase.image)
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try save(window, to: url)
+                print("SCREENSHOT \(unitCase.image)")
+            }
+        }
+    }
+
+    @MainActor
+    private func addTrack(_ kind: String, using playback: SoundDeskPlayback) async throws {
+        guard playback.editTracks(.init(operation: .add, kind: kind)) else {
+            throw AudioPreferences.Error(message: "Could not queue the \(kind) fixture track.")
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            if let reply = playback.takeTrackMove() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                return
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw AudioPreferences.Error(message: "Timed out adding the \(kind) fixture track.")
+    }
+
+    @MainActor
+    private func save(_ window: NSWindow, to url: URL) throws {
+        guard let content = window.contentView else { throw CocoaError(.fileWriteUnknown) }
+        let frame = content.superview ?? content
+        frame.layoutSubtreeIfNeeded()
+        window.displayIfNeeded()
+        let bounds = frame.bounds
+        let backingSize = frame.convertToBacking(bounds).size
+        guard let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil,
+                                            pixelsWide: Int(backingSize.width.rounded()),
+                                            pixelsHigh: Int(backingSize.height.rounded()),
+                                            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                                            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        bitmap.size = bounds.size
+        frame.cacheDisplay(in: bounds, to: bitmap)
+        guard let data = bitmap.representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try data.write(to: url)
+    }
+
+    private final class WindowReference {
+        weak var window: NSWindow?
+    }
+
+    private struct WindowReader: NSViewRepresentable {
+        let reference: WindowReference
+
+        func makeNSView(context: Context) -> WindowProbe {
+            let view = WindowProbe()
+            view.reference = reference
+            return view
+        }
+
+        func updateNSView(_ view: WindowProbe, context: Context) {}
+
+        final class WindowProbe: NSView {
+            var reference: WindowReference?
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                reference?.window = window
+            }
+        }
+    }
+}
+#endif

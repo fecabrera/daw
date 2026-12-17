@@ -15,10 +15,10 @@ struct PlaybackSmoke {
         .appending(path: "sounddesk-playback-recovery-\(UUID())", directoryHint: .isDirectory)
 
     private static func playbackFixture(manifest: URL?, accessURL: URL?,
-                                        demoQuality: TimelineAudioPreferences.Quality? = nil,
+                                        demoQuality: AudioPreferences.Quality? = nil,
                                         recoveryRoot: URL? = nil,
-                                        transport: TimelineTransportPreferences = .init()) throws -> TimelinePlayback {
-        try TimelinePlayback(manifest: manifest, accessURL: accessURL, demoQuality: demoQuality,
+                                        transport: TransportPreferences = .init()) throws -> SoundDeskPlayback {
+        try SoundDeskPlayback(manifest: manifest, accessURL: accessURL, demoQuality: demoQuality,
                              recoveryRoot: recoveryRoot ?? recoveryDirectory.appending(path: UUID().uuidString),
                              transport: transport)
     }
@@ -48,7 +48,7 @@ struct PlaybackSmoke {
         try await checkSeparationValidationShutdown()
         let manifest = URL(fileURLWithPath: CommandLine.arguments[1])
         let original = try Data(contentsOf: manifest)
-        let project = try await TimelineProject.load(manifest)
+        let project = try await SoundDeskProject.load(manifest)
         try await checkAudioDefaults(manifest)
         try await checkFinderDrop(manifest)
         try await checkLayerSampleClip(manifest)
@@ -104,13 +104,13 @@ struct PlaybackSmoke {
         playback.panicMIDI()
         try check(playback.status.playing, "MIDI settings and Panic leave playback running")
 
-        let unavailable = TimelineAudioPreferences.Device(name: "Unavailable " + UUID().uuidString, occurrence: 0)
+        let unavailable = AudioPreferences.Device(name: "Unavailable " + UUID().uuidString, occurrence: 0)
         try await playback.setDevices(.init(inputDevice: unavailable))
         try check(playback.status.playing, "Saving the input device leaves playback running")
         do {
             try await playback.setDevices(.init(outputDevice: unavailable))
             throw Failure(message: "The missing output device was accepted")
-        } catch is TimelineAudioPreferences.Error {
+        } catch is AudioPreferences.Error {
             try check(playback.status.playing, "A failed output change leaves playback running")
         }
 
@@ -125,7 +125,7 @@ struct PlaybackSmoke {
         try await wait(for: "Master Gain", in: playback) {
             playback.meter().left < 0.0001 && playback.meter(for: bass).left > 0.001
         }
-        let bassRow = TimelineProject.Row.ID(track: bass)
+        let bassRow = SoundDeskProject.Row.ID(track: bass)
         try check(playback.mix(bassRow, TimelineAudioGain, 48), "Overload Bass with Master silenced")
         try await wait(for: "latched Bass clipping", in: playback) {
             let meter = playback.meter(for: bass)
@@ -270,11 +270,11 @@ struct PlaybackSmoke {
         let device = try await playback.setMIDI(.init(device: port))
         try check(device.error == nil, "Connect to all channels of the test device")
 
-        func changeInput(_ id: UUID, channel: Int?, mode: TimelineProject.Track.MIDIInput.Monitor) async throws {
+        func changeInput(_ id: UUID, channel: Int?, mode: SoundDeskProject.Track.MIDIInput.Monitor) async throws {
             try check(playback.editTracks(.init(operation: .midiInput, trackId: id,
                                                 midiInput: .init(inputChannel: channel, monitor: mode))),
                       "Queue per-track MIDI input edit")
-            var reply: TimelinePlayback.TrackMoveReply?
+            var reply: SoundDeskPlayback.TrackMoveReply?
             try await wait(for: "MIDI input edit", in: playback) {
                 reply = playback.takeTrackMove()
                 return reply != nil
@@ -330,7 +330,7 @@ struct PlaybackSmoke {
         try send(0x83, pitch: 62, velocity: 0)
 
         let armed = Set(tracks.prefix(2))
-        let request = TimelineRecording.Request(selected: tracks[2], armed: armed, inputRoutes: [], countInBars: 1)
+        let request = AudioRecording.Request(selected: tracks[2], armed: armed, inputRoutes: [], countInBars: 1)
         try check(playback.record(request), "Start a count-in for two explicitly armed tracks")
         try await wait(for: "take preflight", in: playback) { playback.status.recording }
         try send(0x93, pitch: 56, velocity: 90)
@@ -349,7 +349,7 @@ struct PlaybackSmoke {
         }
         try send(0x83, pitch: 69, velocity: 0)
         try check(playback.record(request), "Seal the take while playback continues")
-        var take: TimelineRecording.Reply?
+        var take: AudioRecording.Reply?
         try await wait(for: "whole take publication", in: playback) {
             take = await playback.takeRecordingReply()
             return take != nil
@@ -369,7 +369,7 @@ struct PlaybackSmoke {
             return reply?.project?.tracks.allSatisfy { $0.clips.isEmpty } == true
         }
 
-        let fallback = TimelineRecording.Request(selected: tracks[2], armed: [], inputRoutes: [], countInBars: 4)
+        let fallback = AudioRecording.Request(selected: tracks[2], armed: [], inputRoutes: [], countInBars: 4)
         try check(playback.record(fallback), "Record into the selected MIDI track during playback")
         try await wait(for: "recording skips count-in during playback", in: playback) {
             playback.takeRecordingPreview()?.midi.contains(where: { $0.track == tracks[2] }) == true
@@ -379,7 +379,7 @@ struct PlaybackSmoke {
             playback.takeRecordingPreview()?.midi.first?.notes.contains(where: { $0.pitch == 74 }) == true
         }
         try check(playback.pause(), "Pause and seal a held note")
-        var pausedTake: TimelineRecording.Reply?
+        var pausedTake: AudioRecording.Reply?
         try await wait(for: "paused take with a closed note", in: playback) {
             if let result = await playback.takeRecordingReply() { pausedTake = result }
             return !playback.status.playing && pausedTake?.project.tracks.first { $0.id == tracks[2] }?.clips.count == 1
@@ -392,7 +392,7 @@ struct PlaybackSmoke {
         let saved = try await playback.saveAs(parent: parent, name: "MIDI Routing")
         if let folder = saved.folder {
             let manifest = URL(filePath: folder).appending(path: "project.json")
-            let reopened = try await TimelineProject.load(manifest)
+            let reopened = try await SoundDeskProject.load(manifest)
             let on = reopened.tracks.first { $0.id == tracks[0] }?.midiOptions
             let off = reopened.tracks.first { $0.id == tracks[1] }?.midiOptions
             try check(on?.mode == .on && off?.mode == .off && on?.inputChannel == 3 && off?.inputChannel == 3,
@@ -401,7 +401,7 @@ struct PlaybackSmoke {
             throw Failure(message: "Missing saved MIDI routing project")
         }
 
-        let unavailable = TimelineAudioPreferences.Device(name: "Missing recording input \(UUID())", occurrence: 0)
+        let unavailable = AudioPreferences.Device(name: "Missing recording input \(UUID())", occurrence: 0)
         try await playback.setDevices(.init(inputDevice: unavailable))
         try check(playback.editTracks(.init(operation: .add, kind: "audio")), "Create an audio track")
         var audioTrack: UUID?
@@ -410,7 +410,7 @@ struct PlaybackSmoke {
             return audioTrack != nil
         }
         let before = try await playback.loadDocument()
-        let audio = TimelineRecording.Request(selected: audioTrack, armed: [], inputRoutes: [], countInBars: 0)
+        let audio = AudioRecording.Request(selected: audioTrack, armed: [], inputRoutes: [], countInBars: 0)
         try check(playback.record(audio), "Try to record from the missing audio input")
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(8)
@@ -425,14 +425,14 @@ struct PlaybackSmoke {
                   "Failed input preflight leaves the project and transport unchanged")
     }
 
-    private static func checkMixerSends(_ manifest: URL, project: TimelineProject) async throws {
+    private static func checkMixerSends(_ manifest: URL, project: SoundDeskProject) async throws {
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "Mixer project", in: playback) { playback.status.ready }
         let source = project.tracks[0].id
         let originalReturns = project.tracks.filter { $0.kind == "return" }
-        func edit(_ request: TimelineTrackEdit) async throws -> [TimelineProject.Track] {
+        func edit(_ request: TrackEdit) async throws -> [SoundDeskProject.Track] {
             try check(playback.editTracks(request), "Queue Mixer edit")
-            var reply: TimelinePlayback.TrackMoveReply?
+            var reply: SoundDeskPlayback.TrackMoveReply?
             try await wait(for: "Mixer edit", in: playback) {
                 reply = playback.takeTrackMove()
                 return reply != nil
@@ -448,7 +448,7 @@ struct PlaybackSmoke {
                   && send.enabled && send.tap == .postFader && send.gainDb == -1000,
                   "New Return and its silent post-fader send are one edit")
         try check(playback.changeHistory(redo: false), "Queue Undo for a new Return and send")
-        var reply: TimelinePlayback.TimingReply?
+        var reply: SoundDeskPlayback.TimingReply?
         try await wait(for: "Mixer Undo", in: playback) {
             reply = await playback.takeHistory()
             return reply != nil
@@ -488,7 +488,7 @@ struct PlaybackSmoke {
         try check(playback.pause(), "Pause Mixer playback")
     }
 
-    private static func checkHistory(_ manifest: URL, project: TimelineProject) async throws {
+    private static func checkHistory(_ manifest: URL, project: SoundDeskProject) async throws {
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "history baseline", in: playback) { playback.status.ready }
         let position = UInt64(project.sampleRateHz)
@@ -507,7 +507,7 @@ struct PlaybackSmoke {
             playback.status.can_undo && playback.status.project_modified
         }
         try check(playback.changeHistory(redo: false), "Queue undo")
-        var reply: TimelinePlayback.TimingReply?
+        var reply: SoundDeskPlayback.TimingReply?
         try await wait(for: "undone group", in: playback) {
             reply = await playback.takeHistory()
             return reply != nil
@@ -532,12 +532,12 @@ struct PlaybackSmoke {
             throw Failure(message: "Open isolated separation preferences")
         }
         defer { defaults.removePersistentDomain(forName: suite) }
-        defaults.set("/fixture/cpu.onnx", forKey: TimelineSeparationPreferences.Kind.cpu.key)
-        defaults.set("/fixture/coreml.onnx", forKey: TimelineSeparationPreferences.Kind.coreml.key)
+        defaults.set("/fixture/cpu.onnx", forKey: SeparationPreferences.Kind.cpu.key)
+        defaults.set("/fixture/coreml.onnx", forKey: SeparationPreferences.Kind.coreml.key)
         let (started, signalStart) = AsyncStream<Void>.makeStream()
         let (release, releaseSignal) = AsyncStream<Void>.makeStream()
         var calls: [Bool] = []
-        let preferences = TimelineSeparationPreferences(defaults: defaults) { _, coreml, _ in
+        let preferences = SeparationPreferences(defaults: defaults) { _, coreml, _ in
             calls.append(coreml)
             signalStart.yield(())
             for await _ in release { break }
@@ -562,7 +562,7 @@ struct PlaybackSmoke {
         try check(!finishedBeforeValidation && terminationCompleted && preferences.checking == nil,
                   "Wait for model validation before allowing termination")
         try check(calls == [false] && preferences.details.isEmpty &&
-                  defaults.string(forKey: TimelineSeparationPreferences.Kind.cpu.key) == "/fixture/cpu.onnx",
+                  defaults.string(forKey: SeparationPreferences.Kind.cpu.key) == "/fixture/cpu.onnx",
                   "Ignore a late success and keep saved models without starting CoreML validation on quit")
     }
 
@@ -571,8 +571,8 @@ struct PlaybackSmoke {
             if expectedCount != nil { return [] }
             throw Failure(message: "Stem separation is unavailable")
         }
-        let validation = TimelineSeparationModels.Validation()
-        let info = try await TimelineSeparationModels.validate(model, coreml: false, validation: validation)
+        let validation = SeparationModels.Validation()
+        let info = try await SeparationModels.validate(model, coreml: false, validation: validation)
         guard let names = info.stems?.components(separatedBy: ", "), [4, 6].contains(names.count),
               info.count == names.count,
               expectedCount == nil || expectedCount == names.count,
@@ -642,7 +642,7 @@ struct PlaybackSmoke {
         try check(blankProject.tracks.isEmpty && blankProject.sampleRateHz == 44_100, "New uses the default quality")
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         let initial = try await playback.loadDocument()
-        var quality = TimelineProjectQuality(project: initial)
+        var quality = ProjectQuality(project: initial)
         quality.sampleRateHz = 44_100
         quality.bufferSizeFrames = 256
         quality.outputSampleFormat = "i16"
@@ -653,13 +653,13 @@ struct PlaybackSmoke {
             && changed.project?.stretchEngine?.id == "timestretch", "Project Settings commits the full draft")
         try check(changed.project?.tracks.first?.clips.first?.lengthFrames == 529_200,
                   "Changing sample rate preserves clip duration")
-        let display = TimelineProject.Display(trackHeight: .init(2.5), horizontalZoom: 124, horizontalScrollSeconds: 1.5,
+        let display = SoundDeskProject.Display(trackHeight: .init(2.5), horizontalZoom: 124, horizontalScrollSeconds: 1.5,
                                               verticalScrollPoints: 60, arrangementExpanded: true, timelineEditorHeightPoints: 360)
         let result = try await playback.saveAs(parent: folder, name: "Saved preview", display: display)
         try check(result.saved == true && result.folder?.hasSuffix("/Saved preview") == true
             && !playback.status.project_modified, "First Save returns the saved project location")
         let savedManifest = folder.appending(path: "Saved preview/project.json")
-        let saved = try await TimelineProject.load(savedManifest)
+        let saved = try await SoundDeskProject.load(savedManifest)
         try check(saved.name == "Saved preview" && saved.sampleRateHz == 44_100, "Saved settings reopen from disk")
         try check(saved.display == display, "Save As stores the native Timeline layout")
         var collectionDisplay = display
@@ -668,7 +668,7 @@ struct PlaybackSmoke {
         try check(collected.saved == true && collected.message == nil
             && collected.sourceStatus?.contains("Project sources collected and saved") == true,
                   "Collect commits the portable project without a success alert")
-        let portable = try await TimelineProject.load(savedManifest)
+        let portable = try await SoundDeskProject.load(savedManifest)
         try check(portable.display == collectionDisplay && !playback.status.project_modified,
                   "Collect saves the current Timeline layout and marks the project saved")
         let projectFolder = savedManifest.deletingLastPathComponent()
@@ -685,10 +685,10 @@ struct PlaybackSmoke {
         let clips = Array(saved.tracks.flatMap(\.clips).prefix(2))
         let start = clips.map(\.startFrame).min() ?? 0
         let end = clips.map(\.endFrame).max() ?? 0
-        var selection = TimelineExportSelection(clips: Set(clips.map(\.id)))
+        var selection = ExportSelection(clips: Set(clips.map(\.id)))
         try check(selection.bounds(in: saved) == .init(startFrame: start, endFrame: end),
                   "Export uses the span of the selected clips")
-        try check(TimelineExportSelection().bounds(in: saved) == .init(startFrame: 0, endFrame: saved.lastFrame),
+        try check(ExportSelection().bounds(in: saved) == .init(startFrame: 0, endFrame: saved.lastFrame),
                   "Export defaults to the arrangement when nothing is selected")
         selection.time = 11_025..<33_075
         try check(selection.bounds(in: saved) == .init(startFrame: 11_025, endFrame: 33_075),
@@ -716,7 +716,7 @@ struct PlaybackSmoke {
                                                    options: .init(sampleRateHz: 44_100,
                                                                   bounds: .init(startFrame: 100, endFrame: 100))))
             throw Failure(message: "Export accepted an empty interval")
-        } catch let error as TimelineAudioPreferences.Error {
+        } catch let error as AudioPreferences.Error {
             try check(error.message.contains("positive length") && !FileManager.default.fileExists(atPath: invalid.path),
                       "Export rejects an empty interval without publishing a file")
         }
@@ -726,7 +726,7 @@ struct PlaybackSmoke {
         revisedDisplay.horizontalZoom = 155
         revisedDisplay.arrangementExpanded = false
         _ = try await playback.document(.init(operation: .save, display: revisedDisplay))
-        let updated = try await TimelineProject.load(savedManifest)
+        let updated = try await SoundDeskProject.load(savedManifest)
         try check(updated.transport.playheadFrame == 22_050 && !playback.status.project_modified,
                   "Regular Save records the explicit playhead position")
         try check(updated.display == revisedDisplay, "Regular Save records the updated Timeline layout")
@@ -768,20 +768,20 @@ struct PlaybackSmoke {
         do {
             _ = try await playback.document(.init(operation: .collect))
             throw Failure(message: "Collect accepted a missing Undo source")
-        } catch let error as TimelineAudioPreferences.Error {
+        } catch let error as AudioPreferences.Error {
             try check(error.message.contains(missing.lastPathComponent)
                 && (try Data(contentsOf: savedManifest)) == previousManifest,
                       "Collect reports a missing Undo source and preserves the saved manifest")
         }
     }
 
-    private static func checkTimingEdits(_ manifest: URL, project: TimelineProject) async throws {
+    private static func checkTimingEdits(_ manifest: URL, project: SoundDeskProject) async throws {
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "timing edit project", in: playback) { playback.status.ready }
         let rate = UInt64(project.sampleRateHz)
         try check(playback.setLoop(true, range: rate...rate * 2), "Queue the timing fixture loop")
         try check(playback.changeTiming(.tempo(0, 60)), "Queue a tempo edit")
-        var reply: TimelinePlayback.TimingReply?
+        var reply: SoundDeskPlayback.TimingReply?
         try await wait(for: "tempo edit", in: playback) {
             reply = await playback.takeTimingEdit()
             return reply != nil
@@ -793,7 +793,7 @@ struct PlaybackSmoke {
         try check(updated.transport.loop?.startFrame == rate * 2 &&
                   updated.transport.loop?.endFrame == rate * 4, "Retime the loop with the shared clock")
 
-        let signature = TimelineProject.Signature(numerator: 7, denominator: 8)
+        let signature = SoundDeskProject.Signature(numerator: 7, denominator: 8)
         try check(playback.changeTiming(.signature(0, signature)), "Queue a signature edit")
         try await wait(for: "signature edit", in: playback) {
             reply = await playback.takeTimingEdit()
@@ -806,9 +806,9 @@ struct PlaybackSmoke {
     private static func checkArrangementEdits(_ manifest: URL, rate: UInt64) async throws {
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "arrangement baseline", in: playback) { playback.status.ready }
-        func commit(_ request: TimelineArrangementEdit) async throws -> TimelineProject {
+        func commit(_ request: TimelineArrangementEdit) async throws -> SoundDeskProject {
             try check(playback.changeTiming(.arrangement(request)), "Queue \(request.operation) arrangement edit")
-            var reply: TimelinePlayback.TimingReply?
+            var reply: SoundDeskPlayback.TimingReply?
             try await wait(for: "arrangement edit reply", in: playback) {
                 reply = await playback.takeTimingEdit()
                 return reply != nil
@@ -835,8 +835,8 @@ struct PlaybackSmoke {
         let changedTempo = try await commit(.init(operation: .edit, item: tempo, bpm: 112))
         try check(changedTempo.timing?.tempos?.last?.bpm == 112, "Edit exact BPM")
 
-        let signature = TimelineProject.Signature(numerator: 7, denominator: 8)
-        let revised = TimelineProject.Signature(numerator: 3, denominator: 4)
+        let signature = SoundDeskProject.Signature(numerator: 7, denominator: 8)
+        let revised = SoundDeskProject.Signature(numerator: 3, denominator: 4)
         _ = try await commit(.init(operation: .add, lane: .signature, id: meter.id, frame: 6 * rate, signature: signature))
         let editedMeter = try await commit(.init(operation: .edit, item: meter, signature: revised))
         try check(editedMeter.timing?.signatures?.last?.signature == revised, "Edit a signature")
@@ -849,7 +849,7 @@ struct PlaybackSmoke {
         try check(deleted.markers?.isEmpty != false && deleted.timing?.tempos?.last?.startFrame ?? 0 == 0
                   && deleted.timing?.signatures?.last?.startFrame ?? 0 == 0, "Delete changes and retain the origin")
         try check(playback.changeHistory(redo: false), "Undo arrangement deletion")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "restored arrangement changes", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
@@ -858,8 +858,8 @@ struct PlaybackSmoke {
                   && undo?.project?.timing?.signatures?.last?.id == meter.id, "Restore all arrangement IDs in one Undo")
     }
 
-    private static func checkCatalogs(_ manifest: URL, project: TimelineProject) async throws {
-        let library = TimelinePlayback.catalogs()
+    private static func checkCatalogs(_ manifest: URL, project: SoundDeskProject) async throws {
+        let library = SoundDeskPlayback.catalogs()
         guard let source = project.assets.first,
               let fx = library.effects.first?.entries.first,
               let chord = library.chords.first?.entries.first else {
@@ -912,9 +912,9 @@ struct PlaybackSmoke {
         try check(placedChord.destination == midi && placedChord.assets?.first?.midiPattern?.notes.count == 3,
                   "Drop a chord with the shared note recipe")
 
-        func install(_ request: TimelineCatalogUnitEdit) async throws -> TimelineProject {
+        func install(_ request: CatalogUnitEdit) async throws -> SoundDeskProject {
             try check(playback.changeTiming(.catalogUnits(request)), "Queue a catalog unit")
-            var reply: TimelinePlayback.TimingReply?
+            var reply: SoundDeskPlayback.TimingReply?
             try await wait(for: "catalog unit addition", in: playback) {
                 reply = await playback.takeTimingEdit()
                 return reply != nil
@@ -928,7 +928,7 @@ struct PlaybackSmoke {
         let effect = try await install(.init(kind: .effects, entries: [fx.id], track: nil))
         try check(effect.master.effects?.count == (project.master.effects?.count ?? 0) + 1, "Add an effect to Master")
         guard let eq = effect.master.effects?.last else { throw Failure(message: "Missing Master effect") }
-        func editEffect(_ edit: TimelineEffectEdit) async throws -> [TimelineProject.Effect] {
+        func editEffect(_ edit: EffectEdit) async throws -> [SoundDeskProject.Effect] {
             let revision = try await install(.init(kind: .effects, entries: [], track: nil, effect: edit))
             return revision.master.effects ?? []
         }
@@ -950,7 +950,7 @@ struct PlaybackSmoke {
         _ = try await editEffect(.init(operation: .parameter, id: eq.id, band: 0, field: "gain_db", value: .number(6)))
         let updatedCurve = await playback.effectResponse(eq.id)
         try check(updatedCurve.points.first.map { $0 > 5 } == true, "Native band gain changes the rendered response")
-        let graphDraft = TimelineEffectEdit(operation: .parameter, id: eq.id, band: 0,
+        let graphDraft = EffectEdit(operation: .parameter, id: eq.id, band: 0,
                                             parameters: ["frequency_hz": .number(800), "gain_db": .number(-12), "q": .number(1.5)])
         let graphPreview = await playback.effectResponse(eq.id, preview: graphDraft)
         try check(graphPreview.points.first.map { $0 < -11 } == true, "Preview all EQ point parameters in the shared response")
@@ -968,7 +968,7 @@ struct PlaybackSmoke {
         let meterOnly = await playback.effectPlots([eq.id], includeBody: false)?[key]
         try check(meterOnly?.output?.count == 2 && meterOnly?.spectrum == nil && meterOnly?.soloBands == nil,
                   "Keep collapsed effect meters without collecting a spectrum or band data")
-        let request = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: nil, effect: graphDraft)
+        let request = CatalogUnitEdit(kind: .effects, entries: [], track: nil, effect: graphDraft)
         playback.previewEffect(request)
         try await Task.sleep(for: .milliseconds(120))
         try check(playback.status.playing, "The temporary graph edit preserves playback")
@@ -980,7 +980,7 @@ struct PlaybackSmoke {
         try check(committedBand?["frequency_hz"]?.number == 800 && committedBand?["gain_db"]?.number == -12
                   && committedBand?["q"]?.number == 1.5, "Release commits all point parameters together")
         try check(playback.changeHistory(redo: false), "Undo the graph release")
-        var graphUndo: TimelinePlayback.TimingReply?
+        var graphUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "graph undo", in: playback) {
             graphUndo = await playback.takeHistory()
             return graphUndo != nil
@@ -990,7 +990,7 @@ struct PlaybackSmoke {
                   && originalBand?["q"]?.number != 1.5, "One Undo restores the entire graph gesture")
         let filtered = try await install(.init(kind: .effects, entries: ["daw.filter"], track: nil))
         guard let filter = filtered.master.effects?.last else { throw Failure(message: "Missing preview Filter") }
-        func filterGain(_ gain: Double) -> TimelineEffectEdit {
+        func filterGain(_ gain: Double) -> EffectEdit {
             .init(operation: .parameter, id: filter.id, parameters: ["level_db": .number(gain)])
         }
         func filterIsAudible() async -> Bool {
@@ -998,7 +998,7 @@ struct PlaybackSmoke {
             return meter?.contains { $0.value > 0.001 } == true
         }
         try await wait(for: "Filter output before a knob drag", in: playback) { await filterIsAudible() }
-        let silentDraft = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: nil, effect: filterGain(-1000))
+        let silentDraft = CatalogUnitEdit(kind: .effects, entries: [], track: nil, effect: filterGain(-1000))
         playback.previewEffect(silentDraft)
         try await wait(for: "muted Filter output during a knob drag", in: playback) {
             let meter = await playback.effectPlots([filter.id])?[filter.id.uuidString.lowercased()]?.output
@@ -1015,7 +1015,7 @@ struct PlaybackSmoke {
         try check(released.last?.unit.state["level_db"]?.number == -12, "Release commits the final knob value")
         try await wait(for: "audible released value after a queued silent preview", in: playback) { await filterIsAudible() }
         try check(playback.changeHistory(redo: false), "Undo the knob release")
-        var knobUndo: TimelinePlayback.TimingReply?
+        var knobUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "knob undo", in: playback) {
             knobUndo = await playback.takeHistory()
             return knobUndo != nil
@@ -1042,7 +1042,7 @@ struct PlaybackSmoke {
         try check(moved.suffix(2).map(\.id) == [copy.id, eq.id], "Reorder the live effect chain")
         let removed = try await editEffect(.init(operation: .remove, id: copy.id))
         try check(removed.map(\.id) == poweredOff.map(\.id), "Remove just the requested effect")
-        func editModulation(_ edit: TimelineModulationEdit) async throws -> TimelineModulation {
+        func editModulation(_ edit: ModulationEdit) async throws -> ParameterModulation {
             _ = try await editEffect(.init(operation: .modulation, id: eq.id, modulation: edit))
             guard let model = await playback.effectModulation(eq.id, on: nil) else {
                 throw Failure(message: "Missing effect modulation model")
@@ -1071,7 +1071,7 @@ struct PlaybackSmoke {
         var mappingDraft = sidechain
         mappingDraft["lower_db"] = .number(-100)
         mappingDraft["upper_db"] = .number(-90)
-        let sidechainDraft = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: nil,
+        let sidechainDraft = CatalogUnitEdit(kind: .effects, entries: [], track: nil,
             effect: .init(operation: .modulation, id: eq.id,
                           modulation: .init(operation: .sidechain, id: route.id, settings: mappingDraft)))
         try await checkSidechainResponse(route.id, source: audio, draft: sidechainDraft,
@@ -1083,9 +1083,9 @@ struct PlaybackSmoke {
             return abs(range[1] - range[0] - 2) < 0.001 &&
                 live > range[0] && live <= range[1] && reading.equalizerResponse?.points.count == 160
         }
-        func editSidechainSourceTracks(_ edit: TimelineTrackEdit) async throws -> TimelinePlayback.TrackMoveReply {
+        func editSidechainSourceTracks(_ edit: TrackEdit) async throws -> SoundDeskPlayback.TrackMoveReply {
             try check(playback.editTracks(edit), "Queue a sidechain source track edit")
-            var reply: TimelinePlayback.TrackMoveReply?
+            var reply: SoundDeskPlayback.TrackMoveReply?
             try await wait(for: "sidechain source track edit", in: playback) {
                 reply = playback.takeTrackMove()
                 return reply != nil
@@ -1184,9 +1184,9 @@ struct PlaybackSmoke {
         for (type, samples) in [("daw.compressor", 1), ("daw.expander", 33)] {
             let project = try await install(.init(kind: .effects, entries: [type], track: nil))
             guard let unit = project.master.effects?.last else { throw Failure(message: "Missing curve effect") }
-            let parameters: [String: TimelineEffectValue] =
+            let parameters: [String: EffectValue] =
                 ["threshold_db": .number(-25), "ratio": .number(8), "knee_db": .number(12)]
-            let draft = TimelineEffectEdit(operation: .parameter, id: unit.id, parameters: parameters)
+            let draft = EffectEdit(operation: .parameter, id: unit.id, parameters: parameters)
             let saved = await playback.effectResponse(unit.id)
             let plotted = await playback.effectResponse(unit.id, preview: draft)
             try check(plotted.dynamics?.knee.count == samples && plotted.points != saved.points,
@@ -1195,14 +1195,14 @@ struct PlaybackSmoke {
             let authored = unit.unit.state
             let plotDraft = authored.merging(parameters) { _, drag in drag }
             let knobDraft = authored.merging(["curve": .number(0.75)]) { _, drag in drag }
-            let immediate = TimelinePlayback.dynamicsCurve(plotDraft, expanding: expanding)
+            let immediate = SoundDeskPlayback.dynamicsCurve(plotDraft, expanding: expanding)
             try check(immediate.points == plotted.points && immediate.dynamics == plotted.dynamics,
                       "Sample the \(type) plot draft with the shared dynamics curve")
             if expanding {
                 try check(immediate.dynamics.map { $0.minimum < -72 } == true,
                           "The live Expander preview includes the full soft knee")
             }
-            try check(TimelinePlayback.dynamicsCurve(knobDraft, expanding: expanding).points != saved.points,
+            try check(SoundDeskPlayback.dynamicsCurve(knobDraft, expanding: expanding).points != saved.points,
                       "Sample a changed \(type) knob before committing")
             let afterPreview = await playback.effectResponse(unit.id)
             try check(afterPreview.points == saved.points && afterPreview.dynamics == saved.dynamics,
@@ -1252,15 +1252,15 @@ struct PlaybackSmoke {
                 let bandCurve = await playback.effectResponse(unit.id, band: first)
                 try check(bandCurve.points.count == 161 && bandCurve.points[160] < 12, "Read the selected compressor band's curve")
                 let drafts = [
-                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
+                    EffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
                                        parameters: ["threshold_db": .number(-48), "ratio": .number(8)]),
-                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
+                    EffectEdit(operation: .parameter, id: unit.id, band: 0, bandId: first,
                                        parameters: ["knee_db": .number(24)])
                 ]
                 for draft in drafts {
                     let proposed = draft.applyingParameters(to: updated)["bands"]?.array?.compactMap(\.object) ?? []
                     guard let firstBand = proposed.first else { throw Failure(message: "Missing previewed band") }
-                    let immediate = TimelinePlayback.dynamicsCurve(firstBand, expanding: false)
+                    let immediate = SoundDeskPlayback.dynamicsCurve(firstBand, expanding: false)
                     let fromEngine = await playback.effectResponse(unit.id, band: first, preview: draft)
                     try check(immediate.points != bandCurve.points && immediate.points == fromEngine.points &&
                               immediate.dynamics == fromEngine.dynamics, "Sample the band draft with the shared curve")
@@ -1277,13 +1277,13 @@ struct PlaybackSmoke {
                 guard let updated else { throw Failure(message: "Missing Multiband EQ settings") }
                 let saved = await playback.effectResponse(unit.id)
                 let drafts = [
-                    TimelineEffectEdit(operation: .parameter, id: unit.id, band: moved.count - 1, bandId: first,
+                    EffectEdit(operation: .parameter, id: unit.id, band: moved.count - 1, bandId: first,
                                        parameters: ["gain_db": .number(9), "frequency_hz": .number(1200)]),
-                    TimelineEffectEdit(operation: .parameter, id: unit.id, parameters: ["output_gain_db": .number(6)])
+                    EffectEdit(operation: .parameter, id: unit.id, parameters: ["output_gain_db": .number(6)])
                 ]
                 for draft in drafts {
                     let settings = draft.applyingParameters(to: updated)
-                    let immediate = TimelinePlayback.multibandEQResponse(settings, sampleRate: project.sampleRateHz)
+                    let immediate = SoundDeskPlayback.multibandEQResponse(settings, sampleRate: project.sampleRateHz)
                     let fromEngine = await playback.effectResponse(unit.id, preview: draft)
                     try check(immediate.points.count == 160 && immediate.points != saved.points &&
                               immediate.points == fromEngine.points && immediate.bands == fromEngine.bands,
@@ -1298,14 +1298,14 @@ struct PlaybackSmoke {
         try check(component.tracks.first { $0.id == midi }?.instrument?.layers?.first?.oscillators?.count == 2,
                   "Add an oscillator using the shared component registration")
         try check(playback.changeHistory(redo: false), "Undo the component addition")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "catalog undo", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
         }
         try check(undo?.project?.tracks.first { $0.id == midi }?.instrument?.layers?.first?.oscillators?.count == 1,
                   "Undo the addition without removing earlier catalog edits")
-        func editInstrument(_ edit: TimelineInstrumentEdit) async throws -> TimelineProject.Instrument {
+        func editInstrument(_ edit: InstrumentEdit) async throws -> SoundDeskProject.Instrument {
             let updated = try await install(.init(kind: .components, entries: [], track: midi, instrument: edit))
             guard let instrument = updated.tracks.first(where: { $0.id == midi })?.instrument else {
                 throw Failure(message: "Missing native instrument")
@@ -1329,8 +1329,8 @@ struct PlaybackSmoke {
         let withMacro = try await install(.init(kind: .components, entries: ["daw.macro"], track: midi, owner: output))
         try check(withMacro.tracks.first { $0.id == midi }?.instrument?.output?.state["macro_module"]?.object?["present"]?.flag == true,
                   "Install a Macro on Output")
-        let oscillator = TimelineInstrumentEdit.Component(kind: "oscillators")
-        let macro = TimelineInstrumentEdit.Component(kind: "macros")
+        let oscillator = InstrumentEdit.Component(kind: "oscillators")
+        let macro = InstrumentEdit.Component(kind: "macros")
         guard let envelopeLane = addedLayer.envelopeLane?.id,
               let firstOscillator = originalLayer.oscillators?.first?.id else {
             throw Failure(message: "Missing oscillator or envelope lane")
@@ -1460,7 +1460,7 @@ struct PlaybackSmoke {
         guard let neighbor = seeded.tracks.first(where: { $0.id == midi })?.instrument?.layers?.first?.effects?.first else {
             throw Failure(message: "Missing destination effect")
         }
-        let insert = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: midi, owner: layer.id, before: neighbor.id,
+        let insert = CatalogUnitEdit(kind: .effects, entries: [], track: midi, owner: layer.id, before: neighbor.id,
                                              transfer: .init(track: audio, owner: nil, ids: Array(selectedIDs.reversed()), duplicate: false))
         var invalidTransfer = insert
         invalidTransfer.before = UUID()
@@ -1469,7 +1469,7 @@ struct PlaybackSmoke {
         invalidGroup.transfer = .init(track: audio, owner: nil, ids: [selectedIDs[0], UUID()], duplicate: false)
         try check(!playback.canTransferEffect(invalidGroup), "Reject the whole group when one effect is unavailable")
         try check(playback.changeTiming(.catalogUnits(invalidGroup)), "Submit an invalid group to check atomic rejection")
-        var invalidReply: TimelinePlayback.TimingReply?
+        var invalidReply: SoundDeskPlayback.TimingReply?
         try await wait(for: "invalid group transfer", in: playback) {
             invalidReply = await playback.takeTimingEdit()
             return invalidReply != nil
@@ -1480,7 +1480,7 @@ struct PlaybackSmoke {
         try check(beforeDrop.tracks.first(where: { $0.id == audio })?.effects?.map(\.id) == sourceEffects.map(\.id),
                   "Invalid transfer and hover leave the source chain untouched")
         let layerDrop = try await install(insert)
-        func layerEffects(_ project: TimelineProject) -> [TimelineProject.Effect] {
+        func layerEffects(_ project: SoundDeskProject) -> [SoundDeskProject.Effect] {
             project.tracks.first(where: { $0.id == midi })?.instrument?.layers?.first?.effects ?? []
         }
         try check(layerEffects(layerDrop).map(\.id) == selectedIDs + [neighbor.id]
@@ -1490,7 +1490,7 @@ struct PlaybackSmoke {
                                                transfer: .init(track: midi, owner: layer.id, ids: selectedIDs, duplicate: false)))
         let reorderedIDs = [neighbor.id] + selectedIDs
         try check(layerEffects(localMove).map(\.id) == reorderedIDs, "Reorder the group in a single layer")
-        let copyToTrack = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: midi,
+        let copyToTrack = CatalogUnitEdit(kind: .effects, entries: [], track: midi,
                                                  transfer: .init(track: midi, owner: layer.id, ids: selectedIDs, duplicate: true))
         try check(playback.canTransferEffect(copyToTrack), "Preview copying from the layer to the track")
         let copiedToTrack = try await install(copyToTrack)
@@ -1499,7 +1499,7 @@ struct PlaybackSmoke {
                   && Set(copied.map(\.id)).isDisjoint(with: selectedIDs)
                   && layerEffects(copiedToTrack).map(\.id) == reorderedIDs,
                   "Copy every effect in chain order with its settings and a fresh identity")
-        let moveToTrack = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: audio,
+        let moveToTrack = CatalogUnitEdit(kind: .effects, entries: [], track: audio,
                                                  transfer: .init(track: midi, owner: layer.id, ids: selectedIDs, duplicate: false))
         try check(playback.canTransferEffect(moveToTrack), "Preview a drop onto another track's chain")
         let trackDrop = try await install(moveToTrack)
@@ -1507,7 +1507,7 @@ struct PlaybackSmoke {
                   && trackDrop.tracks.first(where: { $0.id == audio })?.effects?.map(\.id) == [remainingID] + selectedIDs,
                   "Append the whole group at the end of the destination track")
         try check(playback.changeHistory(redo: false), "Undo the cross-chain move")
-        var transferUndo: TimelinePlayback.TimingReply?
+        var transferUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "effect transfer undo", in: playback) {
             transferUndo = await playback.takeHistory()
             return transferUndo != nil
@@ -1516,7 +1516,7 @@ struct PlaybackSmoke {
         try check(layerEffects(restoredTransfer).map(\.id) == reorderedIDs
                   && restoredTransfer.tracks.first(where: { $0.id == audio })?.effects?.map(\.id) == [remainingID],
                   "One Undo restores both effect chains")
-        let copyToLayer = TimelineCatalogUnitEdit(kind: .effects, entries: [], track: midi, owner: copy.id,
+        let copyToLayer = CatalogUnitEdit(kind: .effects, entries: [], track: midi, owner: copy.id,
                                                  transfer: .init(track: midi, owner: layer.id, ids: selectedIDs, duplicate: true))
         try check(playback.canTransferEffect(copyToLayer), "Preview a drop onto a different layer tab")
         let layerCopy = try await install(copyToLayer)
@@ -1530,9 +1530,9 @@ struct PlaybackSmoke {
         try check(playback.status.playing, "Live effect transfers preserve playback")
     }
 
-    private static func checkSidechainResponse(_ route: UUID, source: UUID, draft: TimelineCatalogUnitEdit, rate: UInt64, in playback: TimelinePlayback) async throws {
-        let curve = TimelinePlayback.sidechainCurve(lower: -36, upper: -6, amplitude: false, invert: true)
-        let amplitude = TimelinePlayback.sidechainCurve(lower: -36, upper: -6, amplitude: true, invert: true)
+    private static func checkSidechainResponse(_ route: UUID, source: UUID, draft: CatalogUnitEdit, rate: UInt64, in playback: SoundDeskPlayback) async throws {
+        let curve = SoundDeskPlayback.sidechainCurve(lower: -36, upper: -6, amplitude: false, invert: true)
+        let amplitude = SoundDeskPlayback.sidechainCurve(lower: -36, upper: -6, amplitude: true, invert: true)
         try check(curve.count == 161 && amplitude.count == 161 && abs(curve[80] - 0.5) < 0.001 &&
                   amplitude[80] > curve[80] && abs(curve[0] - 1) < 0.001 && abs(curve[160]) < 0.001,
                   "Draw both inverted response curves with the shared sidechain mapping")
@@ -1567,7 +1567,7 @@ struct PlaybackSmoke {
     }
 
     private static func checkLiveSpectra(_ equalizer: UUID, _ compressor: UUID, rate: UInt64,
-                                         in playback: TimelinePlayback) async throws {
+                                         in playback: SoundDeskPlayback) async throws {
         try check(playback.pause(), "Pause before seeking for the spectrum check")
         try await wait(for: "paused spectrum fixture", in: playback) { !playback.status.playing }
         try check(playback.setLoop(true, range: 0...rate) && playback.seek(0), "Loop the demo for live spectra")
@@ -1627,7 +1627,7 @@ struct PlaybackSmoke {
         guard let track else { throw Failure(message: "Missing MIDI track") }
         try check(playback.changeTiming(.catalogUnits(.init(kind: .effects, entries: ["daw.multiband-eq"], track: track))),
                   "Add a spectrum meter after the retuned instrument")
-        var timing: TimelinePlayback.TimingReply?
+        var timing: SoundDeskPlayback.TimingReply?
         try await wait(for: "spectrum meter for retuning", in: playback) {
             timing = await playback.takeTimingEdit()
             return timing != nil
@@ -1677,7 +1677,7 @@ struct PlaybackSmoke {
             }
         }
         try await hear(440, stage: "original note")
-        let draft = TimelineMIDIPitchPreview(gesture: UUID(), project: projectID, track: track,
+        let draft = MIDIPitchPreview(gesture: UUID(), project: projectID, track: track,
                                             notes: [.init(clip: clip.id, note: id, pitch: 81)])
         playback.previewNotePitch(draft)
         try await hear(880, stage: "active drag")
@@ -1693,7 +1693,7 @@ struct PlaybackSmoke {
         try check(moved.assets?.first?.midiPattern?.notes.first?.pitch == 81, "Release commits the audible pitch")
         try await hear(880, stage: "committed note")
         try check(playback.changeHistory(redo: false), "Undo the committed MIDI pitch")
-        var undone: TimelineProject?
+        var undone: SoundDeskProject?
         try await wait(for: "pitch undo", in: playback) {
             undone = await playback.takeHistory()?.project
             return undone != nil
@@ -1705,7 +1705,7 @@ struct PlaybackSmoke {
         try check(playback.pause(), "Pause the retuning fixture")
     }
 
-    private static func checkClipCommands(_ manifest: URL, project: TimelineProject) async throws {
+    private static func checkClipCommands(_ manifest: URL, project: SoundDeskProject) async throws {
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
         try await wait(for: "clip commands project", in: playback) { playback.status.ready }
         let track = project.tracks[0]
@@ -1774,7 +1774,7 @@ struct PlaybackSmoke {
         try check(deleted.tracks?.first?.clips.isEmpty == true && deleted.incoming?.isEmpty == true,
                   "Delete removes the clip and clears its selection")
         try check(playback.changeHistory(redo: false), "Queue Undo for clip deletion")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "undo clip deletion", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
@@ -1809,7 +1809,7 @@ struct PlaybackSmoke {
             .flatMap(\.clips).allSatisfy { $0.muted == true } == true,
                   "Track Bounce disables the source clips")
         try check(playback.changeHistory(redo: false), "Undo Track Bounce")
-        var bounceUndo: TimelinePlayback.TimingReply?
+        var bounceUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "track bounce undo", in: playback) {
             bounceUndo = await playback.takeHistory()
             return bounceUndo != nil
@@ -1827,13 +1827,13 @@ struct PlaybackSmoke {
                   "Import creates a track and clip for external audio")
         try check(playback.editTracks(.init(operation: .add, kind: "midi")),
                   "Queue a MIDI track for Add pattern")
-        var trackReply: TimelinePlayback.TrackMoveReply?
+        var trackReply: SoundDeskPlayback.TrackMoveReply?
         try await wait(for: "MIDI track", in: playback) {
             trackReply = playback.takeTrackMove()
             return trackReply != nil
         }
         guard let midi = trackReply?.selection?.first?.track else { throw Failure(message: "Missing MIDI track") }
-        let scale = TimelineProject.Track.MIDIInput(root: 6, scale: "dorian", snap: true)
+        let scale = SoundDeskProject.Track.MIDIInput(root: 6, scale: "dorian", snap: true)
         try check(playback.editTracks(.init(operation: .midiScale, trackId: midi, midiInput: scale)),
                   "Set native piano roll root, scale, and snapping")
         try await wait(for: "MIDI scale", in: playback) {
@@ -1855,18 +1855,18 @@ struct PlaybackSmoke {
         try check(changedMIDI?.id != originalMIDI && changedMIDI?.midiPattern?.notes.first?.id == noteID
             && changedMIDI?.midiPattern?.notes.first?.velocity == 80, "Piano roll adds a note to a new MIDI source")
         guard let drawnAsset = changedMIDI?.id else { throw Failure(message: "Missing edited MIDI source") }
-        let draft = TimelineProject.Asset.MIDI.Note(id: UUID(), startTick: 180, lengthTicks: 60, pitch: 64, velocity: 90)
+        let draft = SoundDeskProject.Asset.MIDI.Note(id: UUID(), startTick: 180, lengthTicks: 60, pitch: 64, velocity: 90)
         let preview = playback.previewMIDIDraw(asset: drawnAsset, note: draft)
         try check(preview?.map(\.startTick) == [120, 180, 240]
             && preview?.map(\.lengthTicks) == [60, 60, 120]
             && preview?.first?.id == noteID && preview?.contains(draft) == true,
             "A draw inside a note previews both surviving fragments")
-        let tap = TimelineProject.Asset.MIDI.Note(id: draft.id, startTick: 480, lengthTicks: 120, pitch: 64, velocity: 90)
+        let tap = SoundDeskProject.Asset.MIDI.Note(id: draft.id, startTick: 480, lengthTicks: 120, pitch: 64, velocity: 90)
         let restoredPreview = playback.previewMIDIDraw(asset: drawnAsset, note: tap)
         try check(restoredPreview?.map(\.startTick) == [120, 480] && restoredPreview?.first?.lengthTicks == 240,
                   "Moving the draft away restores the original note before commit")
         let midiSplitFrame = UInt64(project.clock.referenceFrame(tick: 240))
-        for mode in TimelineMIDIPreferences.NoteSplit.allCases {
+        for mode in MIDIPreferences.NoteSplit.allCases {
             let splitMIDI = try await execute(.init(action: .split, clips: [midiClip], primary: midiClip, track: midi,
                                                     frame: midiSplitFrame, midiNoteSplit: mode))
             guard let rightID = splitMIDI.incoming?.last, rightID != midiClip,
@@ -1891,7 +1891,7 @@ struct PlaybackSmoke {
         try check(editedPatterns.count == 2 && editedPatterns.allSatisfy { $0.notes.first?.pitch == 67 },
                   "One piano roll edit updates notes on both clips, even when they share a source and note ID")
         try check(playback.changeHistory(redo: false), "Undo grouped note edits")
-        var noteUndo: TimelinePlayback.TimingReply?
+        var noteUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "grouped note edit undo", in: playback) {
             noteUndo = await playback.takeHistory()
             return noteUndo != nil
@@ -1925,7 +1925,7 @@ struct PlaybackSmoke {
                   "Piano roll deletes notes across both selected clips")
         let neighbors = emptied.tracks?.first(where: { $0.id == midi })?.clips ?? []
         let gapFrame = (neighbors.map(\.endFrame).max() ?? 0) + UInt64(project.sampleRateHz)
-        let gapNote = TimelineProject.Asset.MIDI.Note(id: UUID(), startTick: 0, lengthTicks: 240, pitch: 64, velocity: 100)
+        let gapNote = SoundDeskProject.Asset.MIDI.Note(id: UUID(), startTick: 0, lengthTicks: 240, pitch: 64, velocity: 100)
         let gap = TimelineClipPlacement(tracks: [], clips: [], midiGap: .init(track: midi, frame: gapFrame, note: gapNote))
         try check(playback.place(gap), "Draw a note in a gap on the MIDI track")
         var gapReply: TimelineClipPlacement.Reply?
@@ -2070,7 +2070,7 @@ struct PlaybackSmoke {
         try check(stroke.assets?.first?.beatPattern?.pattern.steps.map(\.velocity) == [127, 53, 1],
                   "A beat velocity stroke adds and updates several hits in one edit")
         try check(playback.changeHistory(redo: false), "Undo the velocity stroke")
-        var strokeUndo: TimelinePlayback.TimingReply?
+        var strokeUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "beat velocity stroke undo", in: playback) {
             strokeUndo = await playback.takeHistory()
             return strokeUndo != nil
@@ -2104,18 +2104,18 @@ struct PlaybackSmoke {
         let transposed = try await edit(.init(operation: .audioTranspose, clip: source.id, transpose: 2))
         try check(transposed.tracks?.first?.clips.first?.transpose == 2,
                   "Clip options prepare transposed audio before committing")
-        let channels = TimelineProject.Clip.Channels(left: false, right: true, inverted: true, swapped: true)
+        let channels = SoundDeskProject.Clip.Channels(left: false, right: true, inverted: true, swapped: true)
         let routed = try await edit(.init(operation: .audioChannels, clip: source.id, channels: channels))
         try check(routed.tracks?.first?.clips.first?.channels == channels,
                   "Clip options save the channel mask, swap, and polarity")
-        let fade = TimelineProject.Clip.Fade(lengthFrames: 240, midpoint: 0.65, midpointPosition: 0.4)
+        let fade = SoundDeskProject.Clip.Fade(lengthFrames: 240, midpoint: 0.65, midpointPosition: 0.4)
         let shaped = try await edit(.init(operation: .audioFade, clip: source.id, left: true, fade: fade))
         try check(shaped.tracks?.first?.clips.first?.fades?.fadeIn.lengthFrames == 240
             && shaped.tracks?.first?.clips.first?.fades?.fadeIn.midpoint == 0.65
             && shaped.tracks?.first?.clips.first?.fades?.fadeIn.midpointPosition == 0.4,
                   "Clip options save the fade duration, shape, and position")
         try check(playback.changeHistory(redo: false), "Undo the fade settings edit")
-        var fadeUndo: TimelinePlayback.TimingReply?
+        var fadeUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "clip options undo", in: playback) {
             fadeUndo = await playback.takeHistory()
             return fadeUndo != nil
@@ -2133,7 +2133,7 @@ struct PlaybackSmoke {
             return edge?.lengthFrames == 120 && edge?.midpoint == 0.55
         }, "One fade settings action updates both selected audio clips")
         try check(playback.changeHistory(redo: false), "Undo the grouped fade edit")
-        var groupUndo: TimelinePlayback.TimingReply?
+        var groupUndo: SoundDeskPlayback.TimingReply?
         try await wait(for: "group fade undo", in: playback) {
             groupUndo = await playback.takeHistory()
             return groupUndo != nil
@@ -2177,7 +2177,7 @@ struct PlaybackSmoke {
                   "Clipboard paste at the playhead uses the captured source slice")
     }
 
-    private static func checkBeatSubtrackCommands(_ track: UUID, in playback: TimelinePlayback) async throws {
+    private static func checkBeatSubtrackCommands(_ track: UUID, in playback: SoundDeskPlayback) async throws {
         let project = try await playback.loadDocument()
         guard let original = project.tracks.first(where: { $0.id == track }),
               let rows = original.beat?.subtracks, rows.count == 2 else {
@@ -2185,9 +2185,9 @@ struct PlaybackSmoke {
         }
         let ids = rows.map(\.id)
 
-        func perform(_ edit: TimelineTrackEdit) async throws -> TimelinePlayback.TrackMoveReply {
+        func perform(_ edit: TrackEdit) async throws -> SoundDeskPlayback.TrackMoveReply {
             try check(playback.editTracks(edit), "Queue the Beat Editor subtrack command")
-            var result: TimelinePlayback.TrackMoveReply?
+            var result: SoundDeskPlayback.TrackMoveReply?
             try await wait(for: edit.operation.rawValue, in: playback) {
                 result = playback.takeTrackMove()
                 return result != nil
@@ -2196,9 +2196,9 @@ struct PlaybackSmoke {
             return result
         }
 
-        func undo() async throws -> TimelineProject.Track? {
+        func undo() async throws -> SoundDeskProject.Track? {
             try check(playback.changeHistory(redo: false), "Undo one Beat Editor command")
-            var result: TimelinePlayback.TimingReply?
+            var result: SoundDeskPlayback.TimingReply?
             try await wait(for: "Beat Editor command undo", in: playback) {
                 result = await playback.takeHistory()
                 return result != nil
@@ -2247,7 +2247,7 @@ struct PlaybackSmoke {
         try check(restoredDelete?.beat?.subtracks.map(\.id) == ids && restoredDelete?.clips == original.clips,
                   "One Undo restores both subtracks and their pattern bindings")
 
-        let row = TimelineProject.Row.ID(track: track, subtrack: ids[0])
+        let row = SoundDeskProject.Row.ID(track: track, subtrack: ids[0])
         try check(playback.mix(row, TimelineAudioGain, -6), "Queue Beat subtrack gain")
         try await wait(for: "Beat subtrack gain snapshot", in: playback) {
             guard let project = try? await playback.loadDocument() else { return false }
@@ -2257,7 +2257,7 @@ struct PlaybackSmoke {
                 && updated.last?.instrument?.main?.gainDb == rows.last?.instrument?.main?.gainDb
         }
         guard let output = rows[0].instrument?.output?.id else { throw Failure(message: "Missing Beat subtrack output") }
-        let pan = TimelineCatalogUnitEdit(kind: .components, entries: [], track: ids[0],
+        let pan = CatalogUnitEdit(kind: .components, entries: [], track: ids[0],
                                           instrument: .init(operation: .parameter, owner: output,
                                                             path: ["pan"], value: .number(-0.5)))
         playback.previewEffect(pan)
@@ -2265,7 +2265,7 @@ struct PlaybackSmoke {
         try check(preview.tracks.first { $0.id == track }?.beat?.subtracks.first?.instrument?.main?.pan
             == rows[0].instrument?.main?.pan, "Pan preview leaves the Beat subtrack settings unchanged")
         try check(playback.changeTiming(.catalogUnits(pan)), "Commit the Beat subtrack Pan preview")
-        var panReply: TimelinePlayback.TimingReply?
+        var panReply: SoundDeskPlayback.TimingReply?
         try await wait(for: "Beat subtrack pan commit", in: playback) {
             panReply = await playback.takeTimingEdit()
             return panReply != nil
@@ -2317,9 +2317,9 @@ struct PlaybackSmoke {
             return result
         }
 
-        func undo() async throws -> TimelineProject? {
+        func undo() async throws -> SoundDeskProject? {
             try check(playback.changeHistory(redo: false), "Queue clipboard Undo")
-            var result: TimelinePlayback.TimingReply?
+            var result: SoundDeskPlayback.TimingReply?
             try await wait(for: "clipboard Undo", in: playback) {
                 result = await playback.takeHistory()
                 return result != nil
@@ -2379,12 +2379,12 @@ struct PlaybackSmoke {
     }
 
     private static func checkAudioDefaults(_ manifest: URL) async throws {
-        let catalog = try await TimelineAudioPreferences.Catalog.load()
+        let catalog = try await AudioPreferences.Catalog.load()
         try check(catalog.sampleRates.contains(44_100) && catalog.bufferSizes.contains(256),
                   "Publish the shared sample rates and buffer sizes")
-        let quality = TimelineAudioPreferences.Quality(sampleRateHz: 44_100, bufferSizeFrames: 256)
-        let data = try await TimelinePlayback.demoManifest(manifest, quality: quality)
-        let demo = try await TimelineProject.load(manifest, manifest: data)
+        let quality = AudioPreferences.Quality(sampleRateHz: 44_100, bufferSizeFrames: 256)
+        let data = try await SoundDeskPlayback.demoManifest(manifest, quality: quality)
+        let demo = try await SoundDeskProject.load(manifest, manifest: data)
         let serialized = try JSONSerialization.jsonObject(with: data) as? [String: Any]
         try check(demo.sampleRateHz == 44_100 && demo.lastFrame == 529_200,
                   "Apply the default sample rate without changing the arrangement duration")
@@ -2399,7 +2399,7 @@ struct PlaybackSmoke {
                   "The playback worker prepares audio at the same rate as the demo timeline")
         try check(playback.changeTiming(.catalogUnits(.init(kind: .effects, entries: ["daw.chorus"], track: nil))),
                   "Add a history-dependent effect to the seek cache fixture")
-        var timing: TimelinePlayback.TimingReply?
+        var timing: SoundDeskPlayback.TimingReply?
         try await wait(for: "the seek-cache chorus fixture", in: playback) {
             timing = await playback.takeTimingEdit()
             return timing != nil
@@ -2440,7 +2440,7 @@ struct PlaybackSmoke {
         try check(playback.pause(), "Pause the playback settings check")
         try await wait(for: "pause after changing playback settings", in: playback) { !playback.status.playing }
         try check(playback.changeHistory(redo: false), "Undo the only project edit in the seek-cache fixture")
-        var undone: TimelinePlayback.TimingReply?
+        var undone: SoundDeskPlayback.TimingReply?
         try await wait(for: "undo after changing playback settings", in: playback) {
             undone = await playback.takeHistory()
             return undone != nil
@@ -2456,7 +2456,7 @@ struct PlaybackSmoke {
         let source = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
         defer { try? FileManager.default.removeItem(at: source) }
         try writeMonoSource(source)
-        let prepared = await TimelinePlayback.probeAudioFile(source, sampleRate: project.sampleRateHz)
+        let prepared = await SoundDeskPlayback.probeAudioFile(source, sampleRate: project.sampleRateHz)
         guard let prepared, let frames = prepared.frames, prepared.waveform?.frameCount == frames else {
             throw Failure(message: "Missing native file waveform preview")
         }
@@ -2467,7 +2467,7 @@ struct PlaybackSmoke {
         let asset = UUID()
         let newTrack = UUID()
         var fragmentIDs: [UUID: UUID] = [:]
-        func preview(at frame: UInt64) throws -> TimelineProject.Track {
+        func preview(at frame: UInt64) throws -> SoundDeskProject.Track {
             let file = TimelineClipPlacement.FilePreview(track: track.id, newTrack: newTrack, clip: ghost,
                 asset: asset, frame: frame, frames: frames, name: source.lastPathComponent, path: source.path, prepared: true)
             guard var lane = playback.preview(.init(tracks: [], clips: [], file: file))?.tracks?.first else {
@@ -2496,7 +2496,7 @@ struct PlaybackSmoke {
                   && clips.last?.sourceOffsetFrame == start - original.startFrame + frames,
                   "Drop overwrites only the selected range and selects the incoming clip")
         try check(playback.changeHistory(redo: false), "Undo file drop")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "file drop undo", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
@@ -2504,8 +2504,8 @@ struct PlaybackSmoke {
         try check(undo?.project?.tracks.first?.clips == track.clips, "Undo restores the original clip")
     }
 
-    private static func checkPlacement(_ project: TimelineProject, waveforms: [UUID: TimelineProject.Waveform],
-                                       in playback: TimelinePlayback) async throws {
+    private static func checkPlacement(_ project: SoundDeskProject, waveforms: [UUID: SoundDeskProject.Waveform],
+                                       in playback: SoundDeskPlayback) async throws {
         try await checkEditorTitleDrag(in: playback)
         let track = project.tracks[0]
         let clip = track.clips[0]
@@ -2558,7 +2558,7 @@ struct PlaybackSmoke {
         try await checkEdgeEdits(project, primary: newID, track: destination, in: playback)
     }
 
-    private static func checkEditorTitleDrag(in playback: TimelinePlayback) async throws {
+    private static func checkEditorTitleDrag(in playback: SoundDeskPlayback) async throws {
         let project = try await playback.loadDocument()
         let tracks = Array(project.tracks.prefix(2))
         let sources = tracks.map { TimelineClipPlacement.MoveSource(clip: $0.clips[0], track: $0.id, neighbors: $0.clips) }
@@ -2588,7 +2588,7 @@ struct PlaybackSmoke {
         }
         try check(reply?.tracks?.map(\.clips) == moved.map(\.clips), "Group move matches the preview")
         try check(playback.changeHistory(redo: false), "Queue Undo for the Audio Editor group move")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "Audio Editor group move undo", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
@@ -2597,7 +2597,7 @@ struct PlaybackSmoke {
                   "One Undo restores all clips moved by the title drag")
     }
 
-    private static func checkMIDIPatternTitleDrag(trackID: UUID, in playback: TimelinePlayback) async throws {
+    private static func checkMIDIPatternTitleDrag(trackID: UUID, in playback: SoundDeskPlayback) async throws {
         let project = try await playback.loadDocument()
         guard let track = project.tracks.first(where: { $0.id == trackID }), track.clips.count == 2 else {
             throw Failure(message: "Missing the MIDI header drag fixture")
@@ -2650,7 +2650,7 @@ struct PlaybackSmoke {
         try check(reply?.error == nil && reply?.tracks?.first(where: { $0.id == track.id })?.clips == moved,
                   "The committed MIDI header move matches the preview")
         try check(playback.changeHistory(redo: false), "Undo the MIDI header move")
-        var undo: TimelinePlayback.TimingReply?
+        var undo: SoundDeskPlayback.TimingReply?
         try await wait(for: "MIDI header move undo", in: playback) {
             undo = await playback.takeHistory()
             return undo != nil
@@ -2716,7 +2716,7 @@ struct PlaybackSmoke {
         }
     }
 
-    private static func checkOpenedProjectWaveforms(_ manifest: URL, project: TimelineProject, original: Data) async throws {
+    private static func checkOpenedProjectWaveforms(_ manifest: URL, project: SoundDeskProject, original: Data) async throws {
         let files = FileManager.default
         let folder = try files.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                    appropriateFor: files.temporaryDirectory, create: true)
@@ -2787,7 +2787,7 @@ struct PlaybackSmoke {
         let original = try await playback.loadDocument()
         guard let clip = original.tracks.first?.clips.first else { throw Failure(message: "Missing sample source clip") }
         try check(playback.editTracks(.init(operation: .add, kind: "midi")), "Queue the Sampler track")
-        var trackReply: TimelinePlayback.TrackMoveReply?
+        var trackReply: SoundDeskPlayback.TrackMoveReply?
         try await wait(for: "Sampler track", in: playback) {
             trackReply = playback.takeTrackMove()
             return trackReply != nil
@@ -2795,7 +2795,7 @@ struct PlaybackSmoke {
         guard let track = trackReply?.selection?.first?.track else { throw Failure(message: "Missing Sampler track") }
         try check(playback.changeTiming(.catalogUnits(.init(kind: .components, entries: ["daw.sampler"], track: track))),
                   "Install Sampler")
-        var unitReply: TimelinePlayback.TimingReply?
+        var unitReply: SoundDeskPlayback.TimingReply?
         try await wait(for: "Sampler installation", in: playback) {
             unitReply = await playback.takeTimingEdit()
             return unitReply != nil
@@ -2833,7 +2833,7 @@ struct PlaybackSmoke {
 
     private static func checkCrossfadeShading() throws {
         for left in [false, true] {
-            let fade = TimelineProject.Clip.Fade(lengthFrames: 100, midpoint: 0.7, midpointPosition: 0.35, crossfade: true)
+            let fade = SoundDeskProject.Clip.Fade(lengthFrames: 100, midpoint: 0.7, midpointPosition: 0.35, crossfade: true)
             let geometry = TimelineFadeGeometry(fade: fade, left: left, edge: 100, titleHeight: 20,
                                                 bodyHeight: 50, pointsPerFrame: 1)
             let masks = geometry.attenuationMasks(primary: geometry.curvePoints(),
@@ -2855,8 +2855,8 @@ struct PlaybackSmoke {
         }
     }
 
-    private static func checkEdgeEdits(_ project: TimelineProject, primary: UUID, track: UUID,
-                                       in playback: TimelinePlayback) async throws {
+    private static func checkEdgeEdits(_ project: SoundDeskProject, primary: UUID, track: UUID,
+                                       in playback: SoundDeskPlayback) async throws {
         let rate = UInt64(project.sampleRateHz)
         let original = project.tracks[0].clips[0].lengthFrames
         func edge(_ kind: TimelineClipPlacement.Edge.Kind, left: Bool, delta: Int64,
@@ -2865,7 +2865,7 @@ struct PlaybackSmoke {
                                   edge: .init(kind: kind, primary: primary, clips: [primary],
                                               left: left, delta: delta, levelDelta: level))
         }
-        func apply(_ request: TimelineClipPlacement, _ name: String) async throws -> [TimelineProject.Clip] {
+        func apply(_ request: TimelineClipPlacement, _ name: String) async throws -> [SoundDeskProject.Clip] {
             let preview = playback.preview(request)?.tracks?.first(where: { $0.id == track })?.clips
             try check(preview != nil && playback.place(request), "Queue \(name)")
             var reply: TimelineClipPlacement.Reply?
@@ -2925,7 +2925,7 @@ struct PlaybackSmoke {
     private static func checkCrashRecovery() async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "SoundDesk recovery smoke \(UUID())")
-        var fixtures: [(TimelineRecording.RecoveryAction, URL, Process)] = []
+        var fixtures: [(AudioRecording.RecoveryAction, URL, Process)] = []
         defer {
             for (_, _, child) in fixtures where child.isRunning {
                 kill(child.processIdentifier, SIGKILL)
@@ -2933,7 +2933,7 @@ struct PlaybackSmoke {
             }
             try? files.removeItem(at: root)
         }
-        for action in [TimelineRecording.RecoveryAction.recover, .openSaved, .discard] {
+        for action in [AudioRecording.RecoveryAction.recover, .openSaved, .discard] {
             let folder = root.appending(path: action.rawValue)
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
             let child = Process()
@@ -2975,7 +2975,7 @@ struct PlaybackSmoke {
                 try files.moveItem(at: unavailable, to: manualManifest)
             }
             try check(playback.resolveRecovery(entry.id, action: action), "Queue the selected recovery action")
-            var reply: TimelineRecording.RecoveryReply?
+            var reply: AudioRecording.RecoveryReply?
             try await wait(for: "the recovery reply", in: playback) {
                 reply = playback.takeRecoveryReply()
                 return reply != nil
@@ -3011,12 +3011,12 @@ struct PlaybackSmoke {
         return files?.compactMap { item in
             guard let url = item as? URL, url.lastPathComponent == "recovery.json",
                   let data = try? Data(contentsOf: url),
-                  (try? JSONDecoder().decode(TimelineRecording.Recovery.self, from: data)) != nil else { return nil }
+                  (try? JSONDecoder().decode(AudioRecording.Recovery.self, from: data)) != nil else { return nil }
             return url
         } ?? []
     }
 
-    private static func wait(for operation: String, in playback: TimelinePlayback, allowReadyWarnings: Bool = false,
+    private static func wait(for operation: String, in playback: SoundDeskPlayback, allowReadyWarnings: Bool = false,
                              until done: () async -> Bool) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now + .seconds(8)

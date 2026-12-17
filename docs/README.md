@@ -1,5 +1,7 @@
 # SoundDesk user guide
 
+[Edit, play and export a project on iPad](projects/ipad.md).
+
 Use these guides to arrange audio, build MIDI instruments, and export a mix. For builds, packaging, and platform setup, see the [development guides](development/README.md).
 
 ## Menus and shortcuts

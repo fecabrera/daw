@@ -1,0 +1,85 @@
+"""Run a disposable iPad simulator with a self-contained copy of the demo."""
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import time
+import wave
+
+ROOT = Path(__file__).resolve().parents[2]
+os.environ.setdefault("DEVELOPER_DIR", "/Applications/Xcode.app/Contents/Developer")
+
+
+def sim(*args):
+    return subprocess.check_output(["xcrun", "simctl", *args], text=True, timeout=180).strip()
+
+
+def main():
+    output = Path(os.environ["DAW_WORKFLOW_SCREENSHOTS"]).resolve()
+    if output.is_relative_to(ROOT):
+        raise ValueError("Choose a screenshot directory outside the checkout")
+    output.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["cargo", "build", "--locked", "-p", "daw-cli"], cwd=ROOT, check=True)
+    derived = ROOT / "target/xcode-sim"
+    subprocess.run(["xcodebuild", "-quiet", "-project", "SoundDesk.xcodeproj",
+                    "-scheme", "SoundDesk iPadOS", "-destination", "generic/platform=iOS Simulator",
+                    "-derivedDataPath", derived, "build"], cwd=ROOT, check=True)
+    bundle = "org.sounddesk.ipad"
+    device = sim("create", "SoundDesk evidence", "iPad (A16)")
+
+    def capture(name):
+        sim("io", device, "screenshot", output / name)
+        print("SCREENSHOT", name, flush=True)
+
+    try:
+        sim("boot", device)
+        sim("bootstatus", device, "-b")
+        sim("install", device, derived / "Build/Products/Debug-iphonesimulator/SoundDesk.app")
+        home = Path(sim("get_app_container", device, bundle, "data"))
+        demo = home / "Documents/WorkflowDemo"
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            shutil.copytree(ROOT / "examples/demo", root / "demo")
+            shutil.copytree(ROOT / "examples/audio", root / "audio")
+            cli = [ROOT / "target/debug/daw-cli", "--project", root / "demo"]
+            subprocess.run([*cli, "project.source.collect"], check=True)
+            reference = root / "desktop.wav"
+            subprocess.run([*cli, "project.export.mix", "--output", reference], check=True)
+            expected = hashlib.sha256(reference.read_bytes()).digest()
+            shutil.copytree(root / "demo", demo)
+        sim("launch", device, bundle, "--workflow-demo")
+        docs = home / "Documents"
+        for name in ("timeline", "mixer", "instrument", "export"):
+            for _ in range(120):
+                if (docs / "failure").exists():
+                    capture("failure.png")
+                    raise RuntimeError((docs / "failure").read_text())
+                if (docs / "stage").exists() and (docs / "stage").read_text() == name:
+                    break
+                time.sleep(0.5)
+            else:
+                capture("timeout.png")
+                raise RuntimeError(f"Editor failed to reach {name}")
+            if name == "export":
+                time.sleep(6)
+            capture(name + ".png")
+            (docs / (name + ".done")).touch()
+        if not (docs / "Saved Demo/project.json").is_file():
+            raise RuntimeError("Save As failed")
+        mix = docs / "Demo.wav"
+        with wave.open(str(mix)) as wav:
+            if (wav.getnchannels(), wav.getframerate(), wav.getsampwidth()) != (2, 48000, 3):
+                raise ValueError("Unexpected demo mix format")
+            if not any(wav.readframes(wav.getnframes())):
+                raise ValueError("Silent demo mix")
+        if hashlib.sha256(mix.read_bytes()).digest() != expected:
+            raise ValueError("Simulator mix differs from the desktop CLI export")
+        print("Matching demo WAV SHA-256", expected.hex())
+    finally:
+        sim("delete", device)
+
+
+if __name__ == "__main__":
+    main()

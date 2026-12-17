@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import SwiftUI
 
 struct TimelineArrangementVisibility {
@@ -33,7 +37,7 @@ struct TimelineArrangement: View {
         var end: UInt64?
         var name: String = ""
         var bpm: Double?
-        var signature: TimelineProject.Signature?
+        var signature: SoundDeskProject.Signature?
 
         var title: String {
             if let bpm { return bpm.formatted(.number.precision(.fractionLength(0...6))) + " BPM" }
@@ -66,14 +70,14 @@ struct TimelineArrangement: View {
         let edge: TimelineArrangementEdit.Edge?
         let linkedEvent: Event?
         let initialOffset: CGFloat
-        var tempoMotion: TimelineTempoDragMotion?
+        var tempoMotion: TempoDragMotion?
         var rawBPM: Double?
         var previousY: CGFloat = 0
         var delta: Int64 = 0
         var bpm: Double?
     }
 
-    let project: TimelineProject
+    let project: SoundDeskProject
     let lanes: [Lane]
     let visibility: TimelineArrangementVisibility
     let grid: TimelineGrid
@@ -105,7 +109,7 @@ struct TimelineArrangement: View {
     private static let rowHeight: CGFloat = 32
     static func height(lanes: Int) -> CGFloat { rowHeight * CGFloat(lanes) }
 
-    static func events(in project: TimelineProject, lane: Lane) -> [Event] {
+    static func events(in project: SoundDeskProject, lane: Lane) -> [Event] {
         switch lane {
         case .marker:
             return (project.markers ?? []).compactMap { marker in
@@ -143,7 +147,7 @@ struct TimelineArrangement: View {
                                 .font(.system(size: 10, weight: .semibold))
                                 .frame(width: 22, height: 22)
                         }
-                        .buttonStyle(TimelineControlStyle(cornerRadius: TimelineMixToggle.cornerRadius))
+                        .buttonStyle(SoundDeskControlStyle(cornerRadius: MixToggle.cornerRadius))
                         .disabled(!addButtonsAvailable || dragging)
                         .allowsHitTesting(editable)
                         .help("Add \(lane.eventName) at playhead")
@@ -199,7 +203,7 @@ struct TimelineArrangement: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { point in
-                    if registerDoubleClick(on: .space(lane), event: NSApp.currentEvent) {
+                    if registerDoubleClick(on: .space(lane), event: SoundDeskInput.event) {
                         addAtPointer(lane, x: point.x)
                     } else {
                         selection.removeAll()
@@ -246,10 +250,10 @@ struct TimelineArrangement: View {
                     .fill(selected ? Color.primary.opacity(0.16) : trackBorder.opacity(0.35))
             }
             if renameKey == event.id {
-                TimelineInlineNameField(label: "Section name", name: event.name, fontSize: 11,
+                InlineNameField(label: "Section name", name: event.name, fontSize: 11,
                                         commit: { commitRename(event.id, name: $0) }, cancel: { renameKey = nil })
                     .frame(height: 22)
-                    .focusedValue(\.timelineTextEditing, true)
+                    .focusedValue(\.soundDeskTextEditing, true)
                     .padding(.horizontal, 3)
             } else {
                 Text(event.title)
@@ -271,11 +275,11 @@ struct TimelineArrangement: View {
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { select(event.id, extending: false) }
         .onTapGesture {
-            let event = NSApp.currentEvent
+            let event = SoundDeskInput.event
             if registerDoubleClick(on: .event(original.id), event: event) {
                 edit(original)
             } else {
-                let modifiers = event?.modifierFlags ?? NSEvent.modifierFlags
+                let modifiers = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
                 select(original.id, extending: !modifiers.intersection([.shift, .command]).isEmpty)
             }
         }
@@ -386,13 +390,13 @@ struct TimelineArrangement: View {
         }
     }
 
-    private func registerDoubleClick(on target: ClickTarget, event: NSEvent?) -> Bool {
+    private func registerDoubleClick(on target: ClickTarget, event: SoundDeskEvent?) -> Bool {
         // Let the first click complete without waiting for a second SwiftUI gesture.
         guard let event, event.type == .leftMouseUp else { return false }
         let previous = lastClick
         lastClick = (target, event.timestamp)
         guard event.clickCount == 2, let previous, previous.target == target else { return false }
-        return event.timestamp - previous.time <= NSEvent.doubleClickInterval
+        return event.timestamp - previous.time <= SoundDeskEvent.doubleClickInterval
     }
 
     private func edit(_ event: Event) {
@@ -544,14 +548,14 @@ struct TimelineArrangement: View {
                     .font(.headline)
                 if initial.event.id.lane == .tempo {
                     TextField("Tempo (BPM)", text: $initial.tempo)
-                        .focusedValue(\.timelineTextEditing, true)
+                        .focusedValue(\.soundDeskTextEditing, true)
                 } else {
                     HStack {
                         TextField("Beats", text: $initial.numerator).accessibilityLabel("Numerator")
                         Text("/")
                         TextField("Note value", text: $initial.denominator).accessibilityLabel("Denominator")
                     }
-                    .focusedValue(\.timelineTextEditing, true)
+                    .focusedValue(\.soundDeskTextEditing, true)
                 }
                 HStack {
                     Spacer()
@@ -577,7 +581,7 @@ struct TimelineArrangement: View {
             }
             guard let numerator = UInt16(initial.numerator), numerator > 0,
                   let denominator = UInt16(initial.denominator), denominator > 0 else { return nil }
-            let signature = TimelineProject.Signature(numerator: numerator, denominator: denominator)
+            let signature = SoundDeskProject.Signature(numerator: numerator, denominator: denominator)
             if initial.adding {
                 return .init(operation: .add, lane: .signature, id: event.id.id,
                              frame: event.frame, signature: signature)

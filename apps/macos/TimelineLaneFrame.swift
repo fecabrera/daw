@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum TimelineLaneMetrics {
-    static let unitHeight = TimelineUnitStyle.unitHeight
+    static let unitHeight = UnitStyle.unitHeight
     static let horizontalInset: CGFloat = 16
     static let verticalInset: CGFloat = 13
     static let headerHeight: CGFloat = 34
@@ -46,7 +46,7 @@ struct TimelineLaneFrame<Actions: View, Content: View>: View {
                 }
                 .scrollIndicators(.visible)
                 .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect }) { _, visible in onScroll?(visible) }
-                .background { TimelineOverlayScrollers().accessibilityHidden(true) }
+                .background { OverlayScrollers().accessibilityHidden(true) }
             }
         }
         .frame(height: TimelineLaneMetrics.height)
@@ -71,7 +71,7 @@ struct TimelineLaneAction<Items: View>: View {
         Group {
             if let action {
                 Button(action: action) { hitTarget }
-                    .buttonStyle(TimelineControlStyle(cornerRadius: 5, drawsSurface: false))
+                    .buttonStyle(SoundDeskControlStyle(cornerRadius: 5, drawsSurface: false))
             } else {
                 Menu(content: items) { hitTarget }
                     .menuStyle(.borderlessButton)

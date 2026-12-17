@@ -1,9 +1,9 @@
 import SwiftUI
 
-struct TimelineEditorRuler: View {
+struct EditorRuler: View {
     let label: String
     let grid: TimelineGrid
-    let clock: TimelineClock
+    let clock: ProjectClock
     let framesPerPoint: Double
     let limit: UInt64
     let border: Color
@@ -89,7 +89,7 @@ struct TimelineLoopBand: View {
     let offset: CGFloat
     let limit: UInt64
     let grid: TimelineGrid
-    let clock: TimelineClock
+    let clock: ProjectClock
     let seek: (CGFloat) -> Void
     var projection: Projection? = nil
 

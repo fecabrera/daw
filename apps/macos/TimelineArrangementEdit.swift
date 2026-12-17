@@ -37,7 +37,7 @@ struct TimelineArrangementEdit: Encodable, Equatable {
     var items: [Item]?
     var name: String?
     var bpm: Double?
-    var signature: TimelineProject.Signature?
+    var signature: SoundDeskProject.Signature?
     var selected: [UUID]?
     var delta: Int64?
     var edge: Edge?

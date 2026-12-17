@@ -13,7 +13,7 @@ use std::{
 const LIMIT: u64 = 512 * 1024 * 1024;
 const WORKSPACE_LIMIT: u64 = 20;
 pub fn default_root() -> Option<PathBuf> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
     let root =
         std::env::var_os("HOME").map(|p| PathBuf::from(p).join("Library/Application Support"));
     #[cfg(target_os = "windows")]

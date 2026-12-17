@@ -81,6 +81,8 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 <details>
 <summary><h2>Status and planned work</h2></summary>
 
+The [iPad editor](docs/projects/ipad.md) shares the native SwiftUI workspace and Rust engine. [Open either native target in Xcode](docs/development/ipad.md).
+
 Most of the features are experimental, including (but not limited to) the project manifest format and the layout of both the main application and the effects.
 
 Audio and MIDI recording and VST3/CLAP hosting are available. The [features and roadmap](docs/roadmap.md) lists their open native acceptance checks. Planned features include software input monitoring, Timeline automation, advanced beat editing, additional effects and custom instrument routing.

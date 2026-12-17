@@ -73,7 +73,7 @@ struct TimelineClipCommandRequest: Encodable, Equatable {
     var path: String?
     var normalization: Normalization?
     var bounceTracks: [UUID]?
-    var midiNoteSplit: TimelineMIDIPreferences.NoteSplit? = nil
+    var midiNoteSplit: MIDIPreferences.NoteSplit? = nil
 
     struct Normalization: Encodable, Equatable {
         enum Measure: String, CaseIterable, Encodable {
@@ -106,6 +106,6 @@ struct TimelineClipCommandRequest: Encodable, Equatable {
     }
 }
 
-enum TimelineTransportCommand {
+enum TransportCommand {
     case play, stop, loop, record, metronome, countIn, panic
 }

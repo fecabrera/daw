@@ -8,7 +8,7 @@ The dark arc covers the full range. A unipolar knob fills from the minimum
 at 0% to the current value. A bipolar knob fills from the center at 0% toward
 the current negative or positive value. The ends represent −100% and +100%.
 
-Use `KnobSpec::drive` in egui and `TimelineEffectKnobSpec.drive` in Native
+Use `KnobSpec::drive` in egui and `EffectKnobSpec.drive` in Native
 Preview for a parameter stored in dB. The caller supplies the dB bounds,
 reset, and keyboard step. Use `normalized_drive` or `normalizedDrive` for
 Drive and Exciter, whose saved values are fractions of their full-scale dB

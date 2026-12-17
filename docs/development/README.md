@@ -1,5 +1,7 @@
 # Development guides
 
+[Build the macOS and iPadOS apps in Xcode](ipad.md).
+
 Build, run, and package SoundDesk, its CLI, and its effect plugins. Choose your platform first.
 
 Run commands from the repository root with the toolchain pinned in [rust-toolchain.toml](../../rust-toolchain.toml). Dependency and minimum Rust versions are defined in [Cargo.toml](../../Cargo.toml) and [Cargo.lock](../../Cargo.lock). The bundled Opus decoder requires CMake and a C compiler. Rubber Band is built from bundled source and requires a C++ compiler and Clang/libclang for its Rust bindings. The packaged app needs no separate Rubber Band, LAME, Opus, or ONNX Runtime installation. On Apple Silicon macOS, Windows x64 and Linux x64, the first build with stem separation downloads the pinned ONNX Runtime binaries. Obtain model weights separately. Intel macOS omits stem separation.

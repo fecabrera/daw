@@ -8,7 +8,7 @@ parameter reset on double-click and retain fractional values during a drag.
 - Use `KnobSpec::frequency` in egui unit bodies. Use
   `parameter_knobs::frequency` for the 20 Hz to 20 kHz range, and
   `KnobSpec::normalized_frequency` when a unit stores a normalized value.
-- Use `TimelineEffectKnobSpec.frequency` and `TimelineEffectNumber` in Native
+- Use `EffectKnobSpec.frequency` and `EffectNumber` in Native
   Preview. The `ambientFrequency` adapter keeps Ambient Reverb's saved 0–1
   value and presents 20–120 Hz.
 - Keep narrower limits where the unit requires them. A sidechain or crossover
