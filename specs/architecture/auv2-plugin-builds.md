@@ -33,21 +33,22 @@ and source/plugin archives. SDK headers remain Apple's material under the terms
 that accompany the locally obtained developer tools. This does not apply a
 separate C++ SDK license to the system SDK.
 
-`approved.json` records the approved SDK/libclang/CLTools tuple, all consumed
-header hashes, include-list and symbol-list hashes, and generated declaration
-hash. Current tuple: SDK 27.2, CLTools 27.2.0.0.1792721180, Apple clang/libclang
-21.0.0 (clang-2100.4.1.1), Rust selected by `rust-toolchain.toml`, deployment 12.0.
+`approved.json` and `approved-27.3.json` record the approved toolchains and all
+consumed header, wrapper, symbol list, and declaration hashes. The SDK 27.2
+inventory uses CLTools 27.2.0.0.1792721180 and clang-2100.4.1.1. The SDK 27.3
+inventory uses CLTools 27.3.0.0.1796019205 and clang-2100.5.3.3.
+Both use the Rust version in `rust-toolchain.toml` and deployment target 12.0.
 The C compiler and loaded libclang must identify the same version. Builds reject
 an unapproved inventory. `DAW_AUV2_VERIFY_SDK=1` permits an explicit candidate ABI
 verification build; it never updates approval. Packaging rejects verification
 candidates. Approval requires review of header/symbol/layout changes and native
-checks before replacing the checked inventory.
+checks before adding or replacing an approved inventory.
 
 Every required inventory symbol must occur in the generated output; an unmatched
 allowlist entry fails rather than silently omitting an API.
 
 `OUT_DIR/provenance.json` contains hashes and tool identities, with no machine
-paths or SDK source. Package `build.json` includes its approved summary. The native
+paths or SDK source. Package `build.json` includes the summary from its own Cargo build. The native
 C probe independently measures layout/offsets/constants and invokes a generated
 selector type. Rust also invokes an independently compiled C render callback.
 C trailing-one arrays are accessed through checked raw byte offsets and copied

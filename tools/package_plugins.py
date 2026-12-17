@@ -108,10 +108,24 @@ def build_plugins(target, target_dir, selected, apis, root, *, release):
         command.append("--release")
     for name in dict.fromkeys(packages):
         command.extend(["-p", name])
-    subprocess.run(command, cwd=root, check=True)
+    if "auv2" not in apis:
+        subprocess.run(command, cwd=root, check=True)
+        return None
+
+    command.append("--message-format=json-render-diagnostics")
+    result = subprocess.run(command, cwd=root, check=True, stdout=subprocess.PIPE, text=True)
+    crate_id = "path+" + (root / "crates/plugin-auv2").as_uri()
+    for line in result.stdout.splitlines():
+        message = json.loads(line)
+        if (message.get("reason") == "build-script-executed"
+                and message["package_id"].split("#", 1)[0] == crate_id):
+            provenance = json.loads((Path(message["out_dir"]) / "provenance.json").read_text())
+            return {key: value for key, value in provenance.items() if key != "headers"}
+    raise ValueError("Cargo did not report the AUv2 binding provenance")
 
 
-def stage_unit(target, target_dir, staging, unit, root, *, profile, apis, corresponding_source):
+def stage_unit(target, target_dir, staging, unit, root, *, profile, apis, corresponding_source,
+               binding_generation):
     """Assemble one product without replacing any published archives."""
     # The checkers import finalization on Python 3.10; only packaging needs 3.11.
     import tomllib
@@ -172,8 +186,7 @@ def stage_unit(target, target_dir, staging, unit, root, *, profile, apis, corres
                 "Read SoundDesk/SOURCE-BUILD.txt in the source archive. Keep the source\n"
                 "available with the binary when redistributing this package.\n", encoding="utf-8")
         if format_name == "auv2":
-            approved = json.loads((root / "crates/plugin-auv2/approved.json").read_text())
-            metadata["binding_generation"] = {key: value for key, value in approved.items() if key != "headers"}
+            metadata["binding_generation"] = binding_generation
         (content / "build.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
         (content / "README.txt").write_text(
             f"{product} development preview. macOS bundles are ad-hoc signed, not notarized.\n"
@@ -228,7 +241,7 @@ def package(target, target_dir, output_dir, root=ROOT, *, units, release=False, 
                 or len(source_sha256) != 64 or any(c not in "0123456789abcdef" for c in source_sha256)):
             raise ValueError("corresponding source requires an HTTPS URL and a SHA-256 digest")
         corresponding_source = {"revision": revision(root), "url": source_url, "sha256": source_sha256}
-    build_plugins(target, target_dir, selected, apis, root, release=release)
+    binding_generation = build_plugins(target, target_dir, selected, apis, root, release=release)
     profile = "release" if release else "debug"
     output_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".plugins-", dir=output_dir) as temporary:
@@ -238,7 +251,8 @@ def package(target, target_dir, output_dir, root=ROOT, *, units, release=False, 
             unit_staging = staging / unit
             unit_staging.mkdir()
             artifacts.extend(stage_unit(target, target_dir, unit_staging, unit, root, profile=profile,
-                                        apis=apis, corresponding_source=corresponding_source))
+                                        apis=apis, corresponding_source=corresponding_source,
+                                        binding_generation=binding_generation))
         names = [path.name for path in artifacts]
         if len(names) != len(set(names)):
             raise ValueError("selected units produce conflicting archive names")

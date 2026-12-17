@@ -1,6 +1,7 @@
 """AU format selection, checked identities, bundle metadata and rollback."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import plistlib
 import tempfile
@@ -9,6 +10,8 @@ import unittest
 from unittest.mock import patch
 import zipfile
 from package_plugins import ROOT, available_units, package, select_apis, supported_apis
+
+BUILD_PROVENANCE = {"sdk": "27.3", "cltools": "27.3.0.0.1796019205"}
 
 class Auv2Packaging(unittest.TestCase):
     def test_distinct_products_have_metadata_and_native_targets(self):
@@ -62,13 +65,15 @@ class Auv2Packaging(unittest.TestCase):
                 libraries.mkdir(parents=True)
                 for slug in available_units():
                     (libraries / f'libdaw_{slug.replace("-", "_")}_auv2.dylib').write_bytes(slug.encode())
-                with patch('package_plugins.build_plugins') as build, patch('package_plugins.finalize_macos_bundle'), contextlib.redirect_stdout(io.StringIO()):
+                with patch('package_plugins.build_plugins', return_value=BUILD_PROVENANCE) as build, patch('package_plugins.finalize_macos_bundle'), contextlib.redirect_stdout(io.StringIO()):
                     package(target, base / 'target', base / 'out', units='all', release=release, api='auv2')
                 self.assertEqual(build.call_args.args[3], ['auv2'])
                 archives = list((base / 'out').glob(f'*-auv2{suffix}.zip'))
                 self.assertEqual(len(archives), 22)
                 for archive in archives:
                     with zipfile.ZipFile(archive) as zipped:
+                        self.assertEqual(json.loads(zipped.read('build.json'))['binding_generation'],
+                                         BUILD_PROVENANCE)
                         info_name = next(n for n in zipped.namelist() if n.endswith('/Contents/Info.plist'))
                         info = plistlib.loads(zipped.read(info_name))
                         self.assertTrue(info_name.split('/')[0].endswith(suffix + '.component'))
@@ -91,7 +96,7 @@ class Auv2Packaging(unittest.TestCase):
             for api in supported_apis(target):
                 (libraries / f'libdaw_drive_{api}.dylib').write_bytes(api.encode())
             output = base / 'out'
-            with patch('package_plugins.build_plugins'), patch('package_plugins.finalize_macos_bundle'), contextlib.redirect_stdout(io.StringIO()):
+            with patch('package_plugins.build_plugins', return_value=BUILD_PROVENANCE), patch('package_plugins.finalize_macos_bundle'), contextlib.redirect_stdout(io.StringIO()):
                 package(target, base / 'target', output, units='drive')
                 (output / 'unselected.zip').write_bytes(b'untouched')
                 before = {p.name: p.read_bytes() for p in output.iterdir()}

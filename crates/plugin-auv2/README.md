@@ -12,7 +12,7 @@ Apple system SDK headers carry Apple's copyright and license notices. Obtain the
 SDK through Apple's developer tools and follow its accompanying terms. No SDK
 headers, generated Rust, preprocessed Apple declarations, SDK binaries or
 libclang binaries belong in this crate's source distribution or plugin ZIPs.
-`approved.json` contains hashes and tool identities only. Bindgen is a build-only
+The approved inventories contain hashes and tool identities only. Bindgen is a build-only
 BSD-3-Clause dependency; its original license is retained in
 `assets/licenses/bindgen-BSD-3-Clause.txt`. It is not embedded in the plugin.
 

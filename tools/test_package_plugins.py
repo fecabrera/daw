@@ -485,6 +485,35 @@ class SourceBuildPackagingTests(unittest.TestCase):
                 self.assertNotIn("custom-clap", command)
                 self.assertEqual(run.call_args.kwargs, {"cwd": root, "check": True})
 
+    def test_auv2_archive_records_provenance_from_its_cargo_build(self):
+        target = "aarch64-apple-darwin"
+        with tempfile.TemporaryDirectory() as temporary:
+            base = Path(temporary)
+            target_dir = base / "target"
+            library_dir = target_dir / target / "debug"
+            library_dir.mkdir(parents=True)
+            (library_dir / "libdaw_drive_auv2.dylib").write_bytes(b"test library")
+            build_dir = base / "build"
+            build_dir.mkdir()
+            (build_dir / "provenance.json").write_text(json.dumps({
+                "sdk": "27.3", "cltools": "27.3.0.0.1796019205", "headers": {"test": "hash"},
+            }))
+            message = json.dumps({
+                "reason": "build-script-executed",
+                "package_id": "path+" + (ROOT / "crates/plugin-auv2").as_uri() + "#daw-plugin-auv2@0.1.0",
+                "out_dir": str(build_dir),
+            })
+            with patch("package_plugins.shutil.which", return_value="cargo"), patch(
+                "package_plugins.subprocess.run", return_value=subprocess.CompletedProcess([], 0, message),
+            ), patch("package_plugins.finalize_macos_bundle"), contextlib.redirect_stdout(io.StringIO()):
+                build_and_package(target, target_dir, base / "artifacts", units="drive", api="auv2")
+            archive, = (base / "artifacts").glob("*.zip")
+            with zipfile.ZipFile(archive) as zipped:
+                metadata = json.loads(zipped.read("build.json"))
+            self.assertEqual(metadata["binding_generation"], {
+                "sdk": "27.3", "cltools": "27.3.0.0.1796019205",
+            })
+
     def test_debug_and_release_coexist_with_consistent_bundle_and_archive_names(self):
         for target, (system, _, pattern) in TARGETS.items():
             with self.subTest(target=target), tempfile.TemporaryDirectory() as temporary:

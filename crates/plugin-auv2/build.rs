@@ -9,6 +9,8 @@ fn main() {
     }
     println!("cargo:rerun-if-changed=wrapper.h");
     println!("cargo:rerun-if-env-changed=LIBCLANG_PATH");
+    println!("cargo:rerun-if-env-changed=DEVELOPER_DIR");
+    println!("cargo:rerun-if-env-changed=SDKROOT");
     let output = Command::new("xcrun")
         .args(["--sdk", "macosx", "--show-sdk-path"])
         .output()
@@ -146,16 +148,22 @@ fn main() {
         serde_json::to_vec_pretty(&provenance).expect("provenance JSON"),
     )
     .expect("write provenance");
-    println!("cargo:rerun-if-changed=approved.json");
     println!("cargo:rerun-if-env-changed=DAW_AUV2_VERIFY_SDK");
-    // Verification produces a candidate; only a reviewed approved.json update
-    // accepts another generation tuple. Never regenerate that baseline in build.rs.
+    const APPROVED: &[&str] = &["approved.json", "approved-27.3.json"];
+    for file in APPROVED {
+        println!("cargo:rerun-if-changed={file}");
+    }
+    // Verification produces a candidate for review.
     if env::var_os("DAW_AUV2_VERIFY_SDK").is_none() {
-        let approved: serde_json::Value = serde_json::from_slice(include_bytes!("approved.json"))
-            .expect("approved generator tuple");
-        assert_eq!(
-            provenance, approved,
-            "Unapproved AU SDK/libclang/bindings. Use DAW_AUV2_VERIFY_SDK=1 for ABI verification and review the candidate provenance before updating approved.json."
+        let matched = APPROVED.iter().any(|file| {
+            let bytes = std::fs::read(file).expect("read approved AU provenance");
+            let approved: serde_json::Value =
+                serde_json::from_slice(&bytes).expect("parse approved AU provenance");
+            provenance == approved
+        });
+        assert!(
+            matched,
+            "Unapproved AU SDK/libclang/bindings (SDK {sdk_version}, {clang}, CLTools {receipt}). Run DAW_AUV2_VERIFY_SDK=1 cargo test -p daw-plugin-auv2 and review the candidate provenance with the ABI tests."
         );
     }
     println!("cargo:rerun-if-changed=pin.c");

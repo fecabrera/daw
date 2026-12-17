@@ -21,6 +21,27 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## AUv2 CI with Command Line Tools 27.2 and 27.3
+
+The newer macOS runner image failed at the shared setup check for the 27.2 SDK
+directory. Shared setup now uses the installed Command Line Tools SDK.
+The build checks the complete provenance against the reviewed inventories, and
+packaging records the inventory reported by Cargo.
+
+Local checks used the installed 27.2 tools and the compiler and SDK payloads
+from Apple's signed 27.3 update packages. A temporary receipt shim read the
+27.3 version from the signed package metadata. The old approval check rejected
+27.3, and the old packager failed the regression test for recording the build
+inventory. The two toolchains generated the same binding hash. Four input header
+hashes changed.
+
+The 22 binding and Drive AUv2 tests passed in both debug and release profiles
+on each toolchain. Both Drive archives per toolchain passed the packaged AUv2
+export check and recorded their matching SDK. The plugin CI packaging suite
+passed 44 tests and skipped one. Workflow screenshot validation passed for
+egui and Native Preview. The two hosted runner images still need a run with
+this change.
+
 ## Native Preview Xcode prerequisite (2026-12-16)
 
 A SwiftUI compiler probe reproduced the missing `State` and `Entry` macros

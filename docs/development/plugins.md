@@ -77,7 +77,8 @@ These are development previews. macOS bundles are ad-hoc signed, without notariz
 
 Use the pinned Rust toolchain and the approved Apple SDK/libclang/CLTools
 installation recorded in [the generation contract](../../specs/architecture/auv2-plugin-builds.md#local-binding-generation).
-The initial installation is CLTools 27.2 with SDK 27.2 and Apple clang 21.
+The approved installations are CLTools 27.2 and 27.3 with their matching SDK
+and Apple clang.
 No external AU binding crate is needed. AU exports and binding generation support
 arm64 macOS only. Intel macOS workspace checks compile inert AU crates; these do
 not produce usable AU components.
@@ -99,7 +100,7 @@ To verify another SDK, run `DAW_AUV2_VERIFY_SDK=1 cargo test -p daw-plugin-auv2`
 This produces a candidate inventory in Cargo's build output. It does not approve
 the candidate or permit packaging. Review it against the architecture and
 [acceptance gates](../../specs/acceptance/auv2-plugin-builds.md) before updating
-`approved.json`. Never commit generated Apple declarations or SDK files.
+the approved inventories. Never commit generated Apple declarations or SDK files.
 
 ### Validate native components
 
