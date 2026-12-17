@@ -60,6 +60,9 @@ struct SoundDeskPageFrame: ViewModifier {
                 if visible {
                     FrameSurface(tint: settings.tint(using: accent))
                         .ignoresSafeArea(edges: .top)
+#if os(iOS)
+                        .ignoresSafeArea(.container, edges: .bottom)
+#endif
                 }
             }
 #if os(macOS)
@@ -74,7 +77,6 @@ struct SoundDeskPageFrame: ViewModifier {
             }
 #else
             .background { WindowLayoutObserver(fullScreen: $isFullScreen).allowsHitTesting(false) }
-            .ignoresSafeArea(.container, edges: .bottom)
 #endif
     }
 

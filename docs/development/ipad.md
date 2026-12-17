@@ -10,13 +10,13 @@ rustup target add aarch64-apple-ios-sim aarch64-apple-ios
 open SoundDesk.xcodeproj
 ```
 
-The shared editor lives in `apps/macos`. The iPad target adds UIKit adapters from `apps/ipad` and links a static build of the same Rust crate. The build phase runs `apps/build-xcode.sh`. Use the existing desktop packaging workflow for distribution.
+The shared editor lives in `apps/macos`. The iPad target adds UIKit adapters from `apps/ipad` and links a static build of the same Rust crate. The build phase runs `apps/build-xcode.sh`. Both Xcode targets compile the shared `SoundDesk.icon` source for their app icons. Use the existing desktop packaging workflow for distribution.
 
 See [project transfer and editing](../projects/ipad.md) and [workflow validation](workflow-validation.md).
 
 ## Platform differences
 
-The targets share SwiftUI commands for File, Edit, View, Track, Clip, Effects and Transport. The iPad app uses the system menu bar. It presents Settings in a sheet and uses Files for project folders, audio and exports. It wraps toolbar groups onto additional rows when space is limited. Windowed mode reserves the leading edge for the system window controls.
+The targets share SwiftUI commands for File, Edit, View, Track, Clip, Effects and Transport. The iPad app uses the system menu bar. It presents Settings in a sheet and uses Files for project folders, audio and exports. The top toolbar shows the sidebar button, project status, transport and timing on the left. On the right, New Project, Open Project and App Settings come before a divider. Project Settings and Export Project follow, then a separate glass group for Undo and Redo. The bottom toolbar shows the view and panel controls on the left and Fit Arrangement and zoom on the right. Narrow windows can wrap the top and bottom toolbars independently. Windowed mode reserves the leading edge for the system window controls.
 
 The catalog selector, audio options, inline rename field and vertical mixer sliders use iPad controls. UIKit supplies pinch, touch metadata and long-press drag input. AppKit supplies desktop pointer and window handling. Verify the shared command handlers and each platform's input behavior separately.
 

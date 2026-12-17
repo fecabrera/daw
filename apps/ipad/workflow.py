@@ -2,6 +2,7 @@
 import hashlib
 import os
 from pathlib import Path
+import plistlib
 import shutil
 import subprocess
 import tempfile
@@ -26,7 +27,9 @@ def main():
     subprocess.run(["xcodebuild", "-quiet", "-project", "SoundDesk.xcodeproj",
                     "-scheme", "SoundDesk iPadOS", "-destination", "generic/platform=iOS Simulator",
                     "-derivedDataPath", derived, "build"], cwd=ROOT, check=True)
-    bundle = "org.sounddesk.ipad"
+    app = derived / "Build/Products/Debug-iphonesimulator/SoundDesk.app"
+    with (app / "Info.plist").open("rb") as info:
+        bundle = plistlib.load(info)["CFBundleIdentifier"]
     device = sim("create", "SoundDesk evidence", "iPad (A16)")
 
     def capture(name):
@@ -36,7 +39,7 @@ def main():
     try:
         sim("boot", device)
         sim("bootstatus", device, "-b")
-        sim("install", device, derived / "Build/Products/Debug-iphonesimulator/SoundDesk.app")
+        sim("install", device, app)
         home = Path(sim("get_app_container", device, bundle, "data"))
         demo = home / "Documents/WorkflowDemo"
         with tempfile.TemporaryDirectory() as scratch:
@@ -51,7 +54,12 @@ def main():
             shutil.copytree(root / "demo", demo)
         sim("launch", device, bundle, "--workflow-demo")
         docs = home / "Documents"
-        for name in ("timeline", "mixer", "instrument", "export"):
+        for name in (
+            "timeline", "project-settings", "app-settings", "app-settings-audio",
+            "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
+            "history-redone", "instrument", "daw.drive-v2", "daw.multiband-eq",
+            "daw.harmonic-lift", "export",
+        ):
             for _ in range(120):
                 if (docs / "failure").exists():
                     capture("failure.png")
@@ -66,6 +74,9 @@ def main():
                 time.sleep(6)
             capture(name + ".png")
             (docs / (name + ".done")).touch()
+        wide = "timeline-landscape.png"
+        shutil.copyfile(docs / wide, output / wide)
+        print("SCREENSHOT", wide, flush=True)
         if not (docs / "Saved Demo/project.json").is_file():
             raise RuntimeError("Save As failed")
         mix = docs / "Demo.wav"

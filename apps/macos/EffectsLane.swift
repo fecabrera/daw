@@ -1350,10 +1350,7 @@ private struct EffectControls: View {
             }
             if let (label, off, on) = modes {
                 selectorRow(label) {
-                    Picker(label, selection: binding) {
-                        Text(off).tag(false)
-                        Text(on).tag(true)
-                    }
+                    UnitPicker(title: label, selection: binding, options: [false, true]) { $0 ? on : off }
                 }
             } else {
                 Toggle(name, isOn: binding)
@@ -1377,9 +1374,8 @@ private struct EffectControls: View {
                 }
             } else if let labels = numberChoices(field) {
                 selectorRow(name) {
-                    Picker(name, selection: Binding(get: { Int(number) }, set: { submit(.number(Double($0))) })) {
-                        ForEach(labels.indices, id: \.self) { index in Text(labels[index]).tag(index) }
-                    }
+                    UnitPicker(title: name, selection: Binding(get: { Int(number) }, set: { submit(.number(Double($0))) }),
+                               options: Array(labels.indices)) { labels[$0] }
                 }
             } else {
                 let layout = EffectLayout(type: type)
@@ -1417,9 +1413,8 @@ private struct EffectControls: View {
                     submit(.choice(options[$0]))
                 }
             } else {
-                let picker = Picker(name, selection: Binding(get: { selected }, set: { submit(.choice($0)) })) {
-                    ForEach(options, id: \.self) { choice in Text(fieldLabel(choice)).tag(choice) }
-                }
+                let picker = UnitPicker(title: name, selection: Binding(get: { selected }, set: { submit(.choice($0)) }),
+                                        options: options, optionLabel: fieldLabel)
                 .stripDragControl(variableBands && bandId != nil)
                 if (type == "daw.multiband-eq" && field == "mode") ||
                     (type == "daw.harmonic-lift" && field == "quality") {
@@ -1619,12 +1614,67 @@ struct UnitDotButton: View {
     }
 }
 
+struct UnitPicker<Value: Hashable>: View {
+    let title: String
+    @Binding var selection: Value
+    let options: [Value]
+    var drawsSurface = true
+    let optionLabel: (Value) -> String
+
+    var body: some View {
+#if os(iOS)
+        UnitMenu(title: title, value: options.contains(selection) ? optionLabel(selection) : "Unavailable",
+                 drawsSurface: drawsSurface) {
+            ForEach(options, id: \.self) { option in
+                Button {
+                    selection = option
+                } label: {
+                    if selection == option {
+                        Label(optionLabel(option), systemImage: "checkmark")
+                    } else {
+                        Text(optionLabel(option))
+                    }
+                }
+            }
+        }
+#else
+        Picker(title, selection: $selection) {
+            ForEach(options, id: \.self) { Text(optionLabel($0)).tag($0) }
+        }
+#endif
+    }
+}
+
 struct UnitMenu<Content: View>: View {
     let title: String
     let value: String
+    var drawsSurface = true
     @ViewBuilder let content: () -> Content
 
     var body: some View {
+#if os(iOS)
+        Menu(content: content) {
+            HStack(spacing: 4) {
+                Text(value)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 11))
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6)
+            .frame(height: 20)
+            .background(drawsSurface ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
+            .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .accessibilityLabel(title)
+        .accessibilityValue(value)
+        .help(value)
+#else
         Menu(content: content) {
             Text(value).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -1634,6 +1684,7 @@ struct UnitMenu<Content: View>: View {
         .accessibilityLabel(title)
         .accessibilityValue(value)
         .help(value)
+#endif
     }
 }
 

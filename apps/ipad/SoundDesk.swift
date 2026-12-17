@@ -112,9 +112,36 @@ extension View {
 
 #if targetEnvironment(simulator)
 @MainActor enum TouchWorkflow {
+    // iPad windowing can ignore geometry requests. Lay out the same live editor
+    // at the transposed dimensions for the wide toolbar capture.
+    private static func captureLandscape(in folder: URL) async throws {
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+              let view = window.rootViewController?.view else { throw CocoaError(.featureUnsupported) }
+        let original = view.bounds
+        defer {
+            view.bounds = original
+            view.layoutIfNeeded()
+        }
+        let size = CGSize(width: original.height, height: original.width)
+        view.bounds = CGRect(origin: .zero, size: size)
+        view.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        guard view.bounds.size == size else { throw CocoaError(.featureUnsupported) }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = window.traitCollection.displayScale
+        let renderer = UIGraphicsImageRenderer(size: size, format: format)
+        let data = renderer.pngData { _ in
+            view.drawHierarchy(in: view.bounds, afterScreenUpdates: true)
+        }
+        try data.write(to: folder.appending(path: "timeline-landscape.png"), options: .atomic)
+    }
+
     static func check(_ playback: SoundDeskPlayback, project: SoundDeskProject,
-                      transport: (TransportCommand) -> Void, undo: () -> Void,
-                      gain: (Double) -> Void, switchPage: (String) -> Void) async {
+                      transport: (TransportCommand) -> Void, history: (Bool) -> Void,
+                      gain: (Double) -> Void, switchPage: (String) -> Void,
+                      showEffect: (String, UUID) -> Void,
+                      editEffect: (EffectEdit, UUID) -> Void,
+                      projectActions: ProjectToolbarActions) async {
         let folder = URL.documentsDirectory
         func capture(_ name: String) async throws {
             try await Task.sleep(for: .seconds(1))
@@ -127,6 +154,20 @@ extension View {
         }
         do {
             try await capture("timeline")
+            try await captureLandscape(in: folder)
+            projectActions.settings()
+            try await capture("project-settings")
+            projectActions.dismissSettings()
+            try await Task.sleep(for: .milliseconds(500))
+            projectActions.setAppSettingsVisible(true)
+            for page in AppSettingsPage.allCases {
+                projectActions.selectAppSettingsPage(page)
+                let name = page == .appearance ? "app-settings" : "app-settings-\(page.title.lowercased())"
+                try await capture(name)
+            }
+            projectActions.selectAppSettingsPage(.appearance)
+            projectActions.setAppSettingsVisible(false)
+            try await Task.sleep(for: .milliseconds(500))
             transport(.play)
             for _ in 0..<100 {
                 if playback.status.frame > 0 && playback.meter().heldLeft > 0 { break }
@@ -138,7 +179,7 @@ extension View {
             try await capture("mixer")
             guard playback.status.can_undo else { throw CocoaError(.fileReadCorruptFile) }
             transport(.stop)
-            undo()
+            history(false)
             for _ in 0..<100 {
                 if playback.status.can_redo { break }
                 try await Task.sleep(for: .milliseconds(50))
@@ -146,6 +187,22 @@ extension View {
             guard playback.status.can_redo else { throw CocoaError(.fileReadCorruptFile) }
             let snapshot = try await playback.loadDocument()
             guard snapshot.master.gainDb == project.master.gainDb else { throw CocoaError(.fileReadCorruptFile) }
+            try await capture("history-undone")
+            history(true)
+            for _ in 0..<100 {
+                if playback.status.can_undo && !playback.status.can_redo { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let redone = try await playback.loadDocument()
+            guard redone.master.gainDb == -6 else { throw CocoaError(.fileReadCorruptFile) }
+            try await capture("history-redone")
+            history(false)
+            for _ in 0..<100 {
+                if playback.status.can_redo { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            let restored = try await playback.loadDocument()
+            guard restored.master.gainDb == project.master.gainDb else { throw CocoaError(.fileReadCorruptFile) }
             let file = folder.appending(path: "Demo.wav")
             let options = ExportOptions(sampleRateHz: project.sampleRateHz,
                                                 bounds: .init(startFrame: 0, endFrame: project.lastFrame))
@@ -154,6 +211,41 @@ extension View {
             switchPage("instrument")
             try await capture("instrument")
             switchPage("timeline")
+            let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
+            guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }
+            for (effect, track) in zip(effects, project.tracks) {
+                func installedEffect() async throws -> SoundDeskProject.Effect? {
+                    let updated = try await playback.loadDocument()
+                    return updated.tracks.first { $0.id == track.id }?.effects?.first { $0.unit.typeId == effect }
+                }
+                showEffect(effect, track.id)
+                var installed = try await installedEffect()
+                for _ in 0..<100 where installed == nil {
+                    try await Task.sleep(for: .milliseconds(50))
+                    installed = try await installedEffect()
+                }
+                guard let installed else { throw CocoaError(.fileReadCorruptFile) }
+                let field: String
+                let option: String
+                let isBand = effect == "daw.multiband-eq"
+                switch effect {
+                case "daw.drive-v2": (field, option) = ("clip", "tube")
+                case "daw.multiband-eq": (field, option) = ("mode", "HighPass4")
+                default: (field, option) = ("quality", "hq")
+                }
+                let bandId = installed.unit.state["bands"]?.array?.first?.object?["id"]?.choice.flatMap(UUID.init(uuidString:))
+                editEffect(.init(operation: .parameter, id: installed.id, band: isBand ? 0 : nil,
+                                 bandId: isBand ? bandId : nil, field: field, value: .choice(option)), track.id)
+                var activeOption: String?
+                for _ in 0..<100 {
+                    let state = try await installedEffect()?.unit.state
+                    activeOption = isBand ? state?["bands"]?.array?.first?.object?[field]?.choice : state?[field]?.choice
+                    if activeOption == option { break }
+                    try await Task.sleep(for: .milliseconds(50))
+                }
+                guard activeOption == option else { throw CocoaError(.fileReadCorruptFile) }
+                try await capture(effect)
+            }
             TouchFiles.export(file)
             try await capture("export")
         } catch {
@@ -205,11 +297,41 @@ struct TouchInput: UIGestureRecognizerRepresentable {
     }
 }
 
+enum AppSettingsPage: String, CaseIterable {
+    case appearance = "Appearance"
+    case audio = "Audio"
+    case midi = "MIDI"
+    case recording = "Recording"
+
+    var title: String { rawValue }
+}
+
+struct ProjectToolbarActions {
+    let new: () -> Void
+    let open: () -> Void
+    let settings: () -> Void
+    let export: () -> Void
+    let dismissSettings: () -> Void
+    let setAppSettingsVisible: (Bool) -> Void
+    let selectAppSettingsPage: (AppSettingsPage) -> Void
+    let canReplace: Bool
+    let canConfigure: Bool
+    let canExport: Bool
+}
+
+extension EnvironmentValues {
+    @Entry var projectToolbarActions: ProjectToolbarActions?
+}
+
 // Keep the controls in each group together. Only the first row shares space
 // with the window controls. A narrow window gets additional rows as needed.
 struct TouchToolbarLayout: Layout {
+    struct TrailingGroup: LayoutValueKey {
+        static let defaultValue = false
+    }
+
     let windowed: Bool
-    private let gap: CGFloat = 10
+    var gap: CGFloat = 10
     private var inset: CGFloat { windowed ? 64 : 0 }
 
     private func rows(_ subviews: Subviews, width: CGFloat) -> [[CGSize]] {
@@ -258,6 +380,9 @@ struct TouchToolbarLayout: Layout {
             let h = height(row)
             var x = bounds.minX + (number == 0 ? inset : 0)
             for size in row {
+                if subviews[index][TrailingGroup.self] {
+                    x = max(x, bounds.maxX - size.width)
+                }
                 subviews[index].place(at: CGPoint(x: x, y: y + h / 2), anchor: .leading,
                                       proposal: ProposedViewSize(size))
                 x += size.width + gap

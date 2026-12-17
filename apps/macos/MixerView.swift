@@ -5,6 +5,15 @@ import UIKit
 #endif
 import SwiftUI
 
+enum MixerStripMetrics {
+#if os(iOS)
+    static let footerHeight: CGFloat = 52
+#else
+    static let footerHeight: CGFloat = 34
+#endif
+    static let footerHeightIncrease = footerHeight - 34
+}
+
 enum MixerHeader {
     static let height: CGFloat = 28
     static let gutterHeight = height / 2
@@ -80,7 +89,8 @@ struct MixerView<Strip: View>: View {
             let visibleSources = Set(sources.map(\.id.track))
             let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
             let inputHeight: CGFloat = sources.contains(where: \.canArm) ? 24 : 0
-            let height = max(space.size.height, gutter + fader + 197 + inputHeight + CGFloat(sends) * 30)
+            let height = max(space.size.height, gutter + fader + 197 + inputHeight
+                             + MixerStripMetrics.footerHeightIncrease + CGFloat(sends) * 30)
             let masterWidth = masterVisible ? Self.stripWidth : 0
             let available = max(0, space.size.width - masterWidth)
             let sourceReserve = sources.isEmpty ? 0 : min(Self.stripWidth, available * 0.5)
@@ -511,7 +521,7 @@ struct MixerStrip<Header: View, Rack: View, Pan: View, Footer: View>: View {
                 }
             }
             .padding(.horizontal, 6)
-            Color.clear.frame(height: 34).overlay { footer() }
+            Color.clear.frame(height: MixerStripMetrics.footerHeight).overlay { footer() }
         }
         .frame(maxHeight: .infinity)
         .background {
@@ -671,7 +681,14 @@ struct MixerNumber: View {
 
     var body: some View {
         TextField(label, text: Binding(get: { draft ?? formatted }, set: { draft = $0 }))
+#if os(iOS)
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 4)
+            .frame(height: 20)
+            .background(SoundDeskControlStyle.surface, in: .rect(cornerRadius: 4))
+#else
             .textFieldStyle(.roundedBorder)
+#endif
             .controlSize(.small)
             .font(.system(size: 11, design: .monospaced))
             .multilineTextAlignment(.center)

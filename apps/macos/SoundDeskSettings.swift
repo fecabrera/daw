@@ -27,6 +27,9 @@ struct SoundDeskSettings: View {
     let recoveries: [AudioRecording.Recovery]
     let retryTake: () -> Bool
     let showRecovery: () -> Void
+#if os(iOS)
+    @Binding var page: AppSettingsPage
+#endif
 #if os(macOS)
     let separationPreferences: SeparationPreferences
     let separating: Bool
@@ -44,6 +47,36 @@ struct SoundDeskSettings: View {
     @State private var midiError: String?
 
     var body: some View {
+        settingsTabs.task { draftQuality = quality }
+    }
+
+    private var settingsTabs: some View {
+#if os(iOS)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(page.title)
+                .font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+            TabView(selection: $page) {
+                appearanceSettings
+                    .tabItem { Label(AppSettingsPage.appearance.title, systemImage: "paintpalette") }
+                    .tag(AppSettingsPage.appearance)
+                audioSettings
+                    .tabItem { Label(AppSettingsPage.audio.title, systemImage: "speaker.wave.2") }
+                    .tag(AppSettingsPage.audio)
+                midiSettings
+                    .tabItem { Label(AppSettingsPage.midi.title, systemImage: "pianokeys") }
+                    .tag(AppSettingsPage.midi)
+                recordingSettings
+                    .tabItem { Label(AppSettingsPage.recording.title, systemImage: "record.circle") }
+                    .tag(AppSettingsPage.recording)
+            }
+        }
+        .frame(idealWidth: 530, idealHeight: 520)
+        .presentationSizing(.fitted)
+        .presentationBackground { Color.soundDeskWindowBackground }
+#else
         TabView {
             appearanceSettings
                 .tabItem { Label("Appearance", systemImage: "paintpalette") }
@@ -53,7 +86,6 @@ struct SoundDeskSettings: View {
                 .tabItem { Label("MIDI", systemImage: "pianokeys") }
             recordingSettings
                 .tabItem { Label("Recording", systemImage: "record.circle") }
-#if os(macOS)
             PluginSettings()
                 .tabItem { Label("Plug-ins", systemImage: "puzzlepiece.extension") }
             SeparationSettings(preferences: separationPreferences)
@@ -61,10 +93,9 @@ struct SoundDeskSettings: View {
                 .tabItem { Label("Stem Separation", systemImage: "waveform.path") }
             updateSettings
                 .tabItem { Label("Updates", systemImage: "arrow.down.circle") }
-#endif
         }
         .frame(width: 530, height: 520)
-        .task { draftQuality = quality }
+#endif
     }
 
 #if os(macOS)
@@ -247,7 +278,7 @@ struct SoundDeskSettings: View {
     private var appearanceSettings: some View {
         let themeSettings = ThemeSettings(selection: $theme, catalog: themes, fallback: themeFallback)
         return Form {
-            Section("Appearance") {
+            Section {
                 Picker("Mode", selection: $appearance) {
                     ForEach(SoundDeskAppearance.allCases, id: \.self) { mode in
                         Text(mode.label).tag(mode)
@@ -261,6 +292,10 @@ struct SoundDeskSettings: View {
                         }
                     }
                 }
+            } header: {
+#if os(macOS)
+                Text("Appearance")
+#endif
             }
             themeSettings
             Section {
@@ -289,7 +324,7 @@ struct SoundDeskSettings: View {
 
     private var audioSettings: some View {
         Form {
-            Section("Audio") {
+            Section {
                 devicePicker("Output device", key: \.outputDevice, choices: catalog?.outputs ?? [])
                 devicePicker("Input device", key: \.inputDevice, choices: catalog?.inputs ?? [])
                 HStack {
@@ -307,6 +342,10 @@ struct SoundDeskSettings: View {
                 if let error {
                     Text(error).foregroundStyle(.red)
                 }
+            } header: {
+#if os(macOS)
+                Text("Audio")
+#endif
             }
             Section("Playback") {
                 Picker("Seek mode", selection: $seekMode) {

@@ -21,7 +21,6 @@ case "$PLATFORM_NAME" in
         install_name_tool -id "@rpath/$library" "$frameworks/$library"
         codesign --force --sign "${EXPANDED_CODE_SIGN_IDENTITY:--}" "$frameworks/$library"
         python3 tools/app_version.py show > "$resources/VERSION.txt"
-        cp crates/ui/assets/app-icon/SoundDesk.icns crates/ui/assets/app-icon/Assets.car "$resources/"
         cp examples/demo/project.json "$resources/demo/"
         cp examples/audio/*.wav "$resources/audio/"
         cp LICENSE "$resources/LICENSE.txt"

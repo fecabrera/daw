@@ -247,6 +247,11 @@ struct SoundDeskWorkspace: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+#if os(iOS)
+    @Environment(\.projectToolbarActions) private var projectActions
+    // Match the macOS subheadline at the default iPad text size.
+    @ScaledMetric(relativeTo: .subheadline) private var readoutFontSize: CGFloat = 11
+#endif
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
 #endif
@@ -1011,18 +1016,28 @@ struct SoundDeskWorkspace: View {
                 VStack(spacing: 5) {
                     trackControls(row)
                     if row.canArm, row.icon == "waveform" {
-                        inputPicker(row, label: "Input")
+                        inputPicker(row, label: "Input", compact: true)
                             .labelsHidden()
                             .controlSize(.small)
+#if os(iOS)
+                            .padding(.horizontal, 8)
+#endif
                             .help("Recording input channels")
                             .accessibilityLabel("Recording input for \(row.name)")
                     } else if row.id.subtrack == nil, let track, track.kind == "midi" {
+#if os(iOS)
+                        UnitMenu(title: "MIDI Input for \(row.name)", value: "MIDI Input") {
+                            midiInputChoices(track)
+                        }
+                        .padding(.horizontal, 8)
+#else
                         Menu("MIDI Input") {
                             midiInputChoices(track)
                         }
                         .controlSize(.small)
                         .tint(.primary)
                         .accessibilityLabel("MIDI Input for \(row.name)")
+#endif
                     }
                 }
                 .disabled(!available)
@@ -1305,7 +1320,7 @@ struct SoundDeskWorkspace: View {
         return VStack(alignment: .leading, spacing: 0) {
             if primary != nil || master {
                 GeometryReader { geometry in
-                    let fader = max(142, min(230, geometry.size.height - 255))
+                    let fader = max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.footerHeightIncrease))
                     ScrollView([.horizontal, .vertical]) {
                         HStack(spacing: 0) {
                             if let primary {
@@ -1514,14 +1529,32 @@ struct SoundDeskWorkspace: View {
         }
 #else
         .safeAreaInset(edge: .top, spacing: 0) {
-            TouchToolbarLayout(windowed: !frameLayout.fullScreen) {
+            TouchToolbarLayout(windowed: !frameLayout.fullScreen, gap: 4) {
                 HStack(spacing: 10) { catalogToggle; projectReadout }
                 playbackButtons
-                SoundDeskLiveView { positionReadout }
-                HStack(spacing: 10) { timingToggles; SoundDeskLiveView { timingReadout } }
+                HStack(spacing: 4) {
+                    SoundDeskLiveView { positionReadout }
+                    Divider().frame(height: 20)
+                    timingToggles
+                    SoundDeskLiveView { timingReadout }
+                }
+                HStack(spacing: 4) {
+                    projectButtons
+                    historyButtons
+                }
+                .layoutValue(key: TouchToolbarLayout.TrailingGroup.self, value: true)
+            }
+            .padding(.horizontal, 10)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            TouchToolbarLayout(windowed: false) {
                 workspaceButtons
-                if workspace == .mixer { mixerBankControls }
-                else { timelinePanelControls; displayControls }
+                if workspace == .mixer {
+                    mixerBankControls
+                } else {
+                    timelinePanelControls
+                    displayControls.layoutValue(key: TouchToolbarLayout.TrailingGroup.self, value: true)
+                }
             }
             .padding(.horizontal, 10)
         }
@@ -1598,16 +1631,23 @@ struct SoundDeskWorkspace: View {
         }
 #if targetEnvironment(simulator)
         .task {
-            if CommandLine.arguments.contains("--workflow-demo") {
+            if CommandLine.arguments.contains("--workflow-demo"), let projectActions {
                 await TouchWorkflow.check(playback, project: project, transport: performTransport,
-                                          undo: { requestHistory(redo: false) },
+                                          history: requestHistory,
                                           gain: { value in
                     masterGain = value
                     submitAudio(playback.setMasterGain(value))
                 }, switchPage: { page in
                     if page == "instrument" { performTrackCommand(.addMIDI) }
                     switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
-                })
+                }, showEffect: { effect, track in
+                    let row = SoundDeskProject.Row.ID(track: track, subtrack: nil)
+                    selectTrack(row)
+                    savedLowerPane = LowerPane.effects.rawValue
+                    addCatalogUnits(.effects, entries: [effect], row: row)
+                }, editEffect: { edit, track in
+                    requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, effect: edit)))
+                }, projectActions: projectActions)
             }
         }
 #endif
@@ -2596,16 +2636,22 @@ struct SoundDeskWorkspace: View {
         recordRequested = true
     }
 
-    private func inputPicker(_ row: SoundDeskProject.Row, label: String) -> some View {
-        Picker(label, selection: Binding(
+    private func inputPicker(_ row: SoundDeskProject.Row, label: String, compact: Bool = false) -> some View {
+        let selection = Binding<AudioRecording.Channels>(
             get: {
                 if let route = inputRoutes[row.id.track], route.device == inputDevice { return route.channels }
                 return .init()
             },
             set: { inputRoutes[row.id.track] = (inputDevice, $0) }
-        )) {
-            ForEach(AudioRecording.Channels.available(recordingInputChannels), id: \.self) { channels in
-                Text(channels.label).tag(channels)
+        )
+        let options = AudioRecording.Channels.available(recordingInputChannels)
+        return Group {
+            if compact {
+                UnitPicker(title: label, selection: selection, options: options) { $0.label }
+            } else {
+                Picker(label, selection: selection) {
+                    ForEach(options, id: \.self) { Text($0.label).tag($0) }
+                }
             }
         }
         .disabled(recordingBusy)
@@ -5817,6 +5863,52 @@ struct SoundDeskWorkspace: View {
         }
     }
 
+#if os(iOS)
+    private var historyButtons: some View {
+        glassControls {
+            Button { requestHistory(redo: false) } label: {
+                transportIcon("arrow.uturn.backward", position: .leading)
+            }
+            .accessibilityLabel("Undo").help("Undo").disabled(!canEditTracks || !canUndo)
+            Button { requestHistory(redo: true) } label: {
+                transportIcon("arrow.uturn.forward", position: .trailing)
+            }
+            .accessibilityLabel("Redo").help("Redo").disabled(!canEditTracks || !canRedo)
+        }
+    }
+
+    @ViewBuilder private var projectButtons: some View {
+        if let actions = projectActions {
+            glassControls {
+                Button(action: actions.new) { transportIcon("doc.badge.plus", position: .leading) }
+                    .accessibilityLabel("New project").help("New project").disabled(!actions.canReplace)
+                Button(action: actions.open) { transportIcon("folder") }
+                    .accessibilityLabel("Open project").help("Open project").disabled(!actions.canReplace)
+                Button { actions.setAppSettingsVisible(true) } label: { transportIcon("gearshape") }
+                    .accessibilityLabel("App settings").help("App settings").disabled(!actions.canConfigure)
+                Divider().frame(height: 18)
+                    .padding(.horizontal, 1)
+                Button(action: actions.settings) {
+                    ZStack(alignment: .bottomTrailing) {
+                        Image(systemName: "doc")
+                            .font(.system(size: 15, weight: .medium))
+                            .frame(width: 18, height: 18, alignment: .topLeading)
+                        Circle().fill(.black).frame(width: 11, height: 11).blendMode(.destinationOut)
+                        Image(systemName: "gearshape.fill")
+                            .font(.system(size: 8, weight: .semibold))
+                            .frame(width: 11, height: 11)
+                    }
+                    .compositingGroup()
+                    .modifier(GlassControlFace(active: false, position: .middle))
+                }
+                    .accessibilityLabel("Project settings").help("Project settings").disabled(!actions.canConfigure)
+                Button(action: actions.export) { transportIcon("square.and.arrow.up", position: .trailing) }
+                    .accessibilityLabel("Export project").help("Export project").disabled(!actions.canExport)
+            }
+        }
+    }
+#endif
+
     private var catalogToggle: some View {
         Button { catalogVisible.toggle() } label: {
             Image(systemName: "sidebar.left")
@@ -6013,7 +6105,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private var positionReadout: some View {
-        pairedReadout(verticalPadding: 0) {
+        pairedReadout {
             HStack(spacing: 0) {
                 elapsedReadout("Hours", seconds: 3600) { seconds, _ in
                     String(format: "%02llu", seconds / 3600)
@@ -6060,7 +6152,7 @@ struct SoundDeskWorkspace: View {
     private var timingReadout: some View {
         let clock = currentProject.clock
         let timing = clock.timing(at: playhead)
-        return pairedReadout(verticalPadding: 0) {
+        return pairedReadout {
             HStack(spacing: 0) {
                 signatureReadout(timing.signature, numerator: true)
                 Text("/").accessibilityHidden(true)
@@ -6128,16 +6220,20 @@ struct SoundDeskWorkspace: View {
     }
 
     private func pairedReadout<First: View, Second: View>(
-        verticalPadding: CGFloat = 5, @ViewBuilder _ first: () -> First, @ViewBuilder second: () -> Second
+        @ViewBuilder _ first: () -> First, @ViewBuilder second: () -> Second
     ) -> some View {
         HStack(spacing: 6) {
             first()
             Divider().frame(height: 12)
             second()
         }
+#if os(iOS)
+        .font(.system(size: readoutFontSize, weight: .medium, design: .monospaced))
+        .frame(minHeight: 24)
+#else
         .font(.system(.subheadline, design: .monospaced).weight(.medium))
+#endif
         .padding(.horizontal, 8)
-        .padding(.vertical, verticalPadding)
         .background(.quaternary, in: .capsule)
         .fixedSize()
         .accessibilityElement(children: .contain)
@@ -6198,6 +6294,11 @@ struct SoundDeskWorkspace: View {
 
     private var displayControls: some View {
         let currentZoom = timelineScale
+#if os(iOS)
+        let railWidth: CGFloat? = 80
+#else
+        let railWidth: CGFloat? = nil
+#endif
         return FitZoomControls(
             fitLabel: "Fit Arrangement", fitEnabled: !fittingArrangement, accent: accent,
             vertical: .init(value: $trackSize, range: WorkspaceZoom.trackHeightRange,
@@ -6210,7 +6311,7 @@ struct SoundDeskWorkspace: View {
                                       scale: currentZoom, viewport: viewportWidth)
                 }
             ), range: min(0, log2(currentZoom))...max(log2(3000), log2(currentZoom)), label: "Timeline zoom"),
-            compact: viewportWidth < 660
+            compact: viewportWidth < 660, railWidth: railWidth
         ) {
             playheadFollow.suspend()
             pendingZoomOffset = nil

@@ -613,6 +613,7 @@ struct FitZoomControls: View {
     var vertical: Axis? = nil
     let horizontal: Axis
     var compact = false
+    var railWidth: CGFloat? = nil
     let fit: () -> Void
 
     var body: some View {
@@ -655,7 +656,7 @@ struct FitZoomControls: View {
             Image(systemName: icon).accessibilityHidden(true)
             ZoomSlider(value: axis.value, range: axis.range, label: axis.label, accent: accent,
                                increment: axis.increment, pointerValue: axis.pointerValue)
-                .frame(width: compact ? 46 : 64)
+                .frame(width: railWidth ?? (compact ? 46 : 64))
         }
     }
 }

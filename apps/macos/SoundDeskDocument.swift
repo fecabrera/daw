@@ -215,6 +215,11 @@ struct ProjectQuality: Encodable {
 }
 
 struct ProjectSettingsDialog: View {
+#if os(iOS)
+    private let fittedSheet = true
+#else
+    private let fittedSheet = false
+#endif
     let location: URL?
     let frameTint: Color?
     let apply: (SoundDeskDocumentRequest) -> Void
@@ -236,7 +241,9 @@ struct ProjectSettingsDialog: View {
 
     var body: some View {
         let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        SoundDeskDocumentDialog(title: nil, action: "Apply", cancel: cancel, frameTint: frameTint,
+        SoundDeskDocumentDialog(title: fittedSheet ? "Project Settings" : nil,
+                               action: "Apply", cancel: cancel, frameTint: frameTint,
+                               fittedSheet: fittedSheet,
                                enabled: !normalized.isEmpty && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
                                submit: { apply(.init(operation: .settings, name: normalized, quality: quality, integrated: integrated)) }) {
             VStack(alignment: .leading, spacing: 12) {
@@ -258,7 +265,8 @@ struct ProjectSettingsDialog: View {
                     audioSettings
                 }
             }
-            .padding([.top, .horizontal], 20)
+            .padding(.horizontal, 20)
+            .padding(.top, fittedSheet ? 12 : 20)
         }
     }
 
@@ -420,14 +428,31 @@ struct SoundDeskDocumentDialog<Content: View>: View {
     let action: String
     let cancel: () -> Void
     var frameTint: Color? = nil
+    var fittedSheet = false
     var enabled = true
     let submit: () -> Void
     @ViewBuilder let content: Content
 
-    var body: some View {
+    @ViewBuilder var body: some View {
+#if os(iOS)
+        if fittedSheet {
+            panel.presentationSizing(.fitted)
+                .presentationBackground { panelBackground }
+        } else {
+            panel.background { panelBackground }
+        }
+#else
+        panel.background { panelBackground }
+#endif
+    }
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
-                Text(title).font(.headline).padding([.top, .horizontal], 20)
+                Text(title).font(fittedSheet ? .title.bold() : .headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 20)
+                    .padding(.top, fittedSheet ? 16 : 20)
             }
             content
             HStack {
@@ -440,19 +465,17 @@ struct SoundDeskDocumentDialog<Content: View>: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!enabled)
             }
-            .padding(20)
+            .padding([.horizontal, .top], 20)
+            .padding(.bottom, fittedSheet ? 12 : 20)
         }
         .frame(width: 460)
-        .background {
-            if let frameTint {
-                FrameSurface(tint: frameTint)
-            } else {
-#if os(macOS)
-                Color(nsColor: .windowBackgroundColor)
-#else
-                Color.soundDeskWindowBackground
-#endif
-            }
+    }
+
+    @ViewBuilder private var panelBackground: some View {
+        if let frameTint {
+            FrameSurface(tint: frameTint)
+        } else {
+            Color.soundDeskWindowBackground
         }
     }
 }

@@ -803,10 +803,9 @@ struct InstrumentView<LayerEffects: View>: View {
 
     private func samplerPicker(_ title: String, value: String, choices: [String], width: CGFloat,
                                drawsSurface: Bool = true, change: @escaping (String) -> Void) -> some View {
-        Picker(title, selection: Binding(get: { value }, set: { change($0) })) {
-            ForEach(choices, id: \.self) { option in
-                Text(option == "one_shot" ? "One-shot" : componentLabel(option)).tag(option)
-            }
+        UnitPicker(title: title, selection: Binding(get: { value }, set: { change($0) }), options: choices,
+                   drawsSurface: drawsSurface) { option in
+            option == "one_shot" ? "One-shot" : componentLabel(option)
         }
         .labelsHidden()
         .pickerStyle(.menu)
@@ -814,7 +813,9 @@ struct InstrumentView<LayerEffects: View>: View {
         .controlSize(.small)
         .tint(.primary)
         .frame(width: width, height: SamplerLayout.controlHeight)
+#if os(macOS)
         .background(drawsSurface ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
+#endif
         .disabled(!acceptsEdits)
     }
 
@@ -1222,10 +1223,9 @@ struct InstrumentView<LayerEffects: View>: View {
         if let selected = value(at: path, in: values)?.choice {
             VStack(spacing: 2) {
                 Text(name).font(.caption2).foregroundStyle(.secondary)
-                Picker(name, selection: Binding(get: { selected }, set: { change(owner, path, .choice($0)) })) {
-                    ForEach(options.contains(selected) ? options : options + [selected], id: \.self) { option in
-                        Text(option.replacingOccurrences(of: "_", with: " ").capitalized).tag(option)
-                    }
+                UnitPicker(title: name, selection: Binding(get: { selected }, set: { change(owner, path, .choice($0)) }),
+                           options: options.contains(selected) ? options : options + [selected]) { option in
+                    option.replacingOccurrences(of: "_", with: " ").capitalized
                 }
                 .labelsHidden()
                 .tint(.primary)

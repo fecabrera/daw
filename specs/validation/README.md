@@ -21810,3 +21810,94 @@ Live snap gestures and physical trackpad feedback still need verification.
 - These automated checks do not exercise each system menu item, interactive folder selection, final Files confirmation, physical audio output, recording, or every editing gesture. Desktop plug-in hosting and stem separation remain unavailable on iPad.
 - The release workspace tests passed on rerun after removal of the separate player crate. The macOS project and playback checks passed with `sh apps/macos/build.sh --check-playback`. The Mac Xcode build used local ad hoc signing.
 - After renaming 52 Swift files, both Xcode schemes built and the standalone macOS project and playback smoke checks passed. The command `python3 tools/check_workflows.py --screenshots-only --ipad` passed for egui, macOS and iPadOS. The exported demo digest stayed unchanged.
+
+## iPad toolbar zoom placement (2026-12-17)
+
+- Before, Fit Arrangement and both zoom sliders followed the panel buttons. After, they sit together against the right margin of their row. The other groups stay left-aligned.
+- Compared the [Timeline screenshots](../../docs/development/workflow-validation.md#ipad-editor) at 1640 × 2360 and 2360 × 1640. The landscape capture renders the live view at the transposed dimensions. Physical rotation remains untested.
+- `python3 tools/check_workflows.py --screenshots-only --ipad` passed for egui, native macOS and iPad. The iPad mix matched the desktop WAV byte for byte.
+
+## iPad toolbar rows and readouts (2026-12-17)
+
+- The macOS reference measured 11-point monospaced text in 24-point capsules. At the default iPad text size, the time and tempo capsules went from 56 to 48 pixels high at 2× scale.
+- Before, the toolbar used a single row in wide windows and split groups by width in portrait. The [iPad captures](../../docs/development/workflow-validation.md#ipad-editor) first showed project information opposite the view controls. The final layout places New Project, Open Project, Project Settings and Export Project after the project status, with fit and zoom on the right. Transport and timing sit opposite the view and panel controls on the second row. Verified at 1640 × 2360 and in a 2360 × 1640 render. Physical rotation and floating windows remain untested.
+- The simulator passed playback, gain edit, undo, save and export. The exported mix matched the desktop CLI output byte for byte.
+- `python3 tools/check_workflows.py --screenshots-only --ipad` passed for egui, macOS and iPad on rerun. The earlier macOS check stopped at the EQ band deletion assertion. The captures verify button placement. They do not exercise individual taps.
+
+## iPad Project Settings sheet (2026-12-17)
+
+- The original iPad Pro simulator screenshot showed the settings form centered inside a larger sheet. The updated light-mode iPad (A16) capture shows the sheet fitted to the form, with Cancel and Apply visible. The captures use different simulator models and projects. [Local before-and-after captures](/private/tmp/sd-project-settings-comparison/index.html).
+- The [iPad workflow](../../docs/development/workflow-validation.md#ipad-editor) opens and dismisses Project Settings through the app's existing commands and records `project-settings.png` outside the checkout. The run passed playback, undo, save and export. It exercised dismissal without applying changes to project settings.
+- The combined screenshot run passed on egui and macOS. Its iPad stage lost the CoreSimulator connection during installation. The standalone iPad rerun passed on a fresh simulator and exported a mix identical to the desktop CLI reference.
+
+## iPad Project Settings icon (2026-12-17)
+
+- Compared the same light-mode toolbar on the iPad (A16) simulator before and after adding the document outline and lower-right gear badge. [Local screenshot comparison](/private/tmp/sd-ipad-settings-icon-comparison/comparison.png).
+- The iPad screenshot workflow passed. It captured the toolbar and opened and dismissed Project Settings through its existing action. The exported demo WAV matched the desktop CLI output.
+
+## iPad App Settings button and Project Settings spacing (2026-12-17)
+
+- The toolbar captures show a gear beside the Project Settings button. The Project Settings captures show tighter top and bottom insets and a continuous sheet background. Both use the four-track demo on the iPad (A16) simulator. [Local before-and-after captures](/private/tmp/sd-ipad-settings-update/index.html).
+- The iPad workflow opened and dismissed both settings sheets and captured each one. Playback, undo, save and export passed. The exported WAV matched the desktop CLI output.
+- The macOS project smoke check passed for the shared dialog code.
+
+## Fitted iPad App Settings sheet (2026-12-17)
+
+- The before-and-after captures use the same light-mode settings tab and iPad (A16) simulator. The sheet now fits the tab view and uses the same background through to the rounded edges. [Local screenshot comparison](/private/tmp/sd-ipad-app-sheet-comparison/index.html).
+- The iPad screenshot workflow passed. It opened and dismissed both settings sheets, then verified playback, undo, save and export. It captured the Appearance tab. It did not exercise scrolling on individual tabs.
+
+## iPad toolbar order and app icon (2026-12-17)
+
+- Portrait and landscape-sized Timeline captures show the view and panel controls beside the project controls, with Fit Arrangement and zoom at the right of the second row. [Local before-and-after captures](/private/tmp/sd-ipad-toolbar-reorder-comparison/index.html).
+- The iPad simulator bundle contains the compiled SoundDesk icon and declares it as the primary iPad icon. Verified the bundled rendition and plist entry. The iPad workflow passed, including an export that matched the desktop CLI WAV.
+
+## iPad settings page titles (2026-12-17)
+
+- Verified a visible heading on the Appearance, Audio, MIDI and Recording tabs and above the project form. Compared App Settings and Project Settings with the previous light-mode captures from the same simulator. [Local screenshots](/private/tmp/sd-ipad-settings-title-comparison/index.html).
+- The iPad simulator workflow now captures all four tabs. It passed the sheet transitions, playback, undo, save and export checks. The exported demo matched the desktop CLI WAV.
+
+## Larger iPad settings headings (2026-12-17)
+
+- The Appearance, Audio, MIDI, Recording and Project Settings headings use the bold system title style and keep their accessibility heading traits. Compared all five pages on the same iPad (A16) simulator. [Local before-and-after captures](/private/tmp/sd-ipad-larger-settings-comparison/index.html).
+- The iPad screenshot workflow passed. It captured each heading, and the simulator export matched the desktop CLI WAV.
+
+## iPad transport on the first toolbar row (2026-12-17)
+
+- Captured project controls followed by transport and timing on the first row. The second row shows the view buttons at the left and the panel controls, Fit Arrangement and zoom at the right. Verified the arrangement in portrait and a landscape-sized render. [Local before-and-after captures](/private/tmp/sd-ipad-transport-top-comparison/index.html).
+- The iPad simulator workflow passed and the exported WAV matched the desktop CLI output. Floating window sizes and physical rotation remain untested.
+
+## iPad transport toolbar dividers (2026-12-17)
+
+- Captured the dividers between the project actions and playback controls and between the position readout and timing controls. Both dividers fit on the first row in portrait and at landscape dimensions. [Local before-and-after captures](/private/tmp/sd-ipad-toolbar-divider-comparison/index.html).
+- The iPad simulator workflow passed. The exported WAV matched the desktop CLI output.
+
+## iPad bottom toolbar (2026-12-17)
+
+- Captured view controls at the bottom left and the available panel, fit and zoom controls at the bottom right. Timeline, Instrument and Mixer leave room for the bottom toolbar below the editor. The Timeline capture also verifies the placement at landscape dimensions. [Local before-and-after captures](/private/tmp/sd-ipad-bottom-toolbar-comparison/index.html).
+- The iPad simulator workflow passed. The exported WAV matched the desktop CLI reference. Physical rotation and system gestures were outside the check.
+
+## iPad project actions and panel toolbar alignment (2026-12-17)
+
+- Verified that the project actions align to the top right and the panel controls follow the view buttons at the bottom left. Timeline and Instrument keep Fit Arrangement and zoom at the bottom right. Compared the three editor views and the landscape-sized Timeline render. [Local before-and-after screenshots](/private/tmp/sd-ipad-toolbar-pin-project-comparison/index.html).
+- The iPad simulator workflow passed, including the export comparison against the desktop CLI WAV.
+
+## Longer iPad timeline zoom rails (2026-12-17)
+
+- The vertical and horizontal zoom rails are each 80 points wide. Both fit at the bottom right in portrait and at landscape dimensions. [Local before-and-after screenshots](/private/tmp/sd-ipad-longer-zoom-comparison/index.html).
+- The iPad simulator workflow passed. It captured the zoom controls and verified playback, undo, save and export. It did not simulate dragging the rails.
+
+## iPad toolbar undo and redo (2026-12-17)
+
+- The iPad toolbar places Undo and Redo in a glass group immediately before the project actions. The groups stay together when the top toolbar wraps in portrait. [Local toolbar and history-state captures](/private/tmp/sd-ipad-toolbar-history-comparison/index.html).
+- The simulator workflow made a gain edit, verified undo restored the original gain, verified redo reapplied the edit, then undid it again before export. The resulting WAV matched the desktop CLI export. The check exercised the shared history actions and compared button states in screenshots.
+
+## Compact iPad dropdowns and mixer fields (2026-12-17)
+
+- The reported effect dropdowns wrapped into neighboring controls. The shared iPad unit picker now draws a single-line label and keeps the full choice text in the menu. The reported mixer fields used the system rounded-border style. The shared iPad mixer field now draws a 20-point-high neutral surface, and the mixer footer reserves room for the input selector below the faders.
+- The iPad simulator workflow installed Drive, Multiband EQ and Harmonic Lift, set Tube, High Pass 4 and HQ 2× through the project edit path, and captured the three strips and the mixer. The WAV still matched the desktop CLI output. The workflow does not tap the dropdowns or type into the fields. The supplied dropdown screenshot and simulator capture use different themes. The mixer comparison uses the same simulator fixture. [Local before-and-after screenshots](/private/tmp/sd-ipad-controls-comparison/index.html).
+- The macOS project smoke check passed with the shared controls.
+
+## iPad project buttons and shared Xcode icon (2026-12-17)
+
+- The iPad capture shows New, Open and App Settings before the divider, then Project Settings and Export. The separate Undo and Redo group follows. The simulator workflow passed and confirmed that the exported WAV matches the desktop CLI output. [Local before-and-after toolbar captures](/private/tmp/sd-ipad-toolbar-history-swapped-comparison/index.html).
+- The macOS Xcode scheme built successfully. Its bundle declares SoundDesk as the primary icon and contains both the icon archive and the compiled icon file from the shared Icon Composer source. Verified the bundle and the rendered icon. The Xcode target list was not checked visually after the build. [Compiled macOS icon](/private/tmp/sd-macos-shared-icon-preview/compiled-macos-icon.png).

@@ -43,6 +43,7 @@ struct SoundDeskApp: App {
     }
 #else
     @State private var showingSettings = false
+    @State private var appSettingsPage = AppSettingsPage.appearance
     @State private var pendingFilesAction: (() -> Void)?
 
     private func presentFilesAfterDismissal() {
@@ -303,6 +304,16 @@ struct SoundDeskApp: App {
                                          }
                                      }
                                  })
+#if os(iOS)
+                        .environment(\.projectToolbarActions, ProjectToolbarActions(
+                            new: { request(.new) }, open: { request(.open) },
+                            settings: { showFileDialog(.projectSettings) }, export: { showFileDialog(.export) },
+                            dismissSettings: cancelFileDialog,
+                            setAppSettingsVisible: { showingSettings = $0 },
+                            selectAppSettingsPage: { appSettingsPage = $0 },
+                            canReplace: !otherFileActivity, canConfigure: !fileBusy,
+                            canExport: !fileBusy && exportSelection != nil))
+#endif
                         .id(loadID)
                         .modifier(SoundDeskPageFrame(settings: pageFrameSelection.wrappedValue, accent: accent.color))
                         .disabled(workspaceLocked || loading)
@@ -335,7 +346,8 @@ struct SoundDeskApp: App {
                              panicMIDI: { project?.playback.panicMIDI() }, recording: capturing,
                              takeRetained: takeRetained, recoveries: recoveries,
                              retryTake: { project?.playback.retryTake() == true },
-                             showRecovery: { showingSettings = false; request(.showRecovery) })
+                             showRecovery: { showingSettings = false; request(.showRecovery) },
+                             page: $appSettingsPage)
             }
             .onChange(of: phase) { _, value in
                 if value == .background { _ = project?.playback.stop() }
