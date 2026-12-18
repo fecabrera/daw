@@ -34,6 +34,18 @@ Remove oscillator, and the source replacement actions. The header removal
 action removes all oscillator strips and their routes from that layer in one
 undoable instrument edit. A strip context menu removes only its own oscillator.
 
+## Velocity lane
+
+Pin the Velocity lane below the note grid. Use the piano roll’s horizontal
+viewport and show one cell per visible note in the first cycle. Use the Beat
+Editor’s bottom-up fill, numeric label, and absolute 1–127 pointer mapping.
+Lay out notes with the same visible onset side by side in pitch order.
+
+A stroke changes the notes it crosses. Interpolate pointer samples to include
+cells between input events. Preview changes during the stroke. Release to
+commit one source edit per changed clip in a single undo step, or press Escape
+to cancel. Keep the notes’ selection, pitch, timing, and IDs.
+
 ## Selected-note velocity control
 
 Show a horizontal Velocity slider in MIDI options for the current MIDI track.

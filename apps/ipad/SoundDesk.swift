@@ -139,6 +139,7 @@ extension View {
     static func check(_ playback: SoundDeskPlayback, project: SoundDeskProject,
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
+                      showMIDIVelocityLane: () async throws -> Void,
                       checkMixerDivider: () -> Bool,
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
@@ -258,6 +259,8 @@ extension View {
             }
             switchPage("mixer-effect-stack")
             try await capture("mixer-effect-stack")
+            try await showMIDIVelocityLane()
+            try await capture("timeline-midi-editor")
             TouchFiles.export(file)
             try await capture("export")
         } catch {

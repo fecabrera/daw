@@ -73,7 +73,13 @@ fn editor_and_timeline_scrollbars_use_standard_theme_handles_without_clipping() 
                 app.view_mode = view;
                 frame(&mut app, &ctx, vec![]);
                 let bands = if view == ViewMode::Edit {
-                    assert_eq!(app.midi_editor.content.bounds.bottom(), panel.bottom());
+                    if midi {
+                        let lane = app.midi_editor.velocity_lane_bounds;
+                        assert_eq!(app.midi_editor.content.bounds.bottom(), lane.top());
+                        assert_eq!(lane.bottom(), content.top());
+                    } else {
+                        assert_eq!(app.midi_editor.content.bounds.bottom(), panel.bottom());
+                    }
                     assert_eq!(
                         app.midi_editor.content.ruler.top() - toolbars::HEIGHT,
                         overview.bottom()

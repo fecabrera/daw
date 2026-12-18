@@ -1624,6 +1624,12 @@ struct SoundDeskWorkspace: View {
             }
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             catalogBinding(scenario.catalog).wrappedValue = true
+            if let clipID = scenario.midiEditorClip,
+               let track = previewTracks.first(where: { $0.clips.contains { $0.id == clipID } }),
+               let clip = track.clips.first(where: { $0.id == clipID }) {
+                showLowerEditor(for: clip, track: .init(track: track.id))
+                return
+            }
             if let unitCase = scenario.unitCase {
                 selectedTracks = [.init(track: unitCase.track)]
                 instrumentPage = unitCase.instrumentPage
@@ -1694,6 +1700,27 @@ struct SoundDeskWorkspace: View {
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                     }
+                }, showMIDIVelocityLane: {
+                    switchWorkspace(.timeline)
+                    guard let track = previewTracks.first(where: { $0.kind == "midi" && $0.clips.isEmpty }),
+                          submitCatalogPlacement(MIDIVelocityFixture.addPattern(track: track.id)) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    for _ in 0..<100 where pendingClipEdit != nil {
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                    guard let clip = previewTracks.first(where: { $0.id == track.id })?.clips.first,
+                          submitCatalogPlacement(MIDIVelocityFixture.notes(clip: clip.id)) else {
+                        throw CocoaError(.fileWriteUnknown)
+                    }
+                    for _ in 0..<100 where pendingClipEdit != nil {
+                        try await Task.sleep(for: .milliseconds(50))
+                    }
+                    guard let updated = previewTracks.first(where: { $0.id == track.id })?.clips.first,
+                          catalogAssets.first(where: { $0.id == updated.assetId })?.midiPattern?.notes.count == 5 else {
+                        throw CocoaError(.fileReadCorruptFile)
+                    }
+                    showLowerEditor(for: updated, track: .init(track: track.id))
                 }, checkMixerDivider: {
                     mixerDropArea.dividerAcceptsSourceAndMasterTouches()
                 }, showEffect: { effect, track in

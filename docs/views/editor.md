@@ -62,6 +62,18 @@ a one-beat MIDI clip there as well. The new clip is selected and the current vie
 stays open. Both views snap the start near the grid or a clip boundary. Hold
 Shift to place the clip at the pointer.
 
+### Edit note velocity
+
+The **Velocity** lane sits below the piano roll and follows its time scale.
+Each cell shows a note’s velocity as a fill from the bottom, with the number in
+the lower left when space permits. Notes that start together share the space
+at that position.
+
+Drag up or down in a cell to change one note from 1 to 127. Sweep across the
+lane to draw velocities over several notes. Release to apply the stroke as one
+undoable edit. Press Escape to discard it. Edit repeated notes in the first
+cycle. Their new velocity also applies to each repeat.
+
 ### Use pattern headers and the piano keyboard
 
 Each pattern has a named header below the lower ruler and a lighter header when selected. Unselected patterns have a continuous border around their header and visible note area. Click a header to select that pattern without changing zoom or scroll. Double-click a header to select and fit that clip to the lower editor width. Headers stay visible when you scroll the piano keys vertically.

@@ -4,8 +4,15 @@ use egui::Color32;
 
 mod gap_draw;
 mod note_actions;
+mod velocity_lane;
+use velocity_lane::{VelocityCell, VelocityStroke};
 
 use crate::track_overview::LABEL_WIDTH as KEY_WIDTH;
+struct NoteCanvas {
+    rect: Rect,
+    viewport: Rect,
+}
+
 const NOTE_HEIGHT: f32 = 18.0;
 pub(super) const LOWER_MIN_HEIGHT: f32 = RULER_HEIGHT + toolbars::HEIGHT + 22.0 + 2.0 * NOTE_HEIGHT;
 #[cfg(test)]
@@ -116,6 +123,10 @@ pub(super) struct MidiEditor {
     #[cfg(test)]
     pub(crate) velocity_bounds: Rect,
     #[cfg(test)]
+    pub(crate) velocity_cells: HashMap<(Id, Id), Rect>,
+    #[cfg(test)]
+    pub(crate) velocity_lane_bounds: Rect,
+    #[cfg(test)]
     pub(crate) mix_bounds: [Rect; 2],
     #[cfg(test)]
     pub(crate) track_header_bounds: Rect,
@@ -127,6 +138,7 @@ pub(super) struct MidiEditor {
     pub(crate) add_layer_bounds: Rect,
     #[cfg(test)]
     pub(crate) instrument_header_bounds: Rect,
+    velocity_stroke: Option<VelocityStroke>,
     selected_note: Option<Id>,
     selected_notes: HashSet<(Id, Id)>,
     selection: Option<NoteSelection>,
@@ -218,6 +230,10 @@ impl Default for MidiEditor {
             #[cfg(test)]
             velocity_bounds: Rect::NOTHING,
             #[cfg(test)]
+            velocity_cells: HashMap::new(),
+            #[cfg(test)]
+            velocity_lane_bounds: Rect::NOTHING,
+            #[cfg(test)]
             mix_bounds: [Rect::NOTHING; 2],
             #[cfg(test)]
             track_header_bounds: Rect::NOTHING,
@@ -229,6 +245,7 @@ impl Default for MidiEditor {
             add_layer_bounds: Rect::NOTHING,
             #[cfg(test)]
             instrument_header_bounds: Rect::NOTHING,
+            velocity_stroke: None,
             selected_note: None,
             selected_notes: HashSet::new(),
             selection: None,
@@ -312,9 +329,10 @@ impl MidiEditor {
         self.draw.is_some() || self.gap_draw.is_some() || self.drag.is_some()
     }
     pub fn dragging(&self) -> bool {
-        self.editing_note() || self.selection.is_some()
+        self.editing_note() || self.selection.is_some() || self.velocity_stroke.is_some()
     }
     pub fn cancel(&mut self) {
+        self.velocity_stroke = None;
         self.drag = None;
         self.draw = None;
         self.gap_draw = None;
@@ -703,7 +721,16 @@ impl DawUi {
         let headers = self.midi_pattern_headers(ui, track);
         let row_height = NOTE_HEIGHT * self.midi_editor.pitch_zoom;
         let height = 128.0 * row_height;
-        let viewport_height = ui.available_height().max(0.0);
+        let available_height = ui.available_height();
+        let grid_height = 9.0 * row_height;
+        let lane_height = (available_height - grid_height - SCROLLBAR_HEIGHT).clamp(24.0, 54.0);
+        let lane_height = if available_height - SCROLLBAR_HEIGHT >= 24.0 + 2.0 * row_height {
+            lane_height
+        } else {
+            0.0
+        };
+        let viewport_height = (available_height - lane_height - SCROLLBAR_HEIGHT).max(0.0);
+        let mut velocity_cells = Vec::new();
         let mut scroll = egui::ScrollArea::vertical().id_salt(("piano-roll", track.id));
         let scroll_key = ui.id().with("piano-roll-scroll");
         let previous = ui.data(|data| data.get_temp::<(Id, f32, f32)>(scroll_key));
@@ -711,7 +738,32 @@ impl DawUi {
             Some((id, previous_row_height, center_row)) if id == track.id => (previous_row_height
                 != row_height)
                 .then_some(center_row * row_height - viewport_height / 2.0),
-            _ => Some(55.0 * row_height),
+            _ => {
+                let preferred = (55.0 * row_height + (available_height - viewport_height) / 2.0)
+                    .max(68.0 * row_height + 8.0 - viewport_height);
+                let active_pattern = track
+                    .clips
+                    .iter()
+                    .find(|clip| Some(clip.id) == self.selected_clip)
+                    .or_else(|| track.clips.first())
+                    .and_then(|clip| assets.iter().find(|asset| asset.id == clip.asset_id))
+                    .and_then(|asset| asset.midi_pattern.as_ref());
+                let bounds = active_pattern.and_then(|pattern| {
+                    let top = pattern.notes.iter().map(|note| 127 - note.pitch).min()?;
+                    let bottom = pattern
+                        .notes
+                        .iter()
+                        .map(|note| 128 - u16::from(note.pitch))
+                        .max()?;
+                    Some((
+                        f32::from(top) * row_height - 8.0,
+                        f32::from(bottom) * row_height + 8.0 - viewport_height,
+                    ))
+                });
+                Some(bounds.map_or(preferred, |(top, bottom)| {
+                    preferred.clamp(bottom.min(top), top.max(bottom))
+                }))
+            }
         };
         if let Some(offset) = offset {
             scroll = scroll
@@ -777,7 +829,17 @@ impl DawUi {
                     else {
                         continue;
                     };
-                    self.editor_clip_notes(ui, canvas, note_viewport, track, clip, pattern);
+                    self.editor_clip_notes(
+                        ui,
+                        NoteCanvas {
+                            rect: canvas,
+                            viewport: note_viewport,
+                        },
+                        track,
+                        clip,
+                        pattern,
+                        &mut velocity_cells,
+                    );
                 }
                 self.midi_pattern_edges(ui, track, note_viewport);
                 self.update_midi_notes(ui);
@@ -797,6 +859,11 @@ impl DawUi {
         );
         self.midi_pattern_outlines(&ui.painter_at(outline), track, outline);
         self.paint_gap_note_clip(ui, track, headers, outline);
+        let lane = Rect::from_min_size(
+            scrolled.inner_rect.left_bottom(),
+            Vec2::new(scrolled.inner_rect.width(), lane_height),
+        );
+        self.midi_velocity_lane(ui, track.id, assets, &track.clips, lane, velocity_cells);
         self.editor_scrollbar(ui, ui.max_rect().bottom(), "editor_content_scrollbar");
         if self.drag.is_some() && self.content_clip_drag {
             self.finish_clip_drag(ui);
@@ -1156,12 +1223,16 @@ impl DawUi {
     fn editor_clip_notes(
         &mut self,
         ui: &mut egui::Ui,
-        canvas: Rect,
-        viewport: Rect,
+        geometry: NoteCanvas,
         track: &daw_core::Track,
         clip: &Clip,
         pattern: &MidiPattern,
+        velocity_cells: &mut Vec<VelocityCell>,
     ) {
+        let NoteCanvas {
+            rect: canvas,
+            viewport,
+        } = geometry;
         let lane = Rect::from_min_max(
             Pos2::new(canvas.left() + KEY_WIDTH, canvas.top()),
             canvas.max,
@@ -1375,6 +1446,16 @@ impl DawUi {
             );
             for note in &display.notes {
                 let rect = note_rect(grid, note, beat_width);
+                if repetition == 0 && rect.left() < span.right() && rect.right() > span.left() {
+                    velocity_cells.push(VelocityCell {
+                        clip: clip.id,
+                        note: note.id,
+                        pitch: note.pitch,
+                        velocity: note.velocity,
+                        left: rect.left().max(span.left()),
+                        right: rect.right().min(span.right()),
+                    });
+                }
                 if !rect.intersects(note_viewport) {
                     continue;
                 }

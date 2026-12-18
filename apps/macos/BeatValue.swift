@@ -33,6 +33,49 @@ enum BeatValue {
     }
 }
 
+/// Shared by the Beat Editor and the piano roll's velocity lane.
+enum VelocityTile {
+    static func velocity(at y: CGFloat, in rect: CGRect) -> UInt8 {
+        let fraction = min(1, max(0, (rect.maxY - y) / rect.height))
+        return UInt8(1 + (126 * fraction).rounded())
+    }
+
+    static func paint(_ context: GraphicsContext, rect: CGRect, value: UInt8, accent: Color,
+                      luminance: Float, opacity: Double) {
+        let height = max(1, ((rect.height - 4) * CGFloat(value) / 127).rounded())
+        let inset = min(1, rect.width / 6)
+        let bar = CGRect(x: rect.minX + inset, y: rect.maxY - height - 1,
+                         width: max(0, rect.width - 2 * inset), height: height)
+        let shape = UnevenRoundedRectangle(bottomLeadingRadius: 1, bottomTrailingRadius: 1)
+        context.fill(shape.path(in: bar), with: .color(accent.opacity(opacity)))
+        if rect.width - 4 >= 28 {
+            let color = height >= 11 ? (luminance > 0.18 ? Color.black : .white) : .primary
+            let label = Text("\(value)").font(.system(size: 9, weight: .semibold, design: .monospaced))
+                .foregroundStyle(color.opacity(opacity))
+            context.draw(label, at: CGPoint(x: rect.minX + 3, y: rect.maxY - 2), anchor: .bottomLeading)
+        }
+    }
+
+    static func exitY(from start: CGPoint, to end: CGPoint, in bounds: CGRect) -> CGFloat? {
+        var entry: CGFloat = 0
+        var exit: CGFloat = 1
+        for (origin, distance, minEdge, maxEdge) in [
+            (start.x, end.x - start.x, bounds.minX, bounds.maxX),
+            (start.y, end.y - start.y, bounds.minY, bounds.maxY)
+        ] {
+            if distance == 0 {
+                guard (minEdge...maxEdge).contains(origin) else { return nil }
+            } else {
+                let near = (minEdge - origin) / distance
+                let far = (maxEdge - origin) / distance
+                entry = max(entry, min(near, far))
+                exit = min(exit, max(near, far))
+            }
+        }
+        return entry <= exit ? start.y + (end.y - start.y) * exit : nil
+    }
+}
+
 struct BeatValueField: View {
     let kind: BeatValue
     let value: UInt8

@@ -777,23 +777,13 @@ private struct BeatGrid: View {
                 let id = StepID(subtrack: row, tick: UInt32(tick))
                 let value = steps[id]
                 let rect = tile(cell, row: 0, scale: scale, signature: signature)
-                let width = rect.width
                 let opacity = cell.ghost ? 0.4 : 1.0
                 let emptyColor = Color.primary.opacity(signature.hasBeatBoundary(at: tick) ? 0.12 : 0.065)
                 context.fill(Path(roundedRect: rect, cornerRadius: 3),
                              with: .color((value == nil ? emptyColor : enabledColor).opacity(opacity)))
                 if velocityMode, let value {
-                    let height = max(1, ((rect.height - 4) * CGFloat(value) / 127).rounded())
-                    let inset = min(tileInset, width / 6)
-                    let bar = CGRect(x: rect.minX + inset, y: rect.maxY - height - tileInset,
-                                     width: max(0, rect.width - 2 * inset), height: height)
-                    let shape = UnevenRoundedRectangle(bottomLeadingRadius: 1, bottomTrailingRadius: 1)
-                    context.fill(shape.path(in: bar), with: .color(accent.opacity(opacity)))
-                    if width - 4 * tileInset >= 28 {
-                        let label = Text("\(value)").font(.system(size: 9, weight: .semibold, design: .monospaced))
-                            .foregroundStyle((height >= 11 ? (luminance > 0.18 ? Color.black : .white) : .primary).opacity(opacity))
-                        context.draw(label, at: CGPoint(x: rect.minX + 3, y: rect.maxY - 2), anchor: .bottomLeading)
-                    }
+                    VelocityTile.paint(context, rect: rect, value: value, accent: accent,
+                                       luminance: luminance, opacity: opacity)
                 }
             }
         }
@@ -859,11 +849,10 @@ private struct BeatGrid: View {
                     if !velocityMode && stroke.changes[id] != nil { continue }
                     let rect = tile(cell, row: row, scale: scale, signature: signature)
                     let bounds = rect.intersection(visible)
-                    guard !bounds.isEmpty, let y = exitY(from: start, to: end, in: bounds) else { continue }
+                    guard !bounds.isEmpty, let y = VelocityTile.exitY(from: start, to: end, in: bounds) else { continue }
                     let velocity: UInt8?
                     if velocityMode {
-                        let fraction = min(1, max(0, (rect.maxY - y) / rect.height))
-                        velocity = UInt8(1 + (126 * fraction).rounded())
+                        velocity = VelocityTile.velocity(at: y, in: rect)
                     } else {
                         velocity = saved[id] == nil ? 100 : nil
                     }
@@ -889,25 +878,6 @@ private struct BeatGrid: View {
         return EdgeInsets(top: tileInset, leading: inset + (signature.hasBeatBoundary(at: tick) ? beatGap : 0),
                           bottom: tileInset,
                           trailing: inset + (signature.hasBeatBoundary(at: tick + pattern.resolution.ticks) ? beatGap : 0))
-    }
-
-    private func exitY(from start: CGPoint, to end: CGPoint, in bounds: CGRect) -> CGFloat? {
-        var entry: CGFloat = 0
-        var exit: CGFloat = 1
-        for (origin, distance, minEdge, maxEdge) in [
-            (start.x, end.x - start.x, bounds.minX, bounds.maxX),
-            (start.y, end.y - start.y, bounds.minY, bounds.maxY)
-        ] {
-            if distance == 0 {
-                guard (minEdge...maxEdge).contains(origin) else { return nil }
-            } else {
-                let near = (minEdge - origin) / distance
-                let far = (maxEdge - origin) / distance
-                entry = max(entry, min(near, far))
-                exit = min(exit, max(near, far))
-            }
-        }
-        return entry <= exit ? start.y + (end.y - start.y) * exit : nil
     }
 
     private func cancelStepStroke() {

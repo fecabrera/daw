@@ -1430,7 +1430,7 @@ impl DawUi {
                                         );
                                         if velocity_mode && let Some(velocity) = velocity {
                                             paint_step_velocity(
-                                                ui,
+                                                &ui.painter_at(button_rect),
                                                 button_rect,
                                                 velocity,
                                                 theme::dimmed_repeat_color(ui.ctx(), accent),
@@ -1469,7 +1469,7 @@ impl DawUi {
                                     let response = if velocity_mode && let Some(velocity) = velocity
                                     {
                                         paint_step_velocity(
-                                            ui,
+                                            &ui.painter_at(response.rect),
                                             response.rect,
                                             velocity,
                                             accent,
@@ -1720,7 +1720,13 @@ fn beat_step_button(ui: &mut egui::Ui, rect: Rect, selected: bool, sense: Sense)
     )
 }
 
-fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8, accent: Color32, text: Color32) {
+pub(super) fn paint_step_velocity(
+    painter: &egui::Painter,
+    bounds: Rect,
+    velocity: u8,
+    accent: Color32,
+    text: Color32,
+) {
     let track = bounds.shrink(1.0);
     if !track.is_positive() {
         return;
@@ -1733,7 +1739,6 @@ fn paint_step_velocity(ui: &egui::Ui, bounds: Rect, velocity: u8, accent: Color3
         Pos2::new(track.left(), track.bottom() - level),
         track.right_bottom(),
     );
-    let painter = ui.painter_at(bounds);
     painter.rect_filled(
         fill,
         egui::CornerRadius {

@@ -54,6 +54,10 @@ struct PianoRoll: View {
     @State private var selection: Set<NoteID> = []
     @State private var drawVelocity = 100
     @State private var velocityAdjustment: VelocityAdjustment?
+    @State private var velocityStroke: VelocityStroke?
+    @GestureState private var drawingVelocity = false
+    @State private var beganVelocityGesture = false
+    @Environment(\.self) private var environment
     @State private var trackingVelocity = false
     @State private var draw = false
     @State private var zoom = 0.0
@@ -101,6 +105,20 @@ struct PianoRoll: View {
     private var releaseModifiers: SoundDeskEvent.ModifierFlags {
         if let event = SoundDeskInput.event, event.type == .leftMouseUp { return event.modifierFlags }
         return SoundDeskEvent.modifierFlags
+    }
+
+    private struct VelocityCell: Identifiable {
+        let clip: UUID
+        let asset: UUID
+        let note: Note
+        var rect: CGRect
+        var id: NoteID { .init(clip: clip, note: note.id) }
+    }
+
+    private struct VelocityStroke {
+        var previous: CGPoint
+        var changes: [NoteID: UInt8] = [:]
+        let cells: [VelocityCell]
     }
 
     private struct VelocityAdjustment {
@@ -209,6 +227,20 @@ struct PianoRoll: View {
     }
 
     private func pianoViewport(width: Double, base: Double, unit: Double) -> some View {
+        GeometryReader { area in
+            let available = area.size.height - top
+            let laneHeight = available >= 24 + 2 * pitchHeight
+                ? min(54, max(24, available - 9 * pitchHeight)) : 0
+            VStack(spacing: 0) {
+                noteViewport(width: width, base: base, unit: unit)
+                if laneHeight > 0 {
+                    velocityLane(unit: unit, height: laneHeight, width: area.size.width)
+                }
+            }
+        }
+    }
+
+    private func noteViewport(width: Double, base: Double, unit: Double) -> some View {
         GeometryReader { viewport in
             ScrollView([.horizontal, .vertical]) {
                 roll(unit: unit, viewport: viewport.size)
@@ -239,8 +271,9 @@ struct PianoRoll: View {
                 }
             }
             .onChange(of: noteHeight) { previous, current in
-                let middle = max(0, offset.y + viewport.size.height / 2 - top) / (18 * previous)
-                scroll.scrollTo(x: offset.x, y: max(0, middle * 18 * current + top - viewport.size.height / 2))
+                let halfHeight = max(0, viewport.size.height - top) / 2
+                let middle = (offset.y + halfHeight) / (18 * previous)
+                scroll.scrollTo(x: offset.x, y: max(0, middle * 18 * current - halfHeight))
             }
             .onChange(of: focusedPianoKey) { _, pitch in
                 if let pitch, let y = pianoKeys.offset(revealing: pitch, from: offset.y, viewport: viewport.size.height - top) {
@@ -252,6 +285,154 @@ struct PianoRoll: View {
                     scroll.scrollTo(x: x(Double(clip.startFrame), unit), y: offset.y)
                 }
             }
+        }
+    }
+
+    private func velocityCells(unit: Double, height: Double, width: Double) -> [VelocityCell] {
+        let visible = frame(offset.x, unit)..<frame(offset.x + max(0, width - keyWidth), unit)
+        let clips = clipDrag.preview.map { entries(for: $0.clips, previewPatterns: $0.midiPatterns) } ?? entries
+        let notes: [VelocityCell] = clips.filter { intersects($0, visible) }.flatMap { entry in
+            displayNotes(entry).compactMap { note in
+                guard let rect = noteRect(note, in: entry, unit: unit) else { return nil }
+                return VelocityCell(clip: entry.id, asset: entry.clip.assetId, note: note,
+                    rect: CGRect(x: keyWidth + rect.minX - offset.x, y: 2,
+                                 width: rect.width, height: height - 4))
+            }
+        }.sorted {
+            ($0.rect.minX, $0.note.pitch, $0.clip.uuidString, $0.note.id.uuidString) <
+                ($1.rect.minX, $1.note.pitch, $1.clip.uuidString, $1.note.id.uuidString)
+        }
+        var cells: [VelocityCell] = []
+        var first = 0
+        while first < notes.count {
+            let left = notes[first].rect.minX
+            var end = first + 1
+            while end < notes.count && notes[end].rect.minX == left { end += 1 }
+            let group = notes[first..<end]
+            let wanted = max(left + 34 * Double(group.count), group.map(\.rect.maxX).max() ?? left)
+            let right = end < notes.count ? min(wanted, notes[end].rect.minX) : wanted
+            let cellWidth = (right - left) / Double(group.count)
+            let inset = min(1, cellWidth / 4)
+            for (index, var cell) in group.enumerated() {
+                cell.rect.origin.x = left + Double(index) * cellWidth + inset
+                cell.rect.size.width = cellWidth - 2 * inset
+                if cell.rect.maxX > keyWidth && cell.rect.minX < width { cells.append(cell) }
+            }
+            first = end
+        }
+        return cells
+    }
+
+    private func velocityLane(unit: Double, height: Double, width: Double) -> some View {
+        let cells = velocityCells(unit: unit, height: height, width: width)
+        let visible = CGRect(x: keyWidth, y: 0, width: max(0, width - keyWidth), height: height)
+        let resolved = accent.resolve(in: environment)
+        let luminance = 0.2126 * resolved.linearRed + 0.7152 * resolved.linearGreen + 0.0722 * resolved.linearBlue
+        return Canvas { context, _ in
+            context.fill(Path(CGRect(x: 0, y: 0, width: width, height: 1)), with: .color(border))
+            context.fill(Path(CGRect(x: keyWidth - 1, y: 0, width: 1, height: height)), with: .color(border))
+            context.draw(Text("Velocity").font(.system(size: 10, weight: .semibold)),
+                         at: CGPoint(x: 6, y: height / 2), anchor: .leading)
+            var grid = context
+            grid.clip(to: Path(visible))
+            paintTimeGrid(grid, bounds: visible, unit: unit)
+            for cell in cells {
+                grid.fill(Path(roundedRect: cell.rect, cornerRadius: 3),
+                          with: .color(headerBackground.mix(with: accent, by: 0.5)))
+                VelocityTile.paint(grid, rect: cell.rect, value: velocityStroke?.changes[cell.id] ?? cell.note.velocity,
+                                   accent: accent, luminance: luminance, opacity: 1)
+            }
+            let cursor = keyWidth + x(Double(playhead), unit) - offset.x
+            grid.fill(Path(CGRect(x: cursor, y: 0, width: 1, height: height)), with: .color(accent.opacity(0.85)))
+        }
+        .frame(height: height)
+        .background(headerBackground)
+        .contentShape(Rectangle())
+        .gesture(velocityGesture(cells: cells, visible: visible))
+        .pointerStyle(noteEditsAvailable && velocityStroke != nil ? TimelineClipEdgePointer.style(.resizeUpDown) : nil)
+        .accessibilityLabel("Velocity")
+        .accessibilityChildren {
+            ForEach(cells) { cell in
+                Text("Note \(cell.note.pitch) velocity")
+                    .accessibilityValue(String(velocityStroke?.changes[cell.id] ?? cell.note.velocity))
+                    .accessibilityAdjustableAction { direction in
+                        guard noteEditsAvailable, velocityStroke == nil else { return }
+                        let value = Int(cell.note.velocity)
+                        switch direction {
+                        case .increment: commitVelocity([cell], changes: [cell.id: UInt8(min(127, value + 1))])
+                        case .decrement: commitVelocity([cell], changes: [cell.id: UInt8(max(1, value - 1))])
+                        @unknown default: break
+                        }
+                    }
+            }
+        }
+        .onChange(of: drawingVelocity) { _, active in
+            if !active {
+                velocityStroke = nil
+                beganVelocityGesture = false
+            }
+        }
+        .onChange(of: unit) { _, _ in velocityStroke = nil }
+        .onChange(of: offset.x) { _, _ in velocityStroke = nil }
+        .onChange(of: visible) { _, _ in velocityStroke = nil }
+        .onChange(of: track.clips) { _, _ in velocityStroke = nil }
+        .onDisappear {
+            velocityStroke = nil
+            beganVelocityGesture = false
+        }
+    }
+
+    private func velocityGesture(cells: [VelocityCell], visible: CGRect) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .updating($drawingVelocity) { _, active, _ in active = true }
+            .onChanged { value in
+                guard noteEditsAvailable, !trackingVelocity else { return }
+                if !beganVelocityGesture {
+                    beganVelocityGesture = true
+                    let origin = value.startLocation
+                    guard visible.contains(origin), !cells.isEmpty else { return }
+                    keyboardFocus.wrappedValue = .editor
+                    clipShortcuts = false
+                    velocityStroke = VelocityStroke(previous: origin, cells: cells)
+                }
+                traceVelocity(to: value.location, visible: visible)
+            }
+            .onEnded { value in
+                defer {
+                    velocityStroke = nil
+                    beganVelocityGesture = false
+                }
+                guard noteEditsAvailable, velocityStroke != nil else { return }
+                traceVelocity(to: value.location, visible: visible)
+                if let stroke = velocityStroke { commitVelocity(stroke.cells, changes: stroke.changes) }
+            }
+    }
+
+    private func traceVelocity(to point: CGPoint, visible: CGRect) {
+        guard var stroke = velocityStroke else { return }
+        for cell in stroke.cells {
+            let bounds = visible.intersection(cell.rect)
+            guard !bounds.isEmpty, let y = VelocityTile.exitY(from: stroke.previous, to: point, in: bounds) else { continue }
+            stroke.changes[cell.id] = VelocityTile.velocity(at: y, in: cell.rect)
+        }
+        stroke.previous = point
+        velocityStroke = stroke
+    }
+
+    private func commitVelocity(_ cells: [VelocityCell], changes: [NoteID: UInt8]) {
+        var groups: [UUID: [Note]] = [:]
+        let assets = Dictionary(uniqueKeysWithValues: track.clips.map { ($0.id, $0.assetId) })
+        for cell in cells {
+            let note = cell.note
+            guard let velocity = changes[cell.id], velocity != note.velocity,
+                  assets[cell.clip] == cell.asset else { continue }
+            groups[cell.clip, default: []].append(.init(id: note.id, startTick: note.startTick,
+                lengthTicks: note.lengthTicks, pitch: note.pitch, velocity: velocity))
+        }
+        if !groups.isEmpty {
+            edit(track.clips.compactMap { clip in
+                groups[clip.id].map { Changes(clip: clip.id, notes: $0, preserveOverlaps: true) }
+            })
         }
     }
 
@@ -281,6 +462,7 @@ struct PianoRoll: View {
             releasedNoteDrag = nil
             selection.removeAll()
             velocityAdjustment = nil
+            velocityStroke = nil
             trackingVelocity = false
             focusedPianoKey = nil
             clipShortcuts = false
@@ -295,6 +477,7 @@ struct PianoRoll: View {
         .onChange(of: keyboardFocus.wrappedValue) { previous, current in
             if previous == .editor && current != .editor {
                 clipShortcuts = false
+                velocityStroke = nil
                 _ = cancelGridGesture()
                 _ = cancelNoteGesture()
             }
@@ -488,7 +671,8 @@ struct PianoRoll: View {
             ?? entries.flatMap(\.pattern.notes)
         let pitches = notes.map { Double($0.pitch) }
         let center = ((pitches.min() ?? 54) + (pitches.max() ?? 74)) / 2
-        return max(0, top + (127 - center) * pitchHeight - height / 2)
+        let halfHeight = max(0, height - top) / 2
+        return max(0, (127.5 - center) * pitchHeight - halfHeight)
     }
 
     private func x(_ frame: Double, _ unit: Double) -> Double { frame * unit }
@@ -603,16 +787,18 @@ struct PianoRoll: View {
                 }
                 context.fill(Path(CGRect(x: startX, y: y, width: stopX - startX, height: 1)), with: .color(border))
             }
-            let pixelsPerSecond = unit * Double(sampleRate)
-            let ticks = clock.ticks(scale: pixelsPerSecond, offset: offset.x,
-                                    width: stopX - startX)
-            for tick in ticks {
-                let x = startX + tick.x + 0.5
-                let line = CGRect(x: x, y: topY, width: 1, height: bottomY - topY)
-                context.fill(Path(line), with: .color(tick.isBar ? border : border.opacity(tick.isBeat ? 0.85 : 0.64)))
-            }
+            paintTimeGrid(context, bounds: CGRect(x: startX, y: topY, width: stopX - startX,
+                                                  height: bottomY - topY), unit: unit)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func paintTimeGrid(_ context: GraphicsContext, bounds: CGRect, unit: Double) {
+        let ticks = clock.ticks(scale: unit * Double(sampleRate), offset: offset.x, width: bounds.width)
+        for tick in ticks {
+            let line = CGRect(x: bounds.minX + tick.x + 0.5, y: bounds.minY, width: 1, height: bounds.height)
+            context.fill(Path(line), with: .color(tick.isBar ? border : border.opacity(tick.isBeat ? 0.85 : 0.64)))
+        }
     }
 
     private func header(_ clips: [Entry], original: [Entry], unit: Double, width: CGFloat) -> some View {
@@ -985,6 +1171,10 @@ struct PianoRoll: View {
     }
 
     private func cancelEditorGesture() -> Bool {
+        if velocityStroke != nil {
+            velocityStroke = nil
+            return true
+        }
         if velocityAdjustment != nil {
             velocityAdjustment = nil
             return true

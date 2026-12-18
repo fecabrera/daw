@@ -3016,6 +3016,99 @@ fn unit_headers_stay_neutral_and_toolbar_dividers_keep_their_geometry() {
 }
 
 #[test]
+fn piano_roll_velocity_stroke_draws_across_notes_and_commits_on_release() {
+    let (mut app, track, clip, first) = fixture();
+    let mut original = pattern(&app).clone();
+    let second = Id::new_v4();
+    let third = Id::new_v4();
+    for (id, start_tick, pitch) in [(second, 1920, 64), (third, 1920, 67)] {
+        original.notes.push(MidiNote {
+            id,
+            start_tick,
+            pitch,
+            length_ticks: 480,
+            velocity: 100,
+        });
+    }
+    app.session
+        .project
+        .edit(Edit::ReplaceMidiPattern {
+            clip_id: clip,
+            pattern: original.clone(),
+        })
+        .unwrap();
+    let ctx = context();
+    app.open_overview_fixture(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let first_cell = app.midi_editor.velocity_cells[&(clip, first)];
+    let second_cell = app.midi_editor.velocity_cells[&(clip, second)];
+    let third_cell = app.midi_editor.velocity_cells[&(clip, third)];
+    assert!(
+        second_cell.right() <= third_cell.left(),
+        "Chord notes have separate targets"
+    );
+
+    let start = Pos2::new(first_cell.center().x, first_cell.top() + 1.0);
+    let end = Pos2::new(third_cell.center().x, third_cell.bottom() - 1.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![button(start, true), egui::Event::PointerMoved(end)],
+    );
+    assert_eq!(pattern(&app), &original, "A stroke previews until release");
+    frame(&mut app, &ctx, vec![button(end, false)]);
+
+    let edited = pattern(&app);
+    assert_eq!(edited.notes.len(), 3);
+    assert!(edited.notes[0].velocity > edited.notes[1].velocity);
+    assert!(edited.notes[1].velocity > edited.notes[2].velocity);
+    for (before, after) in original.notes.iter().zip(&edited.notes) {
+        assert_eq!(
+            (after.id, after.pitch, after.start_tick, after.length_ticks),
+            (
+                before.id,
+                before.pitch,
+                before.start_tick,
+                before.length_ticks
+            )
+        );
+    }
+
+    let after_stroke = edited.clone();
+    let last = Pos2::new(second_cell.center().x, second_cell.top() + 1.0);
+    frame(&mut app, &ctx, vec![button(second_cell.center(), true)]);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(last),
+            layer_key(egui::Key::Escape),
+        ],
+    );
+    frame(&mut app, &ctx, vec![button(last, false)]);
+    assert_eq!(
+        pattern(&app),
+        &after_stroke,
+        "Escape discards the whole stroke"
+    );
+
+    frame(&mut app, &ctx, vec![button(second_cell.center(), true)]);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(last), button(last, false)],
+    );
+    let edited = pattern(&app);
+    assert_eq!(edited.notes[0], after_stroke.notes[0]);
+    assert_eq!(edited.notes[2], after_stroke.notes[2]);
+    assert!(edited.notes[1].velocity > after_stroke.notes[1].velocity);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(pattern(&app), &after_stroke);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(pattern(&app), &original);
+}
+
+#[test]
 fn piano_roll_add_move_resize_cancel_and_delete_preserve_source_until_release() {
     let (mut app, track, clip, note) = fixture();
     let ctx = context();

@@ -10,6 +10,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var unitCase: UnitCase? = nil
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
+    var midiEditorClip: UUID? = nil
 
     enum SamplerClipAction: Equatable { case begin(UUID), hover, release }
 
@@ -95,6 +96,15 @@ struct SoundDeskWorkflowEvidence: View {
             _ = try await playback.loadDocument()
             try await addTrack("midi", using: playback)
             try await addTrack("beat", using: playback)
+            let initial = try await playback.loadDocument()
+            guard let midi = initial.tracks.first(where: { $0.kind == "midi" }) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let placement = try await place(MIDIVelocityFixture.addPattern(track: midi.id), using: playback)
+            guard let clip = placement.tracks?.first(where: { $0.id == midi.id })?.clips.first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            _ = try await place(MIDIVelocityFixture.notes(clip: clip.id), using: playback)
             self.project = try await playback.loadDocument()
             self.playback = playback
 
@@ -117,6 +127,10 @@ struct SoundDeskWorkflowEvidence: View {
                     print("SCREENSHOT \(name)")
                 }
             }
+            scenario = .init(workspace: .timeline, catalog: .sources, midiEditorClip: clip.id)
+            try await Task.sleep(for: .milliseconds(500))
+            try save(window, to: output.appending(path: "timeline-midi-editor.png"))
+            print("SCREENSHOT timeline-midi-editor.png")
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)
@@ -296,6 +310,21 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(25))
         }
         throw AudioPreferences.Error(message: "Timed out adding the \(kind) fixture track.")
+    }
+
+    @MainActor
+    private func place(_ request: TimelineClipPlacement, using playback: SoundDeskPlayback) async throws
+        -> TimelineClipPlacement.Reply {
+        guard playback.place(request) else { throw CocoaError(.fileWriteUnknown) }
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            if let reply = playback.takeClipEdit() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                return reply
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw CocoaError(.fileWriteUnknown)
     }
 
     @MainActor

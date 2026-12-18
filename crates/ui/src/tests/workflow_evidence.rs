@@ -156,6 +156,32 @@ fn capture_workflow_evidence() {
     assert!(!app.application_settings_open());
     app.set_view_mode(ViewMode::Timeline, &ctx);
     app.set_timeline_editor_visible(true);
+    let notes = [
+        (0, 60, 32),
+        (240, 62, 64),
+        (480, 64, 100),
+        (480, 67, 78),
+        (720, 65, 127),
+    ]
+    .into_iter()
+    .map(|(start_tick, pitch, velocity)| daw_core::MidiNote {
+        id: Id::new_v4(),
+        start_tick,
+        length_ticks: 220,
+        pitch,
+        velocity,
+    })
+    .collect();
+    app.session
+        .project
+        .edit(Edit::ReplaceMidiPattern {
+            clip_id: midi_clip,
+            pattern: daw_core::MidiPattern {
+                length_ticks: 960,
+                notes,
+            },
+        })
+        .unwrap();
     app.select_clip(midi_clip, midi, false);
     capture(
         &mut app,

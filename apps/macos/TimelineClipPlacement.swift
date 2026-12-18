@@ -413,3 +413,23 @@ struct MIDIPitchPreview: Encodable, Equatable {
     let track: UUID
     let notes: [Note]
 }
+
+
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
+enum MIDIVelocityFixture {
+    static func addPattern(track: UUID) -> TimelineClipPlacement {
+        .init(tracks: [], clips: [], command: .init(action: .addPattern, clips: [],
+                                                    primary: nil, track: track, frame: 0))
+    }
+
+    static func notes(clip: UUID) -> TimelineClipPlacement {
+        let values: [(UInt32, UInt8, UInt8)] = [(0, 60, 32), (240, 62, 64), (480, 64, 100),
+                                               (480, 67, 78), (720, 65, 127)]
+        let notes = values.map { tick, pitch, velocity in
+            SoundDeskProject.Asset.MIDI.Note(id: UUID(), startTick: tick, lengthTicks: 220,
+                                            pitch: pitch, velocity: velocity)
+        }
+        return .init(tracks: [], clips: [], midiEdits: [.init(clip: clip, notes: notes)])
+    }
+}
+#endif

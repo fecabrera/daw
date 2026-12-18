@@ -163,11 +163,9 @@ pub(super) struct StrokeTile {
     pub velocity: Option<u8>,
 }
 
-impl StrokeTile {
-    fn velocity_at(&self, y: f32) -> u8 {
-        let height = ((self.button.bottom() - y) / self.button.height()).clamp(0.0, 1.0);
-        1 + (height * 126.0).round() as u8
-    }
+pub(super) fn velocity_at(bounds: Rect, y: f32) -> u8 {
+    let height = ((bounds.bottom() - y) / bounds.height()).clamp(0.0, 1.0);
+    1 + (height * 126.0).round() as u8
 }
 
 /// A gesture holds only changed cells until it can replace the source in one edit.
@@ -217,7 +215,7 @@ impl StepStroke {
         let next = match self.mode {
             StepEditMode::OnOff if self.changed.contains_key(&key) => return false,
             StepEditMode::OnOff => tile.velocity.is_none().then_some(100),
-            StepEditMode::Velocity => Some(tile.velocity_at(y)),
+            StepEditMode::Velocity => Some(velocity_at(tile.button, y)),
         };
         if tile.velocity.is_none() {
             self.audition_hit.get_or_insert(key);
@@ -228,38 +226,15 @@ impl StepStroke {
     /// Consume pointer samples in order, including the position of the release.
     pub fn trace(&mut self, ui: &egui::Ui, tiles: &[StrokeTile], started: bool) -> bool {
         let mut changed = started;
-        let released = ui.input(|input| {
-            let mut ready = !started;
-            for event in &input.events {
-                let (point, released) = match event {
-                    Event::PointerButton {
-                        pos,
-                        button: PointerButton::Primary,
-                        pressed,
-                        ..
-                    } => {
-                        ready = true;
-                        (*pos, !pressed)
-                    }
-                    Event::PointerMoved(point) if ready => (*point, false),
-                    Event::PointerGone if ready => {
-                        self.previous = None;
-                        continue;
-                    }
-                    _ => continue,
-                };
-                let previous = self.previous.replace(point).unwrap_or(point);
-                for tile in tiles {
-                    if let Some(exit) = tile_exit(previous, point, tile.bounds) {
-                        changed |= self.record(tile, egui::lerp(previous.y..=point.y, exit));
-                    }
-                }
-                if released {
-                    return true;
+        let mut previous = self.previous;
+        let released = trace_pointer(ui, &mut previous, started, |start, point| {
+            for tile in tiles {
+                if let Some(y) = stroke_y(start, point, tile.bounds) {
+                    changed |= self.record(tile, y);
                 }
             }
-            false
         });
+        self.previous = previous;
         if changed {
             ui.ctx().request_repaint();
         }
@@ -293,8 +268,45 @@ impl StepStroke {
     }
 }
 
+/// Consume pointer samples in order, including the position of the release.
+pub(super) fn trace_pointer(
+    ui: &egui::Ui,
+    previous: &mut Option<Pos2>,
+    started: bool,
+    mut sample: impl FnMut(Pos2, Pos2),
+) -> bool {
+    ui.input(|input| {
+        let mut ready = !started;
+        for event in &input.events {
+            let (point, released) = match event {
+                Event::PointerButton {
+                    pos,
+                    button: PointerButton::Primary,
+                    pressed,
+                    ..
+                } => {
+                    ready = true;
+                    (*pos, !pressed)
+                }
+                Event::PointerMoved(point) if ready => (*point, false),
+                Event::PointerGone if ready => {
+                    *previous = None;
+                    continue;
+                }
+                _ => continue,
+            };
+            let start = previous.replace(point).unwrap_or(point);
+            sample(start, point);
+            if released {
+                return true;
+            }
+        }
+        false
+    })
+}
+
 /// Last position inside the visible tile along a pointer sample.
-fn tile_exit(start: Pos2, end: Pos2, bounds: Rect) -> Option<f32> {
+pub(super) fn stroke_y(start: Pos2, end: Pos2, bounds: Rect) -> Option<f32> {
     if !bounds.intersects(Rect::from_two_pos(start, end)) {
         return None;
     }
@@ -305,14 +317,18 @@ fn tile_exit(start: Pos2, end: Pos2, bounds: Rect) -> Option<f32> {
         (start.x, delta.x, bounds.left(), bounds.right()),
         (start.y, delta.y, bounds.top(), bounds.bottom()),
     ] {
-        if distance != 0.0 {
+        if distance == 0.0 {
+            if !(min..=max).contains(&origin) {
+                return None;
+            }
+        } else {
             let first = (min - origin) / distance;
             let last = (max - origin) / distance;
             entry = entry.max(first.min(last));
             exit = exit.min(first.max(last));
         }
     }
-    (entry <= exit).then_some(exit)
+    (entry <= exit).then(|| egui::lerp(start.y..=end.y, exit))
 }
 
 #[derive(Default)]

@@ -515,6 +515,14 @@ struct ProjectSmoke {
     }
 
     private static func checkMIDIVelocityEdit() {
+        let cell = CGRect(x: 20, y: 4, width: 20, height: 50)
+        precondition(VelocityTile.velocity(at: cell.minY, in: cell) == 127)
+        precondition(VelocityTile.velocity(at: cell.midY, in: cell) == 64)
+        precondition(VelocityTile.velocity(at: cell.maxY, in: cell) == 1)
+        let start = CGPoint(x: 0, y: 4)
+        let end = CGPoint(x: 80, y: 54)
+        precondition(VelocityTile.exitY(from: start, to: end, in: cell) == cell.midY)
+        precondition(VelocityTile.exitY(from: start, to: CGPoint(x: 0, y: 54), in: cell) == nil)
         let first = SoundDeskProject.Asset.MIDI.Note(id: UUID(), startTick: 240, lengthTicks: 120,
                                                    pitch: 61, velocity: 30)
         let second = SoundDeskProject.Asset.MIDI.Note(id: UUID(), startTick: 720, lengthTicks: 240,

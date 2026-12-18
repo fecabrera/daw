@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Check for and install SoundDesk updates in **Settings > Updates** in both desktop apps. Enable automatic updates to download updates at launch and install them when SoundDesk quits. Flatpak hands the verified update to the system installer.
 - Drag the divider above Pan to resize the faders and meters across the Mixer.
 - Add, bypass, focus, and replace effects directly on Mixer strips in egui, macOS, and iPadOS.
+- Drag individual note velocities or draw a curve across notes in the piano roll’s Velocity lane.
 
 ### Changed
 
