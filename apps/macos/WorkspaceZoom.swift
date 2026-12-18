@@ -449,7 +449,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
     var modifierKeysChanged: ((SoundDeskEvent.ModifierFlags) -> Void)? = nil
     var primaryClick: (CGPoint) -> Void = { _ in }
     var primaryRelease: () -> Void = {}
-    var primaryDrag: (CGPoint, Bool) -> Bool = { _, _ in false }
+    var primaryDrag: (CGPoint, SoundDeskEvent, Bool) -> Bool = { _, _, _ in false }
     var secondaryClick: (CGPoint) -> Void = { _ in }
     var contextClick: (CGPoint) -> Bool = { _ in false }
     var cancelGesture: () -> Bool = { false }
@@ -483,7 +483,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
         var modifierKeysChanged: ((SoundDeskEvent.ModifierFlags) -> Void)?
         var primaryClick: ((CGPoint) -> Void)?
         var primaryRelease: (() -> Void)?
-        var primaryDrag: ((CGPoint, Bool) -> Bool)?
+        var primaryDrag: ((CGPoint, SoundDeskEvent, Bool) -> Bool)?
         var contextClick: ((CGPoint) -> Bool)?
         var secondaryClick: ((CGPoint) -> Void)?
         var cancelGesture: (() -> Bool)?
@@ -536,7 +536,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
                 }
                 if event.type == .leftMouseDown || event.type == .leftMouseDragged || event.type == .leftMouseUp {
                     if event.type == .leftMouseDown && self.visibleRect.contains(point) { self.primaryClick?(point) }
-                    if event.type != .leftMouseDown, self.primaryDrag?(point, event.type == .leftMouseUp) == true {
+                    if event.type != .leftMouseDown, self.primaryDrag?(point, event, event.type == .leftMouseUp) == true {
                         return nil
                     }
                     if event.type == .leftMouseUp { self.primaryRelease?() }
@@ -585,7 +585,7 @@ struct WorkspaceZoomInput: View {
     var modifierKeysChanged: ((SoundDeskEvent.ModifierFlags) -> Void)? = nil
     var primaryClick: (CGPoint) -> Void = { _ in }
     var primaryRelease: () -> Void = {}
-    var primaryDrag: (CGPoint, Bool) -> Bool = { _, _ in false }
+    var primaryDrag: (CGPoint, SoundDeskEvent, Bool) -> Bool = { _, _, _ in false }
     var secondaryClick: (CGPoint) -> Void = { _ in }
     var contextClick: (CGPoint) -> Bool = { _ in false }
     var cancelGesture: () -> Bool = { false }

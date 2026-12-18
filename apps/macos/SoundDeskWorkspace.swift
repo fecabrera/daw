@@ -30,9 +30,11 @@ private final class BeatEditorDropGeometry {
 private final class InstrumentTabDropArea {
     weak var view: NSView?
 
-    func containsPointer() -> Bool {
-        guard let view, let window = view.window else { return false }
-        return view.visibleRect.contains(view.convert(window.mouseLocationOutsideOfEventStream, from: nil))
+    func contains(_ event: NSEvent) -> Bool {
+        guard let view, let window = view.window, event.windowNumber == window.windowNumber,
+              !view.isHiddenOrHasHiddenAncestor else { return false }
+        let button = view.bounds.intersection(view.visibleRect)
+        return button.contains(view.convert(event.locationInWindow, from: nil))
     }
 }
 
@@ -55,7 +57,7 @@ private struct InstrumentTabDropProbe: NSViewRepresentable {
 @MainActor
 private final class InstrumentTabDropArea {
     var frame = CGRect.null
-    func containsPointer() -> Bool { frame.contains(TouchMonitor.location) }
+    func contains(_ point: CGPoint) -> Bool { frame.contains(point) }
 }
 private struct InstrumentTabDropProbe: View {
     let area: InstrumentTabDropArea
@@ -1605,10 +1607,10 @@ struct SoundDeskWorkspace: View {
             guard let scenario else { return }
             if let action = scenario.samplerClipAction {
                 switch action {
-                case .begin(let clipID):
-                    if let clip = previewTracks.lazy.flatMap(\.clips).first(where: { $0.id == clipID }) {
-                        _ = beginSamplerClipDrag(clip, at: .zero)
-                    }
+                case .moveInTimeline(let clipID):
+                    previewSamplerFixtureMove(clipID)
+                case .begin:
+                    handoffSamplerFixtureMove()
                 case .hover, .release:
                     if !samplerDropFrame.isNull {
                         let point = CGPoint(x: samplerDropFrame.midX, y: samplerDropFrame.midY)
@@ -4373,11 +4375,14 @@ struct SoundDeskWorkspace: View {
                     guard track.id.subtrack == nil, let row = rows.firstIndex(where: { $0.id == track.id }),
                           let (clip, mode) = clipHit(in: track, x: origin.x, y: origin.y - CGFloat(row) * rowHeight)
                     else { return }
-                    beginClipDrag(track: track, clip: clip, mode: mode, gesture: drag)
+                    beginClipDrag(track: track, clip: clip, mode: mode, origin: drag.startLocation)
                 }
                 clipDrag?.location = drag.location
+#if !os(macOS)
                 let point = CGPoint(x: timelineFrame.minX + drag.location.x, y: timelineFrame.minY + drag.location.y)
-                if openSamplerForClipDrag(at: point) { return }
+                if appearsActive,
+                   openSamplerForClipDrag(at: point, overInstrumentButton: instrumentTabDropArea.contains(point)) { return }
+#endif
                 beatSampleTarget = beatSampleDrop(at: drag.location)
                 updateClipPreview(free: shiftHeld, copy: optionHeld)
             }
@@ -4408,8 +4413,8 @@ struct SoundDeskWorkspace: View {
             }
     }
 
-    private func openSamplerForClipDrag(at point: CGPoint) -> Bool {
-        guard appearsActive, instrumentTabDropArea.containsPointer(),
+    private func openSamplerForClipDrag(at point: CGPoint, overInstrumentButton: Bool) -> Bool {
+        guard overInstrumentButton, !timelineFrame.contains(point),
               let drag = clipDrag, case .move = drag.mode, drag.sources.count == 1,
               let clip = drag.sources.first?.clip else { return false }
         return beginSamplerClipDrag(clip, at: point)
@@ -4449,9 +4454,16 @@ struct SoundDeskWorkspace: View {
 
     // The Timeline gesture view is removed when Instrument opens. Finish the same
     // mouse drag through the window monitor that remains attached to the workspace.
-    private func routeSamplerClipDrag(_ location: CGPoint, ended: Bool) -> Bool {
+    private func routeSamplerClipDrag(_ location: CGPoint, event: SoundDeskEvent, ended: Bool) -> Bool {
         let point = CGPoint(x: clipDropRootFrame.minX + location.x, y: clipDropRootFrame.minY + location.y)
-        guard samplerClipDrag != nil else { return !ended && openSamplerForClipDrag(at: point) }
+        guard samplerClipDrag != nil else {
+#if os(macOS)
+            return !ended && appearsActive && openSamplerForClipDrag(at: point,
+                overInstrumentButton: instrumentTabDropArea.contains(event))
+#else
+            return false
+#endif
+        }
         if appearsActive {
             updateSamplerClipDrag(at: point, ended: ended)
         } else {
@@ -4459,6 +4471,60 @@ struct SoundDeskWorkspace: View {
         }
         return true
     }
+
+#if WORKFLOW_EVIDENCE
+    private func previewSamplerFixtureMove(_ clipID: UUID) {
+        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        guard let index = rows.firstIndex(where: { $0.clips.contains { $0.id == clipID } }),
+              let clip = rows[index].clips.first(where: { $0.id == clipID }),
+              let probe = instrumentTabDropArea.view, let window = probe.window else {
+            preconditionFailure("The audio clip and Instrument button must be visible in the drag fixture.")
+        }
+        let origin = CGPoint(x: headerWidth + gutter + currentProject.seconds(clip.startFrame) * timelineScale
+                                - horizontalOffset + 30,
+                             y: laneTop + (CGFloat(index) + 0.5) * rowHeight - verticalOffset)
+        let next = CGPoint(x: origin.x + 45, y: origin.y)
+        let point = CGPoint(x: timelineFrame.minX + next.x, y: timelineFrame.minY + next.y)
+        let content = window.contentLayoutRect
+        let event = samplerFixtureEvent(in: window, at: CGPoint(x: content.midX, y: content.midY))
+        beginClipDrag(track: rows[index], clip: clip, mode: .move, origin: origin)
+        let hit = instrumentTabDropArea.contains(event)
+        precondition(!hit, "The Instrument button must exclude the arrangement. "
+                     + "Probe bounds: \(probe.bounds), visible: \(probe.visibleRect), "
+                     + "event: \(event.locationInWindow), local event: \(probe.convert(event.locationInWindow, from: nil)).")
+        precondition(!openSamplerForClipDrag(at: point, overInstrumentButton: true) && workspace == .timeline,
+                     "A point inside the arrangement must stay in Timeline.")
+        clipDrag?.location = next
+        updateClipPreview(free: true, copy: false)
+        precondition(clipRequest != nil && clipPreview?.isEmpty == false,
+                     "The audio clip drag must produce a move preview.")
+    }
+
+    private func handoffSamplerFixtureMove() {
+        guard let probe = instrumentTabDropArea.view, let window = probe.window else {
+            preconditionFailure("The Instrument button must be visible in the drag fixture.")
+        }
+        let center = probe.convert(CGPoint(x: probe.bounds.midX, y: probe.bounds.midY), to: nil)
+        let event = samplerFixtureEvent(in: window, at: center)
+        let outsideTimeline = CGPoint(x: timelineFrame.minX, y: timelineFrame.minY - 1)
+        let hit = instrumentTabDropArea.contains(event)
+        precondition(hit, "The Instrument button must hit-test at its center: \(probe.bounds), \(probe.visibleRect).")
+        let outside = probe.convert(CGPoint(x: probe.bounds.maxX + 10, y: probe.bounds.midY), to: nil)
+        precondition(!instrumentTabDropArea.contains(samplerFixtureEvent(in: window, at: outside)),
+                     "The Instrument button must exclude adjacent controls.")
+        precondition(openSamplerForClipDrag(at: outsideTimeline, overInstrumentButton: hit) && workspace == .instrument,
+                     "Dragging over the Instrument button must hand off to Sampler.")
+    }
+
+    private func samplerFixtureEvent(in window: NSWindow, at point: CGPoint) -> NSEvent {
+        guard let event = NSEvent.mouseEvent(with: .leftMouseDragged, location: point, modifierFlags: [],
+                                             timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                             eventNumber: 0, clickCount: 1, pressure: 1) else {
+            preconditionFailure("Could not create the clip-drag event.")
+        }
+        return event
+    }
+#endif
 
     private func updateSamplerClipDrag(at point: CGPoint, ended: Bool) {
         guard let drag = samplerClipDrag else { return }
@@ -4692,7 +4758,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func beginClipDrag(track: SoundDeskProject.Row, clip: SoundDeskProject.Clip,
-                               mode: ClipDrag.Mode, gesture: DragGesture.Value) {
+                               mode: ClipDrag.Mode, origin: CGPoint) {
         guard let anchor = previewTracks.firstIndex(where: { $0.id == track.id.track }) else { return }
         timeRange = nil
         let selection = selectedClips.contains(clip.id) ? selectedClips : [clip.id]
@@ -4713,8 +4779,8 @@ struct SoundDeskWorkspace: View {
         default:
             edgeBounds = nil
         }
-        clipDrag = ClipDrag(sources: sources, mode: mode, origin: gesture.startLocation, initialOffset: horizontalOffset,
-                            addedTrackIDs: (first...last).map { _ in UUID() }, edgeBounds: edgeBounds, location: gesture.location)
+        clipDrag = ClipDrag(sources: sources, mode: mode, origin: origin, initialOffset: horizontalOffset,
+                            addedTrackIDs: (first...last).map { _ in UUID() }, edgeBounds: edgeBounds, location: origin)
         clipLaneSnapFeedback.reset(to: track.id.track)
     }
 
@@ -6104,9 +6170,12 @@ struct SoundDeskWorkspace: View {
                 }
             }
             .modifier(GlassControlFace(active: active, position: position, neutralSelection: true))
-        }
-        .background {
-            if view == .instrument { InstrumentTabDropProbe(area: instrumentTabDropArea) }
+            .background {
+                if view == .instrument {
+                    InstrumentTabDropProbe(area: instrumentTabDropArea)
+                        .frame(width: GlassControlFace.width, height: GlassControlFace.height)
+                }
+            }
         }
         .disabled(documentExclusive)
         .help("Show \(view.title)")
@@ -6418,6 +6487,9 @@ struct SoundDeskWorkspace: View {
     }
 
     private struct GlassControlFace: ViewModifier {
+        static let width: CGFloat = 30
+        static let height: CGFloat = 28
+
         enum Position { case leading, middle, trailing }
 
         let active: Bool
@@ -6437,7 +6509,7 @@ struct SoundDeskWorkspace: View {
             }
             return content
                 .foregroundStyle(foreground)
-                .frame(width: 30, height: 28)
+                .frame(width: Self.width, height: Self.height)
                 .background(active ? activeBackground : .clear, in: .capsule)
                 .padding(.vertical, 2)
                 .padding(.leading, position == .leading ? 2 : 1)

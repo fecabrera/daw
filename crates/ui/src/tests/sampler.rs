@@ -514,6 +514,7 @@ fn sampler_audio_clip_drag_opens_instrument_and_assigns_on_drop_without_moving_t
         &ctx,
         vec![egui::Event::PointerMoved(start + Vec2::new(10.0, 0.0))],
     );
+    assert_eq!(app.view_mode, ViewMode::Timeline);
     assert!(app.drag.is_some());
     app.dirty = false;
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(instrument)]);

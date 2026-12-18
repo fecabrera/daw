@@ -402,6 +402,13 @@ suites, native project and playback checks, and workspace debug and release test
 
 ## Native Sampler clip drops
 
+The native workflow checks that a drag within the arrangement stays in
+Timeline and produces a clip move preview even when the project has a Sampler.
+It then checks a drag event over the Instrument button and excludes adjacent
+controls before it hands off to Sampler. `sampler-clip-timeline-move.png`
+records the move preview. The same check fails when a temporary build
+restores the original macOS pointer lookup.
+
 The native screenshot workflow exercises the Instrument handoff and the
 Sampler drop target. The `sampler-clip-before.png`, `sampler-clip-hover.png`,
 and `sampler-clip-after.png` captures show the source clip, drop outline,

@@ -46,7 +46,6 @@ final class TouchFiles: NSObject, UIDocumentPickerDelegate {
 }
 
 struct TouchMonitor: UIViewRepresentable {
-    static var location: CGPoint = .zero
     let moved: (CGPoint, CGPoint, Bool) -> Void
     let cancel: () -> Void
     func makeUIView(context: Context) -> GestureSurface { GestureSurface() }
@@ -92,7 +91,6 @@ final class GestureSurface: UIView, UIGestureRecognizerDelegate {
         if zoom?(.time(gesture.scale), gesture.location(in: self)) == true { gesture.scale = 1 }
     }
     @objc private func track(_ gesture: UILongPressGestureRecognizer) {
-        TouchMonitor.location = gesture.location(in: window)
         if gesture.state == .cancelled { cancel?(); return }
         moved?(start, gesture.location(in: self), gesture.state == .ended)
     }

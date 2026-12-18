@@ -12,7 +12,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var mixerFaderHeight: Double? = nil
     var midiEditorClip: UUID? = nil
 
-    enum SamplerClipAction: Equatable { case begin(UUID), hover, release }
+    enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
 
     struct UnitCase: Decodable, Equatable {
         enum Page: String, Decodable { case effects, layer, lfos, envelopes, main }
@@ -228,7 +228,10 @@ struct SoundDeskWorkflowEvidence: View {
         scenario = .init(workspace: .timeline, catalog: .effects)
         try await Task.sleep(for: .milliseconds(250))
         try saveSamplerDrop("before", window: window, output: output)
-        scenario?.samplerClipAction = .begin(clip.id)
+        scenario?.samplerClipAction = .moveInTimeline(clip.id)
+        try await Task.sleep(for: .milliseconds(250))
+        try saveSamplerDrop("timeline-move", window: window, output: output)
+        scenario?.samplerClipAction = .begin
         try await Task.sleep(for: .milliseconds(250))
         scenario?.samplerClipAction = .hover
         try await Task.sleep(for: .milliseconds(250))
