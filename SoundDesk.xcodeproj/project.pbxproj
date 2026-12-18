@@ -229,6 +229,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
@@ -245,6 +246,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
@@ -258,7 +260,7 @@
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = SoundDesk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
@@ -272,7 +274,7 @@
 				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = SoundDesk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
-				MARKETING_VERSION = 0.1.5;
+				MARKETING_VERSION = 0.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.soundesk;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
