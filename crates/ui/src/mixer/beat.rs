@@ -31,11 +31,14 @@ impl DawUi {
                     && ui.rect_contains_pointer(rect)
                     && ui.input(|i| i.focused && i.pointer.any_pressed())
                 {
+                    let resize = self.mixer_resize_rect(ui, rect);
                     let selected = self
                         .selected_mixer_beat_row()
                         .is_some_and(|(id, _)| id == parent.id)
                         && self.beat_subtrack_selected(row.id);
-                    if ui.input(|i| i.pointer.primary_pressed()) || !selected {
+                    if !ui.rect_contains_pointer(resize)
+                        && (ui.input(|i| i.pointer.primary_pressed()) || !selected)
+                    {
                         self.navigate_beat_owner(
                             parent.id,
                             Some(row.id),

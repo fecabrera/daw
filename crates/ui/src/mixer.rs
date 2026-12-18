@@ -17,6 +17,7 @@ const FIXED_CONTROL_HEIGHT: f32 = HEADER_HEIGHT
     + 5.0 * toolbars::CONTROL_HEIGHT
     + 7.0 * OUT_CONTROL_SPACING;
 const MIN_FADER_HEIGHT: f32 = 24.0;
+const MAX_FADER_HEIGHT: f32 = 480.0;
 pub(super) const MIN_HEIGHT: f32 = 2.0 * STRIP_PADDING.y + FIXED_CONTROL_HEIGHT + MIN_FADER_HEIGHT;
 
 fn routing_row(ui: &mut egui::Ui, width: f32, sense: Sense) -> egui::Response {
@@ -445,11 +446,11 @@ impl DawUi {
     }
 
     fn mixer_scroll_content(&mut self, ui: &mut egui::Ui) {
-        let height = (MIN_HEIGHT + self.mixer_send_height() + self.mixer_gutter_height())
-            .max(ui.available_height());
+        let height = self.mixer_height(ui.available_height());
         egui::ScrollArea::vertical()
             .id_salt("mixer_vertical")
             .auto_shrink([false, false])
+            .stick_to_bottom(self.mixer_fader_height.is_some())
             .show(ui, |ui| {
                 let (rect, _) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
@@ -458,6 +459,68 @@ impl DawUi {
                 body.set_clip_rect(rect.intersect(ui.clip_rect()));
                 self.mixer_content(&mut body);
             });
+    }
+
+    pub(super) fn mixer_height(&self, viewport: f32) -> f32 {
+        let fader = self.mixer_fader_height.unwrap_or(MIN_FADER_HEIGHT);
+        (MIN_HEIGHT - MIN_FADER_HEIGHT
+            + fader
+            + self.mixer_send_height()
+            + self.mixer_gutter_height())
+        .max(viewport)
+    }
+
+    fn fader_height_for_strip(&self, height: f32) -> f32 {
+        self.mixer_fader_height.unwrap_or_else(|| {
+            (height
+                - 2.0 * STRIP_PADDING.y
+                - FIXED_CONTROL_HEIGHT
+                - self.mixer_send_height()
+                - self.mixer_gutter_height())
+            .clamp(MIN_FADER_HEIGHT, 220.0)
+        })
+    }
+
+    fn mixer_output_controls_height(fader: f32, numeric: f32) -> f32 {
+        knobs::PAN_VISIBLE_HEIGHT
+            + 2.0 * numeric
+            + toolbars::CONTROL_HEIGHT
+            + fader
+            + 4.0 * OUT_CONTROL_SPACING
+    }
+
+    pub(super) fn mixer_resize_rect(&self, ui: &mut egui::Ui, bounds: Rect) -> Rect {
+        let controls_height = Self::mixer_output_controls_height(
+            self.fader_height_for_strip(bounds.height()),
+            numeric_field_height(ui),
+        );
+        let y = bounds.bottom()
+            - STRIP_PADDING.y
+            - controls_height
+            - OUT_CONTROL_SPACING
+            - STRIP_BORDER * 0.5;
+        Rect::from_center_size(
+            Pos2::new(bounds.center().x, y),
+            Vec2::new(bounds.width(), 8.0),
+        )
+    }
+
+    pub(super) fn mixer_resize_handle(&mut self, ui: &mut egui::Ui, handle: Rect, height: f32) {
+        #[cfg(test)]
+        {
+            self.mixer_resize_bounds = handle;
+        }
+        let response = ui
+            .interact(handle, ui.id().with("mixer-output-height"), Sense::drag())
+            .on_hover_and_drag_cursor(egui::CursorIcon::ResizeVertical)
+            .on_hover_text("Resize mixer controls");
+        if response.dragged_by(egui::PointerButton::Primary) {
+            self.mixer_fader_height = Some(
+                (self.fader_height_for_strip(height) - response.drag_delta().y)
+                    .clamp(MIN_FADER_HEIGHT, MAX_FADER_HEIGHT),
+            );
+            ui.ctx().request_repaint();
+        }
     }
 
     fn mixer_content(&mut self, ui: &mut egui::Ui) {
@@ -472,6 +535,7 @@ impl DawUi {
         }
         ui.spacing_mut().item_spacing = Vec2::ZERO;
         let bounds = ui.max_rect();
+        let resize = self.mixer_resize_rect(ui, bounds);
         let master_left = if self.mixer_master_visible {
             (bounds.right() - STRIP_WIDTH).max(bounds.left())
         } else {
@@ -499,7 +563,9 @@ impl DawUi {
                 None,
                 master_left > bounds.left(),
             );
-            self.master_selection(&master_ui, master_rect);
+            if !ui.rect_contains_pointer(resize) {
+                self.master_selection(&master_ui, master_rect);
+            }
         }
 
         let return_count = self
@@ -574,6 +640,7 @@ impl DawUi {
                             if ui.is_enabled()
                                 && (self.editing_enabled() || self.midi.busy())
                                 && ui.rect_contains_pointer(rect)
+                                && !ui.rect_contains_pointer(resize)
                                 && ui.input(|input| input.focused && input.pointer.any_pressed())
                             {
                                 if ui.input(|i| i.pointer.secondary_pressed()) {
@@ -622,6 +689,9 @@ impl DawUi {
                 rect.y_range(),
                 Stroke::new(1.0, theme::palette(ui.ctx()).border),
             );
+        }
+        if !outlines.is_empty() || return_count > 0 || self.mixer_master_visible {
+            self.mixer_resize_handle(ui, resize, bounds.height());
         }
         if let Some((track, action)) = action {
             self.perform_track_row_action(track, action, ui.ctx());

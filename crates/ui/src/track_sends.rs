@@ -341,10 +341,13 @@ impl DawUi {
                                 && (!ui.input(|i| i.pointer.secondary_pressed())
                                     || !self.track_selected(track.id))
                             {
-                                self.select_track(
-                                    track.id,
-                                    ui.input(|i| i.modifiers.shift || i.modifiers.command),
-                                );
+                                let resize = self.mixer_resize_rect(ui, r);
+                                if !ui.rect_contains_pointer(resize) {
+                                    self.select_track(
+                                        track.id,
+                                        ui.input(|i| i.modifiers.shift || i.modifiers.command),
+                                    );
+                                }
                             }
                             if let Some(action) = menus::ContextMenu::new(&response)
                                 .show(|ui| self.track_context_menu(ui, Some(track.id)))

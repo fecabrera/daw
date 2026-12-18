@@ -7,9 +7,53 @@ import SwiftUI
 
 enum MixerStripMetrics {
     static let footerHeight: CGFloat = 34
+    static let panHeight: CGFloat = 58
+    static let readoutHeight: CGFloat = 20
+    static let readoutGap: CGFloat = 6
     static let routingHeight: CGFloat = 21
     static let routingGap: CGFloat = 7
     static let inputRowHeight = routingHeight + routingGap
+
+    static func outputHeight(fader: CGFloat) -> CGFloat {
+        panHeight + readoutHeight + readoutGap + fader + footerHeight
+    }
+}
+
+struct MixerResizeHandle: View {
+    let fader: CGFloat
+    @Binding var height: CGFloat?
+    @GestureState private var dragging = false
+    @State private var start: CGFloat?
+
+    var body: some View {
+        let hitHeight: CGFloat = 14
+        Color.clear
+            .frame(height: hitHeight)
+            .contentShape(Rectangle())
+            .pointerStyle(TimelineClipEdgePointer.style(.resizeUpDown))
+            .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                .updating($dragging) { _, active, _ in active = true }
+                .onChanged { drag in
+                    if start == nil { start = fader }
+                    height = bounded((start ?? fader) - drag.translation.height)
+                })
+            .onChange(of: dragging) { _, active in
+                if !active { start = nil }
+            }
+            .help("Resize mixer controls")
+            .accessibilityLabel("Mixer controls height")
+            .accessibilityValue("\(Int(fader.rounded())) points")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment: height = bounded(fader + 16)
+                case .decrement: height = bounded(fader - 16)
+                @unknown default: break
+                }
+            }
+            .padding(.bottom, MixerStripMetrics.outputHeight(fader: fader) + 0.5 - hitHeight / 2)
+    }
+
+    private func bounded(_ value: CGFloat) -> CGFloat { min(480, max(48, value)) }
 }
 
 enum MixerHeader {
@@ -69,6 +113,7 @@ struct MixerView<Strip: View>: View {
     let reorderReturns: ([UUID]) -> Void
     @Binding var sourceScroll: ScrollPosition
     @Binding var returnScroll: ScrollPosition
+    @Binding var faderHeight: CGFloat?
     @ViewBuilder let strip: (SoundDeskProject.Row?, [Color], CGFloat, CGFloat) -> Strip
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -83,7 +128,7 @@ struct MixerView<Strip: View>: View {
             let sources = rows.filter { !returnIDs.contains($0.id.track) }
             let returns = returnsVisible ? rows.filter { returnIDs.contains($0.id.track) } : []
             let gutter = MixerHeader.inset(for: sources.map(\.depth).max() ?? 0)
-            let fader = min(250, max(104, space.size.height * 0.35))
+            let fader = faderHeight ?? min(250, max(104, space.size.height * 0.35))
             let visibleSources = Set(sources.map(\.id.track))
             let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
             let height = max(space.size.height, gutter + fader + 197
@@ -110,6 +155,11 @@ struct MixerView<Strip: View>: View {
                     }
                 }
                 .frame(height: height)
+                .overlay(alignment: .bottom) {
+                    if !sources.isEmpty || !returns.isEmpty || masterVisible {
+                        MixerResizeHandle(fader: fader, height: $faderHeight)
+                    }
+                }
             }
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .defaultScrollAnchor(.bottom, for: .sizeChanges)
@@ -502,9 +552,9 @@ struct MixerStrip<Header: View, Input: View, Rack: View, Pan: View, Footer: View
             Spacer(minLength: max(6, gutter - MixerHeader.inset(for: ancestors.count)))
             rack().padding(.horizontal, 7).padding(.bottom, 7)
             Rectangle().fill(border).frame(height: 1)
-            Color.clear.frame(height: 58).overlay { pan() }
+            Color.clear.frame(height: MixerStripMetrics.panHeight).overlay { pan() }
             HStack(alignment: .bottom, spacing: 6) {
-                VStack(spacing: 6) {
+                VStack(spacing: MixerStripMetrics.readoutGap) {
                     MixerNumber(label: "Gain for \(name)", value: gain,
                                         style: destination == nil ? .master : .gain, commit: gainChanged)
                         .frame(width: 43)
@@ -551,11 +601,11 @@ struct MixerMeter: View {
     var body: some View {
         let peak = max(levels.heldLeft, levels.heldRight)
         Button(action: reset) {
-            VStack(spacing: 6) {
+            VStack(spacing: MixerStripMetrics.readoutGap) {
                 Text(peak > 0 ? (20 * log10(peak)).formatted(.number.precision(.fractionLength(1))) : "−∞")
                     .font(.system(size: 11, design: .monospaced))
                     .foregroundStyle(levels.clipped ? Color.red : .secondary)
-                    .frame(width: 46, height: 20)
+                    .frame(width: 46, height: MixerStripMetrics.readoutHeight)
                     .background(.quaternary, in: .rect(cornerRadius: 5))
                 HStack(spacing: 3) {
                     MixerScale(gain: false).frame(width: 23)
@@ -688,7 +738,7 @@ struct MixerNumber: View {
 #if os(iOS)
             .textFieldStyle(.plain)
             .padding(.horizontal, 4)
-            .frame(height: 20)
+            .frame(height: MixerStripMetrics.readoutHeight)
             .background(SoundDeskControlStyle.surface, in: .rect(cornerRadius: 4))
 #else
             .textFieldStyle(.roundedBorder)

@@ -212,6 +212,10 @@ extension View {
             try await capture("instrument")
             switchPage("mixer-inputs")
             try await capture("mixer-inputs")
+            switchPage("mixer-resize-before")
+            try await capture("mixer-resize-before")
+            switchPage("mixer-resize-after")
+            try await capture("mixer-resize-after")
             switchPage("timeline")
             let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
             guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }

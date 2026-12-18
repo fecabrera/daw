@@ -220,15 +220,9 @@ impl DawUi {
         }
         // Align all faders, meters, and bottom controls, including Master.
         let rack_height = self.mixer_send_height();
-        let fader_height =
-            (inner.height() - FIXED_CONTROL_HEIGHT - rack_height - self.mixer_gutter_height())
-                .clamp(MIN_FADER_HEIGHT, 220.0);
+        let fader_height = self.fader_height_for_strip(rect.height());
         let numeric_height = numeric_field_height(&content);
-        let controls_height = knobs::PAN_VISIBLE_HEIGHT
-            + 2.0 * numeric_height
-            + toolbars::CONTROL_HEIGHT
-            + fader_height
-            + 4.0 * OUT_CONTROL_SPACING;
+        let controls_height = Self::mixer_output_controls_height(fader_height, numeric_height);
         content.add_space(
             (inner.bottom()
                 - content.cursor().top()
@@ -269,13 +263,9 @@ impl DawUi {
                     self.edit_environment_available() && !self.drag_feedback.active(),
                     |ui| self.send_rack(ui, track),
                 );
-                ui.painter()
-                    .hline(rect.x_range(), rack_rect.bottom(), border);
             }
-            if matches!(target, StripTarget::Beat { .. }) {
-                ui.painter()
-                    .hline(rect.x_range(), rack_rect.bottom(), border);
-            }
+            ui.painter()
+                .hline(rect.x_range(), rack_rect.bottom(), border);
         }
         // Visible padding is measured from the divider stroke and strip border.
         let output_rect = Rect::from_min_max(

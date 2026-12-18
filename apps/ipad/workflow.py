@@ -57,7 +57,8 @@ def main():
         for name in (
             "timeline", "project-settings", "app-settings", "app-settings-audio",
             "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
-            "history-redone", "instrument", "mixer-inputs", "daw.drive-v2", "daw.multiband-eq",
+            "history-redone", "instrument", "mixer-inputs", "mixer-resize-before",
+            "mixer-resize-after", "daw.drive-v2", "daw.multiband-eq",
             "daw.harmonic-lift", "export",
         ):
             for _ in range(120):

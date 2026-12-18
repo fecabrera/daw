@@ -56,6 +56,13 @@ Press Escape to deselect tracks, groups and Master. Active edits and drags cance
 
 Track shortcuts work from other Mixer panes and non-text controls: Mute (M), Solo (S), Rename (Command/Ctrl+R), Group (Command/Ctrl+G), and Ungroup (Command/Ctrl+Shift+G). Text entry, active gestures, dialogs and blocking jobs retain their guards. Selection requirements still apply.
 
+### Resize faders and meters
+
+Drag the horizontal divider above Pan up to make the faders and meters taller,
+or down to make them shorter. On iPad, drag with a finger or pointer. The
+strips resize together, including Returns and Master. The Track Mixer uses the
+same height after you adjust it.
+
 ### Read and reset track meters
 
 Meters rise immediately with new peaks and fall gradually with a 300 ms release,

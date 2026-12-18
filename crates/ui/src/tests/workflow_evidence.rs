@@ -75,6 +75,19 @@ fn capture_workflow_evidence() {
         }
     }
 
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "mixer-resize-before",
+    );
+    let fader = app.mixer_faders[&None].height();
+    super::mixer::drag_mixer_divider(&mut app, &ctx, 42.0);
+    assert!(app.mixer_faders[&None].height() < fader);
+    capture(&mut app, &ctx, &mut textures, &output, "mixer-resize-after");
+    app.mixer_fader_height = None;
+
     for (theme, name) in [
         (settings::ColorTheme::Dark, "dark"),
         (settings::ColorTheme::Light, "light"),

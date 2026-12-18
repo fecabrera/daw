@@ -289,6 +289,7 @@ struct SoundDeskWorkspace: View {
     @State private var mixerDropArea = MixerDropArea()
     @State private var mixerSourceScroll = ScrollPosition(x: 0)
     @State private var mixerReturnScroll = ScrollPosition(x: 0)
+    @State private var mixerFaderHeight: CGFloat?
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
     @State private var editorFitRequest = 0
@@ -902,7 +903,8 @@ struct SoundDeskWorkspace: View {
                       moveTracks: moveMixerTracks,
                       reorderSubtracks: reorderMixerSubtracks,
                       reorderReturns: { requestTrackEdit(.init(operation: .reorderReturns, selection: $0)) },
-                      sourceScroll: $mixerSourceScroll, returnScroll: $mixerReturnScroll) { row, ancestors, fader, gutter in
+                      sourceScroll: $mixerSourceScroll, returnScroll: $mixerReturnScroll,
+                      faderHeight: $mixerFaderHeight) { row, ancestors, fader, gutter in
             let tint = row.map { headerTint($0.color) } ?? trackBackground.mix(with: .primary, by: 0.09)
             mixerStrip(row, tracks: tracks, returns: returns, ancestors: ancestors, tint: tint, fader: fader, gutter: gutter)
         }
@@ -1317,9 +1319,10 @@ struct SoundDeskWorkspace: View {
         return VStack(alignment: .leading, spacing: 0) {
             if primary != nil || master {
                 GeometryReader { geometry in
-                    let fader = max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.inputRowHeight))
+                    let fader = mixerFaderHeight
+                        ?? max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.inputRowHeight))
                     ScrollView([.horizontal, .vertical]) {
-                        HStack(spacing: 0) {
+                        HStack(alignment: .bottom, spacing: 0) {
                             if let primary {
                                 inspectorStrip(primary, tracks: tracks, returns: returns, fader: fader)
                                 Rectangle().fill(trackBorder).frame(width: 1)
@@ -1327,6 +1330,9 @@ struct SoundDeskWorkspace: View {
                             inspectorStrip(parent, tracks: tracks, returns: returns, fader: fader)
                         }
                         .frame(minHeight: max(0, geometry.size.height))
+                        .overlay(alignment: .bottom) {
+                            MixerResizeHandle(fader: fader, height: $mixerFaderHeight)
+                        }
                     }
                     .background { OverlayScrollers().accessibilityHidden(true) }
                 }
@@ -1578,6 +1584,7 @@ struct SoundDeskWorkspace: View {
             case .instrument: switchWorkspace(.instrument)
             case .mixer: switchWorkspace(.mixer)
             }
+            mixerFaderHeight = scenario.mixerFaderHeight
             catalogBinding(scenario.catalog).wrappedValue = true
             if let unitCase = scenario.unitCase {
                 selectedTracks = [.init(track: unitCase.track)]
@@ -1639,6 +1646,9 @@ struct SoundDeskWorkspace: View {
                     if page == "mixer-inputs" {
                         switchWorkspace(.mixer)
                         mixerSourceScroll.scrollTo(edge: .trailing)
+                    } else if page == "mixer-resize-before" || page == "mixer-resize-after" {
+                        switchWorkspace(.mixer)
+                        mixerFaderHeight = page == "mixer-resize-after" ? 150 : nil
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                     }

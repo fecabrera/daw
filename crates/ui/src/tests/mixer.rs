@@ -628,6 +628,45 @@ fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
 }
 
 #[test]
+fn mixer_divider_resizes_all_faders_without_editing_the_project() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    app.set_view_mode(ViewMode::Mixer, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let before = app.mixer_faders[&Some(track)];
+    let divider = app.mixer_resize_bounds.center().y;
+    drag_mixer_divider(&mut app, &ctx, -36.0);
+    let expanded = app.mixer_faders[&Some(track)];
+    assert!((expanded.height() - before.height() - 36.0).abs() < 1.0);
+    assert!(
+        (app.mixer_resize_bounds.center().y - divider + 36.0).abs() < 1.0,
+        "divider moved from {divider} to {}",
+        app.mixer_resize_bounds.center().y
+    );
+    assert!((expanded.bottom() - before.bottom()).abs() < 1.0);
+    assert!((expanded.height() - app.mixer_faders[&None].height()).abs() < 1.0);
+    drag_mixer_divider(&mut app, &ctx, 24.0);
+    assert!((app.mixer_faders[&Some(track)].height() - expanded.height() + 24.0).abs() < 1.0);
+    assert!(!app.dirty);
+}
+
+pub(super) fn drag_mixer_divider(app: &mut DawUi, ctx: &egui::Context, dy: f32) {
+    let x = app
+        .mixer_bounds
+        .values()
+        .map(|strip| strip.center().x)
+        .reduce(f32::min)
+        .unwrap();
+    let start = Pos2::new(x, app.mixer_resize_bounds.center().y);
+    let end = start + Vec2::new(0.0, dy);
+    frame(app, ctx, vec![egui::Event::PointerMoved(start)]);
+    frame(app, ctx, vec![button(start, true)]);
+    frame(app, ctx, vec![egui::Event::PointerMoved(end)]);
+    frame(app, ctx, vec![button(end, false)]);
+    frame(app, ctx, vec![egui::Event::PointerGone]);
+}
+
+#[test]
 fn mixer_faders_and_buttons_change_shared_values_and_preserve_group_selection() {
     let (mut app, track) = fixture();
     let second = app.session.project.add_track().unwrap();

@@ -463,11 +463,11 @@ impl DawUi {
             });
         // Master has no parent. All other tracks show their immediate output bus.
         let strips = if track.is_some() { 2 } else { 1 };
-        let height = (mixer::MIN_HEIGHT + self.mixer_send_height() + self.mixer_gutter_height())
-            .max(ui.available_height());
+        let height = self.mixer_height(ui.available_height());
         egui::ScrollArea::both()
             .id_salt("timeline-track-mixer-scroll")
             .auto_shrink([false, false])
+            .stick_to_bottom(self.mixer_fader_height.is_some())
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let (bounds, _) = ui.allocate_exact_size(
@@ -499,6 +499,8 @@ impl DawUi {
                         }
                     }
                 }
+                let resize = self.mixer_resize_rect(ui, bounds);
+                self.mixer_resize_handle(ui, resize, height);
             });
     }
 }

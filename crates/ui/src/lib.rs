@@ -989,6 +989,9 @@ pub struct DawUi {
     timeline_master_visible: bool,
     mixer_returns_visible: bool,
     mixer_master_visible: bool,
+    mixer_fader_height: Option<f32>,
+    #[cfg(test)]
+    mixer_resize_bounds: Rect,
     metronome_enabled: bool,
     timeline_catalog_visible: bool,
     timeline_components_visible: bool,
@@ -1201,6 +1204,9 @@ impl Default for DawUi {
             timeline_master_visible: true,
             mixer_returns_visible: true,
             mixer_master_visible: true,
+            mixer_fader_height: None,
+            #[cfg(test)]
+            mixer_resize_bounds: Rect::NOTHING,
             metronome_enabled: false,
             effects_lane_focus: Default::default(),
             effects_drag: None,

@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Choose the complete Beat mix or an individual Beat subtrack as a modulation source.
 - Reopen any of the five most recently opened projects from **File > Open recent** in both desktop apps.
 - Check for and install SoundDesk updates in **Settings > Updates** in both desktop apps. Enable automatic updates to download updates at launch and install them when SoundDesk quits. Flatpak hands the verified update to the system installer.
+- Drag the divider above Pan to resize the faders and meters across the Mixer.
 
 ### Changed
 

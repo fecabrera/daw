@@ -61,6 +61,15 @@ unchanged. Retain existing output-spacing and narrow-layout checks. Native
 appearance and scaling require separate checks; record results in
 [validation history](../validation/README.md).
 
+## Output section resize
+
+The divider above Pan resizes the lower section for all strips in the mixer,
+including beat subtracks, Returns, and Master. Moving it up increases the
+fader and meter height. Moving it down decreases their height. Keep the two
+controls aligned and keep send rows above the divider. Share the adjusted
+height with the Track Mixer. Store the height in workspace state. The gesture
+does not change the project, audio, or edit history.
+
 ## Escape selection
 
 Mixer uses the shared view-level Escape handler. An unmodified, non-repeated
