@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Added
 
 - Native Preview is a native SwiftUI app for macOS and iPadOS built on top of the existing audio engine. Native Preview for macOS is packaged as a signed app and disk image with corresponding source and relinking instructions, while the iPad version is still experimental.
@@ -208,7 +210,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.1.5...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.2.0...main
+[0.2.0]: https://github.com/fecabrera/daw/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/fecabrera/daw/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/fecabrera/daw/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/fecabrera/daw/compare/v0.1.2...v0.1.3
