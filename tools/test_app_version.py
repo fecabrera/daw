@@ -1,4 +1,4 @@
-"""Verify app version syntax and the one-input Cargo update."""
+"""Verify app version syntax and the one-input Cargo and Xcode update."""
 import os
 from pathlib import Path
 import subprocess
@@ -32,6 +32,7 @@ class AppVersionTests(unittest.TestCase):
             )
             (folder / "src/lib.rs").touch()
         (self.root / "APP_VERSION").write_bytes(b"0.1.0\n")
+        (self.root / app_version.XCODE_CONFIG).write_bytes(app_version.xcode_config("0.1.0"))
         self.cargo("generate-lockfile", "--offline")
 
     def cargo(self, *args):
@@ -39,7 +40,8 @@ class AppVersionTests(unittest.TestCase):
 
     def state(self):
         return {path: (self.root / path).read_bytes()
-                for path in (app_version.VERSION_FILE, *app_version.APPS, app_version.LOCKFILE)}
+                for path in (app_version.VERSION_FILE, *app_version.APPS,
+                             app_version.LOCKFILE, app_version.XCODE_CONFIG)}
 
     def test_explicit_bump_and_repeat_sync(self):
         original = self.state()
@@ -50,6 +52,7 @@ class AppVersionTests(unittest.TestCase):
             self.assertEqual(app_version.synchronize(self.root, "2.15.37"), "2.15.37")
             app_version.check(self.root)
             updated = self.state()
+            self.assertIn(b"MARKETING_VERSION = 2.15.37\n", updated[app_version.XCODE_CONFIG])
             self.assertIn(b'version = "not app metadata"', updated[manifest])
             lock_path = app_version.LOCKFILE
             self.assertEqual(app_version.parse_toml(updated[lock_path]),
@@ -83,6 +86,15 @@ class AppVersionTests(unittest.TestCase):
                     with self.assertRaises((ValueError, subprocess.CalledProcessError)):
                         app_version.synchronize(self.root, "0.2.0")
                 self.assertEqual(before, self.state())
+
+    def test_repairs_stale_xcode_version_without_running_cargo(self):
+        (self.root / app_version.XCODE_CONFIG).write_bytes(app_version.xcode_config("0.2.0"))
+        with self.assertRaisesRegex(ValueError, "SoundDeskVersion.xcconfig is out of sync"):
+            app_version.check(self.root)
+        with patch.object(app_version.subprocess, "run") as cargo:
+            app_version.synchronize(self.root, None)
+            cargo.assert_not_called()
+        app_version.check(self.root)
 
     def test_duplicate_generator_fails_while_lock_is_held(self):
         with app_version.generator_lock(self.root):

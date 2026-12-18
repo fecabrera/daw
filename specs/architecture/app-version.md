@@ -1,6 +1,6 @@
 # SoundDesk app version and release identity
 
-[APP_VERSION](../../APP_VERSION) supplies the desktop and CLI app version.
+[APP_VERSION](../../APP_VERSION) supplies the desktop, iPadOS, and CLI app version.
 The file contains an ASCII `major.minor.patch` triplet with an optional LF
 or CRLF ending. Each component is in the range 0 through 65535. Use no
 leading zeros except for zero itself. The parser rejects prefixes and
@@ -10,7 +10,10 @@ Native checks should verify the configured range in packaged metadata.
 ## Bump and build
 
 Use the [version command](../../docs/development/README.md#change-the-app-version)
-to generate the app manifests and refresh the tracked lockfile. A pure bump
+to generate the app manifests, the shared [Xcode version config](../../apps/SoundDeskVersion.xcconfig),
+and the tracked lockfile. The macOS and iPadOS targets use the shared
+`MARKETING_VERSION` for `CFBundleShortVersionString` in Debug and Release.
+Each target manages its build number separately. A pure bump
 changes only the two app records in the lockfile. Preserve dependency
 versions, sources and checksums. The generator serializes updates, checks for
 input changes before replacing files, and restores its writes on a handled

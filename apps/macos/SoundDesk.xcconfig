@@ -1,3 +1,5 @@
+#include "../SoundDeskVersion.xcconfig"
+
 SDKROOT = macosx
 SUPPORTED_PLATFORMS = macosx
 MACOSX_DEPLOYMENT_TARGET = 26.0
@@ -9,7 +11,6 @@ EXECUTABLE_NAME = SoundDeskTimelinePreview
 PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.timeline-preview
 INFOPLIST_FILE = apps/macos/Info.plist
 GENERATE_INFOPLIST_FILE = YES
-MARKETING_VERSION = 0.1.5
 CURRENT_PROJECT_VERSION = 1
 SWIFT_VERSION = 6.0
 SWIFT_OBJC_BRIDGING_HEADER = apps/macos/audio/include/TimelineAudio.h

@@ -1,3 +1,6 @@
+# Preserve the generated Xcode version config across platforms.
+/apps/SoundDeskVersion.xcconfig text eol=lf
+
 # Preserve upstream notice bytes, including original LF or CRLF line endings.
 # Runtime inventory hashes must remain valid with core.autocrlf enabled.
 /LICENSE text eol=lf

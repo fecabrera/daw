@@ -2707,6 +2707,20 @@ debug and release workspace runs each passed 3,947 tests and doctests.
 Each run ignored 25 tests and filtered out the 22 native AU registration
 tests after the local failure recorded below.
 
+## Shared Xcode app version
+
+The version-tool tests verified that a bump updates the Xcode config, `check`
+detects stale Xcode metadata, and `sync` repairs that metadata without a Cargo
+update. A simulated Cargo update failure restored the previous Xcode config.
+In a disposable checkout fixture, `set 2.15.37` resolved to that marketing
+version in `xcodebuild -showBuildSettings` for Debug and Release on macOS,
+iPad simulator, and iPad device destinations. The build number stayed at `1`.
+Both Xcode targets generated `CFBundleShortVersionString` as `0.2.0` in the
+current checkout. The iPad simulator workflow passed using that app bundle.
+The native macOS project and playback checks, workspace debug and release
+tests, and CLI smoke checks also passed. Audio Unit registration passed on
+retry with access to the macOS registrar.
+
 ## Centralized SoundDesk app version, 2026-12-02
 
 [APP_VERSION](../../APP_VERSION) now drives desktop and CLI Cargo metadata,

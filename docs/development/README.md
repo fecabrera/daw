@@ -29,9 +29,10 @@ python3 tools/app_version.py set X.Y.Z
 You can also edit [APP_VERSION](../../APP_VERSION) and run
 `python3 tools/app_version.py sync`. Use three decimal components without
 leading zeros or suffixes. Each component has a configured limit of 65535.
-The command updates the desktop and CLI Cargo manifests and refreshes
-`Cargo.lock` with the pinned Cargo toolchain. Include those generated changes
-with `APP_VERSION` in the same commit.
+The command updates the desktop and CLI Cargo manifests, refreshes
+`Cargo.lock` with the pinned Cargo toolchain, and sets the shared marketing
+version for the macOS and iPadOS Xcode targets. Include those generated
+changes with `APP_VERSION` in the same commit.
 
 Use `python3 tools/app_version.py show` to read the version and
 `python3 tools/app_version.py check` to check the generated fields. If an
