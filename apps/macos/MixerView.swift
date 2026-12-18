@@ -6,6 +6,8 @@ import UIKit
 import SwiftUI
 
 enum MixerStripMetrics {
+    static let defaultFaderHeight = 150.0
+    private static let defaultFaderSnapDistance = 6.0
     static let footerHeight: CGFloat = 34
     static let panHeight: CGFloat = 58
     static let readoutHeight: CGFloat = 20
@@ -17,13 +19,25 @@ enum MixerStripMetrics {
     static func outputHeight(fader: CGFloat) -> CGFloat {
         panHeight + readoutHeight + readoutGap + fader + footerHeight
     }
+
+    static func boundedFaderHeight(_ value: Double) -> Double {
+        value.isFinite ? min(480, max(48, value)) : defaultFaderHeight
+    }
+
+    static func draggedFaderHeight(_ value: Double) -> Double {
+        if abs(value - defaultFaderHeight) <= defaultFaderSnapDistance { return defaultFaderHeight }
+        return boundedFaderHeight(value)
+    }
 }
 
 struct MixerResizeHandle: View {
     let fader: CGFloat
-    @Binding var height: CGFloat?
+    @Binding var height: Double
     @GestureState private var dragging = false
     @State private var start: CGFloat?
+#if os(macOS)
+    @State private var snapFeedback = TimelineSnapFeedback<Double>()
+#endif
 
     var body: some View {
         let hitHeight: CGFloat = 14
@@ -34,8 +48,20 @@ struct MixerResizeHandle: View {
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .updating($dragging) { _, active, _ in active = true }
                 .onChanged { drag in
-                    if start == nil { start = fader }
-                    height = bounded((start ?? fader) - drag.translation.height)
+#if os(macOS)
+                    let defaultHeight = MixerStripMetrics.defaultFaderHeight
+#endif
+                    if start == nil {
+                        start = fader
+#if os(macOS)
+                        snapFeedback.reset(to: Double(fader) == defaultHeight ? defaultHeight : nil)
+#endif
+                    }
+                    let next = MixerStripMetrics.draggedFaderHeight(Double((start ?? fader) - drag.translation.height))
+#if os(macOS)
+                    snapFeedback.update(next == defaultHeight ? defaultHeight : nil)
+#endif
+                    height = next
                 })
             .onChange(of: dragging) { _, active in
                 if !active { start = nil }
@@ -45,15 +71,13 @@ struct MixerResizeHandle: View {
             .accessibilityValue("\(Int(fader.rounded())) points")
             .accessibilityAdjustableAction { direction in
                 switch direction {
-                case .increment: height = bounded(fader + 16)
-                case .decrement: height = bounded(fader - 16)
+                case .increment: height = MixerStripMetrics.boundedFaderHeight(Double(fader) + 16)
+                case .decrement: height = MixerStripMetrics.boundedFaderHeight(Double(fader) - 16)
                 @unknown default: break
                 }
             }
             .padding(.bottom, MixerStripMetrics.outputHeight(fader: fader) + 0.5 - hitHeight / 2)
     }
-
-    private func bounded(_ value: CGFloat) -> CGFloat { min(480, max(48, value)) }
 }
 
 enum MixerHeader {
@@ -113,7 +137,7 @@ struct MixerView<Strip: View>: View {
     let reorderReturns: ([UUID]) -> Void
     @Binding var sourceScroll: ScrollPosition
     @Binding var returnScroll: ScrollPosition
-    @Binding var faderHeight: CGFloat?
+    @Binding var faderHeight: Double
     @ViewBuilder let strip: (SoundDeskProject.Row?, [Color], CGFloat, CGFloat) -> Strip
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -128,7 +152,7 @@ struct MixerView<Strip: View>: View {
             let sources = rows.filter { !returnIDs.contains($0.id.track) }
             let returns = returnsVisible ? rows.filter { returnIDs.contains($0.id.track) } : []
             let gutter = MixerHeader.inset(for: sources.map(\.depth).max() ?? 0)
-            let fader = faderHeight ?? min(250, max(104, space.size.height * 0.35))
+            let fader = CGFloat(MixerStripMetrics.boundedFaderHeight(faderHeight))
             let visibleSources = Set(sources.map(\.id.track))
             let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
             let height = max(space.size.height, gutter + fader + 197

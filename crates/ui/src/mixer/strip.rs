@@ -220,7 +220,7 @@ impl DawUi {
         }
         // Align all faders, meters, and bottom controls, including Master.
         let rack_height = self.mixer_send_height();
-        let fader_height = self.fader_height_for_strip(rect.height());
+        let fader_height = self.fader_height_for_strip();
         let numeric_height = numeric_field_height(&content);
         let controls_height = Self::mixer_output_controls_height(fader_height, numeric_height);
         content.add_space(

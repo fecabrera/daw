@@ -60,8 +60,9 @@ Track shortcuts work from other Mixer panes and non-text controls: Mute (M), Sol
 
 Drag the horizontal divider above Pan up to make the faders and meters taller,
 or down to make them shorter. On iPad, drag with a finger or pointer. The
-strips resize together, including Returns and Master. The Track Mixer uses the
-same height after you adjust it.
+strips resize together, including Returns and Master. The divider snaps to
+the 150-point default. On macOS, a haptic tick marks the snap. The Mixer and
+Track Mixer remember your chosen height across projects and app restarts.
 
 ### Read and reset track meters
 

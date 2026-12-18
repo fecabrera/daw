@@ -17,6 +17,8 @@ const FIXED_CONTROL_HEIGHT: f32 = HEADER_HEIGHT
     + 5.0 * toolbars::CONTROL_HEIGHT
     + 7.0 * OUT_CONTROL_SPACING;
 const MIN_FADER_HEIGHT: f32 = 24.0;
+const DEFAULT_FADER_HEIGHT: f32 = 150.0;
+const DEFAULT_FADER_SNAP_DISTANCE: f32 = 6.0;
 const MAX_FADER_HEIGHT: f32 = 480.0;
 pub(super) const MIN_HEIGHT: f32 = 2.0 * STRIP_PADDING.y + FIXED_CONTROL_HEIGHT + MIN_FADER_HEIGHT;
 
@@ -450,7 +452,7 @@ impl DawUi {
         egui::ScrollArea::vertical()
             .id_salt("mixer_vertical")
             .auto_shrink([false, false])
-            .stick_to_bottom(self.mixer_fader_height.is_some())
+            .stick_to_bottom(self.settings.mixer_fader_height_points.is_some())
             .show(ui, |ui| {
                 let (rect, _) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
@@ -462,7 +464,7 @@ impl DawUi {
     }
 
     pub(super) fn mixer_height(&self, viewport: f32) -> f32 {
-        let fader = self.mixer_fader_height.unwrap_or(MIN_FADER_HEIGHT);
+        let fader = self.fader_height_for_strip();
         (MIN_HEIGHT - MIN_FADER_HEIGHT
             + fader
             + self.mixer_send_height()
@@ -470,15 +472,11 @@ impl DawUi {
         .max(viewport)
     }
 
-    fn fader_height_for_strip(&self, height: f32) -> f32 {
-        self.mixer_fader_height.unwrap_or_else(|| {
-            (height
-                - 2.0 * STRIP_PADDING.y
-                - FIXED_CONTROL_HEIGHT
-                - self.mixer_send_height()
-                - self.mixer_gutter_height())
-            .clamp(MIN_FADER_HEIGHT, 220.0)
-        })
+    fn fader_height_for_strip(&self) -> f32 {
+        self.settings
+            .mixer_fader_height_points
+            .map_or(DEFAULT_FADER_HEIGHT, f32::from)
+            .clamp(MIN_FADER_HEIGHT, MAX_FADER_HEIGHT)
     }
 
     fn mixer_output_controls_height(fader: f32, numeric: f32) -> f32 {
@@ -491,7 +489,7 @@ impl DawUi {
 
     pub(super) fn mixer_resize_rect(&self, ui: &mut egui::Ui, bounds: Rect) -> Rect {
         let controls_height = Self::mixer_output_controls_height(
-            self.fader_height_for_strip(bounds.height()),
+            self.fader_height_for_strip(),
             numeric_field_height(ui),
         );
         let y = bounds.bottom()
@@ -505,7 +503,7 @@ impl DawUi {
         )
     }
 
-    pub(super) fn mixer_resize_handle(&mut self, ui: &mut egui::Ui, handle: Rect, height: f32) {
+    pub(super) fn mixer_resize_handle(&mut self, ui: &mut egui::Ui, handle: Rect) {
         #[cfg(test)]
         {
             self.mixer_resize_bounds = handle;
@@ -514,11 +512,21 @@ impl DawUi {
             .interact(handle, ui.id().with("mixer-output-height"), Sense::drag())
             .on_hover_and_drag_cursor(egui::CursorIcon::ResizeVertical)
             .on_hover_text("Resize mixer controls");
-        if response.dragged_by(egui::PointerButton::Primary) {
-            self.mixer_fader_height = Some(
-                (self.fader_height_for_strip(height) - response.drag_delta().y)
-                    .clamp(MIN_FADER_HEIGHT, MAX_FADER_HEIGHT),
-            );
+        let drag_start = response.id.with("start-height");
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            ui.data_mut(|data| data.insert_temp(drag_start, self.fader_height_for_strip()));
+        }
+        if response.dragged_by(egui::PointerButton::Primary)
+            && let Some(delta) = response.total_drag_delta()
+            && let Some(start) = ui.data(|data| data.get_temp::<f32>(drag_start))
+        {
+            let dragged = start - delta.y;
+            let height = if (dragged - DEFAULT_FADER_HEIGHT).abs() <= DEFAULT_FADER_SNAP_DISTANCE {
+                DEFAULT_FADER_HEIGHT
+            } else {
+                dragged.clamp(MIN_FADER_HEIGHT, MAX_FADER_HEIGHT)
+            };
+            self.settings.mixer_fader_height_points = Some(height.round() as u16);
             ui.ctx().request_repaint();
         }
     }
@@ -691,7 +699,7 @@ impl DawUi {
             );
         }
         if !outlines.is_empty() || return_count > 0 || self.mixer_master_visible {
-            self.mixer_resize_handle(ui, resize, bounds.height());
+            self.mixer_resize_handle(ui, resize);
         }
         if let Some((track, action)) = action {
             self.perform_track_row_action(track, action, ui.ctx());

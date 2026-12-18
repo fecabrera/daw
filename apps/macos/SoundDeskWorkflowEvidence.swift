@@ -9,7 +9,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     let catalog: CatalogKind
     var unitCase: UnitCase? = nil
     var samplerClipAction: SamplerClipAction? = nil
-    var mixerFaderHeight: CGFloat? = nil
+    var mixerFaderHeight: Double? = nil
 
     enum SamplerClipAction: Equatable { case begin(UUID), hover, release }
 
@@ -117,7 +117,8 @@ struct SoundDeskWorkflowEvidence: View {
                     print("SCREENSHOT \(name)")
                 }
             }
-            for (name, height) in [("mixer-resize-before", nil), ("mixer-resize-after", CGFloat(150))] {
+            for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
+                                   ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)
                 try await Task.sleep(for: .milliseconds(250))
                 try save(window, to: output.appending(path: "\(name).png"))

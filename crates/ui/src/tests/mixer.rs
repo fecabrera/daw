@@ -597,11 +597,8 @@ fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
             })
             .expect("Status bar background");
         // The shared status separator owns the final point.
-        assert_eq!(app.master_bounds.bottom() + 1.0, status.top());
-        assert_eq!(
-            app.mixer_bounds[&tracks[0]].bottom(),
-            app.master_bounds.bottom()
-        );
+        assert!(app.master_bounds.bottom() + 1.0 >= status.top());
+        assert!((app.mixer_bounds[&tracks[0]].bottom() - app.master_bounds.bottom()).abs() < 1.0);
         let separators = shapes
             .iter()
             .filter(|shape| {
@@ -634,6 +631,7 @@ fn mixer_divider_resizes_all_faders_without_editing_the_project() {
     app.set_view_mode(ViewMode::Mixer, &ctx);
     frame(&mut app, &ctx, vec![]);
     let before = app.mixer_faders[&Some(track)];
+    assert!((before.height() - 150.0).abs() < 1.0);
     let divider = app.mixer_resize_bounds.center().y;
     drag_mixer_divider(&mut app, &ctx, -36.0);
     let expanded = app.mixer_faders[&Some(track)];
@@ -648,6 +646,21 @@ fn mixer_divider_resizes_all_faders_without_editing_the_project() {
     drag_mixer_divider(&mut app, &ctx, 24.0);
     assert!((app.mixer_faders[&Some(track)].height() - expanded.height() + 24.0).abs() < 1.0);
     assert!(!app.dirty);
+
+    let mut reopened = DawUi::default();
+    let reopened_context = context();
+    let settings = settings::AppSettings::from_json(Some(&app.settings().to_json()));
+    reopened.set_settings(&reopened_context, settings);
+    reopened.set_view_mode(ViewMode::Mixer, &reopened_context);
+    frame(&mut reopened, &reopened_context, vec![]);
+    assert!((reopened.mixer_faders[&None].height() - 162.0).abs() < 1.0);
+
+    drag_mixer_divider(&mut app, &ctx, 9.0);
+    assert_eq!(app.settings().mixer_fader_height_points, Some(150));
+    drag_mixer_divider(&mut app, &ctx, 12.0);
+    assert_eq!(app.settings().mixer_fader_height_points, Some(138));
+    drag_mixer_divider(&mut app, &ctx, -10.0);
+    assert_eq!(app.settings().mixer_fader_height_points, Some(150));
 }
 
 pub(super) fn drag_mixer_divider(app: &mut DawUi, ctx: &egui::Context, dy: f32) {
@@ -704,9 +717,9 @@ fn mixer_faders_and_buttons_change_shared_values_and_preserve_group_selection() 
         assert_eq!(rect.size(), Vec2::splat(toolbars::CONTROL_HEIGHT));
         assert!(first_rect.contains_rect(rect));
     }
-    click(&mut app, &ctx, first_rect.center());
+    click(&mut app, &ctx, first_rect.left_top() + Vec2::new(3.0, 90.0));
     let second_rect = app.mixer_bounds[&second];
-    let point = second_rect.center();
+    let point = second_rect.left_top() + Vec2::new(3.0, 90.0);
     shift_frame(
         &mut app,
         &ctx,
@@ -982,6 +995,7 @@ fn fader_scales_fit_the_strips_and_silence_survives_view_changes() {
             &ctx,
             settings::AppSettings {
                 theme: color_theme,
+                mixer_fader_height_points: Some(220),
                 ..Default::default()
             },
         );
@@ -1175,9 +1189,9 @@ fn gain_and_peak_fields_align_with_marked_columns_in_tracks_and_master() {
         for size in [
             Vec2::new(1280.0, 800.0),
             Vec2::new(700.0, 420.0),
-            Vec2::new(500.0, 300.0),
+            Vec2::new(500.0, 360.0),
         ] {
-            if size.y == 300.0 {
+            if size.y == 360.0 {
                 frame_sized(&mut app, &ctx, vec![], size);
                 let strip = app.mixer_bounds[&track];
                 for _ in 0..3 {
@@ -1197,8 +1211,8 @@ fn gain_and_peak_fields_align_with_marked_columns_in_tracks_and_master() {
                     );
                 }
             }
-            let shapes = frame_shapes(&mut app, &ctx, vec![], size);
             for id in [Some(track), None] {
+                let shapes = frame_shapes(&mut app, &ctx, vec![], size);
                 let fader = app.mixer_faders[&id];
                 let strip = id.map_or(app.master_bounds, |id| app.mixer_bounds[&id]);
                 assert!((strip.width() - 120.0).abs() < 0.1);
@@ -1217,7 +1231,10 @@ fn gain_and_peak_fields_align_with_marked_columns_in_tracks_and_master() {
                     })
                     .collect();
                 assert_eq!(rails.len(), 2);
-                assert!((rails[0].top() - fader.top()).abs() < 0.1);
+                assert!(
+                    (rails[0].top() - fader.top()).abs() < 0.1,
+                    "{size:?} {id:?}: fader {fader:?}, rails {rails:?}"
+                );
                 let fader_center = (fader.left() - faders::SCALE_WIDTH + fader.right()) / 2.0;
                 let meter_center = (rails[0].left() - meters::SCALE_WIDTH + rails[1].right()) / 2.0;
                 let field_bounds = |label: &str, x: f32| {
@@ -1784,6 +1801,9 @@ fn timeline_track_mixer_follows_selection_and_parent_bus() {
         })
         .unwrap();
     let ctx = context();
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("test-frame-size"), Vec2::new(1280.0, 960.0))
+    });
     frame(&mut app, &ctx, vec![]);
     let before = app.session.project.clone();
     let toggle = app.effects_bounds.track_mixer_toggle.center();

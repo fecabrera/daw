@@ -33,6 +33,16 @@ for egui, native macOS, and the iPad simulator. The native captures exercise
 the two layout states. The automated pointer-drag check runs in egui.
 The full workflow validator passed with the optional iPad simulator enabled.
 
+The default fader and meter height is 150 points. The egui test serializes a
+resized height in application settings and checks that a fresh workspace uses
+it. The iPad simulator retained the 108-point test setting in its application
+preferences after SoundDesk closed. The screenshot workflow records the
+150-point default and the resized state for egui, macOS, and iPadOS.
+The egui pointer test verifies entry from either side of the 150-point snap
+range and release when the pointer leaves it. The native snap calculation was
+checked at both boundaries. Physical haptic feedback requires a supported
+trackpad.
+
 ## macOS and Windows Test & Build (2026-12-17)
 
 The [hosted run](https://github.com/fecabrera/daw/actions/runs/50152684791)

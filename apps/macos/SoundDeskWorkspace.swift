@@ -268,6 +268,7 @@ struct SoundDeskWorkspace: View {
     @State private var savedEditorHeight = 0.0
     @AppStorage("timeline.mixer.returns") private var mixerReturnsVisible = true
     @AppStorage("timeline.mixer.master") private var mixerMasterVisible = true
+    @AppStorage("timeline.mixer.faderHeight") private var mixerFaderHeight = MixerStripMetrics.defaultFaderHeight
     @State private var timelineReturnsVisible = true
     @State private var timelineMasterVisible = true
     @State private var returnBankHeight: CGFloat = 180
@@ -289,7 +290,6 @@ struct SoundDeskWorkspace: View {
     @State private var mixerDropArea = MixerDropArea()
     @State private var mixerSourceScroll = ScrollPosition(x: 0)
     @State private var mixerReturnScroll = ScrollPosition(x: 0)
-    @State private var mixerFaderHeight: CGFloat?
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
     @State private var editorFitRequest = 0
@@ -1319,8 +1319,7 @@ struct SoundDeskWorkspace: View {
         return VStack(alignment: .leading, spacing: 0) {
             if primary != nil || master {
                 GeometryReader { geometry in
-                    let fader = mixerFaderHeight
-                        ?? max(142, min(230, geometry.size.height - 255 - MixerStripMetrics.inputRowHeight))
+                    let fader = CGFloat(MixerStripMetrics.boundedFaderHeight(mixerFaderHeight))
                     ScrollView([.horizontal, .vertical]) {
                         HStack(alignment: .bottom, spacing: 0) {
                             if let primary {
@@ -1584,7 +1583,7 @@ struct SoundDeskWorkspace: View {
             case .instrument: switchWorkspace(.instrument)
             case .mixer: switchWorkspace(.mixer)
             }
-            mixerFaderHeight = scenario.mixerFaderHeight
+            mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             catalogBinding(scenario.catalog).wrappedValue = true
             if let unitCase = scenario.unitCase {
                 selectedTracks = [.init(track: unitCase.track)]
@@ -1648,7 +1647,7 @@ struct SoundDeskWorkspace: View {
                         mixerSourceScroll.scrollTo(edge: .trailing)
                     } else if page == "mixer-resize-before" || page == "mixer-resize-after" {
                         switchWorkspace(.mixer)
-                        mixerFaderHeight = page == "mixer-resize-after" ? 150 : nil
+                        mixerFaderHeight = MixerStripMetrics.defaultFaderHeight - (page == "mixer-resize-after" ? 42 : 0)
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                     }

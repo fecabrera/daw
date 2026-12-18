@@ -86,7 +86,9 @@ fn capture_workflow_evidence() {
     super::mixer::drag_mixer_divider(&mut app, &ctx, 42.0);
     assert!(app.mixer_faders[&None].height() < fader);
     capture(&mut app, &ctx, &mut textures, &output, "mixer-resize-after");
-    app.mixer_fader_height = None;
+    super::mixer::drag_mixer_divider(&mut app, &ctx, -39.0);
+    assert_eq!(app.settings().mixer_fader_height_points, Some(150));
+    app.settings.mixer_fader_height_points = None;
 
     for (theme, name) in [
         (settings::ColorTheme::Dark, "dark"),

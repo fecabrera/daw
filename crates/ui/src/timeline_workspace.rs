@@ -467,7 +467,7 @@ impl DawUi {
         egui::ScrollArea::both()
             .id_salt("timeline-track-mixer-scroll")
             .auto_shrink([false, false])
-            .stick_to_bottom(self.mixer_fader_height.is_some())
+            .stick_to_bottom(self.settings.mixer_fader_height_points.is_some())
             .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
                 let (bounds, _) = ui.allocate_exact_size(
@@ -500,7 +500,7 @@ impl DawUi {
                     }
                 }
                 let resize = self.mixer_resize_rect(ui, bounds);
-                self.mixer_resize_handle(ui, resize, height);
+                self.mixer_resize_handle(ui, resize);
             });
     }
 }

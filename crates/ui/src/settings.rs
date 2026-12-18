@@ -175,6 +175,8 @@ pub struct AppSettings {
     pub titlebar: TitlebarStyle,
     pub playback_seek: daw_output::PlaybackSeek,
     pub seek_cache: CacheProfile,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mixer_fader_height_points: Option<u16>,
     /// How MIDI notes that cross the playhead are divided. Audio clips are unaffected.
     pub midi_note_split: daw_core::MidiNoteSplit,
 }
