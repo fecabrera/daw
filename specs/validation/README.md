@@ -43,6 +43,15 @@ range and release when the pointer leaves it. The native snap calculation was
 checked at both boundaries. Physical haptic feedback requires a supported
 trackpad.
 
+On iPadOS 27.2 Simulator, an XCTest drag starting over Audio 1 left the
+divider in place on the previous build. The same drag raised it on the
+updated build. On iPadOS 26.5 Simulator, the divider also resized when
+dragged over Lead after scrolling the Mixer horizontally. The iPad workflow
+also checks that the visible divider's
+recognizer accepts touches over a source strip and Master and excludes
+touches below the divider. It runs this check before setting a resized
+height for screenshot capture.
+
 ## macOS and Windows Test & Build (2026-12-17)
 
 The [hosted run](https://github.com/fecabrera/daw/actions/runs/50152684791)

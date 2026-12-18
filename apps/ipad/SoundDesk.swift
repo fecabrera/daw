@@ -139,6 +139,7 @@ extension View {
     static func check(_ playback: SoundDeskPlayback, project: SoundDeskProject,
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
+                      checkMixerDivider: () -> Bool,
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
                       projectActions: ProjectToolbarActions) async {
@@ -214,6 +215,9 @@ extension View {
             try await capture("mixer-inputs")
             switchPage("mixer-resize-before")
             try await capture("mixer-resize-before")
+            guard checkMixerDivider() else {
+                throw AudioPreferences.Error(message: "The Mixer divider must accept touches over a visible source strip and Master.")
+            }
             switchPage("mixer-resize-after")
             try await capture("mixer-resize-after")
             switchPage("timeline")

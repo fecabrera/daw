@@ -43,29 +43,22 @@ struct MixerResizeHandle: View {
         let hitHeight: CGFloat = 14
         Color.clear
             .frame(height: hitHeight)
+            .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
+#if os(macOS)
             .pointerStyle(TimelineClipEdgePointer.style(.resizeUpDown))
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .updating($dragging) { _, active, _ in active = true }
-                .onChanged { drag in
-#if os(macOS)
-                    let defaultHeight = MixerStripMetrics.defaultFaderHeight
-#endif
-                    if start == nil {
-                        start = fader
-#if os(macOS)
-                        snapFeedback.reset(to: Double(fader) == defaultHeight ? defaultHeight : nil)
-#endif
-                    }
-                    let next = MixerStripMetrics.draggedFaderHeight(Double((start ?? fader) - drag.translation.height))
-#if os(macOS)
-                    snapFeedback.update(next == defaultHeight ? defaultHeight : nil)
-#endif
-                    height = next
-                })
+                .onChanged { resize(by: $0.translation.height) })
             .onChange(of: dragging) { _, active in
                 if !active { start = nil }
             }
+#else
+            .background {
+                MixerResizeTouchInput(resize: resize, finish: { start = nil })
+                    .accessibilityHidden(true)
+            }
+#endif
             .help("Resize mixer controls")
             .accessibilityLabel("Mixer controls height")
             .accessibilityValue("\(Int(fader.rounded())) points")
@@ -78,7 +71,91 @@ struct MixerResizeHandle: View {
             }
             .padding(.bottom, MixerStripMetrics.outputHeight(fader: fader) + 0.5 - hitHeight / 2)
     }
+
+    private func resize(by delta: CGFloat) {
+        if start == nil {
+            start = fader
+#if os(macOS)
+            let defaultHeight = MixerStripMetrics.defaultFaderHeight
+            snapFeedback.reset(to: Double(fader) == defaultHeight ? defaultHeight : nil)
+#endif
+        }
+        let next = MixerStripMetrics.draggedFaderHeight(Double((start ?? fader) - delta))
+#if os(macOS)
+        snapFeedback.update(next == MixerStripMetrics.defaultFaderHeight ? next : nil)
+#endif
+        height = next
+    }
 }
+
+#if os(iOS)
+private struct MixerResizeTouchInput: UIViewRepresentable {
+    let resize: (CGFloat) -> Void
+    let finish: () -> Void
+
+    func makeUIView(context: Context) -> Surface { Surface() }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.resize = resize
+        view.finish = finish
+    }
+
+    final class Surface: UIView, UIGestureRecognizerDelegate {
+        var resize: ((CGFloat) -> Void)?
+        var finish: (() -> Void)?
+        private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            pan.view?.removeGestureRecognizer(pan)
+            guard let window else { return }
+            isUserInteractionEnabled = false
+            pan.delegate = self
+            pan.maximumNumberOfTouches = 1
+            window.addGestureRecognizer(pan)
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            !SoundDeskInput.modal && containsTouch(at: touch.location(in: window))
+        }
+
+        func containsTouch(at point: CGPoint) -> Bool {
+            guard let window, bounds.contains(convert(point, from: window)) else { return false }
+            var ancestor = superview
+            while let view = ancestor {
+                if view.clipsToBounds && !view.bounds.contains(view.convert(point, from: window)) { return false }
+                ancestor = view.superview
+            }
+            return true
+        }
+
+        override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            let velocity = pan.velocity(in: window)
+            return abs(velocity.y) > abs(velocity.x)
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Give the divider first choice over strip reordering and scroll-view pans.
+            if let scrollView = other.view as? UIScrollView, other === scrollView.panGestureRecognizer {
+                return true
+            }
+            return other.view === window && other is UILongPressGestureRecognizer
+        }
+
+        @objc private func drag(_ gesture: UIPanGestureRecognizer) {
+            switch gesture.state {
+            case .began, .changed: resize?(gesture.translation(in: window).y)
+            case .ended:
+                resize?(gesture.translation(in: window).y)
+                finish?()
+            case .cancelled, .failed: finish?()
+            default: break
+            }
+        }
+    }
+}
+#endif
 
 enum MixerHeader {
     static let height: CGFloat = 28
@@ -108,6 +185,27 @@ final class MixerDropArea {
             banks[$0.value.bank]?.contains(point) == true && $0.value.frame.contains(point)
         }?.key
     }
+
+#if targetEnvironment(simulator)
+    func dividerAcceptsSourceAndMasterTouches() -> Bool {
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+              let sourceBank = banks[.sources], let master = channels[.master]?.frame,
+              let source = channels.values.lazy.filter({ $0.bank == .sources })
+                  .map({ $0.frame.intersection(sourceBank).intersection(self.viewport) })
+                  .first(where: { !$0.isNull && $0.width > 20 }) else { return false }
+        let surfaces = window.gestureRecognizers?.compactMap { $0.delegate as? MixerResizeTouchInput.Surface } ?? []
+        return surfaces.contains { surface in
+            guard abs(surface.bounds.width - viewport.width) < 1 else { return false }
+            let y = surface.bounds.midY
+            let sourceX = source.midX - viewport.minX + surface.bounds.minX
+            let masterX = master.midX - viewport.minX + surface.bounds.minX
+            return surface.containsTouch(at: surface.convert(CGPoint(x: sourceX, y: y), to: window))
+                && surface.containsTouch(at: surface.convert(CGPoint(x: masterX, y: y), to: window))
+                && !surface.containsTouch(at: surface.convert(CGPoint(x: sourceX, y: surface.bounds.maxY + 1), to: window))
+        }
+    }
+#endif
 }
 
 struct MixerView<Strip: View>: View {

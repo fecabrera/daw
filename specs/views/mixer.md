@@ -73,6 +73,11 @@ enters the snap range. Store adjustments in application
 preferences so they apply across projects and app restarts. Resizing only
 changes the application layout.
 
+On iPad, the same divider handles touches over the scrollable source and
+Return banks and over Master. Vertical movement from the divider resizes the
+shared lower section. Horizontal movement can still scroll a bank, and a
+touch outside the divider keeps its normal control or scroll behavior.
+
 ## Escape selection
 
 Mixer uses the shared view-level Escape handler. An unmodified, non-repeated

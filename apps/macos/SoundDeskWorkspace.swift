@@ -1651,6 +1651,8 @@ struct SoundDeskWorkspace: View {
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                     }
+                }, checkMixerDivider: {
+                    mixerDropArea.dividerAcceptsSourceAndMasterTouches()
                 }, showEffect: { effect, track in
                     let row = SoundDeskProject.Row.ID(track: track, subtrack: nil)
                     selectTrack(row)
