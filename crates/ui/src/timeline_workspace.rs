@@ -463,7 +463,7 @@ impl DawUi {
             });
         // Master has no parent. All other tracks show their immediate output bus.
         let strips = if track.is_some() { 2 } else { 1 };
-        let height = self.mixer_height(ui.available_height());
+        let height = self.mixer_height(ui);
         egui::ScrollArea::both()
             .id_salt("timeline-track-mixer-scroll")
             .auto_shrink([false, false])

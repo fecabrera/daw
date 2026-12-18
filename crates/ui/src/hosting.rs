@@ -28,6 +28,7 @@ struct EffectInsertion {
     index: usize,
     order: Vec<Id>,
     inline_before: Option<daw_core::InstrumentComponent>,
+    replace: Option<Id>,
 }
 struct Installation {
     project: Id,
@@ -528,16 +529,27 @@ impl DawUi {
             // Another edit changed the chain while the plugin was loading.
             return None;
         }
-        let mut effects = effects.to_vec();
         let id = Id::new_v4();
+        let effect = daw_core::EffectInstance {
+            id,
+            unit: daw_core::EffectSettings::Hosted(settings),
+        };
+        if let Some(old) = insertion.as_ref().and_then(|slot| slot.replace) {
+            return match self
+                .session
+                .project
+                .replace_chain_effect(target, old, effect)
+            {
+                Ok(edit) => Some(edit),
+                Err(error) => {
+                    self.fail(error);
+                    None
+                }
+            };
+        }
+        let mut effects = effects.to_vec();
         let index = insertion.as_ref().map_or(effects.len(), |slot| slot.index);
-        effects.insert(
-            index,
-            daw_core::EffectInstance {
-                id,
-                unit: daw_core::EffectSettings::Hosted(settings),
-            },
-        );
+        effects.insert(index, effect);
         let edit = target.edit(effects, compact);
         if let Some(slot) = insertion
             && matches!(target, EffectChainTarget::Layer { .. })
@@ -591,10 +603,41 @@ impl DawUi {
                         index,
                         order,
                         inline_before,
+                        replace: None,
                     }),
                 ),
             );
         }
+    }
+
+    pub(super) fn replace_external_effect(
+        &mut self,
+        identity: PluginIdentity,
+        target: EffectChainTarget,
+        id: Id,
+    ) {
+        if !self.can_install_external_effect(&identity) {
+            return;
+        }
+        let Some((effects, _)) = self.effect_chain(target) else {
+            return;
+        };
+        let Some(index) = effects.iter().position(|effect| effect.id == id) else {
+            return;
+        };
+        let order = effects.iter().map(|effect| effect.id).collect();
+        self.request_plugin_install(
+            identity,
+            Target::Effects(
+                target,
+                Some(EffectInsertion {
+                    index,
+                    order,
+                    inline_before: None,
+                    replace: Some(id),
+                }),
+            ),
+        );
     }
 
     pub(super) fn add_external_plugin(&mut self, identity: PluginIdentity) {

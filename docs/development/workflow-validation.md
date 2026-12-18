@@ -53,6 +53,7 @@ of both apps.
 | egui views and catalogs | Each catalog in Timeline, Instrument, and Mixer with the same audio, MIDI, beat, instrument, and effect fixture. |
 | egui settings and editors | Each Settings page, all built-in themes, project settings, the MIDI editor, and the Beat Editor. The workflow changes views and theme on the same project. |
 | Mixer resize | Default and resized output sections in egui, Native Preview, and the optional iPad simulator run. |
+| Mixer Effects Stack | Installed effect rows and their placement between routing and Sends in egui, Native Preview, and the optional iPad simulator run. |
 | Built-in units | Every built-in effect and instrument component, using the same project fixtures in egui and Native Preview. The report links screenshots by unit and state, and `unit-states.json` records the settings used for each shot. |
 | Native Preview on macOS | Project and playback smoke checks, native windows showing each catalog in Timeline, Instrument, and Mixer, and effect-control screenshots in each built-in theme. |
 | Platform checks | Native Audio Unit registration on macOS, GTK window screenshots on Linux, and owned plug-in hosting fixtures in CI. |

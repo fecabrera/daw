@@ -887,9 +887,14 @@ struct SoundDeskWorkspace: View {
     private var mixerBody: some View {
         let tracks = Dictionary(previewTracks.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         let returns = previewTracks.filter { $0.kind == "return" }
+        let rows = project.visibleRows(collapsed: collapsedTracks, in: previewTracks)
+        let visible = rows.filter { mixerReturnsVisible || tracks[$0.id.track]?.kind != "return" }
+        let sendSlots = visible.lazy.filter { $0.id.subtrack == nil }.map { tracks[$0.id.track]?.sends?.count ?? 0 }.max() ?? 0
+        let effectSlots = max(visible.map { mixerEffects($0.id, tracks: tracks).count }.max() ?? 0,
+                              mixerMasterVisible ? currentProject.master.effects?.count ?? 0 : 0)
         let tintRatio = colorScheme == .dark ? 0.45 : 0.32
         let headerTint: (SoundDeskProject.RGB?) -> Color = { trackBackground.mix(with: color($0), by: tintRatio) }
-        return MixerView(tracks: previewTracks, rows: project.visibleRows(collapsed: collapsedTracks, in: previewTracks),
+        return MixerView(tracks: previewTracks, rows: rows,
                       selection: selectedTracks,
                       background: laneBackground, border: trackBorder, headerTint: headerTint,
                       returnsVisible: mixerReturnsVisible, masterVisible: mixerMasterVisible,
@@ -904,9 +909,10 @@ struct SoundDeskWorkspace: View {
                       reorderSubtracks: reorderMixerSubtracks,
                       reorderReturns: { requestTrackEdit(.init(operation: .reorderReturns, selection: $0)) },
                       sourceScroll: $mixerSourceScroll, returnScroll: $mixerReturnScroll,
-                      faderHeight: $mixerFaderHeight) { row, ancestors, fader, gutter in
+                      faderHeight: $mixerFaderHeight, sendSlots: sendSlots, effectSlots: effectSlots) { row, ancestors, fader, gutter in
             let tint = row.map { headerTint($0.color) } ?? trackBackground.mix(with: .primary, by: 0.09)
-            mixerStrip(row, tracks: tracks, returns: returns, ancestors: ancestors, tint: tint, fader: fader, gutter: gutter)
+            mixerStrip(row, tracks: tracks, returns: returns, ancestors: ancestors, tint: tint,
+                       fader: fader, gutter: gutter, sendSlots: sendSlots)
         }
         .background {
             WorkspaceZoomInput(secondaryClick: { point in
@@ -940,9 +946,18 @@ struct SoundDeskWorkspace: View {
         requestTrackEdit(.init(operation: .reorderSubtracks, selection: subtracks, trackId: track, index: index))
     }
 
+    private func mixerEffects(_ id: SoundDeskProject.Row.ID?, tracks: [UUID: SoundDeskProject.Track]) -> [SoundDeskProject.Effect] {
+        guard let id else { return currentProject.master.effects ?? [] }
+        let track = tracks[id.track]
+        if let subtrack = id.subtrack {
+            return track?.beat?.subtracks.first { $0.id == subtrack }?.effects ?? []
+        }
+        return track?.effects ?? []
+    }
+
     private func mixerStrip(_ row: SoundDeskProject.Row?, tracks: [UUID: SoundDeskProject.Track],
                             returns: [SoundDeskProject.Track], ancestors: [Color], tint: Color,
-                            fader: CGFloat, gutter: CGFloat, inspector: Bool = false) -> some View {
+                            fader: CGFloat, gutter: CGFloat, sendSlots: Int, inspector: Bool = false) -> some View {
         let id = row?.id
         let name = row?.name ?? "Master"
         let track = id.flatMap { tracks[$0.track] }
@@ -975,7 +990,7 @@ struct SoundDeskWorkspace: View {
                                       if let meter { return playbackReadings.tracks[meter] ?? .init() }
                                       return playbackReadings.master
                                   }, resetPeaks: { submitAudio(playback.resetMeter(for: meter)) },
-                                  select: { if !inspector { selectMixerChannel(id) } }) {
+                                  select: { if !inspector { selectMixerChannel(id) } }, sendSlots: sendSlots) {
             if inspector {
                 Label(name, systemImage: row?.icon ?? "speaker.wave.2")
                     .font(.system(size: 11, weight: .semibold))
@@ -1018,6 +1033,28 @@ struct SoundDeskWorkspace: View {
             }
             .controlSize(.small)
             .tint(.primary)
+            .disabled(!available)
+            .allowsHitTesting(acceptsEdits)
+        } effects: {
+            let target = CatalogUnitTarget(row: id)
+            MixerEffectsStack(effects: mixerEffects(id, tracks: tracks), catalog: catalogLibrary.effects,
+                              accent: accent) { effect, enabled in
+                guard canEditTracks, catalogDrag == nil else { return }
+                requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
+                                                      effect: .init(operation: .power, id: effect, enabled: enabled))))
+            } focus: { effect in
+                guard canTogglePanels, canEditTracks, catalogDrag == nil else { return }
+                selectMixerChannel(id, extend: false)
+                savedLowerPane = LowerPane.effects.rawValue
+                revealTransferredEffects = (target, [effect])
+            } add: { entry in
+                guard canEditTracks, catalogDrag == nil else { return }
+                addCatalogUnits(.effects, entries: [entry], row: id)
+            } replace: { effect, entry in
+                guard canEditTracks, catalogDrag == nil else { return }
+                requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [entry], track: target.track,
+                                                      replaceEffect: effect)))
+            }
             .disabled(!available)
             .allowsHitTesting(acceptsEdits)
         } rack: {
@@ -1315,6 +1352,8 @@ struct SoundDeskWorkspace: View {
             row.id.subtrack != nil ? row.id.track : tracks[row.id.track]?.groupId
         }
         let parent = parentID.flatMap { id in rows.first { $0.id.track == id && $0.id.subtrack == nil } }
+        let sendSlots = [primary, parent].compactMap { $0?.id }.filter { $0.subtrack == nil }
+            .map { tracks[$0.track]?.sends?.count ?? 0 }.max() ?? 0
         let master = mixerMasterSelected
         return VStack(alignment: .leading, spacing: 0) {
             if primary != nil || master {
@@ -1323,10 +1362,10 @@ struct SoundDeskWorkspace: View {
                     ScrollView([.horizontal, .vertical]) {
                         HStack(alignment: .bottom, spacing: 0) {
                             if let primary {
-                                inspectorStrip(primary, tracks: tracks, returns: returns, fader: fader)
+                                inspectorStrip(primary, tracks: tracks, returns: returns, fader: fader, sendSlots: sendSlots)
                                 Rectangle().fill(trackBorder).frame(width: 1)
                             }
-                            inspectorStrip(parent, tracks: tracks, returns: returns, fader: fader)
+                            inspectorStrip(parent, tracks: tracks, returns: returns, fader: fader, sendSlots: sendSlots)
                         }
                         .frame(minHeight: max(0, geometry.size.height))
                         .overlay(alignment: .bottom) {
@@ -1345,10 +1384,10 @@ struct SoundDeskWorkspace: View {
     }
 
     private func inspectorStrip(_ row: SoundDeskProject.Row?, tracks: [UUID: SoundDeskProject.Track],
-                                returns: [SoundDeskProject.Track], fader: CGFloat) -> some View {
+                                returns: [SoundDeskProject.Track], fader: CGFloat, sendSlots: Int) -> some View {
         let tint = row.map { color($0.color).opacity(0.44) } ?? trackBackground.mix(with: .primary, by: 0.09)
         return mixerStrip(row, tracks: tracks, returns: returns, ancestors: [], tint: tint,
-                          fader: fader, gutter: 6, inspector: true)
+                          fader: fader, gutter: 6, sendSlots: sendSlots, inspector: true)
             .frame(width: 119)
     }
 
@@ -1648,6 +1687,10 @@ struct SoundDeskWorkspace: View {
                     } else if page == "mixer-resize-before" || page == "mixer-resize-after" {
                         switchWorkspace(.mixer)
                         mixerFaderHeight = MixerStripMetrics.defaultFaderHeight - (page == "mixer-resize-after" ? 42 : 0)
+                    } else if page == "mixer-effect-stack" {
+                        switchWorkspace(.mixer)
+                        mixerSourceScroll.scrollTo(edge: .leading)
+                        savedLowerPane = LowerPane.none.rawValue
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                     }

@@ -167,6 +167,7 @@ pub struct UnitRequest {
     before: Option<Id>,
     transfer: Option<EffectTransferRequest>,
     remove_effects: Option<Vec<Id>>,
+    replace_effect: Option<Id>,
     collapse_effects: Option<bool>,
 }
 
@@ -336,9 +337,7 @@ impl UnitRequest {
                 let (current, compact) = project
                     .effect_chain(target)
                     .ok_or_else(|| Error("The effect chain is unavailable".into()))?;
-                let mut effects = current.to_vec();
-                let index = crate::effect_lane::insertion_index(current, self.before)?;
-                let incoming = self
+                let mut incoming = self
                     .entries
                     .iter()
                     .map(|key| {
@@ -358,10 +357,21 @@ impl UnitRequest {
                             .ok_or_else(|| Error("Unknown effect".into()))
                     })
                     .collect::<daw_core::Result<Vec<_>>>()?;
+                if let Some(id) = self.replace_effect {
+                    if incoming.len() != 1 {
+                        return Err(Error("Select one replacement effect".into()));
+                    }
+                    return project.replace_chain_effect(target, id, incoming.pop().unwrap());
+                }
+                let index = crate::effect_lane::insertion_index(current, self.before)?;
+                let mut effects = current.to_vec();
                 effects.splice(index..index, incoming);
                 Ok(target.edit(effects, compact))
             }
             UnitKind::Components => {
+                if self.replace_effect.is_some() {
+                    return Err(Error("Select an effect chain".into()));
+                }
                 let track = self
                     .track
                     .ok_or_else(|| Error("Select a MIDI track or beat subtrack".into()))?;

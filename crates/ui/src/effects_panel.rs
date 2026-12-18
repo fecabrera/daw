@@ -71,6 +71,11 @@ impl EffectsMenuAvailability {
 struct LaneInteraction {
     allowed: bool,
     request_focus: bool,
+    reveal: Option<Id>,
+}
+
+pub(super) fn mixer_effect_focus_id() -> egui::Id {
+    egui::Id::new("mixer-effect-focus")
 }
 
 #[cfg(test)]
@@ -755,9 +760,22 @@ impl DawUi {
             self.effects_catalog.clear();
             self.effects_drag = None;
         }
+        let reveal = if lane_visible && !editor_visible {
+            ui.ctx()
+                .data_mut(|data| {
+                    data.remove_temp::<Option<(EffectTarget, Id)>>(mixer_effect_focus_id())
+                        .flatten()
+                })
+                .and_then(|(target, id)| (Some(target) == selected).then_some(id))
+        } else {
+            None
+        };
         let focus_transferred = transferred_selection.is_some();
         if let Some(ids) = transferred_selection {
             self.selected_effects = ids.into_iter().collect();
+        }
+        if let Some(id) = reveal {
+            self.select_effect(id, false);
         }
         // An inline transfer can remove track effects while the instrument is drawn.
         // Refresh that source snapshot before painting or committing the bottom chain.
@@ -821,7 +839,8 @@ impl DawUi {
                 compact,
                 LaneInteraction {
                     allowed,
-                    request_focus: focus_transferred || opening_focus,
+                    request_focus: focus_transferred || opening_focus || reveal.is_some(),
+                    reveal,
                 },
             ) {
                 self.edit(transfer.edit);
@@ -874,6 +893,7 @@ impl DawUi {
         let LaneInteraction {
             allowed,
             request_focus,
+            reveal,
         } = interaction;
         self.sidechain_context(
             ui.ctx(),
@@ -958,6 +978,11 @@ impl DawUi {
                     );
                     slots = painted;
                     remove = removed;
+                    if let Some(id) = reveal
+                        && let Some((_, rect)) = slots.iter().find(|(slot, _)| *slot == id)
+                    {
+                        ui.scroll_to_rect(*rect, None);
+                    }
                 })
         })
         .inner;

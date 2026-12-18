@@ -123,109 +123,39 @@ struct StoredEffect {
 }
 impl Serialize for EffectSettings {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        let stored = match self {
-            Self::Hosted(settings) => StoredEffect {
-                type_id: crate::HOSTED_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Loudness(settings) => StoredEffect {
-                type_id: LOUDNESS_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::HarmonicLift(settings) => StoredEffect {
-                type_id: HARMONIC_LIFT_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::MultibandCompressor(settings) => StoredEffect {
-                type_id: MULTIBAND_COMPRESSOR_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Exciter(settings) => StoredEffect {
-                type_id: EXCITER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::StereoSpread(settings) => StoredEffect {
-                type_id: STEREO_SPREAD_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Saturator(settings) => StoredEffect {
-                type_id: SATURATOR_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Bitcrusher(settings) => StoredEffect {
-                type_id: BITCRUSHER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::TransientShaper(settings) => StoredEffect {
-                type_id: TRANSIENT_SHAPER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Chorus(settings) => StoredEffect {
-                type_id: CHORUS_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::AmbientReverb(settings) => StoredEffect {
-                type_id: AMBIENT_REVERB_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::ShimmerReverb(settings) => StoredEffect {
-                type_id: SHIMMER_REVERB_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::PlateReverb(settings) => StoredEffect {
-                type_id: PLATE_REVERB_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::DirectionMixer(settings) => StoredEffect {
-                type_id: DIRECTION_MIXER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Limiter(settings) => StoredEffect {
-                type_id: LIMITER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Ott(settings) => StoredEffect {
-                type_id: OTT_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Compressor(settings) => StoredEffect {
-                type_id: COMPRESSOR_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Expander(settings) => StoredEffect {
-                type_id: EXPANDER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::MultibandEq(settings) => StoredEffect {
-                type_id: MULTIBAND_EQ_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Eq3(eq) => StoredEffect {
-                type_id: EQ_TYPE_ID.into(),
-                state: serde_json::to_value(eq).map_err(serde::ser::Error::custom)?,
-            },
-            Self::AutoFilter(settings) => StoredEffect {
-                type_id: AUTO_FILTER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Filter(settings) => StoredEffect {
-                type_id: FILTER_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::DriveV2(settings) => StoredEffect {
-                type_id: DRIVE_V2_TYPE_ID.into(),
-                state: serde_json::to_value(settings).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Drive(drive) => StoredEffect {
-                type_id: DRIVE_TYPE_ID.into(),
-                state: serde_json::to_value(drive).map_err(serde::ser::Error::custom)?,
-            },
-            Self::Missing { type_id, state } => StoredEffect {
-                type_id: type_id.clone(),
-                state: state.clone(),
-            },
-        };
-        stored.serialize(serializer)
+        let state = match self {
+            Self::Hosted(settings) => serde_json::to_value(settings),
+            Self::Loudness(settings) => serde_json::to_value(settings),
+            Self::HarmonicLift(settings) => serde_json::to_value(settings),
+            Self::MultibandCompressor(settings) => serde_json::to_value(settings),
+            Self::Exciter(settings) => serde_json::to_value(settings),
+            Self::StereoSpread(settings) => serde_json::to_value(settings),
+            Self::Saturator(settings) => serde_json::to_value(settings),
+            Self::Bitcrusher(settings) => serde_json::to_value(settings),
+            Self::TransientShaper(settings) => serde_json::to_value(settings),
+            Self::Chorus(settings) => serde_json::to_value(settings),
+            Self::AmbientReverb(settings) => serde_json::to_value(settings),
+            Self::ShimmerReverb(settings) => serde_json::to_value(settings),
+            Self::PlateReverb(settings) => serde_json::to_value(settings),
+            Self::DirectionMixer(settings) => serde_json::to_value(settings),
+            Self::Limiter(settings) => serde_json::to_value(settings),
+            Self::Ott(settings) => serde_json::to_value(settings),
+            Self::Compressor(settings) => serde_json::to_value(settings),
+            Self::Expander(settings) => serde_json::to_value(settings),
+            Self::MultibandEq(settings) => serde_json::to_value(settings),
+            Self::Eq3(settings) => serde_json::to_value(settings),
+            Self::AutoFilter(settings) => serde_json::to_value(settings),
+            Self::Filter(settings) => serde_json::to_value(settings),
+            Self::DriveV2(settings) => serde_json::to_value(settings),
+            Self::Drive(settings) => serde_json::to_value(settings),
+            Self::Missing { state, .. } => Ok(state.clone()),
+        }
+        .map_err(serde::ser::Error::custom)?;
+        StoredEffect {
+            type_id: self.type_id().into(),
+            state,
+        }
+        .serialize(serializer)
     }
 }
 impl<'de> Deserialize<'de> for EffectSettings {
@@ -478,36 +408,84 @@ impl<'de> Deserialize<'de> for EffectSettings {
         }
     }
 }
+macro_rules! effect_power_accessors {
+    ($($variant:ident),+ $(,)?) => {
+        /// Saved power state for effects that support bypass.
+        pub fn enabled(&self) -> Option<bool> {
+            match self {
+                $(Self::$variant(settings) => Some(settings.enabled),)+
+                Self::Missing { .. } => None,
+            }
+        }
+
+        /// Mutable saved power state for effects that support bypass.
+        pub fn enabled_mut(&mut self) -> Option<&mut bool> {
+            match self {
+                $(Self::$variant(settings) => Some(&mut settings.enabled),)+
+                Self::Missing { .. } => None,
+            }
+        }
+    };
+}
+
 impl EffectSettings {
-    /// Saved bypass state for an effect that supports power controls.
-    pub fn enabled_mut(&mut self) -> Option<&mut bool> {
+    /// Stable saved identifier, including effects unavailable on this system.
+    pub fn type_id(&self) -> &str {
         match self {
-            Self::Hosted(s) => Some(&mut s.enabled),
-            Self::Eq3(s) => Some(&mut s.enabled),
-            Self::MultibandEq(s) => Some(&mut s.enabled),
-            Self::Exciter(s) => Some(&mut s.enabled),
-            Self::MultibandCompressor(s) => Some(&mut s.enabled),
-            Self::Drive(s) => Some(&mut s.enabled),
-            Self::DriveV2(s) => Some(&mut s.enabled),
-            Self::AutoFilter(s) => Some(&mut s.enabled),
-            Self::Filter(s) => Some(&mut s.enabled),
-            Self::Compressor(s) | Self::Expander(s) => Some(&mut s.enabled),
-            Self::HarmonicLift(s) => Some(&mut s.enabled),
-            Self::Ott(s) => Some(&mut s.enabled),
-            Self::Limiter(s) => Some(&mut s.enabled),
-            Self::DirectionMixer(s) => Some(&mut s.enabled),
-            Self::StereoSpread(s) => Some(&mut s.enabled),
-            Self::Saturator(s) => Some(&mut s.enabled),
-            Self::Bitcrusher(s) => Some(&mut s.enabled),
-            Self::TransientShaper(s) => Some(&mut s.enabled),
-            Self::Chorus(s) => Some(&mut s.enabled),
-            Self::Loudness(s) => Some(&mut s.enabled),
-            Self::AmbientReverb(s) => Some(&mut s.enabled),
-            Self::ShimmerReverb(s) => Some(&mut s.enabled),
-            Self::PlateReverb(s) => Some(&mut s.enabled),
-            Self::Missing { .. } => None,
+            Self::Hosted(_) => crate::HOSTED_TYPE_ID,
+            Self::Loudness(_) => LOUDNESS_TYPE_ID,
+            Self::HarmonicLift(_) => HARMONIC_LIFT_TYPE_ID,
+            Self::MultibandCompressor(_) => MULTIBAND_COMPRESSOR_TYPE_ID,
+            Self::Exciter(_) => EXCITER_TYPE_ID,
+            Self::StereoSpread(_) => STEREO_SPREAD_TYPE_ID,
+            Self::Saturator(_) => SATURATOR_TYPE_ID,
+            Self::Bitcrusher(_) => BITCRUSHER_TYPE_ID,
+            Self::TransientShaper(_) => TRANSIENT_SHAPER_TYPE_ID,
+            Self::Chorus(_) => CHORUS_TYPE_ID,
+            Self::AmbientReverb(_) => AMBIENT_REVERB_TYPE_ID,
+            Self::ShimmerReverb(_) => SHIMMER_REVERB_TYPE_ID,
+            Self::PlateReverb(_) => PLATE_REVERB_TYPE_ID,
+            Self::DirectionMixer(_) => DIRECTION_MIXER_TYPE_ID,
+            Self::Limiter(_) => LIMITER_TYPE_ID,
+            Self::Ott(_) => OTT_TYPE_ID,
+            Self::Compressor(_) => COMPRESSOR_TYPE_ID,
+            Self::Expander(_) => EXPANDER_TYPE_ID,
+            Self::MultibandEq(_) => MULTIBAND_EQ_TYPE_ID,
+            Self::Eq3(_) => EQ_TYPE_ID,
+            Self::AutoFilter(_) => AUTO_FILTER_TYPE_ID,
+            Self::Filter(_) => FILTER_TYPE_ID,
+            Self::DriveV2(_) => DRIVE_V2_TYPE_ID,
+            Self::Drive(_) => DRIVE_TYPE_ID,
+            Self::Missing { type_id, .. } => type_id,
         }
     }
+
+    effect_power_accessors!(
+        Hosted,
+        Eq3,
+        MultibandEq,
+        Exciter,
+        MultibandCompressor,
+        Drive,
+        DriveV2,
+        AutoFilter,
+        Filter,
+        Compressor,
+        Expander,
+        HarmonicLift,
+        Ott,
+        Limiter,
+        DirectionMixer,
+        StereoSpread,
+        Saturator,
+        Bitcrusher,
+        TransientShaper,
+        Chorus,
+        Loudness,
+        AmbientReverb,
+        ShimmerReverb,
+        PlateReverb
+    );
 
     /// Saved panel state for effects with a unit panel.
     pub fn collapsed_mut(&mut self) -> Option<&mut bool> {

@@ -75,6 +75,11 @@ struct SoundDeskProject: Decodable, Sendable {
             let typeId: String
             let state: [String: EffectValue]
 
+            func displayName(in catalog: [CatalogLibrary.Folder]) -> String {
+                catalog.lazy.flatMap(\.entries).first { $0.id == typeId }?.name
+                    ?? state["plugin"]?.object?["name"]?.choice ?? typeId
+            }
+
             enum CodingKeys: String, CodingKey { case typeId, state }
 
             init(from decoder: Decoder) throws {

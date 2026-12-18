@@ -98,16 +98,7 @@ impl DawUi {
         if !source.sends.is_empty() {
             ui.add_space((mixer::OUT_CONTROL_SPACING - ui.spacing().item_spacing.y).max(0.0));
         }
-        let button = ui
-            .scope(|ui| {
-                rows::panel_button_style(ui);
-                ui.add(
-                    egui::Button::new("+ Send")
-                        .stroke(egui::Stroke::NONE)
-                        .corner_radius(5),
-                )
-            })
-            .inner;
+        let button = mixer::add_rack_button(ui, "+ Send");
         let mut new_return = false;
         menus::Dropdown::show_from_button(&button, |ui| {
             menus::small_popup_style(ui.ctx()).apply(ui.style_mut());
@@ -364,6 +355,55 @@ impl DawUi {
     }
 }
 
+/// The joined power toggle and menu used by send and effect rows.
+pub(super) fn mixer_power_menu(
+    ui: &mut egui::Ui,
+    label: &str,
+    enabled: Option<bool>,
+    menu: impl FnOnce(&mut egui::Ui, f32) -> egui::Response,
+) -> bool {
+    let available = ui.available_width();
+    let group = rows::input_group(ui, |ui| {
+        rows::input_group_edge(ui, false);
+        let height = ui.spacing().interact_size.y;
+        ui.spacing_mut().button_padding.x = 0.0;
+        let active = enabled == Some(true);
+        let color = if active {
+            theme::accent(ui.ctx())
+        } else {
+            theme::palette(ui.ctx()).secondary
+        };
+        let power = ui
+            .add_enabled_ui(enabled.is_some(), |ui| {
+                ui.add_sized(
+                    Vec2::splat(height),
+                    egui::Button::image(icons::Lucide::Power.size(12.0).color(color).image())
+                        .selected(active),
+                )
+            })
+            .inner;
+        let power = power.on_hover_text(format!(
+            "{} {label}",
+            if active { "Bypass" } else { "Enable" }
+        ));
+        power.widget_info(|| {
+            egui::WidgetInfo::selected(egui::WidgetType::Button, power.enabled(), active, label)
+        });
+        ui.spacing_mut().button_padding.x = 2.0;
+        ui.spacing_mut().icon_width = 10.0;
+        ui.spacing_mut().icon_spacing = 2.0;
+        rows::input_group_edge(ui, true);
+        let destination = menu(
+            ui,
+            (available - rows::GROUP_DIVIDER_WIDTH - height).max(0.0),
+        );
+        (power, destination)
+    });
+    let (power, destination) = group.inner;
+    rows::group_separator(ui, group.response.rect, destination.rect.left());
+    power.clicked()
+}
+
 /// One send's controls and contextual actions; the caller commits the complete collection.
 fn send_row(
     ui: &mut egui::Ui,
@@ -388,68 +428,41 @@ fn send_row(
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         ui.set_width(left_width);
-                        let group = rows::input_group(ui, |ui| {
-                            rows::input_group_edge(ui, false);
-                            let height = ui.spacing().interact_size.y;
-                            ui.spacing_mut().button_padding.x = 0.0;
-                            let color = if send.enabled {
-                                theme::accent(ui.ctx())
-                            } else {
-                                theme::palette(ui.ctx()).secondary
-                            };
-                            let power = ui.add_sized(
-                                Vec2::splat(height),
-                                egui::Button::image(
-                                    icons::Lucide::Power.size(12.0).color(color).image(),
-                                )
-                                .selected(send.enabled),
-                            );
-                            let power = power.on_hover_text(format!(
-                                "{} send to {name}",
-                                if send.enabled { "Disable" } else { "Enable" }
-                            ));
-                            power.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::WidgetType::Button,
-                                    ui.is_enabled(),
-                                    send.enabled,
-                                    format!("Send to {name}"),
-                                )
-                            });
-                            if power.clicked() {
-                                send.enabled = !send.enabled;
-                            }
-                            ui.spacing_mut().button_padding.x = 2.0;
-                            ui.spacing_mut().icon_width = 10.0;
-                            ui.spacing_mut().icon_spacing = 2.0;
-                            let width = (left_width - rows::GROUP_DIVIDER_WIDTH - height).max(0.0);
-                            rows::input_group_edge(ui, true);
-                            let destination = menus::Dropdown::from_id_salt("send_return")
-                                .small_items()
-                                .selected_text(egui::RichText::new(name).small())
-                                .width(width)
-                                .truncate()
-                                .show_ui(ui, |ui| {
-                                    for (id, label) in returns {
-                                        let available = *id == send.return_id
-                                            || !existing.iter().any(|s| s.return_id == *id);
-                                        if ui
-                                            .add_enabled_ui(available, |ui| {
-                                                ui.selectable_value(&mut send.return_id, *id, label)
-                                            })
-                                            .inner
-                                            .clicked()
-                                        {
-                                            ui.close();
+                        if mixer_power_menu(
+                            ui,
+                            &format!("Send to {name}"),
+                            Some(send.enabled),
+                            |ui, width| {
+                                menus::Dropdown::from_id_salt("send_return")
+                                    .small_items()
+                                    .selected_text(egui::RichText::new(name).small())
+                                    .width(width)
+                                    .truncate()
+                                    .show_ui(ui, |ui| {
+                                        for (id, label) in returns {
+                                            let available = *id == send.return_id
+                                                || !existing.iter().any(|s| s.return_id == *id);
+                                            if ui
+                                                .add_enabled_ui(available, |ui| {
+                                                    ui.selectable_value(
+                                                        &mut send.return_id,
+                                                        *id,
+                                                        label,
+                                                    )
+                                                })
+                                                .inner
+                                                .clicked()
+                                            {
+                                                ui.close();
+                                            }
                                         }
-                                    }
-                                })
-                                .response
-                                .on_hover_text(name);
-                            (power, destination)
-                        });
-                        let (_, destination) = group.inner;
-                        rows::group_separator(ui, group.response.rect, destination.rect.left());
+                                    })
+                                    .response
+                                    .on_hover_text(name)
+                            },
+                        ) {
+                            send.enabled = !send.enabled;
+                        }
                     },
                 );
                 ui.add_enabled_ui(send.enabled, |ui| {

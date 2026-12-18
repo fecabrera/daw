@@ -27,6 +27,12 @@ impl<'a> StripTarget<'a> {
     fn is_master(self) -> bool {
         matches!(self, Self::Master)
     }
+    fn effects(self) -> crate::effects_panel::EffectTarget {
+        self.id().map_or(
+            crate::effects_panel::EffectTarget::Master,
+            crate::effects_panel::EffectTarget::Track,
+        )
+    }
     pub(super) fn selected(self, app: &DawUi) -> bool {
         match self {
             Self::Master => app.master_selected,
@@ -217,32 +223,42 @@ impl DawUi {
                 }
                 StripTarget::Master => unreachable!(),
             }
+        } else {
+            content.add_space(toolbars::CONTROL_HEIGHT + OUT_CONTROL_SPACING);
         }
-        // Align all faders, meters, and bottom controls, including Master.
-        let rack_height = self.mixer_send_height();
+        // Anchor all lower controls to the shared resize handle so widget
+        // rounding or a taller effects stack cannot move one strip's fader.
         let fader_height = self.fader_height_for_strip();
         let numeric_height = numeric_field_height(&content);
-        let controls_height = Self::mixer_output_controls_height(fader_height, numeric_height);
-        content.add_space(
-            (inner.bottom()
-                - content.cursor().top()
-                - controls_height
-                - rack_height
-                - OUT_CONTROL_SPACING
-                - STRIP_BORDER * 0.5)
-                .max(0.0),
+        let divider_y = self.mixer_resize_rect(&mut content, rect).center().y;
+        let rack_rect = Rect::from_min_max(
+            Pos2::new(inner.left(), divider_y - self.mixer_send_height()),
+            Pos2::new(inner.right(), divider_y),
         );
-        if rack_height > 0.0 {
-            let (rack_rect, _) =
-                content.allocate_exact_size(Vec2::new(inner.width(), rack_height), Sense::hover());
-            // The remaining standard item gap after this slot mirrors this inset.
+        let effects_top = content.cursor().top();
+        ui.painter().hline(rect.x_range(), effects_top, border);
+        let effects_rect = Rect::from_min_max(
+            Pos2::new(inner.left(), effects_top + OUT_CONTROL_SPACING),
+            Pos2::new(inner.right(), rack_rect.top()),
+        );
+        if effects_rect.is_positive() {
+            let mut effects = content.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("effects_stack")
+                    .max_rect(effects_rect)
+                    .layout(egui::Layout::top_down(egui::Align::Center)),
+            );
+            effects.set_clip_rect(effects_rect.intersect(content.clip_rect()));
+            effects.spacing_mut().item_spacing.y = CONTROL_SPACING;
+            self.mixer_effects_stack(&mut effects, target.effects());
+        }
+
+        ui.painter().hline(rect.x_range(), rack_rect.top(), border);
+        ui.painter().hline(rect.x_range(), divider_y, border);
+        if let Some(track) = track.filter(|t| t.kind != daw_core::TrackKind::Return) {
             let send_rect = Rect::from_min_max(
-                rack_rect.min,
-                Pos2::new(
-                    rack_rect.right(),
-                    (rack_rect.bottom() - OUT_CONTROL_SPACING - STRIP_BORDER * 0.5)
-                        .max(rack_rect.top()),
-                ),
+                rack_rect.min + Vec2::new(0.0, OUT_CONTROL_SPACING),
+                rack_rect.max - Vec2::new(0.0, OUT_CONTROL_SPACING + STRIP_BORDER * 0.5),
             );
             let mut rack = content.new_child(
                 egui::UiBuilder::new()
@@ -252,26 +268,19 @@ impl DawUi {
             );
             rack.set_clip_rect(send_rect.intersect(content.clip_rect()));
             rack.spacing_mut().item_spacing.y = CONTROL_SPACING;
-            if let Some(track) = track.filter(|t| t.kind != daw_core::TrackKind::Return) {
-                rack_bounds = Some(send_rect);
-                rack.add_space(
-                    (send_rect.height() - send_controls_height(track.sends.len())).max(0.0),
-                );
-                crate::drag::guarded(
-                    &mut rack,
-                    self.editing_enabled(),
-                    self.edit_environment_available() && !self.drag_feedback.active(),
-                    |ui| self.send_rack(ui, track),
-                );
-            }
-            ui.painter()
-                .hline(rect.x_range(), rack_rect.bottom(), border);
+            rack_bounds = Some(send_rect);
+            rack.add_space((send_rect.height() - send_controls_height(track.sends.len())).max(0.0));
+            crate::drag::guarded(
+                &mut rack,
+                self.editing_enabled(),
+                self.edit_environment_available() && !self.drag_feedback.active(),
+                |ui| self.send_rack(ui, track),
+            );
         }
-        // Visible padding is measured from the divider stroke and strip border.
         let output_rect = Rect::from_min_max(
             Pos2::new(
                 rect.left() + OUT_PADDING + STRIP_BORDER,
-                content.cursor().top() + STRIP_BORDER * 0.5,
+                divider_y + OUT_CONTROL_SPACING + STRIP_BORDER * 0.5,
             ),
             Pos2::new(rect.right() - OUT_PADDING - STRIP_BORDER, inner.bottom()),
         );
@@ -304,12 +313,19 @@ impl DawUi {
             {
                 self.fail(error);
             }
-        } else {
-            content.allocate_space(Vec2::new(
-                1.0,
-                knobs::PAN_VISIBLE_HEIGHT + numeric_height + OUT_CONTROL_SPACING,
-            ));
         }
+        let column_y = output_rect.top()
+            + knobs::PAN_VISIBLE_HEIGHT
+            + numeric_height
+            + 2.0 * OUT_CONTROL_SPACING;
+        let columns_rect =
+            Rect::from_min_max(Pos2::new(output_rect.left(), column_y), output_rect.max);
+        let mut content = content.new_child(
+            egui::UiBuilder::new()
+                .id_salt("faders_and_meters")
+                .max_rect(columns_rect)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
+        );
         let levels = target
             .meter(self)
             .map_or([(0.0, false); 2], |meter| meter.levels());

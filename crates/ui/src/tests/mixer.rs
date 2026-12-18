@@ -1789,6 +1789,65 @@ fn output_spacing_uses_visible_edges_instead_of_widget_slots() {
 }
 
 #[test]
+fn mixer_effect_stack_power_name_and_catalog_act_independently() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    let effect = daw_core::EffectInstance::drive_v2();
+    let id = effect.id;
+    let target = daw_core::EffectChainTarget::Track(track);
+    app.session
+        .project
+        .edit(target.edit(vec![effect], false))
+        .unwrap();
+    app.view_mode = ViewMode::Mixer;
+    app.set_effects_lane_visible(false);
+    frame(&mut app, &ctx, vec![]);
+    let strip = app.mixer_bounds[&track];
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let label = shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Drive" => {
+                let center = text.pos + text.galley.size() * 0.5;
+                strip.contains(center).then_some(center)
+            }
+            _ => None,
+        })
+        .expect("Drive is visible in the stack");
+    let click = |app: &mut DawUi, point: Pos2| {
+        frame(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), button(point, true)],
+        );
+        frame(app, &ctx, vec![button(point, false)]);
+    };
+    click(&mut app, Pos2::new(strip.left() + 19.0, label.y));
+    assert_eq!(
+        app.effect_chain(target).unwrap().0[0].unit.enabled(),
+        Some(false)
+    );
+    assert!(!app.effects_lane_visible());
+
+    click(&mut app, Pos2::new(strip.right() - 18.0, label.y));
+    let menu = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    assert!(menu.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "Dynamics")));
+    assert_eq!(app.effect_chain(target).unwrap().0[0].id, id);
+    assert!(!app.effects_lane_visible());
+    egui::Popup::close_all(&ctx);
+
+    click(&mut app, label);
+    frame(&mut app, &ctx, vec![]);
+    assert!(app.effects_lane_visible());
+    assert_eq!(app.selected_effects, HashSet::from([id]));
+    assert_eq!(
+        app.effect_chain(target).unwrap().0[0].unit.enabled(),
+        Some(false)
+    );
+}
+
+#[test]
 fn timeline_track_mixer_follows_selection_and_parent_bus() {
     let (mut app, track) = fixture();
     let group = app.session.project.add_group_track().unwrap();
@@ -1849,6 +1908,21 @@ fn timeline_track_mixer_edits_both_strips_and_blocks_controls_during_dialogs() {
     app.toggle_view_panel(ViewPanel::TrackMixer, &ctx);
     frame(&mut app, &ctx, vec![]);
     let panel = app.effects_bounds.track_mixer;
+    // The effects stack can put the lower controls below the viewport.
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(panel.center()),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0.0, -240.0),
+                modifiers: egui::Modifiers::NONE,
+                phase: egui::TouchPhase::Move,
+            },
+        ],
+    );
+    frame(&mut app, &ctx, vec![]);
     let mute = label_point(&mut app, &ctx, "M", Some(panel));
     click(&mut app, &ctx, mute);
     assert!(app.session.project.tracks[0].muted);

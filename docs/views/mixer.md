@@ -38,6 +38,18 @@ The input selector sits below the strip header. It matches the output destinatio
 
 Each non-Master strip shows its output destination below the input selector, with a right-arrow icon and a read-only label. In egui, the two rows use the same background and border. A track or nested group shows its immediate parent group’s name. Root tracks, root groups and Returns show **Master**. The same routing rows appear in Timeline’s Track mixer.
 
+### Manage effects on a strip
+
+The Effects Stack sits between routing and Sends. It shows the effects in
+processing order for that strip, including for a beat subtrack, Return, or
+Master. Use **+ Effect** to add an effect to the end of the stack.
+
+- Use the power button to enable or bypass an effect.
+- Click or tap the effect name to open the Effects Lane and focus that effect.
+- Open the menu beside the name to replace that effect in the same position.
+  This menu uses the same catalog as **Add Effect** in the Effects Lane. Use
+  Undo to restore the previous effect and its settings.
+
 ### Set gain and pan
 
 Output controls have equal visible vertical gaps and outer padding. They stay aligned across tracks, Returns and Master. Gain uses a vertical fader on tracks, groups and Master. Drag it from exact silence (−∞) to +12 dB. Hold Shift for finer adjustment, or double-click the fader to reset it to 0 dB. Pan uses a knob on tracks and groups to position mono audio or balance stereo audio. Stereo Sampler, Noise, unison and stereo instrument buses retain unity per channel at centered track balance. Plain mono oscillator instruments retain equal-power pan. Master has no Pan knob.

@@ -124,6 +124,7 @@ struct SoundDeskWorkflowEvidence: View {
                 try save(window, to: output.appending(path: "\(name).png"))
                 print("SCREENSHOT \(name).png")
             }
+            try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
@@ -133,6 +134,50 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureMixerStack(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                            recoveryRoot: recovery.appending(path: "mixer-effect-stack"))
+        let project = try await playback.loadDocument()
+        guard let track = project.tracks.first,
+              playback.changeTiming(.catalogUnits(.init(kind: .effects, entries: ["daw.drive-v2", "daw.compressor"],
+                                                        track: track.id))) else {
+            throw AudioPreferences.Error(message: "Could not add the Mixer effect fixtures.")
+        }
+        var installed: SoundDeskProject?
+        for _ in 0..<400 {
+            if let reply = await playback.takeTimingEdit() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                installed = reply.project
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard let installed, installed.tracks.first?.effects?.count == 2 else {
+            throw AudioPreferences.Error(message: "The Mixer fixture needs two effects on its first strip.")
+        }
+        guard playback.editTracks(.init(operation: .send, trackId: track.id, send: .init(operation: .add))) else {
+            throw AudioPreferences.Error(message: "Could not add the Mixer send fixture.")
+        }
+        for _ in 0..<400 {
+            if let reply = playback.takeTrackMove() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                let routed = try await playback.loadDocument()
+                guard routed.tracks.first?.sends?.count == 1 else { break }
+                self.project = routed
+                self.playback = playback
+                fixtureID = "mixer-effect-stack"
+                scenario = .init(workspace: .mixer, catalog: .sources)
+                try await Task.sleep(for: .milliseconds(250))
+                try save(window, to: output.appending(path: "mixer-effect-stack.png"))
+                print("SCREENSHOT mixer-effect-stack.png")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        throw AudioPreferences.Error(message: "Timed out installing the Mixer send fixture.")
     }
 
     @MainActor

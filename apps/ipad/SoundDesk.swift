@@ -256,6 +256,8 @@ extension View {
                 guard activeOption == option else { throw CocoaError(.fileReadCorruptFile) }
                 try await capture(effect)
             }
+            switchPage("mixer-effect-stack")
+            try await capture("mixer-effect-stack")
             TouchFiles.export(file)
             try await capture("export")
         } catch {

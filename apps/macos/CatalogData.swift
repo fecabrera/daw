@@ -72,6 +72,7 @@ struct CatalogUnitEdit: Encodable, Equatable {
     var before: UUID?
     var transfer: EffectTransfer?
     var removeEffects: [UUID]?
+    var replaceEffect: UUID?
     var collapseEffects: Bool?
 }
 

@@ -2,6 +2,7 @@ use super::*;
 use crate::panels::HEADER_HEIGHT;
 
 mod beat;
+mod effects;
 mod strip;
 
 pub(super) const STRIP_WIDTH: f32 = 120.0;
@@ -85,6 +86,20 @@ fn send_controls_height(count: usize) -> f32 {
             0.0
         }
         + toolbars::CONTROL_HEIGHT
+}
+
+pub(super) fn add_rack_button(ui: &mut egui::Ui, label: &str) -> egui::Response {
+    ui.scope(|ui| {
+        rows::panel_button_style(ui);
+        let width = (ui.available_width() - 2.0 * f32::from(menus::ITEM_PADDING)).max(0.0);
+        ui.add_sized(
+            [width, toolbars::CONTROL_HEIGHT],
+            egui::Button::new(label)
+                .stroke(Stroke::NONE)
+                .corner_radius(5),
+        )
+    })
+    .inner
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -395,7 +410,7 @@ impl DawUi {
             .map(|i| self.session.project.tracks[i].sends.len())
             .max()
             .unwrap_or(0);
-        send_controls_height(count) + OUT_CONTROL_SPACING + STRIP_BORDER * 0.5
+        send_controls_height(count) + 2.0 * OUT_CONTROL_SPACING + STRIP_BORDER * 0.5
     }
 
     pub(super) fn mixer(&mut self, ui: &mut egui::Ui) {
@@ -448,7 +463,7 @@ impl DawUi {
     }
 
     fn mixer_scroll_content(&mut self, ui: &mut egui::Ui) {
-        let height = self.mixer_height(ui.available_height());
+        let height = self.mixer_height(ui);
         egui::ScrollArea::vertical()
             .id_salt("mixer_vertical")
             .auto_shrink([false, false])
@@ -463,13 +478,21 @@ impl DawUi {
             });
     }
 
-    pub(super) fn mixer_height(&self, viewport: f32) -> f32 {
-        let fader = self.fader_height_for_strip();
-        (MIN_HEIGHT - MIN_FADER_HEIGHT
-            + fader
+    pub(super) fn mixer_height(&self, ui: &mut egui::Ui) -> f32 {
+        let output = Self::mixer_output_controls_height(
+            self.fader_height_for_strip(),
+            numeric_field_height(ui),
+        );
+        let routing = HEADER_HEIGHT + 2.0 * toolbars::CONTROL_HEIGHT + 3.0 * OUT_CONTROL_SPACING;
+        (routing
+            + output
+            + OUT_CONTROL_SPACING
+            + STRIP_BORDER * 0.5
+            + STRIP_PADDING.y
             + self.mixer_send_height()
+            + self.mixer_effects_height()
             + self.mixer_gutter_height())
-        .max(viewport)
+        .max(ui.available_height())
     }
 
     fn fader_height_for_strip(&self) -> f32 {

@@ -52,6 +52,25 @@ recognizer accepts touches over a source strip and Master and excludes
 touches below the divider. It runs this check before setting a resized
 height for screenshot capture.
 
+## Mixer Effects Stack
+
+The screenshot workflow captures `mixer-effect-stack.png` in egui, Native
+Preview on macOS, and the iPad simulator. The desktop fixtures show the
+joined effect controls above a populated Sends section. Before-and-after
+comparisons remain outside the checkout with the workflow output.
+
+The egui library suite passed in debug and release. Its interaction checks
+verify bypass, catalog opening, Effects Lane focus, and aligned mixer
+controls after scrolling and resizing. The core
+replacement check retains adjacent effects and rejects a stale effect ID.
+On the iPad simulator, a touch test opened Drive in the Effects Lane, then
+used the replacement menu to install Compressor in the same slot. The
+simulator workflow also matched its WAV export to the desktop CLI export.
+
+The updated mixer screenshots show **+ Effect** and **+ Send** aligned with
+both routing controls in egui, macOS, and the iPad simulator. The mixer and
+send tests passed in debug and release after the width change.
+
 ## macOS and Windows Test & Build (2026-12-17)
 
 The [hosted run](https://github.com/fecabrera/daw/actions/runs/50152684791)

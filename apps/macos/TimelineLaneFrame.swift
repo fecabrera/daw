@@ -16,6 +16,7 @@ struct TimelineLaneFrame<Actions: View, Content: View>: View {
     let background: Color
     let border: Color
     var outlined = true
+    var reveal: UUID?
     var onScroll: ((CGRect) -> Void)?
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let content: (CGFloat) -> Content
@@ -37,16 +38,21 @@ struct TimelineLaneFrame<Actions: View, Content: View>: View {
             .frame(height: TimelineLaneMetrics.headerHeight)
             Rectangle().fill(border).frame(height: 1)
             GeometryReader { viewport in
-                ScrollView(.horizontal) {
-                    let contentWidth = max(0, viewport.size.width - 2 * TimelineLaneMetrics.horizontalInset)
-                    content(contentWidth)
-                        .frame(height: TimelineLaneMetrics.unitHeight, alignment: .topLeading)
-                        .padding(.horizontal, TimelineLaneMetrics.horizontalInset)
-                        .padding(.vertical, TimelineLaneMetrics.verticalInset)
+                ScrollViewReader { scroll in
+                    ScrollView(.horizontal) {
+                        let contentWidth = max(0, viewport.size.width - 2 * TimelineLaneMetrics.horizontalInset)
+                        content(contentWidth)
+                            .frame(height: TimelineLaneMetrics.unitHeight, alignment: .topLeading)
+                            .padding(.horizontal, TimelineLaneMetrics.horizontalInset)
+                            .padding(.vertical, TimelineLaneMetrics.verticalInset)
+                    }
+                    .scrollIndicators(.visible)
+                    .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect }) { _, visible in onScroll?(visible) }
+                    .onChange(of: reveal, initial: true) { _, id in
+                        if let id { scroll.scrollTo(id, anchor: .leading) }
+                    }
+                    .background { OverlayScrollers().accessibilityHidden(true) }
                 }
-                .scrollIndicators(.visible)
-                .onScrollGeometryChange(for: CGRect.self, of: { $0.visibleRect }) { _, visible in onScroll?(visible) }
-                .background { OverlayScrollers().accessibilityHidden(true) }
             }
         }
         .frame(height: TimelineLaneMetrics.height)

@@ -15,6 +15,17 @@ enum MixerStripMetrics {
     static let routingHeight: CGFloat = 21
     static let routingGap: CGFloat = 7
     static let inputRowHeight = routingHeight + routingGap
+    static let compactRowHeight: CGFloat = 22
+    static let compactRowGap: CGFloat = 5
+    static let sectionPadding: CGFloat = 7
+
+    static func sendRackHeight(_ count: Int) -> CGFloat { 37 + CGFloat(count) * 30 }
+
+    static func minimumHeight(gutter: CGFloat, fader: CGFloat, sends: Int, effects: Int) -> CGFloat {
+        let effectsHeight = CGFloat(effects) * (compactRowHeight + compactRowGap) + compactRowHeight
+        return gutter + MixerHeader.height + 2 * inputRowHeight + 2 * sectionPadding
+            + effectsHeight + 6 + 3 + sendRackHeight(sends) + outputHeight(fader: fader)
+    }
 
     static func outputHeight(fader: CGFloat) -> CGFloat {
         panHeight + readoutHeight + readoutGap + fader + footerHeight
@@ -236,6 +247,8 @@ struct MixerView<Strip: View>: View {
     @Binding var sourceScroll: ScrollPosition
     @Binding var returnScroll: ScrollPosition
     @Binding var faderHeight: Double
+    let sendSlots: Int
+    let effectSlots: Int
     @ViewBuilder let strip: (SoundDeskProject.Row?, [Color], CGFloat, CGFloat) -> Strip
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -251,10 +264,9 @@ struct MixerView<Strip: View>: View {
             let returns = returnsVisible ? rows.filter { returnIDs.contains($0.id.track) } : []
             let gutter = MixerHeader.inset(for: sources.map(\.depth).max() ?? 0)
             let fader = CGFloat(MixerStripMetrics.boundedFaderHeight(faderHeight))
-            let visibleSources = Set(sources.map(\.id.track))
-            let sends = tracks.lazy.filter { visibleSources.contains($0.id) }.map { $0.sends?.count ?? 0 }.max() ?? 0
-            let height = max(space.size.height, gutter + fader + 197
-                             + MixerStripMetrics.inputRowHeight + CGFloat(sends) * 30)
+            let minimum = MixerStripMetrics.minimumHeight(gutter: gutter, fader: fader,
+                                                          sends: sendSlots, effects: effectSlots)
+            let height = max(space.size.height, minimum)
             let masterWidth = masterVisible ? Self.stripWidth : 0
             let available = max(0, space.size.width - masterWidth)
             let sourceReserve = sources.isEmpty ? 0 : min(Self.stripWidth, available * 0.5)
@@ -611,7 +623,7 @@ private struct MixerGutterTransition: Transition {
     }
 }
 
-struct MixerStrip<Header: View, Input: View, Rack: View, Pan: View, Footer: View>: View {
+struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: View, Footer: View>: View {
     let name: String
     let destination: String?
     let ancestors: [Color]
@@ -632,8 +644,10 @@ struct MixerStrip<Header: View, Input: View, Rack: View, Pan: View, Footer: View
     let levels: () -> SoundDeskPlayback.Levels
     let resetPeaks: () -> Void
     let select: () -> Void
+    let sendSlots: Int
     @ViewBuilder let header: () -> Header
     @ViewBuilder let input: () -> Input
+    @ViewBuilder let effects: () -> Effects
     @ViewBuilder let rack: () -> Rack
     @ViewBuilder let pan: () -> Pan
     @ViewBuilder let footer: () -> Footer
@@ -670,9 +684,18 @@ struct MixerStrip<Header: View, Input: View, Rack: View, Pan: View, Footer: View
                     .padding(.top, MixerStripMetrics.routingGap)
                     .help("Output to \(destination)")
                     .accessibilityLabel("Output to \(destination)")
+            } else {
+                Color.clear.frame(height: MixerStripMetrics.inputRowHeight).accessibilityHidden(true)
             }
+            Rectangle().fill(border).frame(height: 1).padding(.top, MixerStripMetrics.sectionPadding)
+            effects().padding(.horizontal, 8).padding(.top, MixerStripMetrics.sectionPadding)
             Spacer(minLength: max(6, gutter - MixerHeader.inset(for: ancestors.count)))
-            rack().padding(.horizontal, 7).padding(.bottom, 7)
+            Rectangle().fill(border).frame(height: 1)
+            ZStack(alignment: .bottom) {
+                Color.clear.allowsHitTesting(false)
+                rack().padding(.horizontal, 7).padding(.vertical, MixerStripMetrics.sectionPadding)
+            }
+            .frame(height: MixerStripMetrics.sendRackHeight(sendSlots))
             Rectangle().fill(border).frame(height: 1)
             Color.clear.frame(height: MixerStripMetrics.panHeight).overlay { pan() }
             HStack(alignment: .bottom, spacing: 6) {
@@ -907,6 +930,127 @@ struct MixerNumber: View {
     }
 }
 
+private struct MixerAddMenu<Items: View>: View {
+    let title: String
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        Menu(content: items) {
+            Label(title, systemImage: "plus")
+                .frame(maxWidth: .infinity)
+                .frame(height: 20)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(maxWidth: .infinity)
+        .frame(height: 20)
+        .background(SoundDeskControlStyle.surface, in: .rect(cornerRadius: 5))
+        .overlay(alignment: .trailing) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 8, weight: .semibold))
+                .padding(.trailing, 8)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .environment(\.appearsActive, true)
+        .tint(.primary)
+        .help("Add \(title)")
+        .accessibilityLabel("Add \(title)")
+    }
+}
+
+private struct MixerPowerRow<Controls: View>: View {
+    let label: String
+    let enabled: Bool?
+    let accent: Color
+    let toggle: () -> Void
+    @ViewBuilder let controls: () -> Controls
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Toggle(isOn: Binding(get: { enabled == true }, set: { _ in toggle() })) {
+                Image(systemName: "power")
+                    .frame(width: 21, height: MixerStripMetrics.compactRowHeight)
+                    .contentShape(Rectangle())
+                    .background(enabled == true ? accent.opacity(0.21) : .clear)
+            }
+            .toggleStyle(.button)
+            .buttonStyle(.plain)
+            .disabled(enabled == nil)
+            .help(enabled == true ? "Bypass \(label)" : "Enable \(label)")
+            .accessibilityLabel(label)
+
+            Rectangle().fill(.secondary.opacity(0.35))
+                .frame(width: 1, height: 12)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            controls()
+        }
+        .frame(height: MixerStripMetrics.compactRowHeight)
+        .background(.quaternary)
+        .clipShape(.rect(cornerRadius: 5))
+    }
+}
+
+struct MixerEffectsStack: View {
+    let effects: [SoundDeskProject.Effect]
+    let catalog: [CatalogLibrary.Folder]
+    let accent: Color
+    let power: (UUID, Bool) -> Void
+    let focus: (UUID) -> Void
+    let add: (String) -> Void
+    let replace: (UUID, String) -> Void
+
+    var body: some View {
+        VStack(spacing: MixerStripMetrics.compactRowGap) {
+            ForEach(effects) { effect in
+                let name = effect.unit.displayName(in: catalog)
+                let known = effect.unit.state["plugin"]?.object?["name"]?.choice != nil
+                    || catalog.contains { $0.entries.contains { $0.id == effect.unit.typeId } }
+                let enabled = known ? effect.unit.state["enabled"]?.flag : nil
+                MixerPowerRow(label: name, enabled: enabled, accent: accent, toggle: {
+                    if let enabled { power(effect.id, !enabled) }
+                }) {
+                    Button { focus(effect.id) } label: {
+                        Text(name).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.leading, 4)
+                            .frame(height: MixerStripMetrics.compactRowHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Focus \(name) in the Effects Lane")
+                    .accessibilityLabel("Focus \(name)")
+                    Menu {
+                        EffectCatalogMenu(folders: catalog) { replace(effect.id, $0) }
+                    } label: {
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(.system(size: 9, weight: .medium))
+                            .frame(width: 19, height: MixerStripMetrics.compactRowHeight)
+                            .contentShape(Rectangle())
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .tint(.primary)
+                    .fixedSize()
+                    .help("Replace \(name)")
+                    .accessibilityLabel("Replace \(name)")
+                }
+            }
+            MixerAddMenu(title: "Effect") {
+                EffectCatalogMenu(folders: catalog, choose: add)
+            }
+            .frame(height: MixerStripMetrics.compactRowHeight)
+        }
+        .environment(\.appearsActive, true)
+        .controlSize(.small)
+        .font(.system(size: 10))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Effects Stack")
+    }
+}
+
 struct MixerSendRack: View {
     let sends: [SoundDeskProject.Send]
     let returns: [SoundDeskProject.Track]
@@ -928,47 +1072,24 @@ struct MixerSendRack: View {
                 }
                 .frame(height: 25)
             }
-            Menu {
+            MixerAddMenu(title: "Send") {
                 ForEach(returns) { route in
                     Button(route.name) { edit(.init(operation: .add, returnId: route.id)) }
                         .disabled(sends.contains { $0.returnId == route.id })
                 }
                 if !returns.isEmpty { Divider() }
                 Button("New Return") { edit(.init(operation: .add)) }
-            } label: {
-                Label("Send", systemImage: "plus")
             }
-            // Match the Mixer controls when window focus changes.
-            .environment(\.appearsActive, true)
-            .tint(.primary)
-            .fixedSize()
-            .help("Add Send")
-            .accessibilityLabel("Add Send")
+            .padding(.horizontal, 1)
         }
         .controlSize(.small)
         .font(.system(size: 10))
     }
 
     private func sendRoutingControls(_ send: SoundDeskProject.Send, name: String) -> some View {
-        HStack(spacing: 0) {
-            Toggle(isOn: Binding(get: { send.enabled }, set: {
-                edit(.init(operation: .update, id: send.id, enabled: $0))
-            })) {
-                Image(systemName: "power")
-                    .frame(width: 21, height: 22)
-                    .contentShape(Rectangle())
-                    .background(send.enabled ? accent.opacity(0.21) : .clear)
-            }
-            .toggleStyle(.button)
-            .buttonStyle(.plain)
-            .help(send.enabled ? "Bypass send to \(name)" : "Enable send to \(name)")
-            .accessibilityLabel("Send to \(name)")
-
-            Rectangle().fill(.secondary.opacity(0.35))
-                .frame(width: 1, height: 12)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-
+        MixerPowerRow(label: "Send to \(name)", enabled: send.enabled, accent: accent, toggle: {
+            edit(.init(operation: .update, id: send.id, enabled: !send.enabled))
+        }) {
             Menu {
                 ForEach(returns) { route in
                     Button {
@@ -1000,9 +1121,6 @@ struct MixerSendRack: View {
             .help("Route send to \(name)")
             .accessibilityLabel("Send destination \(name)")
         }
-        .frame(height: 22)
-        .background(.quaternary)
-        .clipShape(.rect(cornerRadius: 5))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Send routing to \(name)")
     }

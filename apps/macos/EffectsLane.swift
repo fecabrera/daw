@@ -6,6 +6,24 @@ import UIKit
 import Observation
 import SwiftUI
 
+struct EffectCatalogMenu: View {
+    let folders: [CatalogLibrary.Folder]
+    let choose: (String) -> Void
+
+    var body: some View {
+        ForEach(folders) { folder in
+            if folder.name == "VST3", folder.id != folders.first?.id {
+                Divider()
+            }
+            Menu(folder.name) {
+                ForEach(folder.entries) { entry in
+                    Button(entry.name) { choose(entry.id) }
+                }
+            }
+        }
+    }
+}
+
 struct EffectInsertPosition: Equatable {
     let index: Int
     let before: UUID?
@@ -137,12 +155,14 @@ struct EffectsLane: View {
         let refresh = meterRefresh
         let target: EditTarget? = focus == nil ? nil : editTarget
         TimelineLaneFrame(title: title, subtitle: name, icon: Self.icon, background: background, border: border,
-                          outlined: close == nil, onScroll: { visible in
+                          outlined: close == nil, reveal: revealEffects?.first, onScroll: { visible in
             meterViewport.visible = EffectViewport(visible)
             dropArea.offset = visible.minX
             if catalogDragActive { updateDrop() }
         }) {
-            TimelineLaneAction(title: "Add Effect", enabled: editable) { catalogMenu(before: nil) }
+            TimelineLaneAction(title: "Add Effect", enabled: editable) {
+                EffectCatalogMenu(folders: catalog) { add($0, nil) }
+            }
             if let close {
                 TimelineLaneAction("Close Effects Lane", symbol: "xmark", action: close)
             }
@@ -231,6 +251,7 @@ struct EffectsLane: View {
                 .animation(insertion == nil ? nil : animation, value: insertion)
                 .animation(insertion == nil ? nil : animation, value: gap)
                 .opacity(liftedEffects.contains(effect.id) ? 0.4 : 1)
+                .id(effect.id)
             }
         }
         .frame(minWidth: max(0, contentWidth - gap), minHeight: TimelineLaneMetrics.unitHeight, alignment: .topLeading)
@@ -335,7 +356,7 @@ struct EffectsLane: View {
         let unit = effect.unit
         let entry = catalog.lazy.flatMap(\.entries).first { $0.id == unit.typeId }
         let plugin = unit.state["plugin"]?.object?["name"]?.choice
-        let title = entry?.name ?? plugin ?? unit.typeId
+        let title = unit.displayName(in: catalog)
         let enabled = unit.state["enabled"]?.flag
         let known = entry != nil || plugin != nil
         let collapsed = unit.state["collapsed"]?.flag ?? false
@@ -463,7 +484,9 @@ struct EffectsLane: View {
             }
             .disabled(!editable)
         }
-        Menu("Insert Effect Before") { catalogMenu(before: effect.id) }.disabled(!editable)
+        Menu("Insert Effect Before") {
+            EffectCatalogMenu(folders: catalog) { add($0, effect.id) }
+        }.disabled(!editable)
         Divider()
         Button("Move Left") { moveEffect(from: index, to: index - 1) }
             .disabled(!editable || index == 0)
@@ -474,19 +497,6 @@ struct EffectsLane: View {
         Divider()
         Button("Remove \(title)", role: .destructive) { edit(.init(operation: .remove, id: effect.id)) }
             .disabled(!editable)
-    }
-
-    @ViewBuilder private func catalogMenu(before: UUID?) -> some View {
-        ForEach(catalog) { folder in
-            if folder.name == "VST3", folder.id != catalog.first?.id {
-                Divider()
-            }
-            Menu(folder.name) {
-                ForEach(folder.entries) { entry in
-                    Button(entry.name) { add(entry.id, before) }
-                }
-            }
-        }
     }
 
     private func moveEffect(from source: Int, to target: Int) {

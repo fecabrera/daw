@@ -75,6 +75,34 @@ fn capture_workflow_evidence() {
         }
     }
 
+    let original = app.session.project.clone();
+    let route = Id::new_v4();
+    app.session
+        .project
+        .edit(Edit::Batch(vec![
+            Edit::AddReturn {
+                track_id: route,
+                name: "Return 1".into(),
+            },
+            Edit::SetTrackSends {
+                track_id: midi,
+                sends: vec![daw_core::TrackSend::new(route)],
+            },
+        ]))
+        .unwrap();
+    let track = app
+        .session
+        .project
+        .tracks
+        .iter_mut()
+        .find(|track| track.id == midi)
+        .unwrap();
+    *track.effects[1].unit.enabled_mut().unwrap() = false;
+    app.set_effects_lane_visible(false);
+    capture(&mut app, &ctx, &mut textures, &output, "mixer-effect-stack");
+    app.set_effects_lane_visible(true);
+    app.session.project = original;
+
     capture(
         &mut app,
         &ctx,

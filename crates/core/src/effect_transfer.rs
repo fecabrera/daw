@@ -32,6 +32,31 @@ impl EffectChainTarget {
         }
     }
 }
+
+#[cfg(test)]
+#[test]
+fn replacement_keeps_slot_and_rejects_a_stale_effect_identity() {
+    let mut project = Project::default();
+    let track = project.add_track().unwrap();
+    for target in [EffectChainTarget::Track(track), EffectChainTarget::Master] {
+        let first = EffectInstance::drive_v2();
+        let old = EffectInstance::compressor();
+        let last = EffectInstance::auto_filter();
+        let new = EffectInstance::limiter();
+        project
+            .edit(target.edit(vec![first.clone(), old.clone(), last.clone()], true))
+            .unwrap();
+        let edit = project
+            .replace_chain_effect(target, old.id, new.clone())
+            .unwrap();
+        project.edit(edit).unwrap();
+        assert_eq!(
+            project.effect_chain(target),
+            Some(([first, new, last].as_slice(), true))
+        );
+        assert!(project.replace_chain_effect(target, old.id, old).is_err());
+    }
+}
 /// Shared source-scope predicate for project validation and read-only drop checks.
 pub(crate) fn source_available(
     instrument: Option<&InstrumentSettings>,
@@ -43,6 +68,25 @@ pub(crate) fn source_available(
     })
 }
 impl Project {
+    /// Replace one slot with a fresh effect while retaining the surrounding chain.
+    pub fn replace_chain_effect(
+        &self,
+        target: EffectChainTarget,
+        id: Id,
+        replacement: EffectInstance,
+    ) -> Result<Edit> {
+        let (current, compact) = self
+            .effect_chain(target)
+            .ok_or_else(|| Error("The effect chain is unavailable".into()))?;
+        let index = current
+            .iter()
+            .position(|effect| effect.id == id)
+            .ok_or_else(|| Error("The effect to replace is unavailable".into()))?;
+        let mut effects = current.to_vec();
+        effects[index] = replacement;
+        Ok(target.edit(effects, compact))
+    }
+
     /// Final Output chains accept the parent ID, but providers belong to Output.
     pub fn effect_instrument_owner(&self, track: Id, layer: Id) -> Id {
         self.beat(track)

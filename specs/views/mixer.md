@@ -61,6 +61,24 @@ unchanged. Retain existing output-spacing and narrow-layout checks. Native
 appearance and scaling require separate checks; record results in
 [validation history](../validation/README.md).
 
+## Effects Stack
+
+Place the stack below the routing controls. Draw one divider above the stack
+and one above the Sends section. Use the send row's joined power and menu
+surface. Effects rows span the available width and have no level knob. Both
+**+ Effect** and **+ Send** fill the routing-row width. Provide separate
+targets for the power button, name, and replacement menu. The native
+menu uses the platform's up-and-down chevrons. Scroll the mixer vertically if
+the stack and aligned output controls exceed the viewport.
+
+Show each strip's saved chain in processing order. This includes group, beat
+parent, beat subtrack, Return, and Master chains. The power button uses the
+existing effect bypass edit. The name selects the channel and focuses and
+reveals the effect in the Effects Lane without a project edit. **+ Effect**
+appends to the chain. The menu beside an existing effect reuses the Effects
+Lane catalog and replaces only that position in one Undo step. Keep the
+previous effect if the replacement cannot be loaded or its slot disappears.
+
 ## Output section resize
 
 The divider above Pan resizes the lower section for all strips in the mixer,
