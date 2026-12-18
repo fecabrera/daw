@@ -34,9 +34,15 @@ platform job reuses its existing test results, runs the evidence scenarios,
 and uploads the report and screenshots as a workflow artifact. GitHub Actions
 retains the artifacts for 14 days.
 
+The platform Test jobs use the Cargo test profile for Clippy, workspace tests,
+and their CLI, plug-in, and GTK binaries. Windows skips Rust debug symbols.
+macOS and Linux keep line tables. Package jobs use the release profile.
+
 The macOS evidence build uses the workspace SDK selection for Cargo and full
 Xcode for Swift. It builds the Swift screenshot bundle with optimizations
-disabled and uses the release Rust audio library for native playback checks.
+disabled and runs the playback smoke check before recording native screenshots.
+Native evidence uses the release Rust audio library. The test-profile library
+crashed in CoreAudio device enumeration during local playback validation.
 The macOS test job has a 120-minute limit to allow for cold builds and captures
 of both apps.
 

@@ -193,34 +193,62 @@ fn calibration_report() {
     }
 }
 
-#[test]
-fn calibrated_wet_has_useful_level_and_headroom_at_every_project_rate() {
+fn assert_calibrated_wet(rate: u32) {
     for signal in ["pink", "music", "transients", "tone"] {
         let source = fixture(signal);
-        for rate in [44100, 48000, 88200, 96000, 176400, 192000] {
-            for variant in ["default", "HQ"] {
-                for (name, mut unit) in ["Plate", "Ambient", "Shimmer"]
-                    .into_iter()
-                    .zip(processors(rate, variant))
-                {
-                    let r = measure(unit.as_mut(), &source, rate);
-                    println!("{signal} {rate} {variant} {name}: {r:?}");
-                    // Tonal notches and transient tail energy are part of the tank's
-                    // response. Calibrate broadband balance; guard tonal peak headroom.
-                    if matches!(signal, "pink" | "music") {
-                        assert!(
-                            (-12.0..=3.0).contains(&r.relative_db),
-                            "{signal} {rate} {name}: {r:?}"
-                        );
-                    }
+        for variant in ["default", "HQ"] {
+            for (name, mut unit) in ["Plate", "Ambient", "Shimmer"]
+                .into_iter()
+                .zip(processors(rate, variant))
+            {
+                let r = measure(unit.as_mut(), &source, rate);
+                println!("{signal} {rate} {variant} {name}: {r:?}");
+                // Tonal notches and transient tail energy are part of the tank's
+                // response. Calibrate broadband balance; guard tonal peak headroom.
+                if matches!(signal, "pink" | "music") {
                     assert!(
-                        r.peak < 1.0,
-                        "-12 dBFS fixture clipped: {signal} {rate} {name}: {r:?}"
+                        (-12.0..=3.0).contains(&r.relative_db),
+                        "{signal} {rate} {name}: {r:?}"
                     );
                 }
+                assert!(
+                    r.peak < 1.0,
+                    "-12 dBFS fixture clipped: {signal} {rate} {name}: {r:?}"
+                );
             }
         }
     }
+}
+
+// Give the test runner one independent case per project rate.
+#[test]
+fn calibrated_wet_44100() {
+    assert_calibrated_wet(44100);
+}
+
+#[test]
+fn calibrated_wet_48000() {
+    assert_calibrated_wet(48000);
+}
+
+#[test]
+fn calibrated_wet_88200() {
+    assert_calibrated_wet(88200);
+}
+
+#[test]
+fn calibrated_wet_96000() {
+    assert_calibrated_wet(96000);
+}
+
+#[test]
+fn calibrated_wet_176400() {
+    assert_calibrated_wet(176400);
+}
+
+#[test]
+fn calibrated_wet_192000() {
+    assert_calibrated_wet(192000);
 }
 
 #[test]

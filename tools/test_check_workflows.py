@@ -1,12 +1,31 @@
 import base64
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_workflows import Evidence, display_scale
+from check_workflows import Evidence, ROOT, display_scale
+
+
+class PlatformTestJobTest(unittest.TestCase):
+    def test_rust_builds_use_the_workspace_test_profile(self):
+        workflow = (ROOT / ".github/workflows/platform.yml").read_text(encoding="utf-8")
+        test_job = workflow.split("\n  test:\n", 1)[1].split("\n  build:\n", 1)[0]
+        commands = re.findall(r"\bcargo (?:build|check|clippy|run|test|nextest run)\b[^\n]*", test_job)
+        self.assertTrue(commands)
+        for command in commands:
+            with self.subTest(command=command):
+                self.assertRegex(command, r" --(?:cargo-)?profile test\b")
+
+    def test_native_playback_check_precedes_screenshot_capture(self):
+        script = (ROOT / "apps/macos/build.sh").read_text(encoding="utf-8")
+        self.assertLess(
+            script.index('"$build_dir/playback-smoke" "$bundle/'),
+            script.index('"$build_dir/project-smoke" --workflow-screenshots'),
+        )
 
 
 class WorkflowEvidenceTest(unittest.TestCase):

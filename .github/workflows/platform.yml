@@ -25,6 +25,10 @@ jobs:
     runs-on: ${{ inputs.runner }}
     # macOS runs native playback checks and captures both desktop apps.
     timeout-minutes: ${{ startsWith(inputs.platform, 'macOS ') && 120 || 90 }}
+    env:
+      # Hosted test runners start cold. Preserve the test profile's runtime checks.
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_DEBUG: ${{ startsWith(inputs.platform, 'Windows ') && '0' || 'line-tables-only' }}
     defaults:
       run:
         shell: bash
@@ -39,16 +43,6 @@ jobs:
         run: |
           mkdir -p work/ci-logs
           printf 'Runner: %s / %s\nCommit: %s\n' "$RUNNER_OS" "$RUNNER_ARCH" "$GITHUB_SHA" > work/ci-logs/runner.log
-
-      - name: Reduce test build debug information
-        if: runner.os == 'Linux' || runner.os == 'macOS'
-        run: |
-          printf '%s\n' \
-            'CARGO_PROFILE_TEST_DEBUG=line-tables-only' \
-            'CARGO_PROFILE_DEV_DEBUG=line-tables-only' >> "$GITHUB_ENV"
-          if [[ "$RUNNER_OS" == Linux ]]; then
-            echo 'CARGO_INCREMENTAL=0' >> "$GITHUB_ENV"
-          fi
 
       - name: Set up native build
         id: setup
@@ -111,7 +105,7 @@ jobs:
 
       - name: Check Clippy
         id: clippy
-        run: bash tools/capture_ci_log.sh work/ci-logs/clippy.log cargo clippy --locked --workspace --all-targets -- -D warnings
+        run: bash tools/capture_ci_log.sh work/ci-logs/clippy.log cargo clippy --locked --workspace --all-targets --profile test -- -D warnings
 
       - name: Run workspace tests
         id: tests
@@ -132,7 +126,7 @@ jobs:
 
       - name: Run workspace doctests
         id: doctests
-        run: bash tools/capture_ci_log.sh work/ci-logs/doctests.log cargo test --locked --workspace --doc
+        run: bash tools/capture_ci_log.sh work/ci-logs/doctests.log cargo test --locked --workspace --profile test --doc
 
       - name: Check Native Preview effect monitoring
         id: native_effect_monitoring
@@ -156,16 +150,14 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
           DAW_GTK_SMOKE_SCREENSHOTS: ${{ runner.temp }}/sounddesk-gtk-screenshots
         run: |
-          bash tools/capture_ci_log.sh work/ci-logs/gtk-window.log dbus-run-session -- xvfb-run -a cargo run --locked -p daw-desktop -- --smoke-test
-          cargo run --locked -p daw-desktop -- --font-license > work/ci-logs/font-license.log
+          bash tools/capture_ci_log.sh work/ci-logs/gtk-window.log dbus-run-session -- xvfb-run -a cargo run --locked --profile test -p daw-desktop -- --smoke-test
+          target/debug/daw-desktop --font-license > work/ci-logs/font-license.log
 
       - name: Check external plugin hosting with owned fixtures
         id: plugin_hosting
         run: |
-          bash tools/capture_ci_log.sh work/ci-logs/hosting-build.log cargo build --locked -p daw-desktop -p daw-cli -p daw-plugin-host-fixtures -p daw-plugin-scan -p daw-drive-clap -p daw-drive-vst3
-          bash tools/capture_ci_log.sh --append work/ci-logs/hosting-build.log cargo build --locked -p daw-engine --example native_fixture_check -p daw-plugin-host --example native_host_check --example native_preset_check
-          # The graph matrix fingerprints the full debug bundle on every load.
-          bash tools/capture_ci_log.sh --append work/ci-logs/hosting-build.log cargo build --locked --profile test -p daw-engine --example native_graph_check
+          bash tools/capture_ci_log.sh work/ci-logs/hosting-build.log cargo build --locked --profile test -p daw-desktop -p daw-cli -p daw-plugin-host-fixtures -p daw-plugin-scan -p daw-drive-clap -p daw-drive-vst3
+          bash tools/capture_ci_log.sh --append work/ci-logs/hosting-build.log cargo build --locked --profile test -p daw-engine --example native_fixture_check --example native_graph_check -p daw-plugin-host --example native_host_check --example native_preset_check
           bash tools/capture_ci_log.sh work/ci-logs/hosting-fixtures.log python tools/check_plugin_hosting.py
           bash tools/capture_ci_log.sh work/ci-logs/hosting-embedded-desktop.log python tools/check_plugin_scanner.py --embedded --scanner target/debug/daw-desktop${{ runner.os == 'Windows' && '.exe' || '' }}
           bash tools/capture_ci_log.sh work/ci-logs/hosting-embedded-cli.log python tools/check_plugin_scanner.py --embedded --scanner target/debug/daw-cli${{ runner.os == 'Windows' && '.exe' || '' }}
@@ -175,7 +167,7 @@ jobs:
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: |
           rustup target add x86_64-apple-darwin
-          bash tools/capture_ci_log.sh work/ci-logs/intel-check.log cargo check --locked --workspace --all-targets --target x86_64-apple-darwin
+          bash tools/capture_ci_log.sh work/ci-logs/intel-check.log cargo check --locked --workspace --all-targets --profile test --target x86_64-apple-darwin
 
       - name: Log Linux disk usage before CLI smoke checks
         if: runner.os == 'Linux'
@@ -183,7 +175,7 @@ jobs:
 
       - name: Check the headless CLI
         id: cli
-        # Plugin hosting already built the native debug CLI that check_cli.py expects.
+        # Cargo's test profile writes the CLI to target/debug, where check_cli.py expects it.
         run: bash tools/capture_ci_log.sh work/ci-logs/cli.log python tools/check_cli.py
 
       - name: Collect workflow evidence

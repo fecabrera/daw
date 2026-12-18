@@ -18,8 +18,33 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
-| Workflow evidence | [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
+| Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## macOS and Windows Test & Build (2026-12-17)
+
+The [hosted run](https://github.com/fecabrera/daw/actions/runs/50152684791)
+passed 4,017 macOS workspace tests and 3,576 Windows workspace tests. The macOS
+job failed after 83 minutes and 43 seconds. The native playback smoke executable
+omitted `SoundDeskAppearance.swift` and failed to compile after the native
+screenshot capture. Windows was cancelled after 93 minutes and 12 seconds. Its
+workspace test build took 55 minutes and 26 seconds, followed by separate
+builds for plug-in hosting. Both package jobs were skipped.
+
+The hosted Test jobs now share the Cargo test profile for the test executable
+and smoke-test builds. The native playback smoke check precedes native
+screenshot capture. The reverb calibration has an independent test for each
+of six project sample rates, with the same signals, modes, and assertions.
+All six tests passed locally on Apple Silicon. The workflow guard rejects the
+old Cargo commands and native evidence order. The previous Swift source list
+reproduced the compiler error locally. The corrected executable passed the
+native playback smoke checks with the release Rust audio library. The
+test-profile audio library crashed in CoreAudio device enumeration, so native
+evidence retains the release library. The CLI and owned CLAP and VST3 fixtures
+passed with test-profile builds. The full workflow validator passed on Apple
+Silicon, including both workspace test profiles, Audio Unit registration, and
+all 338 planned unit screenshots in each app. A fresh hosted run is needed to
+measure wall-clock time and verify packaging.
 
 ## AUv2 CI with Command Line Tools 27.2 and 27.3
 

@@ -161,18 +161,13 @@ if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ] || [ 
     "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
 fi
 
-if [ "$workflow_evidence" = 1 ]; then
-    "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
-    "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS" "$root_dir/crates/theme/assets"
-fi
-
 if [ "$build_mode" = "--check-playback" ]; then
     compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
         "$source_dir/ClipPattern.swift" "$source_dir/SoundDeskPlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
         "$source_dir/CatalogData.swift" \
         "$source_dir/AudioPreferences.swift" "$source_dir/MIDIPreferences.swift" "$source_dir/SoundDeskDocument.swift" \
         "$source_dir/SeparationSettings.swift" \
-        "$source_dir/SoundDeskPageFrame.swift" "$source_dir/AudioRecording.swift" \
+        "$source_dir/SoundDeskAppearance.swift" "$source_dir/SoundDeskPageFrame.swift" "$source_dir/AudioRecording.swift" \
         "$source_dir/TimelineClipPlacement.swift" "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineFadeGeometry.swift" "$source_dir/TimelineTrackMove.swift" \
         "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
         -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
@@ -180,4 +175,9 @@ if [ "$build_mode" = "--check-playback" ]; then
         -o "$build_dir/playback-smoke"
     "$build_dir/playback-smoke" "$bundle/Contents/Resources/demo/project.json" \
         "$root_dir/vendor/charon-audio/tests/fixtures/identity_4stems.onnx"
+fi
+
+if [ "$workflow_evidence" = 1 ]; then
+    "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
+    "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS" "$root_dir/crates/theme/assets"
 fi
