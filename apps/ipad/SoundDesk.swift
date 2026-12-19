@@ -144,6 +144,7 @@ extension View {
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
                       effectEditsIdle: () -> Bool,
+                      catalogDrop: (CatalogKind, (String) async throws -> Void) async throws -> Void,
                       projectActions: ProjectToolbarActions) async {
         let folder = URL.documentsDirectory
         func capture(_ name: String) async throws {
@@ -320,6 +321,9 @@ extension View {
             previewEditorPlayhead(12_000)
             try await capture("timeline-midi-editor-playhead-preview")
             previewEditorPlayhead(nil)
+            for kind in [CatalogKind.effects, .chords, .sources, .components] {
+                try await catalogDrop(kind, capture)
+            }
             TouchFiles.export(file)
             try await capture("export")
         } catch {

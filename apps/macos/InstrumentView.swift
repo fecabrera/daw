@@ -33,6 +33,12 @@ enum InstrumentPage: Hashable {
     }
 }
 
+struct InstrumentCatalogGhost {
+    let owner: UUID
+    let entries: [CatalogLibrary.Entry]
+    let location: () -> CGPoint
+}
+
 private struct LayerStripDropArea: Equatable {
     let frame: CGRect
     let visible: CGRect
@@ -200,6 +206,7 @@ struct InstrumentView<LayerEffects: View>: View {
     var canTransferComponents: (InstrumentEdit.ComponentDrop) -> Bool = { _ in false }
     var effectDropTabs: InstrumentEffectTabs?
     var effectDropLayer: UUID?
+    var catalogGhost: InstrumentCatalogGhost?
     @ViewBuilder let layerEffects: (Instrument.Layer) -> LayerEffects
 
     @State private var selectedLayers: Set<UUID> = []
@@ -1003,8 +1010,45 @@ struct InstrumentView<LayerEffects: View>: View {
                 }
             }
         }, body: body)
+        .overlay {
+            if let catalogGhost, catalogGhost.owner == owner {
+                GeometryReader { proxy in
+                    let inset = TimelineLaneMetrics.horizontalInset
+                    let fingerX = catalogGhost.location().x - proxy.frame(in: .global).minX
+                    let x = min(max(inset, fingerX - Shell.leadingWidth / 2),
+                                max(inset, proxy.size.width - EffectLayout.stripWidth))
+                    HStack(spacing: inset) {
+                        ForEach(catalogGhost.entries) { entry in
+                            if let preview = entry.componentPreview {
+                                componentGhost(preview)
+                            }
+                        }
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
+                    .frame(height: TimelineLaneMetrics.unitHeight)
+                    .offset(x: x, y: TimelineLaneMetrics.headerHeight + 1 + TimelineLaneMetrics.verticalInset)
+                }
+                .clipped()
+                .disabled(true)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { effectDropTabs?.componentLanes[owner] = $0 }
         .onDisappear { effectDropTabs?.componentLanes.removeValue(forKey: owner) }
+    }
+
+    private func componentGhost(_ preview: CatalogLibrary.ComponentPreview) -> some View {
+        let values = preview.layer?.state ?? preview.bus?.state ?? [:]
+        let owner = preview.layer?.id ?? preview.bus?.id
+        return ForEach(visibleComponents(values), id: \.dragID) { unit in
+            if let owner {
+                componentBody(unit, owner: owner, values: values, layer: preview.layer)
+                    .overlay { RoundedRectangle(cornerRadius: Shell.cornerRadius).strokeBorder(accent) }
+                    .shadow(color: .black.opacity(0.24), radius: 5)
+                    .opacity(0.55)
+            }
+        }
     }
 
     private func lane<Content: View>(_ title: String, icon: String, action: @escaping () -> Void,

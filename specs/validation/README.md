@@ -8,7 +8,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | --- | --- |
 | macOS Timeline Preview | [SwiftUI Timeline Preview](#swiftui-timeline-preview-2026-12-09) |
 | Timeline and MIDI | [Minimum Timeline track height](#minimum-timeline-track-height), [MIDI Velocity lane](#midi-velocity-lane), [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
-| Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
+| Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views), [iPad catalog drops](#ipad-catalog-drops) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Open recent projects](#open-recent-projects-2026-12-15), [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
@@ -21,6 +21,27 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## iPad catalog drops
+
+Compare the iPad `catalog-effects-drag.png` and `catalog-chords-drag.png`
+captures before and after the preview handoff. The effect ghost and chord
+clip replace the floating entry over their drop targets. Compare
+`catalog-components-lift.png` with `catalog-components-drag.png` for the
+same handoff from the catalog entry to the instrument unit. The
+`catalog-sources-drag.png` capture shows both the floating audio source
+label and its Timeline preview.
+
+The iPad simulator workflow passed the row hit test, drag direction, preview,
+cancellation and placement checks for effects, chords, audio sources and
+components. The exported demo WAV matched the desktop CLI mix.
+The workflow drives the gesture handlers directly. A physical iPad touch
+test remains open.
+
+The egui and native macOS screenshot workflows passed. Formatting and Clippy
+passed. Rust workspace tests passed in debug and release with system Audio
+Unit registration excluded. The native audio bridge debug and release tests
+also passed after adding the component preview data.
 
 ## Fixed effect strips
 

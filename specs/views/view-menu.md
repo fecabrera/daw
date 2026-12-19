@@ -88,6 +88,10 @@ record one Undo entry.
 Start a catalog drag from the row under the initial press. A drag from an
 unselected row carries that entry. A drag from a selected row carries the
 selected entries in catalog order.
+On iPad, start the drag by moving right from the entry. The item floats
+beside the touch until a compatible destination shows the chord or unit
+preview. Audio sources keep their floating label during placement. Vertical
+motion scrolls the catalog. Press and hold an entry to open its context menu.
 
 Finder audio drops use the same Timeline geometry, ghost, and overwrite
 rules. Decode and build the waveform on a worker. Hold the preview's decoded

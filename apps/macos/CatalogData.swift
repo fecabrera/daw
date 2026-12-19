@@ -23,6 +23,12 @@ struct CatalogLibrary: Decodable {
         let id: String
         let name: String
         var effectPreview: SoundDeskProject.Effect? = nil
+        var componentPreview: ComponentPreview? = nil
+    }
+
+    struct ComponentPreview: Decodable {
+        let layer: SoundDeskProject.Instrument.Layer?
+        let bus: SoundDeskProject.Instrument.Bus?
     }
 
     struct Folder: Identifiable, Decodable {

@@ -43,7 +43,15 @@ pub fn entries(registry: &daw_plugin_host::PluginRegistry) -> Value {
                                     daw_core::HostedSettings::new(plugin.clone(), Vec::new()),
                                 ),
                             });
-                        json!({"id": id, "name": plugin.name, "effect_preview": ghost})
+                        let component = (role == HostedRole::Instrument).then(|| {
+                            let mut layer = daw_core::InstrumentLayerSettings::default();
+                            layer.replace_with_hosted_source(daw_core::HostedSource::Known(
+                                daw_core::HostedSettings::new(plugin.clone(), Vec::new()),
+                            ));
+                            json!({"layer": layer})
+                        });
+                        json!({"id": id, "name": plugin.name, "effect_preview": ghost,
+                               "component_preview": component})
                     }),
             )
         })
@@ -61,7 +69,20 @@ pub fn entries(registry: &daw_plugin_host::PluginRegistry) -> Value {
             instrument_catalog::ENTRIES
                 .iter()
                 .filter(|entry| entry.category == category)
-                .map(|entry| json!({"id": entry.type_id, "name": entry.name})),
+                .map(|entry| {
+                    let mut instrument = daw_core::InstrumentSettings::default();
+                    let owner = match entry.provider_lane {
+                        Some(ModulationLaneKind::Envelope) => instrument.envelope_lane.id,
+                        Some(ModulationLaneKind::Lfo) => instrument.lfo_lane.id,
+                        None => instrument.layers[0].id,
+                    };
+                    entry.add_to(&mut instrument, owner);
+                    let preview = match entry.provider_lane {
+                        Some(_) => json!({"bus": instrument.bus(owner)}),
+                        None => json!({"layer": instrument.layers[0]}),
+                    };
+                    json!({"id": entry.type_id, "name": entry.name, "component_preview": preview})
+                }),
         )
     });
     json!({

@@ -31,6 +31,9 @@ struct CatalogSidebar: View {
     @State private var selected: Set<String> = []
     @State private var chordRoot: String?
     @FocusState private var hasKeyboardFocus: Bool
+#if targetEnvironment(simulator)
+    @Environment(\.workflowCatalogFolder) private var workflowCatalogFolder
+#endif
 
     private var folders: [CatalogLibrary.Folder] {
         let folders = library.folders(in: kind, assets: assets)
@@ -90,7 +93,7 @@ struct CatalogSidebar: View {
                             .padding(.leading, 28)
                         } label: {
                             // The native disclosure control adds eight points to the label height.
-                            treeLabel(folder.name, icon: "folder")
+                            catalogTreeLabel(folder.name, icon: "folder")
                                 .foregroundStyle(.primary)
                                 .tint(.primary)
                                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
@@ -173,19 +176,14 @@ struct CatalogSidebar: View {
     }
 
     private func isOpen(_ folder: String) -> Bool {
-        expanded[kind, default: []].contains(folder)
-    }
-
-    private func treeLabel(_ title: String, icon: String) -> some View {
-        Label {
-            Text(title).font(.system(size: 11))
-        } icon: {
-            Image(systemName: icon).font(.system(size: 12))
-        }
+#if targetEnvironment(simulator)
+        if let workflowCatalogFolder { return folder == workflowCatalogFolder }
+#endif
+        return expanded[kind, default: []].contains(folder)
     }
 
     private func row(_ entry: CatalogLibrary.Entry) -> some View {
-        treeLabel(entry.name, icon: kind == .sources ? "doc" : kind.icon)
+        catalogTreeLabel(entry.name, icon: kind == .sources ? "doc" : kind.icon)
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .contentShape(Rectangle())
@@ -228,6 +226,14 @@ struct CatalogSidebar: View {
             ?? (amount < 0 ? entries.count - 1 : 0)
         select(entries[index], extending: false)
         return .handled
+    }
+}
+
+private func catalogTreeLabel(_ title: String, icon: String) -> some View {
+    Label {
+        Text(title).font(.system(size: 11))
+    } icon: {
+        Image(systemName: icon).font(.system(size: 12))
     }
 }
 
@@ -412,7 +418,43 @@ private struct CatalogDragInput: NSViewRepresentable {
     }
 }
 #else
-private struct CatalogDragInput: View {
+struct CatalogDragPreview: View {
+    let title: String
+    let kind: CatalogKind
+    let count: Int
+    let background: Color
+    let border: Color
+    let location: () -> CGPoint
+
+    var body: some View {
+        GeometryReader { proxy in
+            let origin = proxy.frame(in: .global).origin
+            let point = location()
+            let width = min(176, max(0, proxy.size.width - 12))
+            let height: CGFloat = 32
+            let x = min(max(6, point.x - origin.x + 14), max(6, proxy.size.width - width - 6))
+            let y = min(max(6, point.y - origin.y - height - 12), max(6, proxy.size.height - height - 6))
+            HStack(spacing: 8) {
+                catalogTreeLabel(title, icon: kind == .sources ? "doc" : kind.icon)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if count > 1 {
+                    Text(count, format: .number).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(width: width, height: height)
+            .background(background, in: .rect(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(border) }
+            .shadow(color: .black.opacity(0.28), radius: 8, x: 0, y: 3)
+            .offset(x: x, y: y)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct CatalogDragInput: UIViewRepresentable {
     let enabled: Bool
     let kind: CatalogKind
     let origin: CGPoint
@@ -420,15 +462,144 @@ private struct CatalogDragInput: View {
     let selection: (String) -> [String]
     let moved: ([String], CGPoint) -> Void
     let ended: (CGPoint?) -> Void
-    @State private var entries: [String] = []
-    var body: some View {
-        TouchMonitor { start, point, finished in
-            guard enabled, let row = rows.first(where: { $0.value.contains(start) }) else { return }
-            if entries.isEmpty { entries = selection(row.key) }
-            let destination = CGPoint(x: point.x + origin.x, y: point.y + origin.y)
-            moved(entries, destination)
-            if finished { ended(destination); entries = [] }
-        } cancel: { entries = []; ended(nil) }
+
+    func makeUIView(context: Context) -> Surface { Surface() }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        if view.input?.kind != kind { view.reset() }
+        view.input = self
+    }
+
+    static func dismantleUIView(_ view: Surface, coordinator: ()) {
+        view.detach()
+        view.input = nil
+    }
+
+    final class Surface: UIView, UIGestureRecognizerDelegate {
+        var input: CatalogDragInput?
+        private var pressedEntry: String?
+        private var entries: [String] = []
+        private lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(drag(_:)))
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            detach()
+            guard let window else { return }
+            isUserInteractionEnabled = false
+            pan.delegate = self
+            pan.maximumNumberOfTouches = 1
+            window.addGestureRecognizer(pan)
+        }
+
+        func detach() {
+            pan.view?.removeGestureRecognizer(pan)
+            finish(at: nil)
+        }
+
+        func reset() {
+            pressedEntry = nil
+            entries.removeAll()
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            guard pan.state == .possible, pressedEntry == nil || pan.numberOfTouches == 0 else { return false }
+            return prepare(at: touch.location(in: self))
+        }
+
+        override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            canBegin(velocity: pan.velocity(in: self))
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Give an outward drag first choice. Vertical motion still scrolls the list.
+            guard let scrollView = other.view as? UIScrollView else { return false }
+            return other === scrollView.panGestureRecognizer && isDescendant(of: scrollView)
+        }
+
+        private func prepare(at point: CGPoint) -> Bool {
+            pressedEntry = nil
+            guard let input, input.enabled, !SoundDeskInput.modal, bounds.contains(point) else { return false }
+            var ancestor = superview
+            while let view = ancestor {
+                if view.clipsToBounds && !view.bounds.contains(convert(point, to: view)) { return false }
+                ancestor = view.superview
+            }
+            pressedEntry = input.rows.first { $0.value.contains(point) }?.key
+            return pressedEntry != nil
+        }
+
+        private func canBegin(velocity: CGPoint) -> Bool {
+            input?.enabled == true && pressedEntry != nil && velocity.x > abs(velocity.y)
+        }
+
+        private func begin(at point: CGPoint) {
+            guard let input, let pressedEntry else { return }
+            entries = input.selection(pressedEntry)
+            move(to: point)
+        }
+
+        private func move(to point: CGPoint) {
+            guard !entries.isEmpty, let input, input.enabled else { return }
+            input.moved(entries, global(point, origin: input.origin))
+        }
+
+        private func finish(at point: CGPoint?) {
+            let active = !entries.isEmpty
+            reset()
+            guard active, let input else { return }
+            input.ended(input.enabled ? point.map { global($0, origin: input.origin) } : nil)
+        }
+
+        private func global(_ point: CGPoint, origin: CGPoint) -> CGPoint {
+            CGPoint(x: point.x + origin.x, y: point.y + origin.y)
+        }
+
+        @objc private func drag(_ gesture: UIPanGestureRecognizer) {
+            let point = gesture.location(in: self)
+            switch gesture.state {
+            case .began: begin(at: point)
+            case .changed: move(to: point)
+            case .ended: finish(at: point)
+            case .cancelled, .failed: finish(at: nil)
+            default: break
+            }
+        }
+
+#if targetEnvironment(simulator)
+        static func forWorkflow(_ kind: CatalogKind) -> Surface? {
+            UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                .flatMap { $0.gestureRecognizers ?? [] }
+                .compactMap { $0.delegate as? Surface }
+                .first { $0.input?.kind == kind && $0.input?.enabled == true }
+        }
+
+        func startWorkflowDrag(entry: String) -> Bool {
+            guard let input, let row = input.rows[entry],
+                  prepare(at: CGPoint(x: row.midX, y: row.midY)),
+                  !canBegin(velocity: CGPoint(x: 0, y: 100)),
+                  canBegin(velocity: CGPoint(x: 100, y: 0)) else { return false }
+            begin(at: CGPoint(x: row.midX, y: row.midY))
+            return !entries.isEmpty
+        }
+
+        func moveWorkflowDrag(to point: CGPoint) {
+            guard let input else { return }
+            move(to: CGPoint(x: point.x - input.origin.x, y: point.y - input.origin.y))
+        }
+
+        func finishWorkflowDrag(at point: CGPoint?) {
+            guard let input else { return }
+            finish(at: point.map { CGPoint(x: $0.x - input.origin.x, y: $0.y - input.origin.y) })
+        }
+#endif
     }
 }
+
+#if targetEnvironment(simulator)
+extension EnvironmentValues {
+    @Entry var workflowCatalogFolder: String?
+}
+#endif
 #endif
