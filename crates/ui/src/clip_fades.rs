@@ -812,7 +812,10 @@ impl DawUi {
         block: Rect,
         lane: Rect,
     ) -> bool {
-        if !self.audio_clip(clip) || !self.clip_fade_handles_enabled(ui.ctx()) {
+        if self.compact_timeline_clip(block)
+            || !self.audio_clip(clip)
+            || !self.clip_fade_handles_enabled(ui.ctx())
+        {
             return false;
         }
         if let Some(drag) = &self.drag
@@ -835,7 +838,8 @@ impl DawUi {
         // A fade handle can overlap the edge where Command starts a Timeline range.
         if !self.midi_editor.content_active
             && ui.input(|i| portion::command_selects_at_clip_edge(i.modifiers))
-            && pointer.is_some_and(|pos| ClipDragMode::at(block, pos).resize_edge().is_some())
+            && pointer
+                .is_some_and(|pos| ClipDragMode::at(block, pos, false).resize_edge().is_some())
         {
             return false;
         }

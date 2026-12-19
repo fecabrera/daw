@@ -389,7 +389,7 @@ def main():
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
-        editing_images = effects_editing + mixer_drag
+        editing_images = effects_editing + mixer_drag + ("timeline-track-height-42.png", "timeline-track-height-22.png")
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]

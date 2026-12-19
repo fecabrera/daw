@@ -1095,7 +1095,7 @@ fn timeline_track_and_master_selection_uses_fill_without_outline() {
 }
 
 #[test]
-fn timeline_size_slider_selects_four_sizes_without_editing_the_project() {
+fn timeline_size_slider_selects_five_sizes_without_editing_the_project() {
     for theme in settings::ColorTheme::ALL {
         let (mut app, track) = fixture();
         let ctx = context();
@@ -1111,18 +1111,22 @@ fn timeline_size_slider_selects_four_sizes_without_editing_the_project() {
         let before = app.session.project.clone();
         let selection = (app.selected_track, app.selected_clip);
         for (fraction, height) in [
-            (0.0, MASTER_HEIGHT),
-            (1.0 / 3.0, track_rows::REGULAR_HEIGHT),
-            (2.0 / 3.0, track_rows::LARGE_HEIGHT),
+            (0.0, 22.0),
+            (0.25, MASTER_HEIGHT),
+            (0.50, track_rows::REGULAR_HEIGHT),
+            (0.75, track_rows::LARGE_HEIGHT),
             (1.0, 4.0 * knobs::SIZE + 14.0),
         ] {
             let slider = app.track_size_bounds;
             assert!(app.fit_all_bounds.right() < slider.left());
             assert!(slider.right() < app.midi_editor.zoom_bounds.left());
-            let point = Pos2::new(
-                slider.left() + 1.0 + fraction * (slider.width() - 2.0),
-                slider.center().y,
-            );
+            let radius = slider.height() / 2.5;
+            let x = match fraction {
+                0.0 => slider.left() + 1.0,
+                1.0 => slider.right() - 1.0,
+                fraction => slider.left() + radius + fraction * (slider.width() - 2.0 * radius),
+            };
+            let point = Pos2::new(x, slider.center().y);
             frame(&mut app, &ctx, vec![egui::Event::PointerMoved(point)]);
             click(&mut app, &ctx, point);
             frame(&mut app, &ctx, vec![]);
@@ -1151,22 +1155,77 @@ fn timeline_size_slider_selects_four_sizes_without_editing_the_project() {
 }
 
 #[test]
+fn minimum_timeline_height_keeps_compact_track_controls_interactive() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    app.timeline_track_size = 0.0;
+    frame(&mut app, &ctx, vec![]);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let lane = app.lane_bounds[&track];
+    assert_eq!(lane.height(), 22.0);
+    let clip = Rect::from_min_size(lane.min, Vec2::new(100.0, lane.height()));
+    assert!(!clip_paint::has_body(clip));
+    let compact = app.compact_timeline_clip(clip);
+    assert!(compact);
+    assert_eq!(
+        ClipDragMode::at(clip, clip.left_top() + Vec2::new(0.0, 5.0), compact),
+        ClipDragMode::LoopLeft
+    );
+    assert_eq!(
+        ClipDragMode::at(clip, clip.left_bottom() - Vec2::new(0.0, 5.0), compact),
+        ClipDragMode::TrimLeft
+    );
+    assert_eq!(
+        ClipDragMode::at(clip, clip.center(), compact),
+        ClipDragMode::Move
+    );
+    let header = Rect::from_min_size(
+        lane.min - Vec2::new(TIMELINE_HEADER_SPAN, 0.0),
+        Vec2::new(TRACK_WIDTH, lane.height()),
+    );
+    let name = &app.session.project.tracks[0].name;
+    for label in [name.as_str(), "M", "S", "R"] {
+        let bounds = label_rect(&shapes, header, label);
+        assert!(
+            (bounds.center().y - header.center().y).abs() < 1.0,
+            "{label} must sit inside the 22-point header"
+        );
+    }
+    for label in ["M", "S"] {
+        click(&mut app, &ctx, label_rect(&shapes, header, label).center());
+    }
+    assert!(app.session.project.tracks[0].muted);
+    assert!(app.session.project.tracks[0].soloed);
+}
+
+#[test]
 fn fractional_track_heights_keep_floor_layout_and_stick_to_whole_sizes() {
     let (mut app, track) = fixture();
     let ctx = context();
     let before = app.session.project.clone();
-    for size in [1.0, 1.5, 1.99, 2.0, 2.5, 2.99, 3.0] {
+    for (size, height) in [
+        (0.0, 22.0),
+        (0.5, 32.0),
+        (1.0, 42.0),
+        (1.5, 56.0),
+        (1.99, 69.72),
+        (2.0, 70.0),
+        (2.5, 84.0),
+        (2.99, 97.72),
+        (3.0, 98.0),
+    ] {
         app.timeline_track_size = size;
         frame(&mut app, &ctx, vec![]);
         frame(&mut app, &ctx, vec![]);
-        assert!((app.lane_bounds[&track].height() - (size * knobs::SIZE + 14.0)).abs() < 0.01);
-        assert_eq!(app.track_rows_collapsed(), size.floor() == 1.0);
+        assert!((app.lane_bounds[&track].height() - height).abs() < 0.01);
+        assert_eq!(app.track_rows_collapsed(), size < 2.0);
         let layout_ctx = context();
         let mut out = layout_ctx.run_ui(Default::default(), |ui| {
             let rows = track_rows::HeaderRows::track_size(ui, size);
             assert_eq!(rows.sends.is_some(), size.floor() == 3.0);
             if size < 2.0 {
                 assert_eq!(rows.name.max_rect().top(), rows.mix.max_rect().top());
+                assert!(rows.mix.max_rect().height() >= toolbars::CONTROL_HEIGHT);
             } else {
                 assert!(rows.mix.max_rect().top() >= rows.name.max_rect().bottom());
             }
@@ -1180,7 +1239,7 @@ fn fractional_track_heights_keep_floor_layout_and_stick_to_whole_sizes() {
     let slider = app.track_size_bounds;
     let radius = slider.height() / 2.5;
     let center = Pos2::new(
-        slider.left() + radius + (slider.width() - 2.0 * radius) / 3.0,
+        slider.left() + radius + (slider.width() - 2.0 * radius) / 2.0,
         slider.center().y,
     );
     click(&mut app, &ctx, center + Vec2::new(1.0, 0.0));
@@ -1238,8 +1297,7 @@ fn track_height_handle_stays_at_integer_through_the_snap_zone() {
             vec![egui::Event::PointerMoved(fixed), button(fixed, true)],
             window,
         );
-        // Two points is outside the old snap zone, but inside the wider zone.
-        for offset in [0.5, 1.0, 2.0, -2.0, -1.0, -0.5, 0.0] {
+        for offset in [0.5, 1.0, 1.5, -1.5, -1.0, -0.5, 0.0] {
             let point = fixed + Vec2::new(offset, 0.0);
             let shapes = frame_shapes(
                 &mut app,

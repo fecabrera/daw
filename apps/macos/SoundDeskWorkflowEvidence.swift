@@ -10,6 +10,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var unitCase: UnitCase? = nil
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
+    var timelineTrackSize: Double? = nil
     var editorClip: UUID? = nil
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
@@ -161,6 +162,18 @@ struct SoundDeskWorkflowEvidence: View {
                     print("SCREENSHOT \(name)")
                 }
             }
+            for (trackSize, height) in [(1.0, 42), (0.0, 22)] {
+                scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: trackSize)
+                try await Task.sleep(for: .milliseconds(250))
+                guard display.display?.trackHeight?.value == trackSize else {
+                    throw AudioPreferences.Error(message: "Timeline did not apply the \(height)-point track height.")
+                }
+                let name = "timeline-track-height-\(height).png"
+                try save(window, to: output.appending(path: name))
+                print("SCREENSHOT \(name)")
+            }
+            scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 2)
+            try await Task.sleep(for: .milliseconds(250))
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))

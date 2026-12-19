@@ -3,6 +3,10 @@ use super::*;
 use daw_core::MidiPattern;
 
 pub(super) const HEADER_HEIGHT: f32 = 22.0;
+
+pub(super) fn has_body(block: Rect) -> bool {
+    block.bottom() > block.top() + HEADER_HEIGHT
+}
 /// Half on each clip edge leaves one logical point between touching clips.
 pub(super) const PAINT_INSET: f32 = 0.5;
 
@@ -190,6 +194,7 @@ impl DawUi {
         };
         // Crossfade ownership moves the visual boundary into the adjacent clip.
         // Split only painting at that boundary; clocks and gesture bounds stay unchanged.
+        let show_body = has_body(block);
         for region in clip_paint_regions(block, header) {
             if !region.is_positive() {
                 continue;
@@ -213,7 +218,7 @@ impl DawUi {
                 ),
                 block.max,
             );
-            if pattern.is_none() && beat.is_none() {
+            if show_body && pattern.is_none() && beat.is_none() {
                 if let Some(audio) = audio {
                     waveforms::paint_background(&clip_painter, body, audio, colors);
                 }
@@ -245,7 +250,7 @@ impl DawUi {
                     );
                 }
             }
-            if missing {
+            if show_body && missing {
                 clip_painter.text(
                     block.center(),
                     egui::Align2::CENTER_CENTER,
@@ -253,7 +258,7 @@ impl DawUi {
                     egui::FontId::proportional(13.0),
                     theme::palette(painter.ctx()).warning,
                 );
-            } else if let Some(beat) = beat {
+            } else if show_body && let Some(beat) = beat {
                 let rows: Vec<_> = self
                     .session
                     .project
@@ -297,9 +302,9 @@ impl DawUi {
                     NotePreview::Beat(&level),
                     colors.waveform,
                 );
-            } else if let Some(pattern) = pattern {
+            } else if show_body && let Some(pattern) = pattern {
                 self.paint_midi_notes(&clip_painter, block, clip, pattern, colors.waveform);
-            } else if let Some(audio) = audio {
+            } else if show_body && let Some(audio) = audio {
                 waveforms::paint_peaks_with_gain(
                     &clip_painter,
                     body,
@@ -312,7 +317,7 @@ impl DawUi {
                 );
             }
 
-            if compound && audio.is_none() {
+            if show_body && compound && audio.is_none() {
                 self.paint_compound_peaks(&clip_painter, body, clip, colors);
                 self.paint_compound_transients(
                     &clip_painter,
@@ -323,7 +328,7 @@ impl DawUi {
                     clip,
                 );
             }
-            if pattern.is_none() && beat.is_none() {
+            if show_body && pattern.is_none() && beat.is_none() {
                 if let Some(audio) = audio {
                     self.paint_editor_transients(
                         &clip_painter,
@@ -370,11 +375,11 @@ impl DawUi {
                     }
                 }
             }
-            if pattern.is_none() && beat.is_none() {
+            if show_body && pattern.is_none() && beat.is_none() {
                 self.paint_neighbor_crossfades(&clip_painter, block, clip, false);
             }
         }
-        if pattern.is_none() && beat.is_none() {
+        if show_body && pattern.is_none() && beat.is_none() {
             self.paint_clip_fade_controls(painter, block, clip);
             self.paint_neighbor_fade_controls(painter, block, clip);
         }

@@ -178,19 +178,22 @@ pub(super) fn track_size(ui: &mut Ui, size: &mut f32) -> egui::Response {
                 i.pointer.primary_down() || i.pointer.button_released(egui::PointerButton::Primary)
             });
             let response = ui.add(
-                egui::Slider::from_get_set(1.0..=4.0, |value| {
-                    if let Some(value) = value {
-                        let value = value as f32;
-                        let whole = value.round();
-                        // Quantize before painting so the handle stays at the snapped value.
-                        *size = if pointer_input && (value - whole).abs() <= 0.15 {
-                            whole
-                        } else {
-                            value
-                        };
-                    }
-                    f64::from(*size)
-                })
+                egui::Slider::from_get_set(
+                    f64::from(daw_core::TrackHeight::MIN)..=f64::from(daw_core::TrackHeight::MAX),
+                    |value| {
+                        if let Some(value) = value {
+                            let value = value as f32;
+                            let whole = value.round();
+                            // Quantize before painting so the handle stays at the snapped value.
+                            *size = if pointer_input && (value - whole).abs() <= 0.15 {
+                                whole
+                            } else {
+                                value
+                            };
+                        }
+                        f64::from(*size)
+                    },
+                )
                 .step_by(0.01)
                 .smart_aim(false)
                 .show_value(false)

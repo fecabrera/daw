@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Drag track headers in the cross-platform Mixer to reorder strips and move tracks into or out of groups.
 - Reorder effects by dragging their names in the Mixer Effects Stack. The Effects Lane follows the same processing order.
 
+### Changed
+
+- Set the minimum Timeline track height to 22 points and keep the 42-point snap stop. At 22 points, track headers keep their compact controls and clips show only their titles.
+
 ### Fixed
 
 - Keep audio clip moves in Timeline unless the drag reaches the Instrument button to load a Sampler.

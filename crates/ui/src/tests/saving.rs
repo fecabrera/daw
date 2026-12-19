@@ -353,10 +353,13 @@ fn saving_and_reopening_restores_timeline_display_without_audio_edits() {
         app.session.project.add_midi_track().unwrap();
     }
     let original = app.session.project.clone();
-    for (index, size) in [1.0, 1.5, 2.0, 2.75, 3.0, 3.5, 4.0].into_iter().enumerate() {
+    for (index, size) in [0.0, 0.5, 1.0, 1.5, 2.0, 2.75, 3.0, 3.5, 4.0]
+        .into_iter()
+        .enumerate()
+    {
         let expanded = index % 2 == 0;
         app.arrangement.collapsed = !expanded;
-        let expected = size * knobs::SIZE + 14.0;
+        let expected = track_rows::timeline_height(size);
         app.timeline_track_size = size;
         app.zoom = 150.0;
         app.scroll = 8.0;

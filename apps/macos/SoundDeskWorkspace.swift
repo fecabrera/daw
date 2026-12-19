@@ -438,7 +438,7 @@ struct SoundDeskWorkspace: View {
 
     private static let timelineCoordinates = "Timeline"
     private let minimumCatalogWidth: CGFloat = 240
-    private let clipTitleHeight: CGFloat = 20
+    private var clipTitleHeight: CGFloat { rowHeight == WorkspaceZoom.minimumTrackRowHeight ? rowHeight : 20 }
     private let clipCornerRadius: CGFloat = 5
     private let headerWidth: CGFloat = 216
     private let gutter: CGFloat = 16
@@ -775,8 +775,7 @@ struct SoundDeskWorkspace: View {
                         let current = fittingArrangement ? scale : zoom
                         setHorizontalZoom(current * factor, anchor: x, scale: current, viewport: viewport)
                     case .tracks(let factor):
-                        let range = WorkspaceZoom.trackHeightRange
-                        trackSize = min(range.upperBound, max(range.lowerBound, trackSize * factor))
+                        trackSize = WorkspaceZoom.zoomTrackHeight(trackSize, by: factor)
                     }
                     return true
                 }
@@ -1628,6 +1627,7 @@ struct SoundDeskWorkspace: View {
             case .mixer: switchWorkspace(.mixer)
             }
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
+            if let size = scenario.timelineTrackSize { trackSize = size }
             catalogBinding(scenario.catalog).wrappedValue = true
             if let editing = scenario.editing {
                 performWorkflowEdit(editing)
@@ -1720,8 +1720,13 @@ struct SoundDeskWorkspace: View {
                         switchWorkspace(.mixer)
                         mixerSourceScroll.scrollTo(edge: .leading)
                         savedLowerPane = LowerPane.none.rawValue
+                    } else if page == "timeline-track-height-42" || page == "timeline-track-height-22" {
+                        switchWorkspace(.timeline)
+                        trackSize = page == "timeline-track-height-42" ? 1 : 0
+                        scrollPosition.scrollTo(x: 0)
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
+                        if page == "timeline" { trackSize = project.display?.trackHeight?.value ?? 2 }
                     }
                 }, showMIDIVelocityLane: {
                     switchWorkspace(.timeline)
@@ -4319,7 +4324,7 @@ struct SoundDeskWorkspace: View {
 
     private func stereoMeter(rowHeight: CGFloat, trackName: String, levels: SoundDeskPlayback.Levels,
                              meterID: UUID? = nil) -> some View {
-        TrackHeaderMeter(name: trackName, levels: levels, height: rowHeight - 2 * meterInset, rail: levelRailColor) {
+        TrackHeaderMeter(name: trackName, levels: levels, height: max(22, rowHeight - 2 * meterInset), rail: levelRailColor) {
             submitAudio(playback.resetMeter(for: meterID))
         }
     }
@@ -4896,16 +4901,16 @@ struct SoundDeskWorkspace: View {
               (-1..<rowHeight).contains(y) else { return nil }
         let start = currentProject.seconds(clip.startFrame) * scale
         let end = currentProject.seconds(clip.endFrame) * scale
-        let title = y < clipTitleHeight
         let left = abs(x - start) <= abs(x - end)
         let edge = left ? start : end
         if abs(x - edge) <= min(6, (end - start) / 2) {
+            let repeatEdge = y < (rowHeight > clipTitleHeight ? clipTitleHeight : rowHeight / 2)
             let touching = track.icon == "waveform" && abs(x - edge) <= 3 && track.clips.contains { other in
                 other.id != clip.id && (left ? other.endFrame == clip.startFrame : other.startFrame == clip.endFrame)
             }
-            return (clip, .edge(left: left, kind: title ? .repeat : touching ? .boundary : .trim))
+            return (clip, .edge(left: left, kind: repeatEdge ? .repeat : touching ? .boundary : .trim))
         }
-        return title ? (clip, .move) : nil
+        return y < clipTitleHeight ? (clip, .move) : nil
     }
 
     private func edgePlacement(_ drag: ClipDrag, left: Bool, kind: TimelineClipPlacement.Edge.Kind,
@@ -5388,7 +5393,8 @@ struct SoundDeskWorkspace: View {
     }
 
     private func fadeGeometries(_ clip: SoundDeskProject.Clip, scale: Double) -> [TimelineFadeGeometry] {
-        TimelineFadeGeometry.edges(for: clip, titleHeight: clipTitleHeight, height: rowHeight,
+        guard rowHeight > clipTitleHeight else { return [] }
+        return TimelineFadeGeometry.edges(for: clip, titleHeight: clipTitleHeight, height: rowHeight,
                                    pointsPerFrame: scale / Double(currentProject.sampleRateHz))
     }
 
@@ -5612,6 +5618,7 @@ struct SoundDeskWorkspace: View {
                 if visibleEnd > visibleStart {
                     let framesPerPoint = Double(currentProject.sampleRateHz) / grid.scale
                     RecordingClip(size: .init(width: visibleEnd - visibleStart, height: rowHeight),
+                                          titleHeight: clipTitleHeight,
                                           sourceOffset: visibleStart - startX,
                                           firstVisibleFrame: preview.start + UInt64((visibleStart - startX) * framesPerPoint),
                                           framesPerPoint: framesPerPoint,
@@ -5798,13 +5805,15 @@ struct SoundDeskWorkspace: View {
                         .frame(height: titleHeight)
                         .background(tint.opacity(0.23))
                 }
-                if let pattern = previewPatterns[clip.assetId] ?? editedPatterns[clip.assetId] ?? currentProject.patterns[clip.assetId] {
-                    patternMarks(pattern, clip: clip, grid: grid)
-                } else if let source = finderHover?.asset == clip.assetId ? finderHover?.probe?.waveform : sourceWaveforms[clip.assetId] {
-                    let ink = crossfade == nil ? Color.primary.opacity(0.57) : waveformColor(clip, track: track)
-                    ClipWaveform(source: source, clip: clip, crossfade: crossfade, ink: ink).equatable()
-                } else {
-                    Spacer(minLength: 0)
+                if rowHeight > titleHeight {
+                    if let pattern = previewPatterns[clip.assetId] ?? editedPatterns[clip.assetId] ?? currentProject.patterns[clip.assetId] {
+                        patternMarks(pattern, clip: clip, grid: grid)
+                    } else if let source = finderHover?.asset == clip.assetId ? finderHover?.probe?.waveform : sourceWaveforms[clip.assetId] {
+                        let ink = crossfade == nil ? Color.primary.opacity(0.57) : waveformColor(clip, track: track)
+                        ClipWaveform(source: source, clip: clip, crossfade: crossfade, ink: ink).equatable()
+                    } else {
+                        Spacer(minLength: 0)
+                    }
                 }
             }
             .frame(width: width, height: rowHeight, alignment: .topLeading)

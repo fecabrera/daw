@@ -898,11 +898,16 @@ impl ClipDragMode {
             other => other,
         }
     }
-    fn at(block: Rect, pointer: Pos2) -> Self {
+    fn at(block: Rect, pointer: Pos2, compact_timeline: bool) -> Self {
         let left = (pointer.x - block.left()).abs();
         let right = (pointer.x - block.right()).abs();
         if left.min(right) < trim::EDGE_RESIZE_RADIUS {
-            match (pointer.y < block.top() + 22.0, left <= right) {
+            let split = if compact_timeline {
+                block.center().y
+            } else {
+                block.top() + clip_paint::HEADER_HEIGHT
+            };
+            match (pointer.y < split, left <= right) {
                 (true, true) => Self::LoopLeft,
                 (true, false) => Self::LoopRight,
                 (false, true) => Self::TrimLeft,
@@ -5417,6 +5422,8 @@ impl DawUi {
     }
     fn tracks_kind(&mut self, ui: &mut egui::Ui, returns: bool) -> Vec<(Id, Rect)> {
         let row_height = self.track_row_height();
+        let padding = track_rows::timeline_header_padding(row_height);
+        let content_height = row_height - 2.0 * padding;
         let header_only = self.view_mode == ViewMode::Instrument;
         if !returns {
             self.reconcile_timeline_beats();
@@ -5500,8 +5507,8 @@ impl DawUi {
                             .inner_margin(egui::Margin {
                                 left: 23,
                                 right: 7,
-                                top: 7,
-                                bottom: 7,
+                                top: padding as i8,
+                                bottom: padding as i8,
                             })
                             .show(ui, |ui| {
                                 panels::GroupPanel::track_color_strip(
@@ -5510,7 +5517,7 @@ impl DawUi {
                                     theme::clip_colors(track.color, None).body,
                                 );
                                 ui.set_min_width(panel_width - 30.0);
-                                ui.set_min_height(row_height - 14.0);
+                                ui.set_min_height(content_height);
                                 ui.spacing_mut().item_spacing = Vec2::new(6.0, 4.0);
                                 let levels = self
                                     .output
@@ -5524,7 +5531,7 @@ impl DawUi {
                                     .map_or([0.0; 2], |meter| meter.held_peaks());
                                 let cleared = meters::stereo_panel_held(
                                     ui,
-                                    row_height - 14.0,
+                                    content_height,
                                     levels,
                                     held,
                                     |ui| {
@@ -5542,7 +5549,7 @@ impl DawUi {
                                         }
                                         let header = rows::centered(
                                             &mut header_rows.name,
-                                            knobs::SIZE,
+                                            content_height.min(knobs::SIZE),
                                             |ui| {
                                                 let name = ui.allocate_ui_with_layout(
                                                     Vec2::new(

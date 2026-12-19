@@ -7,7 +7,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Topic | Recorded checks |
 | --- | --- |
 | macOS Timeline Preview | [SwiftUI Timeline Preview](#swiftui-timeline-preview-2026-12-09) |
-| Timeline and MIDI | [MIDI Velocity lane](#midi-velocity-lane), [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
+| Timeline and MIDI | [Minimum Timeline track height](#minimum-timeline-track-height), [MIDI Velocity lane](#midi-velocity-lane), [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Open recent projects](#open-recent-projects-2026-12-15), [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
@@ -21,6 +21,29 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Minimum Timeline track height
+
+Compare `timeline-track-height-42.png` and `timeline-track-height-22.png` in
+each app's workflow screenshot directory. The 42-point capture shows the
+previous minimum. The 22-point capture keeps the compact header controls and
+shows clip titles without waveform or note previews. The evidence stays
+outside the checkout.
+
+The egui checks exercise the slider stops, Mute and Solo at 22 points,
+compact clip hit areas, and project display round trips. The native project
+smoke check covers 22-point geometry, the 42-point pointer snap, and vertical
+zoom away from the minimum.
+
+On Apple Silicon, the final debug run with `cargo test --locked --workspace
+--no-fail-fast` passed, including Audio Unit registration. The workflow's
+release run with `cargo test --locked --workspace --release --no-fail-fast`
+passed with registration checked separately. Clippy and formatting passed.
+The first debug run caught two lower MIDI editor repeat regressions. The final
+rerun passed both after the edge split was limited to the main Timeline.
+egui and native macOS passed all 16 editing items. The native playback and
+iPad simulator workflows passed. The 42-point and 22-point captures were
+reviewed in all three apps.
 
 ## Native Beat subtrack rename
 

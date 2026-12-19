@@ -126,7 +126,20 @@ Each L/R meter bar has a held-peak marker. Click either bar or the gap between t
 
 ### Change track height and layout
 
-Use the **Track height** slider between Fit all clips and horizontal zoom to choose a size from **1** to **3**, including decimals. A divider separates these sliders from the buttons. Size 2 is the default. The slider sticks slightly near whole numbers. Arrow keys allow fine adjustments away from them. Height scales continuously; the controls use the selected value rounded down for their layout. For example, 1.5 uses the one-row layout, and 2.5 uses two rows. Size 3 adds a middle row containing the track’s send-level knobs, with the name above and M/S, Pan and Gain below. Each row uses the same vertical slot height. Headers keep the same spacing whether they appear first, in the middle, or last. Scroll the sends row horizontally when its knobs do not fit. The row remains empty for tracks without sends. The expand/collapse button switches between sizes 1 and 2. Master stays on one row. Save the project to retain Timeline track size, horizontal zoom, and horizontal/vertical scroll positions. Changing these display settings does not change audio or add an Undo step.
+Use the **Track height** slider to set track rows from **22 to 126 points**.
+The slider snaps at 42, 70, and 98 points. The default is 70 points. Use the
+arrow keys for fine adjustments. At 22 points, the header keeps the same name,
+Mute, Solo, Record Arm where available, and meters as at 42 points. Clips at
+22 points show their titles without waveform or note previews. Drag the upper
+half of a clip edge to repeat it or the lower half to trim it.
+
+Below 70 points, the controls share one row. From 70 points, the name moves
+above the mix controls. From 98 points in egui, a middle row shows send-level
+knobs. Scroll this row horizontally when the knobs do not fit. In egui, the
+expand and collapse button switches between 42 and 70 points. Master stays
+on one 42-point row. Save the project to retain the track height, horizontal
+zoom and scroll positions. These display settings do not change the audio or
+add an Undo step.
 
 ### Add, duplicate, or bounce tracks
 

@@ -151,6 +151,7 @@ struct RecoveryDialog: View {
 
 struct RecordingClip: View {
     let size: CGSize
+    let titleHeight: CGFloat
     let sourceOffset: CGFloat
     let firstVisibleFrame: UInt64
     let framesPerPoint: Double
@@ -160,22 +161,23 @@ struct RecordingClip: View {
     let end: UInt64
 
     var body: some View {
-        let height = min(20, size.height)
         VStack(alignment: .leading, spacing: 0) {
             Text("Recording")
                 .font(.system(size: 10, weight: .semibold))
                 .lineLimit(1)
                 .padding(.leading, 5)
-                .frame(maxWidth: .infinity, minHeight: height, maxHeight: height, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: titleHeight, maxHeight: titleHeight, alignment: .leading)
                 .background(AudioRecording.tint.opacity(0.35))
                 .opacity(sourceOffset < 1 ? 1 : 0)
-            Canvas { context, size in
-                let path = if let audio, let route, audio.peaks.indices.contains(route) {
-                    waveform(audio, route: route, size: size)
-                } else {
-                    noteMarks(size: size)
+            if size.height > titleHeight {
+                Canvas { context, size in
+                    let path = if let audio, let route, audio.peaks.indices.contains(route) {
+                        waveform(audio, route: route, size: size)
+                    } else {
+                        noteMarks(size: size)
+                    }
+                    context.stroke(path, with: .color(.primary.opacity(0.8)), lineWidth: 1)
                 }
-                context.stroke(path, with: .color(.primary.opacity(0.8)), lineWidth: 1)
             }
         }
         .frame(width: size.width, height: size.height)

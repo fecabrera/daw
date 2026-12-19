@@ -48,6 +48,18 @@ fn capture_workflow_evidence() {
     app.set_effects_lane_visible(true);
     let mut textures = HashMap::new();
 
+    app.set_effects_lane_visible(false);
+    for (size, height, image) in [
+        (1.0, 42.0, "timeline-track-height-42"),
+        (0.0, 22.0, "timeline-track-height-22"),
+    ] {
+        app.timeline_track_size = size;
+        capture(&mut app, &ctx, &mut textures, &output, image);
+        assert_eq!(app.lane_bounds[&midi].height(), height);
+    }
+    app.timeline_track_size = 2.0;
+    app.set_effects_lane_visible(true);
+
     for (view, name) in [
         (ViewMode::Timeline, "timeline"),
         (ViewMode::Instrument, "instrument"),

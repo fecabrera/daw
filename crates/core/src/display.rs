@@ -11,6 +11,9 @@ pub enum TrackHeight {
     Fractional(f32),
 }
 impl TrackHeight {
+    pub const MIN: f32 = 0.0;
+    pub const MAX: f32 = 4.0;
+
     pub fn value(self) -> f32 {
         match self {
             Self::Compact => 1.0,
@@ -87,7 +90,7 @@ impl Default for ProjectDisplay {
 impl ProjectDisplay {
     pub(crate) fn validate(self) -> crate::Result<()> {
         if !self.track_height.value().is_finite()
-            || !(1.0..=4.0).contains(&self.track_height.value())
+            || !(TrackHeight::MIN..=TrackHeight::MAX).contains(&self.track_height.value())
             || !self.horizontal_zoom.is_finite()
             || self.horizontal_zoom <= 0.0
             || !self.horizontal_scroll_seconds.is_finite()
@@ -152,6 +155,8 @@ mod tests {
             ("\"compact\"", 1.0),
             ("\"regular\"", 2.0),
             ("\"large\"", 3.0),
+            ("0.0", 0.0),
+            ("0.5", 0.5),
             ("1.5", 1.5),
             ("2.0", 2.0),
             ("2.75", 2.75),
@@ -167,7 +172,7 @@ mod tests {
                 serde_json::from_str(&serde_json::to_string(&project).unwrap()).unwrap();
             assert_eq!(reopened.display, project.display);
         }
-        for value in [0.99, 4.01, f32::NAN, f32::INFINITY] {
+        for value in [-0.01, 4.01, f32::NAN, f32::INFINITY] {
             let mut project = crate::Project::default();
             project.display.track_height = TrackHeight::from_value(value);
             assert!(project.validate().is_err());

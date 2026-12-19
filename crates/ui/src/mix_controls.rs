@@ -280,7 +280,7 @@ pub(super) fn track_header_row(
     arm: Option<&mut crate::midi::Arm>,
 ) -> (GainPanResponse, [Response; 2]) {
     if compact {
-        rows::centered(ui, knobs::SIZE, |ui| {
+        rows::centered(ui, ui.available_height().min(knobs::SIZE), |ui| {
             (
                 GainPanResponse {
                     bounds: [Rect::NOTHING; 2],

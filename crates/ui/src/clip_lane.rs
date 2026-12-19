@@ -2,6 +2,12 @@ use super::*;
 
 // Shared clip-strip gestures and menu dispatch for Timeline and Editor.
 impl DawUi {
+    pub(super) fn compact_timeline_clip(&self, block: Rect) -> bool {
+        self.view_mode == ViewMode::Timeline
+            && !self.midi_editor.content_active
+            && !clip_paint::has_body(block)
+    }
+
     pub(super) fn clip_lane_interaction(
         &mut self,
         ui: &mut egui::Ui,
@@ -12,7 +18,11 @@ impl DawUi {
     ) {
         let edge = ui
             .input(|i| i.pointer.press_origin().or_else(|| i.pointer.latest_pos()))
-            .is_some_and(|p| ClipDragMode::at(block, p).resize_edge().is_some());
+            .is_some_and(|p| {
+                ClipDragMode::at(block, p, self.compact_timeline_clip(block))
+                    .resize_edge()
+                    .is_some()
+            });
         let response = ui.interact(
             block.intersect(lane),
             egui::Id::new(clip.id),
@@ -104,11 +114,13 @@ impl DawUi {
         {
             self.retain_content_view();
         }
+        let compact = self.compact_timeline_clip(block);
         if response.hovered()
             && let Some(pos) = response.hover_pos()
         {
             let modifiers = ui.input(|input| input.modifiers);
-            match ClipDragMode::at(block, pos).with_stretch_modifier(clip_copy_modifier(modifiers))
+            match ClipDragMode::at(block, pos, compact)
+                .with_stretch_modifier(clip_copy_modifier(modifiers))
             {
                 mode if mode.resize_edge().is_some()
                     && !self.midi_editor.content_active
@@ -128,7 +140,12 @@ impl DawUi {
                 ClipDragMode::TrimLeft | ClipDragMode::TrimRight => {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
                     response.clone().on_hover_text(
-                        if self.at_trim_boundary(clip, ClipDragMode::at(block, pos), block, pos) {
+                        if self.at_trim_boundary(
+                            clip,
+                            ClipDragMode::at(block, pos, compact),
+                            block,
+                            pos,
+                        ) {
                             "Move clip boundary"
                         } else {
                             "Trim clips"
@@ -153,7 +170,9 @@ impl DawUi {
                         .intersect(lane)
                         .intersect(ui.clip_rect())
                         .contains(*pos)
-                    && ClipDragMode::at(block, *pos).resize_edge().is_some()
+                    && ClipDragMode::at(block, *pos, compact)
+                        .resize_edge()
+                        .is_some()
             });
         let ctx = ui.ctx();
         // A press on a visible clip edge can take over from a focused control,
@@ -173,7 +192,8 @@ impl DawUi {
             // need the same source snapshot for their first resize preview.
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
             let modifiers = ui.input(|input| input.modifiers);
-            let on_edge = ClipDragMode::at(block, origin).resize_edge().is_some();
+            let edge_mode = ClipDragMode::at(block, origin, compact);
+            let on_edge = edge_mode.resize_edge().is_some();
             // Edge drags keep trim, loop, and stretch. Command-drag, and a drag
             // that starts inside a time range, belongs to that range instead.
             let range_drag = !on_edge || portion::command_selects_at_clip_edge(modifiers);
@@ -192,7 +212,6 @@ impl DawUi {
             if self.portion_drag.is_some() {
                 return;
             }
-            let edge_mode = ClipDragMode::at(block, origin);
             let mode = edge_mode
                 .with_stretch_modifier(ui.input(|input| clip_copy_modifier(input.modifiers)));
             // Lower audio waveform bodies retain click selection. Only their

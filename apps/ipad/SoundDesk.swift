@@ -220,6 +220,10 @@ extension View {
             }
             switchPage("mixer-resize-after")
             try await capture("mixer-resize-after")
+            switchPage("timeline-track-height-42")
+            try await capture("timeline-track-height-42")
+            switchPage("timeline-track-height-22")
+            try await capture("timeline-track-height-22")
             switchPage("timeline")
             let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
             guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }

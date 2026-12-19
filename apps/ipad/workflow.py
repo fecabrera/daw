@@ -58,7 +58,8 @@ def main():
             "timeline", "project-settings", "app-settings", "app-settings-audio",
             "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
             "history-redone", "instrument", "mixer-inputs", "mixer-resize-before",
-            "mixer-resize-after", "daw.drive-v2", "daw.multiband-eq",
+            "mixer-resize-after", "timeline-track-height-42", "timeline-track-height-22",
+            "daw.drive-v2", "daw.multiband-eq",
             "daw.harmonic-lift", "mixer-effect-stack", "timeline-midi-editor",
             "timeline-midi-editor-playhead-preview", "export",
         ):

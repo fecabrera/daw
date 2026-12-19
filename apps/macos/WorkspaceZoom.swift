@@ -278,11 +278,18 @@ struct OverlayScrollers: View {
 }
 #endif
 enum WorkspaceZoom {
-    static let trackHeightRange = 1.0...4.0
+    static let trackHeightRange = 0.0...4.0
     static let trackHeightStep = 0.01
+    static let minimumTrackRowHeight: CGFloat = 22
 
     static func trackRowHeight(at size: Double) -> CGFloat {
-        28 * size + 14
+        size < 1 ? minimumTrackRowHeight + 20 * size : 28 * size + 14
+    }
+
+    static func zoomTrackHeight(_ size: Double, by factor: Double) -> Double {
+        let height = (trackRowHeight(at: size) - 14) * factor + 14
+        let proposed = height < 42 ? (height - minimumTrackRowHeight) / 20 : (height - 14) / 28
+        return min(trackHeightRange.upperBound, max(trackHeightRange.lowerBound, Double(proposed)))
     }
 
     static func trackHeightAtPointer(_ value: Double) -> Double {

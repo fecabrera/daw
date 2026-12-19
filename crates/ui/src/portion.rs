@@ -515,7 +515,9 @@ impl DawUi {
         let copy = super::clip_copy_modifier(modifiers);
         let on_edge = track.clips.iter().any(|clip| {
             let block = self.clip_block(lane, clip, clip.start_frame);
-            ClipDragMode::at(block, pointer).resize_edge().is_some()
+            ClipDragMode::at(block, pointer, self.compact_timeline_clip(block))
+                .resize_edge()
+                .is_some()
         });
         // Match the gesture: edges keep trim, loop, and stretch unless Command
         // starts a range. The pointer then uses the loop-creation crosshair.

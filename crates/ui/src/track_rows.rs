@@ -1,6 +1,20 @@
 //! Compact/regular header geometry plus the Timeline-only large sends row.
 use super::*;
 
+pub(super) fn timeline_height(size: f32) -> f32 {
+    if size < 1.0 {
+        toolbars::CONTROL_HEIGHT + (MASTER_HEIGHT - toolbars::CONTROL_HEIGHT) * size
+    } else {
+        knobs::SIZE * size + 14.0
+    }
+}
+
+pub(super) fn timeline_header_padding(height: f32) -> f32 {
+    ((height - toolbars::CONTROL_HEIGHT) / 2.0)
+        .clamp(0.0, 7.0)
+        .floor()
+}
+
 pub(super) struct HeaderRows {
     pub name: egui::Ui,
     pub mix: egui::Ui,
@@ -52,7 +66,10 @@ impl HeaderRows {
                     ROW_HEIGHT - 14.0
                 }
             },
-            |size| knobs::SIZE * size,
+            |size| {
+                let height = timeline_height(size);
+                height - 2.0 * timeline_header_padding(height)
+            },
         );
         let (body, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
@@ -68,7 +85,10 @@ impl HeaderRows {
             };
         let (name, mix) = if collapsed {
             // Keep the one-row layout centered while its surface grows.
-            let body = Rect::from_center_size(body.center(), Vec2::new(body.width(), knobs::SIZE));
+            let body = Rect::from_center_size(
+                body.center(),
+                Vec2::new(body.width(), height.min(knobs::SIZE)),
+            );
             let mix = Rect::from_min_max(Pos2::new(body.right() - mix_width, body.top()), body.max);
             (
                 Rect::from_min_max(body.min, Pos2::new(mix.left() - 6.0, body.bottom())),
@@ -191,7 +211,7 @@ impl DawUi {
             self.view_mode,
             mixer::ViewMode::Timeline | mixer::ViewMode::Instrument
         ) {
-            self.timeline_track_size * knobs::SIZE + 14.0
+            timeline_height(self.timeline_track_size)
         } else if self.track_rows_collapsed() {
             MASTER_HEIGHT
         } else {

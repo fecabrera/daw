@@ -137,6 +137,8 @@ impl DawUi {
             .map(|beat| beat.subtracks.iter().map(BeatRow::from).collect())
             .unwrap_or_default();
         let height = self.track_row_height();
+        let padding = track_rows::timeline_header_padding(height);
+        let content_height = height - 2.0 * padding;
         let depth = self.session.project.track_depth(parent) + 1;
         let mut panels = Vec::with_capacity(rows.len());
         let count = rows.len();
@@ -182,8 +184,8 @@ impl DawUi {
                 egui::UiBuilder::new()
                     .id_salt(("timeline-beat", row.id))
                     .max_rect(Rect::from_min_max(
-                        panel.min + Vec2::new(23.0, 7.0),
-                        panel.max - Vec2::splat(7.0),
+                        panel.min + Vec2::new(23.0, padding),
+                        panel.max - Vec2::new(7.0, padding),
                     ))
                     .layout(egui::Layout::top_down(egui::Align::Min)),
             );
@@ -222,11 +224,11 @@ impl DawUi {
             let mut name_response = None;
             let mut name_text = Rect::NOTHING;
             let cleared =
-                meters::stereo_panel_held(&mut header, height - 14.0, levels, held, |ui| {
+                meters::stereo_panel_held(&mut header, content_height, levels, held, |ui| {
                     ui.add_enabled_ui(enabled, |ui| {
                         let mut layout =
                             track_rows::HeaderRows::track_size(ui, self.timeline_track_size);
-                        rows::centered(&mut layout.name, knobs::SIZE, |ui| {
+                        rows::centered(&mut layout.name, content_height.min(knobs::SIZE), |ui| {
                             rows::left_aligned(ui, toolbars::CONTROL_HEIGHT, |ui| {
                                 icons::header_icon_tinted(
                                     ui,

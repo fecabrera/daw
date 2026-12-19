@@ -391,10 +391,13 @@ previews use the platform hover events and clear on drop.
 
 ## Toolbar and sizes
 
-Timeline offers a continuous Track height slider from 1 to 4 with 0.01 steps.
-Inner height is `28 * size` points, plus the existing 7-point top/bottom padding.
-Whole sizes use 28/56/84/112-point inner heights and 42/70/98/126-point allocated
-heights; size 2 remains the default. Show the decimal value in the tooltip and
+Timeline offers a continuous Track height slider from 0 to 4 with 0.01 steps.
+Size 0 is 22 points. From 0 to 1, height is `22 + 20 * size` points. Reduce
+vertical padding to keep the compact header's 22-point controls visible.
+At 22 points paint the clip title only. Keep the upper half of the clip edge
+for repeat and the lower half for trim. From size 1, height is
+`28 * size + 14` points. Sizes 1, 2, 3, and 4 retain their
+42, 70, 98, and 126-point heights. Size 2 remains the default. Show the decimal value in the tooltip and
 accessibility. Pointer input snaps within 0.15 of each whole number. Apply snapping in the slider value setter before painting, so
 the handle stays at the integer throughout the snap zone. Keyboard input keeps
 its 0.01 steps without snapping, so it can leave an integer.
@@ -408,7 +411,8 @@ and M/S layout in the available height, with gain/pan hidden. From 2 to below 3,
 put icon/name in the top slot and mixing controls in the bottom slot; fractional
 height becomes space between them. In egui, at sizes 3 and 4, insert the sends slot
 between them. Center 22-point name/buttons and compact knob faces in these slots;
-keep standard control sizes and the 7-point outer padding. The bottom slot has
+keep standard control sizes and use 7-point outer padding from 42 points.
+The bottom slot has
 M/S at the left and Pan then Gain at the right. All project tracks and nested beat
 rows use the selected height so lanes, meters, previews and scrolling align.
 Master remains 42 pt. The lower editor retains its own layout.
@@ -434,11 +438,11 @@ Returns and tracks without sends retain an empty middle row.
 ## Project persistence
 
 The optional `Project.display` metadata includes `track_height` (legacy strings
-compact/regular/large, or a numeric size from 1 to 3), `horizontal_zoom` (logical
+compact/regular/large, or a numeric size from 0 to 4), `horizontal_zoom` (logical
 points per second), `horizontal_scroll_seconds`, `vertical_scroll_points`, and
 `arrangement_expanded`. Missing values default to Regular, 70 pt/s, zero offsets,
 and collapsed arrangement lanes. Validation rejects nonfinite heights and
-heights outside 1…3, nonfinite or non-positive zoom, and nonfinite or negative
+heights outside 0…4, nonfinite or non-positive zoom, and nonfinite or negative
 offsets.
 Fit all can produce positive zoom outside manual slider limits; retain it.
 The saved vertical offset applies to the shared track list in Timeline and
