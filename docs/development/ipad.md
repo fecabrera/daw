@@ -3,7 +3,7 @@
 Open [SoundDesk.xcodeproj](../../SoundDesk.xcodeproj) at the repository root. Both shared schemes build the Rust audio bridge automatically. Use full Xcode with the platform 26 or newer SDKs, the [macOS build tools](macos.md), and the pinned Rust toolchain. Keep the default Cargo target directory.
 
 - **SoundDesk macOS** — select My Mac and press Run. This target embeds the Rust dynamic library, bundled demo and desktop resources. The minimum OS is macOS 26.
-- **SoundDesk iPadOS** — use Apple Silicon and install the Rust targets below. Select an iPad simulator or connected iPad running iPadOS 26 or later. For a physical device, set your team in Signing & Capabilities and choose an available bundle identifier.
+- **SoundDesk iPadOS** — use Apple Silicon and install the Rust targets below. Select an iPad simulator or connected iPad running iPadOS 26 or later.
 
 ```sh
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios
@@ -13,6 +13,25 @@ open SoundDesk.xcodeproj
 The shared editor lives in `apps/macos`. The iPad target adds UIKit adapters from `apps/ipad` and links a static build of the same Rust crate. The build phase runs `apps/build-xcode.sh`. Both Xcode targets compile the shared `SoundDesk.icon` source for their app icons. Use the existing desktop packaging workflow for distribution.
 
 See [project transfer and editing](../projects/ipad.md) and [workflow validation](workflow-validation.md).
+
+## Local development signing
+
+Create `apps/SoundDeskSigning.local.xcconfig` to use your development team for
+My Mac and a connected iPad. Both targets load this optional, Git-ignored file.
+Replace `YOUR_TEAM_ID` with your Apple Developer team ID.
+
+```xcconfig
+CODE_SIGN_STYLE[sdk=macosx*] = Automatic
+CODE_SIGN_IDENTITY[sdk=macosx*] = Apple Development
+DEVELOPMENT_TEAM[sdk=macosx*] = YOUR_TEAM_ID
+
+CODE_SIGN_STYLE[sdk=iphoneos*] = Automatic
+CODE_SIGN_IDENTITY[sdk=iphoneos*] = Apple Development
+DEVELOPMENT_TEAM[sdk=iphoneos*] = YOUR_TEAM_ID
+```
+
+Use the local file for signing changes. With the shared settings, My Mac
+uses ad hoc signing and the iPad simulator builds without a team.
 
 ## Platform differences
 

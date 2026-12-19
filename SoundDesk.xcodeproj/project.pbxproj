@@ -222,15 +222,10 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.sounddesk;
-				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
 			name = Debug;
 		};
@@ -238,15 +233,10 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 000000000000000000000006 /* apps/macos/SoundDesk.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_IDENTITY = "Apple Development";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
-				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = "SoundDesk (Native Preview)";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "SoundDesk uses the selected audio input when recording armed audio tracks.";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.sounddesk;
-				PROVISIONING_PROFILE_SPECIFIER = "";
 			};
 			name = Release;
 		};
@@ -254,12 +244,9 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = SoundDesk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.sounddesk;
-				PROVISIONING_PROFILE_SPECIFIER = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
@@ -272,12 +259,9 @@
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 000000000000000000000007 /* apps/ipad/SoundDesk.xcconfig */;
 			buildSettings = {
-				CODE_SIGN_STYLE = Manual;
-				DEVELOPMENT_TEAM = "";
 				INFOPLIST_KEY_CFBundleDisplayName = SoundDesk;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.music";
 				PRODUCT_BUNDLE_IDENTIFIER = com.sounddesk.sounddesk;
-				PROVISIONING_PROFILE_SPECIFIER = "";
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
 				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;

@@ -22,6 +22,16 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Local Xcode signing
+
+Xcode resolved the local development team and Apple Development identity for
+macOS and physical iPad targets in Debug and Release. A project copy without
+the local config resolved ad hoc signing on macOS and a blank team on both
+platforms. The iPad simulator resolved a blank team in both copies. Git
+confirmed that the project file is tracked and the local config is ignored.
+The egui screenshot workflow, native macOS project smoke and screenshot
+checks, and iPad simulator save and export workflow passed.
+
 ## Clip Options groups
 
 The `timeline-clip-options.png` workflow captures show General, Fade in, and
