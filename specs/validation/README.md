@@ -31,6 +31,11 @@ The `toolbar-save.png` capture shows the toolbar after saving a master gain
 edit. The simulator runs the same action as the toolbar button and reads the
 saved value from the open project's manifest.
 
+Compare the project toolbar in the before and after `project-settings.png`
+captures. The icons keep their contrast against the dimmed workspace while
+the settings sheet blocks the buttons. The project buttons use the same
+label appearance during a press.
+
 ## iPad catalog drops
 
 Compare the iPad `catalog-effects-drag.png` and `catalog-chords-drag.png`

@@ -6511,33 +6511,49 @@ struct SoundDeskWorkspace: View {
     @ViewBuilder private var projectButtons: some View {
         if let actions = projectActions {
             glassControls {
-                Button(action: actions.new) { transportIcon("doc.badge.plus", position: .leading) }
-                    .accessibilityLabel("New project").help("New project").disabled(!actions.canReplace)
-                Button(action: actions.open) { transportIcon("folder") }
-                    .accessibilityLabel("Open project").help("Open project").disabled(!actions.canReplace)
-                Button { actions.setAppSettingsVisible(true) } label: { transportIcon("gearshape") }
-                    .accessibilityLabel("App settings").help("App settings").disabled(!actions.canConfigure)
-                Divider().frame(height: 18)
-                    .padding(.horizontal, 1)
-                Button(action: actions.save) { transportIcon("tray.and.arrow.down") }
-                    .accessibilityLabel("Save project").help("Save project").disabled(!actions.canSave)
-                Button(action: actions.settings) {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: "doc")
-                            .font(.system(size: 15, weight: .medium))
-                            .frame(width: 18, height: 18, alignment: .topLeading)
-                        Circle().fill(.black).frame(width: 11, height: 11).blendMode(.destinationOut)
-                        Image(systemName: "gearshape.fill")
-                            .font(.system(size: 8, weight: .semibold))
-                            .frame(width: 11, height: 11)
+                Group {
+                    Button(action: actions.new) { transportIcon("doc.badge.plus", position: .leading) }
+                        .accessibilityLabel("New project").help("New project").disabled(!actions.canReplace)
+                    Button(action: actions.open) { transportIcon("folder") }
+                        .accessibilityLabel("Open project").help("Open project").disabled(!actions.canReplace)
+                    Button { actions.setAppSettingsVisible(true) } label: {
+                        transportIcon("gearshape").opacity(actions.isRecording ? 0.35 : 1)
                     }
-                    .compositingGroup()
-                    .modifier(GlassControlFace(active: false, position: .middle))
-                }
+                    .accessibilityLabel("App settings").help("App settings").disabled(!actions.canConfigure)
+                    Divider().frame(height: 18)
+                        .padding(.horizontal, 1)
+                    Button(action: actions.save) { transportIcon("tray.and.arrow.down") }
+                        .accessibilityLabel("Save project").help("Save project").disabled(!actions.canSave)
+                    Button(action: actions.settings) {
+                        ZStack(alignment: .bottomTrailing) {
+                            Image(systemName: "doc")
+                                .font(.system(size: 15, weight: .medium))
+                                .frame(width: 18, height: 18, alignment: .topLeading)
+                            Circle().fill(.black).frame(width: 11, height: 11).blendMode(.destinationOut)
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 8, weight: .semibold))
+                                .frame(width: 11, height: 11)
+                        }
+                        .compositingGroup()
+                        .modifier(GlassControlFace(active: false, position: .middle))
+                        .opacity(actions.isRecording ? 0.35 : 1)
+                    }
                     .accessibilityLabel("Project settings").help("Project settings").disabled(!actions.canConfigure)
-                Button(action: actions.export) { transportIcon("tray.and.arrow.up", position: .trailing) }
+                    Button(action: actions.export) {
+                        transportIcon("tray.and.arrow.up", position: .trailing)
+                            .opacity(actions.hasExportSelection && !actions.isRecording ? 1 : 0.35)
+                    }
                     .accessibilityLabel("Export project").help("Export project").disabled(!actions.canExport)
+                }
+                .buttonStyle(ProjectToolbarButtonStyle())
             }
+        }
+    }
+
+    private struct ProjectToolbarButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            // The button still gates actions while its label keeps a steady appearance.
+            configuration.label.environment(\.isEnabled, true)
         }
     }
 #endif

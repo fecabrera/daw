@@ -411,8 +411,11 @@ struct ProjectToolbarActions {
     let selectAppSettingsPage: (AppSettingsPage) -> Void
     let canReplace: Bool
     let canSave: Bool
-    let canConfigure: Bool
-    let canExport: Bool
+    let isRecording: Bool
+    let hasExportSelection: Bool
+
+    var canConfigure: Bool { canReplace && !isRecording }
+    var canExport: Bool { canConfigure && hasExportSelection }
 }
 
 extension EnvironmentValues {

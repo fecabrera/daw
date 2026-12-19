@@ -312,8 +312,8 @@ struct SoundDeskApp: App {
                             dismissSettings: cancelFileDialog,
                             setAppSettingsVisible: { showingSettings = $0 },
                             selectAppSettingsPage: { appSettingsPage = $0 },
-                            canReplace: !otherFileActivity, canSave: canSaveProject, canConfigure: !fileBusy,
-                            canExport: !fileBusy && exportSelection != nil))
+                            canReplace: !otherFileActivity, canSave: canSaveProject, isRecording: capturing,
+                            hasExportSelection: exportSelection != nil))
 #endif
                         .id(loadID)
                         .modifier(SoundDeskPageFrame(settings: pageFrameSelection.wrappedValue, accent: accent.color))
