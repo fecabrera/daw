@@ -24,6 +24,17 @@ Keep icons, disclosure arrows, labels and controls outside the strip. Preserve
 the right meter inset, selection fills, row heights and project data. Edge-drop depth uses
 the same shared eight-point step as the painted hierarchy.
 
+In the native Timeline, use the Mixer's group-drop resolver. The gap sits
+before the group when dropping outside above it. As the dragged row's
+midpoint crosses the group header's midpoint, open a gap between the group
+header and its first child. Extend the destination gutter through that gap
+and highlight the group header. Collapse the source ancestor gutter vertically
+when a different drop slot is proposed. While a child floats over its current
+slot, keep the ancestor gutter fixed and continuous through that slot.
+The moving header carries its track color and any gutters
+within its subtree. Use the Mixer's snap animation and respect Reduce Motion.
+Use the same midpoint and group boundary for preview and release.
+
 ## Model and transactions
 
 `core::TrackKind::Group` identifies buses. `Track::group_id` stores the optional stable parent ID; `group_collapsed` stores saved disclosure state for Group and Beat tracks. New beat tracks start collapsed; beat subtracks remain instruments, not project-track children. Missing fields default to no parent and expanded. The existing experimental manifest stores both fields; legacy projects remain flat.

@@ -53,6 +53,7 @@ of both apps.
 | egui views and catalogs | Each catalog in Timeline, Instrument, and Mixer with the same audio, MIDI, beat, instrument, and effect fixture. |
 | egui settings and editors | Each Settings page, all built-in themes, project settings, the MIDI editor, and the Beat Editor. The workflow changes views and theme on the same project. |
 | Timeline track height | Compare `timeline-track-height-42.png` and `timeline-track-height-22.png` in egui, native macOS, and the optional iPad simulator run. The 22-point capture shows the compact track controls and clip titles. |
+| Native Timeline group gutters | Compare the `before`, `hold`, `outside`, `enter`, and `leave` captures named `timeline-group-gutter-*.png` on macOS and in the iPad simulator. The `hold` case floats a child over its current 22-point row and keeps the group gutter in place. Both apps verify that preview leaves project membership intact. |
 | MIDI Velocity lane | Captures five velocity values, including notes that start together, in egui, Native Preview, and the optional iPad simulator run. All three use `timeline-midi-editor.png`. |
 | Mixer resize | Default and resized output sections in egui, Native Preview, and the optional iPad simulator run. |
 | Mixer Effects Stack | Installed effect rows and their placement between routing and Sends in egui, Native Preview, and the optional iPad simulator run. |

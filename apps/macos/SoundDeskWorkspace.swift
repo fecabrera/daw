@@ -7,6 +7,12 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+enum TimelineGroupGutterStage: Equatable {
+    case prepare, hold, outside, enter, leave, finish
+}
+#endif
+
 @MainActor @Observable
 private final class SoundDeskPlaybackReadings {
     var frame: UInt64 = 0
@@ -126,6 +132,16 @@ struct SoundDeskWorkspace: View {
         let drop: TrackDrop
         let tracks: [SoundDeskProject.Track]
         let snap: TrackSnap
+    }
+
+    private struct TrackDragOrigin {
+        let y: CGFloat
+        let ancestorCount: Int
+    }
+
+    private struct TrackGutterTarget: Equatable, Hashable {
+        let parent: UUID
+        let row: Int
     }
 
     private struct PendingTrackMove {
@@ -394,7 +410,7 @@ struct SoundDeskWorkspace: View {
     @GestureState private var draggingTrack = false
     @State private var cancelledTrackDrag = false
     @State private var trackDragSelection: Set<UUID>?
-    @State private var trackDragOrigins: [SoundDeskProject.Row.ID: CGFloat] = [:]
+    @State private var trackDragOrigins: [SoundDeskProject.Row.ID: TrackDragOrigin] = [:]
     @State private var trackDragAnchor: (pointer: CGFloat, center: CGFloat) = (0, 0)
     @State private var trackDragPointer: CGPoint?
     @State private var trackMovePreview: TrackMovePreview?
@@ -536,6 +552,7 @@ struct SoundDeskWorkspace: View {
             let dropParent = trackMovePreview?.drop.parent ?? pendingTrackMove?.parent
             let shownCollapsed = dropParent.map { collapsedTracks.subtracting([$0]) } ?? collapsedTracks
             let rows = timelineRows(in: shownTracks, collapsed: shownCollapsed)
+            let destinationGutter = timelineGutterTarget(in: rows)
             let returns = timelineReturnRows(in: shownTracks)
             let bank = returnBankLayout(height: geometry.size.height, count: returns.count)
             let existing = Set(previewTracks.map(\.id))
@@ -590,10 +607,12 @@ struct SoundDeskWorkspace: View {
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
                         ZStack(alignment: .topLeading) {
+                            timelineDragGutters(in: rows, target: destinationGutter)
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
                                 let nextDepth = index + 1 < rows.count ? rows[index + 1].depth : 0
-                                trackHeader(track, separatorDepth: nextDepth,
-                                            isCollapsed: shownCollapsed.contains(track.id.track))
+                                timelineTrackHeader(track, separatorDepth: nextDepth,
+                                                    isCollapsed: shownCollapsed.contains(track.id.track),
+                                                    destination: destinationGutter)
                                     .modifier(trackRowPosition(track, index: index))
                             }
                             ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, track in
@@ -686,16 +705,7 @@ struct SoundDeskWorkspace: View {
                 .frame(width: geometry.size.width, alignment: .leading)
                 .background(laneBackground)
                 .overlay(alignment: .topLeading) {
-                    if let guide = trackDropGuide(in: rows) {
-                        Color.clear.overlay(alignment: .topLeading) {
-                            Rectangle().fill(accent.opacity(guide.height > 2 ? 0.22 : 1))
-                                .frame(width: guide.width, height: guide.height)
-                                .offset(x: guide.minX, y: guide.minY - verticalOffset)
-                        }
-                        .clipped()
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                    } else if let row = installedEffectTarget?.row, installedEffectTarget?.owner == nil,
+                    if let row = installedEffectTarget?.row, installedEffectTarget?.owner == nil,
                               installedEffectTarget?.insertion == nil, let index = rows.firstIndex(where: { $0.id == row }) {
                         Color.clear.overlay(alignment: .topLeading) {
                             Rectangle().strokeBorder(accent, lineWidth: 1)
@@ -1629,6 +1639,15 @@ struct SoundDeskWorkspace: View {
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             if let size = scenario.timelineTrackSize { trackSize = size }
             catalogBinding(scenario.catalog).wrappedValue = true
+            if let gutterStage = scenario.groupGutter {
+                do {
+                    try workflowGroupGutter(gutterStage)
+                } catch {
+                    FileHandle.standardError.write(Data("Timeline group gutter: \(error)\n".utf8))
+                    exit(EXIT_FAILURE)
+                }
+                return
+            }
             if let editing = scenario.editing {
                 performWorkflowEdit(editing)
                 return
@@ -1752,7 +1771,7 @@ struct SoundDeskWorkspace: View {
                 }, previewEditorPlayhead: { frame in
                     editorPlayheadDrag = .init()
                     if let frame { editorPlayheadDrag.update(frame) }
-                }, checkMixerDivider: {
+                }, groupGutter: workflowGroupGutter, checkMixerDivider: {
                     mixerDropArea.dividerAcceptsSourceAndMasterTouches()
                 }, showEffect: { effect, track in
                     let row = SoundDeskProject.Row.ID(track: track, subtrack: nil)
@@ -3885,21 +3904,7 @@ struct SoundDeskWorkspace: View {
             .onChanged { drag in
                 guard !recordingBusy, audioReady, !cancelledTrackDrag, !historyPending, pendingTrackMove == nil,
                       pendingTimingEdit == nil, pendingClipEdit == nil, clipDrag == nil else { return }
-                if trackDragSelection == nil {
-                    if !selectedTracks.contains(track.id) { selectedTracks = [track.id] }
-                    let eligible = Set(previewTracks.filter { $0.kind != "return" }.map(\.id))
-                    let selection = Set(selectedTracks.filter { $0.subtrack == nil }.map(\.track)).intersection(eligible)
-                    trackDragSelection = selection
-                    let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
-                    var movingDepth: Int?
-                    for (index, row) in rows.enumerated() {
-                        if let depth = movingDepth, row.depth <= depth { movingDepth = nil }
-                        if movingDepth == nil, selection.contains(row.id.track) { movingDepth = row.depth }
-                        if movingDepth != nil { trackDragOrigins[row.id] = CGFloat(index) * rowHeight }
-                    }
-                    let start = drag.startLocation.y - laneTop + verticalOffset
-                    trackDragAnchor = (start, (trackDragOrigins[track.id] ?? start) + rowHeight / 2)
-                }
+                if trackDragSelection == nil { beginTrackDrag(track, at: drag.startLocation) }
                 trackDragPointer = drag.location
                 updateTrackMovePreview(at: drag.location)
             }
@@ -3910,6 +3915,24 @@ struct SoundDeskWorkspace: View {
                 trackSnapFeedback.update(move.snap)
                 commitTrackMove(selection, drop: move.drop, preview: move.tracks)
             }
+    }
+
+    private func beginTrackDrag(_ track: SoundDeskProject.Row, at point: CGPoint) {
+        if !selectedTracks.contains(track.id) { selectedTracks = [track.id] }
+        let eligible = Set(previewTracks.filter { $0.kind != "return" }.map(\.id))
+        let selection = Set(selectedTracks.filter { $0.subtrack == nil }.map(\.track)).intersection(eligible)
+        trackDragSelection = selection
+        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        var movingDepth: Int?
+        for (index, row) in rows.enumerated() {
+            if let depth = movingDepth, row.depth <= depth { movingDepth = nil }
+            if movingDepth == nil, selection.contains(row.id.track) { movingDepth = row.depth }
+            if let movingDepth {
+                trackDragOrigins[row.id] = .init(y: CGFloat(index) * rowHeight, ancestorCount: movingDepth)
+            }
+        }
+        let start = point.y - laneTop + verticalOffset
+        trackDragAnchor = (start, (trackDragOrigins[track.id]?.y ?? start) + rowHeight / 2)
     }
 
     private func commitTrackMove(_ selection: Set<UUID>, drop: TrackDrop, preview: [SoundDeskProject.Track]) {
@@ -3966,13 +3989,167 @@ struct SoundDeskWorkspace: View {
 
     private func trackRowPosition(_ row: SoundDeskProject.Row, index: Int) -> TrackRowPosition {
         if let pointer = trackDragPointer, let origin = trackDragOrigins[row.id] {
-            return TrackRowPosition(y: origin + trackDragDelta(at: pointer),
+            return TrackRowPosition(y: origin.y + trackDragDelta(at: pointer),
                                     dragging: true, animation: nil)
         }
         let reordering = trackDragPointer != nil || pendingTrackMove?.tracks != nil
         return TrackRowPosition(y: CGFloat(index) * rowHeight, dragging: false,
                                 animation: reordering && !reduceMotion ? .easeOut(duration: 0.16) : nil)
     }
+
+    private struct TimelineGutterPreview {
+        let id: TrackGutterTarget
+        let colors: [SoundDeskProject.RGB]
+        let height: CGFloat
+    }
+
+    private func timelineGutterTarget(in rows: [SoundDeskProject.Row]) -> TimelineGutterPreview? {
+        guard let parent = trackMovePreview?.drop.parent, trackDragPointer != nil,
+              let first = rows.firstIndex(where: { trackDragOrigins[$0.id] != nil }),
+              let group = rows.first(where: { $0.id == .init(track: parent) }),
+              let color = group.color else { return nil }
+        let colors = Array((group.ancestorColors + [color]).prefix(3))
+        let moving = rows[first...].prefix { trackDragOrigins[$0.id] != nil }
+        return .init(id: .init(parent: parent, row: first), colors: colors, height: CGFloat(moving.count) * rowHeight)
+    }
+
+    private func timelineGutters(_ colors: [SoundDeskProject.RGB]) -> some View {
+        HStack(spacing: 0) {
+            ForEach(Array(colors.enumerated()), id: \.offset) { _, ancestor in
+                Rectangle().fill(color(ancestor)).frame(width: 7)
+                Rectangle().fill(trackBorder).frame(width: 1)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private func timelineDetachedGutterDepth(for row: SoundDeskProject.Row,
+                                             destination: TimelineGutterPreview?) -> Int {
+        guard let origin = trackDragOrigins[row.id] else { return 0 }
+        if trackMovePreview == nil { return min(origin.ancestorCount, 3) }
+        return destination?.colors.count ?? 0
+    }
+
+    private func timelineTrackHeader(_ row: SoundDeskProject.Row, separatorDepth: Int,
+                                     isCollapsed: Bool, destination: TimelineGutterPreview?) -> some View {
+        let origin = trackDragOrigins[row.id]
+        let detachedDepth = timelineDetachedGutterDepth(for: row, destination: destination)
+        return trackHeader(row, separatorDepth: separatorDepth, isCollapsed: isCollapsed,
+                           detachedGutterDepth: detachedDepth, floating: origin != nil)
+            .overlay(alignment: .trailing) {
+                if let drop = trackMovePreview?.drop, drop.entersGroup, let parent = drop.parent,
+                   row.id == .init(track: parent) {
+                    Rectangle().fill(accent.opacity(0.3))
+                        .padding(.leading, CGFloat(min(row.depth, 3)) * 8)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
+            .animation(reduceMotion || origin == nil ? nil : .stripSnap, value: detachedDepth)
+            .animation(reduceMotion || origin == nil ? nil : .stripSnap, value: row.depth)
+    }
+
+    private func timelineDragGutters(in rows: [SoundDeskProject.Row], target: TimelineGutterPreview?) -> some View {
+        let original = trackDragPointer == nil ? rows : timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        return ZStack(alignment: .topLeading) {
+            ForEach(Array(original.enumerated()), id: \.element.id) { index, row in
+                if !row.ancestorColors.isEmpty {
+                    let origin = trackDragOrigins[row.id]
+                    let depth = min(origin?.ancestorCount ?? row.ancestorColors.count, 3)
+                    let closes = origin != nil && trackMovePreview != nil
+                    timelineGutters(Array(row.ancestorColors.prefix(depth)))
+                        .frame(height: rowHeight)
+                        .scaleEffect(x: 1, y: closes ? 0 : 1, anchor: .top)
+                        .animation(reduceMotion ? nil : .stripSnap, value: closes)
+                        .offset(y: CGFloat(index) * rowHeight)
+                        .opacity(origin == nil ? 0 : 1)
+                }
+            }
+            if let target {
+                let y = CGFloat(target.id.row) * rowHeight
+                timelineGutters(target.colors)
+                    .frame(height: target.height)
+                    .alignmentGuide(.top) { _ in -y }
+                    .id(target.id)
+                    .transition(HierarchyGutterTransition(axis: .vertical))
+            }
+        }
+        .animation(reduceMotion ? nil : .stripSnap, value: target?.id)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+    private func workflowGroupGutter(_ stage: TimelineGroupGutterStage) throws {
+        clearTrackDrag()
+        let audio = previewTracks.filter { $0.kind == "audio" }
+        guard audio.count >= 3 else { throw CocoaError(.fileReadCorruptFile) }
+        if stage == .prepare {
+            switchWorkspace(.timeline)
+            verticalScrollPosition.scrollTo(y: 0)
+            scrollPosition.scrollTo(x: 0)
+            groupTracks([.init(track: audio[0].id), .init(track: audio[1].id)])
+            return
+        }
+        guard let group = audio[0].groupId else { throw CocoaError(.fileReadCorruptFile) }
+        if stage == .finish {
+            ungroupTracks([.init(track: group)])
+            return
+        }
+        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        let overGroup = stage == .enter || stage == .outside
+        let intoGroup = stage == .enter
+        let source = overGroup ? audio[2].id : audio[0].id
+        let target = overGroup ? group : stage == .hold ? source : audio[2].id
+        guard let sourceRow = rows.firstIndex(where: { $0.id == .init(track: source) }),
+              let targetRow = rows.firstIndex(where: { $0.id == .init(track: target) }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        func center(_ index: Int) -> CGFloat {
+            laneTop + (CGFloat(index) + 0.5) * rowHeight - verticalOffset
+        }
+        selectedTracks = [rows[sourceRow].id]
+        let grabOffset = rowHeight * 0.38
+        beginTrackDrag(rows[sourceRow], at: CGPoint(x: 90, y: center(sourceRow) + grabOffset))
+        let groupOffset = overGroup ? rowHeight * (intoGroup ? 0.1 : -0.1) : stage == .hold ? rowHeight * 0.25 : 0
+        let point = CGPoint(x: stage == .leave ? 4 : 90, y: center(targetRow) + grabOffset + groupOffset)
+        if stage == .leave {
+            let above = CGPoint(x: point.x, y: point.y - rowHeight * 0.1)
+            let below = CGPoint(x: point.x, y: point.y + rowHeight * 0.1)
+            guard let before = previewTrackMove(at: above), let after = previewTrackMove(at: below),
+                  let neighbor = previewTracks.firstIndex(where: { $0.id == audio[2].id }),
+                  before.drop.boundary == neighbor, after.drop.boundary == neighbor + 1 else {
+                throw AudioPreferences.Error(message: "Timeline insertion did not follow the dragged row midpoint.")
+            }
+        }
+        trackDragPointer = point
+        updateTrackMovePreview(at: point)
+        if stage == .hold {
+            guard trackMovePreview == nil, timelineDetachedGutterDepth(for: rows[sourceRow], destination: nil) == 1 else {
+                throw AudioPreferences.Error(message: "The held track did not leave its ancestor gutter at the source slot.")
+            }
+            return
+        }
+        guard let preview = trackMovePreview, preview.drop.parent == (intoGroup ? group : nil),
+              let moved = preview.tracks.first(where: { $0.id == source }),
+              moved.groupId == preview.drop.parent else {
+            throw AudioPreferences.Error(message: "Timeline group drag did not preview the expected parent.")
+        }
+        if intoGroup {
+            guard let groupIndex = preview.tracks.firstIndex(where: { $0.id == group }),
+                  preview.tracks.indices.contains(groupIndex + 1),
+                  preview.tracks[groupIndex + 1].id == source else {
+                throw AudioPreferences.Error(message: "Timeline did not place the gap before the first child.")
+            }
+        } else if stage == .outside {
+            guard previewTracks.indices.contains(preview.drop.boundary),
+                  previewTracks[preview.drop.boundary].id == group else {
+                throw AudioPreferences.Error(message: "Timeline did not place the gap before the group.")
+            }
+        }
+    }
+#endif
 
     private func trackDragDelta(at pointer: CGPoint) -> CGFloat {
         pointer.y - laneTop + verticalOffset - trackDragAnchor.pointer
@@ -4000,8 +4177,12 @@ struct SoundDeskWorkspace: View {
         let centerIndex = Int(max(0, center) / rowHeight)
         let centerFraction = center / rowHeight - CGFloat(centerIndex)
         let indices = Dictionary(uniqueKeysWithValues: previewTracks.enumerated().map { ($1.id, $0) })
-        let leadingEdge = center + (delta < 0 ? -rowHeight / 2 : rowHeight / 2)
-        let y = max(0, leadingEdge)
+        if workspace == .timeline {
+            return timelineTrackMove(rows: rows, indices: indices, selection: selection,
+                                     center: center, pointerX: pointer.x, forward: delta >= 0)
+        }
+        let anchor = center + (delta < 0 ? -rowHeight / 2 : rowHeight / 2)
+        let y = max(0, anchor)
         let rowIndex = Int(y / rowHeight)
         let drop: TrackDrop
         if rows.indices.contains(centerIndex), (0.25...0.75).contains(centerFraction),
@@ -4030,6 +4211,32 @@ struct SoundDeskWorkspace: View {
             selection, to: drop.boundary, parent: drop.parent, in: previewTracks
         ), let index = tracks.firstIndex(where: { selection.contains($0.id) }) else { return nil }
         return TrackMovePreview(drop: drop, tracks: tracks, snap: TrackSnap(index: index, parent: drop.parent))
+    }
+
+    private func timelineTrackMove(rows: [SoundDeskProject.Row], indices: [UUID: Int], selection: Set<UUID>,
+                                   center: CGFloat, pointerX: CGFloat, forward: Bool) -> TrackMovePreview? {
+        let pressed = Int(max(0, trackDragAnchor.center) / rowHeight)
+        guard rows.indices.contains(pressed),
+              let order = MixerTrackOrder(at: pressed, in: rows,
+                                          selected: Set(selection.map { .init(track: $0) })) else { return nil }
+        let target = order.remainingRows.firstIndex {
+            let midpoint = (CGFloat($0) + 0.5) * rowHeight
+            return center < midpoint || (center == midpoint && !forward)
+        } ?? order.remainingRows.count
+        let cross = max(0, pointerX - 16)
+        let result = order.resolveProjectDrop(in: rows, tracks: previewTracks, trackIndices: indices,
+                                              target: target, position: center, rowExtent: rowHeight,
+                                              desiredDepth: Int(cross / 8), forward: forward,
+                                              groupCenter: 0.5...0.75, insertsAtGroupStart: true) { depth, _ in
+            let leading = 16 + CGFloat(min(depth, 3)) * 8
+            return (leading..<headerWidth).contains(pointerX)
+        }
+        guard let move = result.drop else { return nil }
+        let boundary = move.before.flatMap { indices[$0] } ?? previewTracks.count
+        let drop = TrackDrop(boundary: boundary, parent: move.parent, entersGroup: move.entersGroup)
+        guard let tracks = SoundDeskProject.Track.moving(selection, to: boundary, parent: move.parent, in: previewTracks),
+              let index = tracks.firstIndex(where: { selection.contains($0.id) }) else { return nil }
+        return .init(drop: drop, tracks: tracks, snap: .init(index: index, parent: move.parent))
     }
 
     private func updateTrackMovePreview(at pointer: CGPoint) {
@@ -4191,8 +4398,11 @@ struct SoundDeskWorkspace: View {
     }
 
     private func trackHeader(_ track: SoundDeskProject.Row, separatorDepth: Int, isCollapsed: Bool,
-                             inReturnBank: Bool = false) -> some View {
-        HStack(spacing: meterSpacing) {
+                             inReturnBank: Bool = false, detachedGutterDepth: Int = 0,
+                             floating: Bool = false) -> some View {
+        let ancestors = Array(track.ancestorColors.dropFirst(detachedGutterDepth).prefix(3 - detachedGutterDepth))
+        let inset = CGFloat(detachedGutterDepth) * 8
+        return HStack(spacing: meterSpacing) {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 6) {
                     if track.canExpand {
@@ -4237,9 +4447,9 @@ struct SoundDeskWorkspace: View {
                             levels: playbackReadings.tracks[meterID] ?? .init(), meterID: meterID)
             }
         }
-        .padding(.leading, 22 + CGFloat(min(track.depth, 3)) * 8)
+        .padding(.leading, 22 + CGFloat(ancestors.count) * 8)
         .padding(.trailing, meterInset)
-        .frame(width: headerWidth, height: rowHeight, alignment: .leading)
+        .frame(width: headerWidth - inset, height: rowHeight, alignment: .leading)
         .dropDestination(for: URL.self, isEnabled: track.id.subtrack != nil && canEditTimeline) { urls, _ in
             if let subtrack = track.id.subtrack, urls.count == 1, let url = urls.first, FinderDrop.supports(url) {
                 loadBeatSample(subtrack, url, nil)
@@ -4259,10 +4469,7 @@ struct SoundDeskWorkspace: View {
         .background(trackDragOrigins[track.id] == nil ? Color.clear : trackBackground)
         .overlay(alignment: .leading) {
             HStack(spacing: 0) {
-                ForEach(Array(track.ancestorColors.prefix(3).enumerated()), id: \.offset) { _, ancestor in
-                    Rectangle().fill(color(ancestor)).frame(width: 7)
-                    Rectangle().fill(trackBorder).frame(width: 1)
-                }
+                timelineGutters(ancestors)
                 TrackColorStrip(color: color(track.color))
             }
             .allowsHitTesting(false)
@@ -4271,13 +4478,15 @@ struct SoundDeskWorkspace: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(trackBorder)
                 .frame(height: 1)
-                .padding(.leading, CGFloat(min(separatorDepth, 3)) * 8)
+                .padding(.leading, max(0, CGFloat(min(separatorDepth, 3)) * 8 - inset))
                 .allowsHitTesting(false)
         }
         .contentShape(Rectangle())
         .contextMenu {
             if trackRename?.matches(track.id, in: .trackHeader) != true { trackContextMenu(track) }
         }
+        .shadow(color: .black.opacity(floating ? 0.24 : 0), radius: 5)
+        .padding(.leading, inset)
     }
 
     @ViewBuilder

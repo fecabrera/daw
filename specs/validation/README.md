@@ -22,6 +22,25 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native Timeline group gutter preview
+
+The workflow starts with two audio tracks in a group and one outside it.
+It previews the outside track above the group, then moves its midpoint past
+the group header's midpoint and checks that the gap opens before the first
+child. It also previews dragging a child out. Each app checks the proposed
+parent and confirms that the held previews leave project membership intact.
+The boundary previews start below the center of the source header. The
+outward preview checks the insertion boundary on each side of the target
+midpoint. The hold preview checks that a child can float over its original
+slot without pulling away its ancestor gutter.
+
+Compare the `before`, `hold`, `outside`, `enter`, and `leave` states of
+`timeline-group-gutter-*.png` at 22 points in the macOS and iPad simulator
+captures.
+The hold captures show a continuous group gutter beneath the floating child.
+The macOS and iPad simulator workflows passed, including all 16 desktop
+editing checks.
+
 ## Minimum Timeline track height
 
 Compare `timeline-track-height-42.png` and `timeline-track-height-22.png` in

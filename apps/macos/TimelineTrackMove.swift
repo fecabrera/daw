@@ -112,6 +112,88 @@ struct MixerTrackDrop: Equatable {
     let entersGroup: Bool
 }
 
+extension MixerTrackOrder {
+    func resolveProjectDrop(in rows: [SoundDeskProject.Row], tracks: [SoundDeskProject.Track],
+                            trackIndices: [UUID: Int], target: Int, position: CGFloat, rowExtent: CGFloat,
+                            desiredDepth: Int, forward: Bool, groupCenter: ClosedRange<CGFloat>,
+                            insertsAtGroupStart: Bool, acceptsGroup: (Int, Bool) -> Bool)
+        -> (slot: Int?, drop: MixerTrackDrop?) {
+        let order = self
+        func changesParent(to parent: UUID?) -> Bool {
+            order.selection.contains { row in trackIndices[row.track].map { tracks[$0].groupId != parent } == true }
+        }
+        // The empty area after the bank accepts a top-level drop at header height or below.
+        if position >= CGFloat(rows.count) * rowExtent {
+            let placement = order.remainingRows.count
+            let changed = order.changesOrder(at: placement) || changesParent(to: nil)
+            return (placement, changed ? .init(parent: nil, before: nil, entersGroup: false) : nil)
+        }
+        let hovered = Int(max(0, position) / rowExtent)
+        let fraction = position / rowExtent - CGFloat(hovered)
+        var after = target > order.source || (target == order.source && forward)
+        var anchorRow = target == order.source ? order.pressedRow : order.remainingRows[after ? target - 1 : target]
+        var entersGroup = false
+        var insertsFirstChild = false
+        if rows.indices.contains(hovered), rows[hovered].id.subtrack == nil,
+           let index = trackIndices[rows[hovered].id.track], tracks[index].kind == "group",
+           groupCenter.contains(fraction) {
+            if acceptsGroup(rows[hovered].depth, false) {
+                guard !order.containsMovingRow(hovered) else {
+                    return (nil, nil)
+                }
+                anchorRow = hovered
+                after = true
+                entersGroup = true
+                insertsFirstChild = insertsAtGroupStart
+            }
+        }
+
+        if !entersGroup, target != order.source, target > 0 {
+            let preceding = order.remainingRows[target - 1]
+            let group = rows[preceding]
+            if group.id.subtrack == nil, let index = trackIndices[group.id.track], tracks[index].kind == "group",
+               rows.indices.contains(preceding + 1), rows[preceding + 1].depth > group.depth {
+                if acceptsGroup(group.depth, true) {
+                    anchorRow = preceding
+                    entersGroup = true
+                    insertsFirstChild = true
+                }
+            }
+        }
+
+        if !entersGroup {
+            if rows[anchorRow].id.subtrack != nil,
+               let beat = rows[..<anchorRow].lastIndex(where: { $0.id.track == rows[anchorRow].id.track && $0.id.subtrack == nil }) {
+                // Beat children move as part of their parent when placing a project track.
+                anchorRow = beat
+            }
+            while min(rows[anchorRow].depth, 3) > desiredDepth,
+                  let parent = rows[..<anchorRow].lastIndex(where: { $0.depth < rows[anchorRow].depth }) {
+                anchorRow = parent
+            }
+        }
+        guard !order.containsMovingRow(anchorRow), let anchor = trackIndices[rows[anchorRow].id.track] else {
+            return (nil, nil)
+        }
+        let parent = entersGroup ? tracks[anchor].id : tracks[anchor].groupId
+        let boundary: Int
+        let visibleBoundary: Int
+        if insertsFirstChild {
+            boundary = anchor + 1
+            visibleBoundary = anchorRow + 1
+        } else {
+            boundary = after ? SoundDeskProject.Track.subtreeEnd(at: anchor, in: tracks) : anchor
+            visibleBoundary = after ? MixerTrackOrder.branchEnd(at: anchorRow, in: rows) : anchorRow
+        }
+        let placement = order.remainingRows.firstIndex { $0 >= visibleBoundary } ?? order.remainingRows.count
+        if order.changesOrder(at: placement) || changesParent(to: parent) {
+            let before = tracks.indices.contains(boundary) ? tracks[boundary].id : nil
+            return (placement, .init(parent: parent, before: before, entersGroup: entersGroup))
+        }
+        return (placement, nil)
+    }
+}
+
 extension SoundDeskProject.Track {
     static func subtreeEnd(at index: Int, in tracks: [Self]) -> Int {
         var branch = Set([tracks[index].id])

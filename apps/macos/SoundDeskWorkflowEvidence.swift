@@ -11,6 +11,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
     var timelineTrackSize: Double? = nil
+    var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
@@ -192,6 +193,7 @@ struct SoundDeskWorkflowEvidence: View {
                 print("SCREENSHOT \(name).png")
             }
             try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
+            try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
@@ -201,6 +203,46 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureTimelineGroupGutters(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        project = try await playback.loadDocument()
+        self.playback = playback
+        fixtureID = "timeline-group-gutters"
+        scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0)
+        try await Task.sleep(for: .milliseconds(500))
+
+        func stage(_ value: TimelineGroupGutterStage) {
+            scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0, groupGutter: value)
+        }
+        func waitForGrouping(_ grouped: Bool) async throws {
+            for _ in 0..<100 {
+                if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped {
+                    try await Task.sleep(for: .milliseconds(250))
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw AudioPreferences.Error(message: "Timeline gutter fixture did not finish grouping.")
+        }
+        stage(.prepare)
+        try await waitForGrouping(true)
+        let original = try await playback.loadDocument().tracks.map(\.groupId)
+        for (state, name) in [(TimelineGroupGutterStage.prepare, "before"), (.hold, "hold"), (.outside, "outside"),
+                              (.enter, "enter"), (.leave, "leave")] {
+            stage(state)
+            try await Task.sleep(for: .milliseconds(250))
+            guard try await playback.loadDocument().tracks.map(\.groupId) == original else {
+                throw AudioPreferences.Error(message: "Timeline group preview changed project membership.")
+            }
+            let file = "timeline-group-gutter-\(name).png"
+            try save(window, to: output.appending(path: file))
+            print("SCREENSHOT \(file)")
+        }
+        stage(.finish)
+        try await waitForGrouping(false)
     }
 
     @MainActor

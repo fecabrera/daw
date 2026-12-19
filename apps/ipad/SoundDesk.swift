@@ -139,6 +139,7 @@ extension View {
                       gain: (Double) -> Void, switchPage: (String) -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
                       previewEditorPlayhead: (UInt64?) -> Void,
+                      groupGutter: (TimelineGroupGutterStage) throws -> Void,
                       checkMixerDivider: () -> Bool,
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
@@ -152,6 +153,15 @@ extension View {
                 try await Task.sleep(for: .milliseconds(100))
             }
             throw CocoaError(.fileReadUnknown)
+        }
+        func waitForGrouping(_ grouped: Bool) async throws {
+            for _ in 0..<100 {
+                if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped {
+                    return
+                }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            throw AudioPreferences.Error(message: "Timeline gutter fixture did not finish grouping.")
         }
         do {
             try await capture("timeline")
@@ -224,6 +234,23 @@ extension View {
             try await capture("timeline-track-height-42")
             switchPage("timeline-track-height-22")
             try await capture("timeline-track-height-22")
+            try groupGutter(.prepare)
+            try await waitForGrouping(true)
+            try await capture("timeline-group-gutter-before")
+            let membership = try await playback.loadDocument().tracks.map(\.groupId)
+            try groupGutter(.hold)
+            try await capture("timeline-group-gutter-hold")
+            try groupGutter(.outside)
+            try await capture("timeline-group-gutter-outside")
+            try groupGutter(.enter)
+            try await capture("timeline-group-gutter-enter")
+            try groupGutter(.leave)
+            try await capture("timeline-group-gutter-leave")
+            guard try await playback.loadDocument().tracks.map(\.groupId) == membership else {
+                throw AudioPreferences.Error(message: "Timeline group preview changed project membership.")
+            }
+            try groupGutter(.finish)
+            try await waitForGrouping(false)
             switchPage("timeline")
             let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
             guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }

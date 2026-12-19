@@ -397,8 +397,10 @@ def main():
                 native.append("--playback")
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
             grouped_tracks = tuple(f"{view}-tracks-grouped.png" for view in ("timeline", "mixer", "instrument"))
+            timeline_gutters = tuple(f"timeline-group-gutter-{stage}.png"
+                                     for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
-                              required=editing_images + grouped_tracks, editing=True)
+                              required=editing_images + grouped_tracks + timeline_gutters, editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

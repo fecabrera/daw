@@ -360,7 +360,7 @@ struct MixerView<Strip: View>: View {
                             .frame(width: scope.layout.widths[order.source])
                             .alignmentGuide(.leading) { _ in -start }
                             .id(gutterTarget)
-                            .transition(MixerGutterTransition())
+                            .transition(HierarchyGutterTransition(axis: .horizontal))
                     }
                 }
                 .animation(reduceMotion || drag == nil ? nil : .stripSnap, value: gutterTarget)
@@ -450,86 +450,18 @@ struct MixerView<Strip: View>: View {
                                   rows: [SoundDeskProject.Row], trackIndices: [UUID: Int]) -> EffectStripDragPreview {
         guard let order = drag.scope?.mixerOrder, let target = drag.target,
               rows[order.pressedRow].id.subtrack == nil else { return drag }
+        let result = order.resolveProjectDrop(in: rows, tracks: tracks, trackIndices: trackIndices,
+                                              target: target, position: point.x, rowExtent: Self.stripWidth,
+                                              desiredDepth: Int(max(0, point.y) / MixerHeader.gutterHeight),
+                                              forward: drag.translation >= 0, groupCenter: 0.25...0.75,
+                                              insertsAtGroupStart: false) { depth, includeChild in
+            let top = MixerHeader.inset(for: depth)
+            let bottom = MixerHeader.inset(for: depth + (includeChild ? 1 : 0)) + MixerHeader.height
+            return (top..<bottom).contains(point.y)
+        }
         var preview = drag
-        func changesParent(to parent: UUID?) -> Bool {
-            order.selection.contains { row in trackIndices[row.track].map { tracks[$0].groupId != parent } == true }
-        }
-        // The empty area after the bank accepts a top-level drop at header height or below.
-        if point.x >= CGFloat(rows.count) * Self.stripWidth {
-            preview.target = order.remainingRows.count
-            if order.changesOrder(at: order.remainingRows.count) || changesParent(to: nil) {
-                preview.trackDrop = .init(parent: nil, before: nil, entersGroup: false)
-            }
-            return preview
-        }
-        let hovered = Int(max(0, point.x) / Self.stripWidth)
-        let fraction = point.x / Self.stripWidth - CGFloat(hovered)
-        let desiredDepth = Int(max(0, point.y) / MixerHeader.gutterHeight)
-        var after = target > order.source || (target == order.source && drag.translation >= 0)
-        var anchorRow = target == order.source ? order.pressedRow : order.remainingRows[after ? target - 1 : target]
-        var entersGroup = false
-        var insertsFirstChild = false
-        if rows.indices.contains(hovered), rows[hovered].id.subtrack == nil,
-           let index = trackIndices[rows[hovered].id.track], tracks[index].kind == "group",
-           (0.25...0.75).contains(fraction) {
-            let top = MixerHeader.inset(for: rows[hovered].depth)
-            if (top..<(top + MixerHeader.height)).contains(point.y) {
-                guard !order.containsMovingRow(hovered) else {
-                    preview.target = nil
-                    return preview
-                }
-                anchorRow = hovered
-                after = true
-                entersGroup = true
-            }
-        }
-
-        if !entersGroup, target != order.source, target > 0 {
-            let preceding = order.remainingRows[target - 1]
-            let group = rows[preceding]
-            if group.id.subtrack == nil, let index = trackIndices[group.id.track], tracks[index].kind == "group",
-               rows.indices.contains(preceding + 1), rows[preceding + 1].depth > group.depth {
-                let top = MixerHeader.inset(for: group.depth)
-                let childBottom = MixerHeader.inset(for: group.depth + 1) + MixerHeader.height
-                if (top..<childBottom).contains(point.y) {
-                    anchorRow = preceding
-                    entersGroup = true
-                    insertsFirstChild = true
-                }
-            }
-        }
-
-        if !entersGroup {
-            if rows[anchorRow].id.subtrack != nil,
-               let beat = rows[..<anchorRow].lastIndex(where: { $0.id.track == rows[anchorRow].id.track && $0.id.subtrack == nil }) {
-                // Beat children move as part of their parent when placing a project track.
-                anchorRow = beat
-            }
-            while min(rows[anchorRow].depth, MixerHeader.maximumDepth) > desiredDepth,
-                  let parent = rows[..<anchorRow].lastIndex(where: { $0.depth < rows[anchorRow].depth }) {
-                anchorRow = parent
-            }
-        }
-        guard !order.containsMovingRow(anchorRow), let anchor = trackIndices[rows[anchorRow].id.track] else {
-            preview.target = nil
-            return preview
-        }
-        let parent = entersGroup ? tracks[anchor].id : tracks[anchor].groupId
-        let boundary: Int
-        let visibleBoundary: Int
-        if insertsFirstChild {
-            boundary = anchor + 1
-            visibleBoundary = anchorRow + 1
-        } else {
-            boundary = after ? SoundDeskProject.Track.subtreeEnd(at: anchor, in: tracks) : anchor
-            visibleBoundary = after ? MixerTrackOrder.branchEnd(at: anchorRow, in: rows) : anchorRow
-        }
-        let placement = order.remainingRows.firstIndex { $0 >= visibleBoundary } ?? order.remainingRows.count
-        preview.target = placement
-        if order.changesOrder(at: placement) || changesParent(to: parent) {
-            let before = tracks.indices.contains(boundary) ? tracks[boundary].id : nil
-            preview.trackDrop = .init(parent: parent, before: before, entersGroup: entersGroup)
-        }
+        preview.target = result.slot
+        preview.trackDrop = result.drop
         return preview
     }
 
@@ -617,9 +549,14 @@ private struct MixerGutters: View {
     }
 }
 
-private struct MixerGutterTransition: Transition {
+struct HierarchyGutterTransition: Transition {
+    let axis: Axis
+
     func body(content: Content, phase: TransitionPhase) -> some View {
-        content.scaleEffect(x: phase.isIdentity ? 1 : 0, y: 1, anchor: .leading)
+        let scale: CGFloat = phase.isIdentity ? 1 : 0
+        content.scaleEffect(x: axis == .horizontal ? scale : 1,
+                            y: axis == .vertical ? scale : 1,
+                            anchor: axis == .horizontal ? .leading : .top)
     }
 }
 
