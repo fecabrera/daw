@@ -1213,6 +1213,56 @@ struct EditorSidebarHeader<Trailing: View>: View {
     }
 }
 
+struct EditorOptionsGroup<Content: View>: View {
+    let title: String
+    let background: Color
+    let border: Color
+    @ViewBuilder let content: Content
+
+    @Environment(\.soundDeskThemePalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).fontWeight(.semibold).foregroundStyle(.secondary)
+                .frame(height: 30, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            content
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette?.color("background") ?? background.mix(with: .black, by: colorScheme == .dark ? 0.12 : 0.05),
+                    in: shape)
+        .overlay { shape.strokeBorder(border.opacity(0.45)).allowsHitTesting(false) }
+    }
+}
+
+struct EditorOptionRow<Content: View>: View {
+    let title: String?
+    let border: Color
+    var labelWidth: CGFloat? = 68
+    var labelEnabled = true
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let title {
+                Text(title).lineLimit(1).minimumScaleFactor(0.8).frame(width: labelWidth, alignment: .leading)
+                    .foregroundStyle(labelEnabled ? .primary : .secondary)
+            }
+            content.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .frame(minHeight: 30)
+        .overlay(alignment: .top) {
+            Rectangle().fill(border.opacity(0.55)).frame(height: 1).allowsHitTesting(false)
+        }
+    }
+}
+
 struct EditorOptionMenu<Value: Hashable>: View {
     struct Choice: Identifiable {
         let id: Value

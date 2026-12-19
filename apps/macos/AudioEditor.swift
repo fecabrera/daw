@@ -758,8 +758,6 @@ private struct AudioClipOptions: View {
     var shiftHeld = false
     let edit: (Edit) -> Void
     let reportError: (String) -> Void
-    @Environment(\.soundDeskThemePalette) private var palette
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -791,7 +789,7 @@ private struct AudioClipOptions: View {
         let audio = audioSelection ?? [clip]
         let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first
         return VStack(alignment: .leading, spacing: 8) {
-            optionGroup("General") {
+            EditorOptionsGroup(title: "General", background: background, border: border) {
                 generalFields(clip, clips: clips, audio: audio)
                 if let reference, audio.count > 1 {
                     Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
@@ -993,7 +991,7 @@ private struct AudioClipOptions: View {
         let apply: (Edit.FadeChange) -> Void = { change in
             edit(.init(operation: .audioFades, clip: clip.id, left: left, clips: targets.map(\.id), fadeChange: change))
         }
-        return optionGroup(title) {
+        return EditorOptionsGroup(title: title, background: background, border: border) {
             row("Mode", labelWidth: nil) {
                 EditorOptionMenu(title: title + " mode", selection: crossfade,
                                  choices: [.init(id: false, name: "Fade"), .init(id: true, name: "Crossfade")],
@@ -1046,32 +1044,9 @@ private struct AudioClipOptions: View {
 
     private func row<Content: View>(_ label: String, labelWidth: CGFloat? = 68,
                                     @ViewBuilder _ content: () -> Content) -> some View {
-        HStack(spacing: 8) {
-            Text(label).lineLimit(1).minimumScaleFactor(0.8).frame(width: labelWidth, alignment: .leading)
-            content().frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.75)
-        .frame(minHeight: 30)
-        .overlay(alignment: .top) {
-            Rectangle().fill(border.opacity(0.55)).frame(height: 1).allowsHitTesting(false)
-        }
-    }
-
-    private func optionGroup<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10)
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(title).fontWeight(.semibold).foregroundStyle(.secondary)
-                .frame(height: 30, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
+        EditorOptionRow(title: label, border: border, labelWidth: labelWidth) {
             content()
         }
-        .padding(.horizontal, 8)
-        .padding(.bottom, 3)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(palette?.color("background") ?? background.mix(with: .black, by: colorScheme == .dark ? 0.12 : 0.05),
-                    in: shape)
-        .overlay { shape.strokeBorder(border.opacity(0.45)).allowsHitTesting(false) }
     }
 
     nonisolated private static func decimal(_ text: String) -> Double? {

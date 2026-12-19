@@ -110,14 +110,14 @@ impl DawUi {
                 .auto_shrink([false, false])
                 .show(&mut child, |ui| {
                     panel.padded_body(ui, |ui| {
-                        ui.add_space(8.0);
                         ui.style_mut().override_text_style = Some(egui::TextStyle::Small);
+                        let mut general = clip_settings::option_group(ui, "General");
                         drag::guarded(
-                            ui,
+                            &mut general.content_ui,
                             midi && !self.midi_editor.editing_note() && !self.midi.busy(),
                             midi && !self.midi.busy() && !self.drag_feedback.active(),
                             |ui| {
-                                panel.field_row(
+                                clip_settings::option_row(
                                     ui,
                                     45.0,
                                     |ui| {
@@ -160,7 +160,7 @@ impl DawUi {
                                     },
                                 );
                                 ui.add_enabled_ui(options.root.is_some(), |ui| {
-                                    panel.field_row(
+                                    clip_settings::option_row(
                                         ui,
                                         45.0,
                                         |ui| {
@@ -189,26 +189,32 @@ impl DawUi {
                                             let _ = response;
                                         },
                                     );
-                                    rows::left_aligned(ui, toolbars::CONTROL_HEIGHT, |ui| {
-                                        let response = ui
-                                            .checkbox(&mut options.snap, "Snap to scale")
-                                            .on_hover_text(format!(
-                                                "Snap to scale: {}",
-                                                if options.snap { "On" } else { "Off" }
-                                            ));
-                                        #[cfg(test)]
-                                        {
-                                            self.midi_editor.scale_snap_bounds = response.rect;
-                                        }
-                                        #[cfg(not(test))]
-                                        let _ = response;
-                                    });
+                                    clip_settings::option_row(
+                                        ui,
+                                        0.0,
+                                        |_| {},
+                                        |ui| {
+                                            let response = ui
+                                                .checkbox(&mut options.snap, "Snap to scale")
+                                                .on_hover_text(format!(
+                                                    "Snap to scale: {}",
+                                                    if options.snap { "On" } else { "Off" }
+                                                ));
+                                            #[cfg(test)]
+                                            {
+                                                self.midi_editor.scale_snap_bounds = response.rect;
+                                            }
+                                            #[cfg(not(test))]
+                                            let _ = response;
+                                        },
+                                    );
                                 });
                             },
                         );
                         if let Some(track_id) = track_id {
-                            self.midi_velocity_row(ui, &panel, track_id);
+                            self.midi_velocity_row(&mut general.content_ui, track_id);
                         }
+                        general.end(ui);
                     });
                 });
         }
@@ -220,7 +226,7 @@ impl DawUi {
         panel.finish(ui);
     }
 
-    fn midi_velocity_row(&mut self, ui: &mut egui::Ui, panel: &panels::ControlPanel, track_id: Id) {
+    fn midi_velocity_row(&mut self, ui: &mut egui::Ui, track_id: Id) {
         let selected = self.midi_editor.selected_notes().clone();
         let Some(track) = self
             .session
@@ -275,39 +281,38 @@ impl DawUi {
             note.is_some() && self.editing_enabled_with_midi_selection(true),
             note.is_some() && self.edit_environment_available() && !self.drag_feedback.active(),
             |ui| {
-                panel
-                    .field_row(
-                        ui,
-                        45.0,
-                        |ui| {
-                            ui.label("Velocity");
-                        },
-                        |ui| {
-                            ui.scope(|ui| {
-                                let font = egui::TextStyle::Small.resolve(ui.style());
-                                ui.style_mut()
-                                    .text_styles
-                                    .insert(egui::TextStyle::Body, font);
-                                ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
-                                ui.spacing_mut().interact_size = Vec2::new(32.0, 14.0);
-                                ui.spacing_mut().slider_rail_height = toolbars::SLIDER_RAIL_HEIGHT;
-                                // Reserve the value input and its standard gap so the
-                                // complete control stays inside the panel's right inset.
-                                ui.spacing_mut().slider_width = (ui.available_width()
-                                    - ui.spacing().interact_size.x
-                                    - ui.spacing().item_spacing.x)
-                                    .max(1.0);
-                                ui.add(
-                                    egui::Slider::new(&mut velocity, 1..=127)
-                                        .trailing_fill(false)
-                                        .handle_shape(egui::style::HandleShape::Circle),
-                                )
-                                .on_hover_text(format!("Velocity: {velocity}"))
-                            })
-                            .inner
-                        },
-                    )
-                    .inner
+                clip_settings::option_row(
+                    ui,
+                    45.0,
+                    |ui| {
+                        ui.label("Velocity");
+                    },
+                    |ui| {
+                        ui.scope(|ui| {
+                            let font = egui::TextStyle::Small.resolve(ui.style());
+                            ui.style_mut()
+                                .text_styles
+                                .insert(egui::TextStyle::Body, font);
+                            ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
+                            ui.spacing_mut().interact_size = Vec2::new(32.0, 14.0);
+                            ui.spacing_mut().slider_rail_height = toolbars::SLIDER_RAIL_HEIGHT;
+                            // Reserve the value input and its standard gap so the
+                            // complete control stays inside the panel's right inset.
+                            ui.spacing_mut().slider_width = (ui.available_width()
+                                - ui.spacing().interact_size.x
+                                - ui.spacing().item_spacing.x)
+                                .max(1.0);
+                            ui.add(
+                                egui::Slider::new(&mut velocity, 1..=127)
+                                    .trailing_fill(false)
+                                    .handle_shape(egui::style::HandleShape::Circle),
+                            )
+                            .on_hover_text(format!("Velocity: {velocity}"))
+                        })
+                        .inner
+                    },
+                )
+                .inner
             },
         )
         .inner;

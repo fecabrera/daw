@@ -7946,6 +7946,7 @@ fn editor_panel_retains_full_height_and_shared_track_controls_in_both_themes() {
         );
         app.open_overview_fixture(clip, track, &ctx);
         frame(&mut app, &ctx, vec![]);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let panel = app.midi_editor.panel_bounds;
         assert_eq!(panel.width(), panels::ControlPanel::WIDTH);
         assert_eq!(panel.top(), app.midi_editor.ruler_bounds.top());
@@ -7954,7 +7955,39 @@ fn editor_panel_retains_full_height_and_shared_track_controls_in_both_themes() {
             app.midi_editor.grid_bounds.left()
         );
         assert!(panel.contains_rect(app.midi_editor.name_bounds));
-        assert!(panel.bottom() > app.midi_editor.scale_snap_bounds.bottom() + 200.0);
+        let heading = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text)
+                    if text.galley.text() == "General" && panel.contains(text.pos) =>
+                {
+                    Some(text.pos)
+                }
+                _ => None,
+            })
+            .expect("MIDI Options General card heading");
+        let card = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.corner_radius == egui::CornerRadius::same(10)
+                        && panel.contains_rect(rect.rect)
+                        && rect.rect.contains(heading) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .expect("MIDI Options uses a settings card");
+        for control in [
+            app.midi_editor.scale_root_bounds,
+            app.midi_editor.scale_mode_bounds,
+            app.midi_editor.scale_snap_bounds,
+            app.midi_editor.velocity_bounds,
+        ] {
+            assert!(control.is_positive() && card.contains_rect(control));
+        }
+        assert!(card.bottom() < panel.bottom());
         let content = pattern(&app).clone();
         let [mute, solo] = app.midi_editor.mix_bounds;
         click_note_or_lane(&mut app, &ctx, mute.center());

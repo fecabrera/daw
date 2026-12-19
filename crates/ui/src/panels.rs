@@ -323,23 +323,6 @@ impl ControlPanel {
             + 2.0 * f32::from(crate::theme::TOOLBAR_PADDING)
     }
 
-    /// Form controls share one row height and centered text baseline.
-    pub(super) fn field_row<R>(
-        &self,
-        ui: &mut Ui,
-        label_width: f32,
-        label: impl FnOnce(&mut Ui),
-        control: impl FnOnce(&mut Ui) -> R,
-    ) -> egui::InnerResponse<R> {
-        crate::rows::field_with_height(
-            ui,
-            label_width,
-            Self::content_row_height(ui),
-            label,
-            control,
-        )
-    }
-
     fn catalog_row(
         &self,
         ui: &mut Ui,

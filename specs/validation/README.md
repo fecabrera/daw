@@ -67,6 +67,23 @@ confirmed that the project file is tracked and the local config is ignored.
 The egui screenshot workflow, native macOS project smoke and screenshot
 checks, and iPad simulator save and export workflow passed.
 
+## MIDI Options group
+
+Compare the before and after `timeline-midi-editor.png` captures in egui,
+native macOS and the iPad simulator. The General card uses the Clip Options
+background, border and row dividers. It groups Root, Scale, Snap to scale and
+Velocity. Compare `timeline-clip-options.png` for the reference card.
+
+The egui tests check that all four controls fit inside the card in both
+themes, that Root Off disables Scale and Snap to scale, and that dragging
+Velocity edits the selected notes in one undo step.
+The native captures show Root and Scale aligned to the right and keep the
+velocity control visible in the lower editor.
+
+The egui, native macOS and iPad simulator screenshot workflows passed.
+Formatting, Clippy and the debug and release workspace suites passed.
+The workspace suites excluded system Audio Unit registration.
+
 ## Clip Options groups
 
 The `timeline-clip-options.png` workflow captures show General, Fade in, and

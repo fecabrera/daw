@@ -604,33 +604,33 @@ struct PianoRoll: View {
             EditorSidebarHeader(title: "MIDI Options") { EmptyView() }
             Rectangle().fill(border).frame(height: 1)
             ScrollView {
-                VStack(alignment: .leading, spacing: 6) {
-                    Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
-                        GridRow {
-                            Text("Root")
-                            let names = ["Off", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-                            EditorOptionMenu(title: "Root", selection: options.root ?? -1,
-                                             choices: names.enumerated().map { .init(id: $0.offset - 1, name: $0.element) }) { root in
-                                changeScale(\.root, to: root < 0 ? nil : root)
-                            }
+                EditorOptionsGroup(title: "General", background: headerBackground, border: border) {
+                    EditorOptionRow(title: "Root", border: border, labelWidth: nil) {
+                        let names = ["Off", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+                        EditorOptionMenu(title: "Root", selection: options.root ?? -1,
+                                         choices: names.enumerated().map { .init(id: $0.offset - 1, name: $0.element) }) { root in
+                            changeScale(\.root, to: root < 0 ? nil : root)
                         }
-                        GridRow {
-                            Text("Scale").foregroundStyle(options.root == nil ? .secondary : .primary)
-                            EditorOptionMenu(title: "Scale", selection: options.scale ?? "major",
-                                             choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
-                                changeScale(\.scale, to: scale)
-                            }
-                            .disabled(options.root == nil)
-                        }
+                        .disabled(!noteEditsAvailable || trackingVelocity)
                     }
-                    .disabled(!noteEditsAvailable || trackingVelocity)
-                    Toggle("Snap to scale", isOn: Binding(get: { options.snap == true }, set: { snap in
-                        changeScale(\.snap, to: snap)
-                    }))
-                    .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
+                    EditorOptionRow(title: "Scale", border: border, labelWidth: nil, labelEnabled: options.root != nil) {
+                        EditorOptionMenu(title: "Scale", selection: options.scale ?? "major",
+                                         choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
+                            changeScale(\.scale, to: scale)
+                        }
+                        .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
+                    }
+                    EditorOptionRow(title: nil, border: border) {
+                        Toggle("Snap to scale", isOn: Binding(get: { options.snap == true }, set: { snap in
+                            changeScale(\.snap, to: snap)
+                        }))
+                        .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
+                    }
                     velocityControl
                 }
-                .padding(10)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background { OverlayScrollers().accessibilityHidden(true) }
             }
         }
         .font(.caption)
@@ -1804,38 +1804,39 @@ struct PianoRoll: View {
                 }
             }
         )
-        return HStack(spacing: 6) {
-            Text("Velocity")
-            Slider(value: value, in: 1...127, step: 1) { Text(label) } onEditingChanged: { dragging in
-                if dragging {
-                    trackingVelocity = true
-                    if noteEditsAvailable {
-                        let edit = selectedVelocityEdit
-                        velocityAdjustment = .init(edit: edit, value: edit?.reference ?? drawVelocity)
-                    }
-                } else if trackingVelocity {
-                    trackingVelocity = false
-                    let adjustment = velocityAdjustment
-                    velocityAdjustment = nil
-                    if let adjustment, noteEditsAvailable, selectedVelocityEdit == adjustment.edit {
-                        applyVelocity(adjustment.value, to: adjustment.edit)
+        return EditorOptionRow(title: "Velocity", border: border, labelWidth: nil) {
+            HStack(spacing: 6) {
+                Slider(value: value, in: 1...127, step: 1) { Text(label) } onEditingChanged: { dragging in
+                    if dragging {
+                        trackingVelocity = true
+                        if noteEditsAvailable {
+                            let edit = selectedVelocityEdit
+                            velocityAdjustment = .init(edit: edit, value: edit?.reference ?? drawVelocity)
+                        }
+                    } else if trackingVelocity {
+                        trackingVelocity = false
+                        let adjustment = velocityAdjustment
+                        velocityAdjustment = nil
+                        if let adjustment, noteEditsAvailable, selectedVelocityEdit == adjustment.edit {
+                            applyVelocity(adjustment.value, to: adjustment.edit)
+                        }
                     }
                 }
+                .labelsHidden()
+                .accessibilityLabel(label)
+                TransportReadout(label: "\(label) value", value: displayed, dragEnabled: false,
+                    editor: .init(text: { String($0) }, parse: { BeatValue.velocity.parse($0).map(Int.init) },
+                                  invalidMessage: "Enter a velocity from 1 to 127."),
+                    text: { String($0) }, adjusted: { value, _ in value }, update: { next in
+                        guard noteEditsAvailable, current == selectedVelocityEdit else { return }
+                        applyVelocity(next, to: current)
+                    }, reportError: reportError)
+                    .monospacedDigit()
+                    .frame(width: 34)
+                    .background(.primary.opacity(0.08), in: .rect(cornerRadius: 4))
+                    .disabled(trackingVelocity)
+                    .id(selection)
             }
-            .labelsHidden()
-            .accessibilityLabel(label)
-            TransportReadout(label: "\(label) value", value: displayed, dragEnabled: false,
-                editor: .init(text: { String($0) }, parse: { BeatValue.velocity.parse($0).map(Int.init) },
-                              invalidMessage: "Enter a velocity from 1 to 127."),
-                text: { String($0) }, adjusted: { value, _ in value }, update: { next in
-                    guard noteEditsAvailable, current == selectedVelocityEdit else { return }
-                    applyVelocity(next, to: current)
-                }, reportError: reportError)
-                .monospacedDigit()
-                .frame(width: 34)
-                .background(.primary.opacity(0.08), in: .rect(cornerRadius: 4))
-                .disabled(trackingVelocity)
-                .id(selection)
         }
         .disabled(!noteEditsAvailable)
         .onChange(of: current) { _, _ in velocityAdjustment = nil }
