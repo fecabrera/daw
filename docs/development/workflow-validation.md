@@ -80,7 +80,7 @@ and update installation require separate verification.
 ## Editing workflows
 
 The platform suite runs the egui input tests and the macOS project and playback
-smoke checks. The screenshot run requires the same 15 editing items from egui
+smoke checks. The screenshot run requires the same 16 editing items from egui
 and SwiftUI on macOS. The report shows each app's result per item. A missing
 or duplicate result fails the run.
 
@@ -103,6 +103,11 @@ verifies that the saved order stays fixed while the pointer is held and after
 Escape. It repeats the drag and verifies the new order after release. See
 `mixer-track-drag-before.png`, `mixer-track-drag-preview.png`, and
 `mixer-track-drag-after.png`.
+
+Both desktop apps also drag the second effect before the first in the Mixer
+stack. They check cancellation and confirm the new order after release.
+`mixer-effect-drag-after.png` shows the updated stack and Effects Lane.
+The two earlier images record the original stack and the active preview.
 
 ## iPad editor
 

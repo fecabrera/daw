@@ -2035,6 +2035,73 @@ fn mixer_effect_stack_power_name_and_catalog_act_independently() {
 }
 
 #[test]
+fn mixer_effect_name_drag_reorders_the_shared_chain_on_release() {
+    let ctx = context();
+    check_mixer_effect_drag(&ctx, |_, _| {});
+}
+
+pub(super) fn check_mixer_effect_drag(
+    ctx: &egui::Context,
+    mut capture: impl FnMut(&mut DawUi, &str),
+) {
+    let mut app = DawUi::default();
+    let track = app.session.project.add_track().unwrap();
+    let destination = daw_core::EffectChainTarget::Track(track);
+    let first = daw_core::EffectInstance::drive_v2();
+    let second = daw_core::EffectInstance::compressor();
+    app.session
+        .project
+        .edit(destination.edit(vec![first.clone(), second.clone()], false))
+        .unwrap();
+    app.set_view_mode(ViewMode::Mixer, ctx);
+    app.set_effects_lane_visible(false);
+    capture(&mut app, "mixer-effect-drag-before");
+    frame(&mut app, ctx, vec![]);
+    let strip = app.mixer_bounds[&track];
+    let start = label_point(&mut app, ctx, "Compressor", Some(strip));
+    let end = label_point(&mut app, ctx, "Drive", Some(strip)) - Vec2::new(0.0, 4.0);
+    for cancel in [true, false] {
+        frame(
+            &mut app,
+            ctx,
+            vec![egui::Event::PointerMoved(start), button(start, true)],
+        );
+        frame(&mut app, ctx, vec![egui::Event::PointerMoved(end)]);
+        assert_eq!(
+            app.effect_chain(destination).unwrap().0,
+            [first.clone(), second.clone()]
+        );
+        if cancel {
+            frame(&mut app, ctx, vec![key(egui::Key::Escape)]);
+        } else {
+            capture(&mut app, "mixer-effect-drag-preview");
+        }
+        frame(&mut app, ctx, vec![button(end, false)]);
+        if cancel {
+            assert_eq!(
+                app.effect_chain(destination).unwrap().0,
+                [first.clone(), second.clone()]
+            );
+        }
+        assert!(
+            !app.effects_lane_visible(),
+            "Dragging must not focus the effect."
+        );
+    }
+    assert_eq!(
+        app.effect_chain(destination).unwrap().0,
+        [second.clone(), first]
+    );
+    let label = label_point(&mut app, ctx, "Compressor", Some(strip));
+    click(&mut app, ctx, label);
+    frame(&mut app, ctx, vec![]);
+    assert!(app.effects_lane_visible());
+    assert_eq!(app.selected_effects, HashSet::from([second.id]));
+    assert_eq!(app.effects_bounds.chain.first().unwrap().0, second.id);
+    capture(&mut app, "mixer-effect-drag-after");
+}
+
+#[test]
 fn timeline_track_mixer_follows_selection_and_parent_bus() {
     let (mut app, track) = fixture();
     let group = app.session.project.add_group_track().unwrap();

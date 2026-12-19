@@ -1037,7 +1037,7 @@ struct SoundDeskWorkspace: View {
         } effects: {
             let target = CatalogUnitTarget(row: id)
             MixerEffectsStack(effects: mixerEffects(id, tracks: tracks), catalog: catalogLibrary.effects,
-                              accent: accent) { effect, enabled in
+                              accent: accent, editable: available && acceptsEdits && canEditTracks && catalogDrag == nil) { effect, enabled in
                 guard canEditTracks, catalogDrag == nil else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
                                                       effect: .init(operation: .power, id: effect, enabled: enabled))))
@@ -1053,6 +1053,10 @@ struct SoundDeskWorkspace: View {
                 guard canEditTracks, catalogDrag == nil else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [entry], track: target.track,
                                                       replaceEffect: effect)))
+            } reorder: { effect, before in
+                guard canEditTracks, catalogDrag == nil else { return }
+                requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track, before: before,
+                    transfer: .init(track: target.track, owner: nil, ids: [effect], duplicate: false))))
             }
             .disabled(!available)
             .allowsHitTesting(acceptsEdits)

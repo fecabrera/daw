@@ -88,6 +88,12 @@ appends to the chain. The menu beside an existing effect reuses the Effects
 Lane catalog and replaces only that position in one Undo step. Keep the
 previous effect if the replacement cannot be loaded or its slot disappears.
 
+Drag the name to preview a different position in the same chain. Only a valid
+release commits the move as one Undo step. Keep the effect ID, its settings
+and the other effects' relative order. Escape, loss of focus and a drop
+outside the stack cancel the edit. The Effects Lane renders the same chain
+order after the move.
+
 ## Output section resize
 
 The divider above Pan resizes the lower section for all strips in the mixer,

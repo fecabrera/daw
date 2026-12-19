@@ -275,6 +275,20 @@ fn capture_workflow_evidence() {
         capture(app, &mixer_ctx, &mut drag_textures, &output, name);
     });
     println!("EDITING PASS mixer-track-drag");
+    let stack_ctx = context();
+    stack_ctx.set_pixels_per_point(scale);
+    let stack_result_ctx = context();
+    stack_result_ctx.set_pixels_per_point(scale);
+    let mut stack_textures = HashMap::new();
+    super::mixer::check_mixer_effect_drag(&stack_ctx, |app, name| {
+        if name == "mixer-effect-drag-after" {
+            // The input harness discards the textures allocated when the Effects Lane opens.
+            capture(app, &stack_result_ctx, &mut HashMap::new(), &output, name);
+        } else {
+            capture(app, &stack_ctx, &mut stack_textures, &output, name);
+        }
+    });
+    println!("EDITING PASS mixer-effect-drag");
     for item in ["effects-add", "effects-reorder", "effects-delete"] {
         println!("EDITING PASS {item}");
     }

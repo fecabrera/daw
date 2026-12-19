@@ -45,6 +45,9 @@ Master. Use **+ Effect** to add an effect to the end of the stack.
 
 - Use the power button to enable or bypass an effect.
 - Click or tap the effect name to open the Effects Lane and focus that effect.
+- Drag the effect name up or down within its stack to change the processing
+  order. On iPad, hold the name briefly before dragging. Release to apply the
+  new order. On desktop, press Escape to cancel.
 - Open the menu beside the name to replace that effect in the same position.
   This menu uses the same catalog as **Add Effect** in the Effects Lane. Use
   Undo to restore the previous effect and its settings.

@@ -22,7 +22,7 @@ REGISTRATION_TEST = "native_audio_component_registration_and_host_calls"
 EDITING_ITEMS = (
     "place-audio", "create-midi", "create-beat", "move-clip", "trim-clip", "stretch-clip",
     "tracks-timeline", "tracks-mixer", "tracks-instrument", "beat-subtracks", "instrument-layers",
-    "effects-add", "effects-reorder", "effects-delete", "mixer-track-drag",
+    "effects-add", "effects-reorder", "effects-delete", "mixer-track-drag", "mixer-effect-drag",
 )
 CI_CHECKS = {
     "formatting": ("Formatting", "formatting.log"),
@@ -387,7 +387,8 @@ def main():
                 "-E", "test(=tests::workflow_evidence::capture_workflow_evidence)",
             ]
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
-        mixer_drag = tuple(f"mixer-track-drag-{state}.png" for state in ("before", "preview", "after"))
+        mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
+                           for state in ("before", "preview", "after"))
         editing_images = effects_editing + mixer_drag
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
         if sys.platform == "darwin":

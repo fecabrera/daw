@@ -980,6 +980,7 @@ private struct MixerPowerRow<Controls: View>: View {
             .disabled(enabled == nil)
             .help(enabled == true ? "Bypass \(label)" : "Enable \(label)")
             .accessibilityLabel(label)
+            .stripDragControl()
 
             Rectangle().fill(.secondary.opacity(0.35))
                 .frame(width: 1, height: 12)
@@ -997,14 +998,40 @@ struct MixerEffectsStack: View {
     let effects: [SoundDeskProject.Effect]
     let catalog: [CatalogLibrary.Folder]
     let accent: Color
+    let editable: Bool
     let power: (UUID, Bool) -> Void
     let focus: (UUID) -> Void
     let add: (String) -> Void
     let replace: (UUID, String) -> Void
+    let reorder: (UUID, UUID?) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drag: EffectStripDragPreview?
+    @State private var width: CGFloat = 0
 
     var body: some View {
+        let ids = effects.map(\.id)
+        let layout = EffectStripDragLayout(widths: Array(repeating: MixerStripMetrics.compactRowHeight, count: ids.count),
+                                             gap: MixerStripMetrics.compactRowGap)
         VStack(spacing: MixerStripMetrics.compactRowGap) {
-            ForEach(effects) { effect in
+            if !effects.isEmpty {
+                effectRows(ids: ids, layout: layout)
+            }
+            MixerAddMenu(title: "Effect") {
+                EffectCatalogMenu(folders: catalog, choose: add)
+            }
+            .frame(height: MixerStripMetrics.compactRowHeight)
+        }
+        .environment(\.appearsActive, true)
+        .controlSize(.small)
+        .font(.system(size: 10))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Effects Stack")
+    }
+
+    private func effectRows(ids: [UUID], layout: EffectStripDragLayout) -> some View {
+        let canDrag = editable && ids.count > 1
+        return VStack(spacing: MixerStripMetrics.compactRowGap) {
+            ForEach(Array(effects.enumerated()), id: \.element.id) { index, effect in
                 let name = effect.unit.displayName(in: catalog)
                 let known = effect.unit.state["plugin"]?.object?["name"]?.choice != nil
                     || catalog.contains { $0.entries.contains { $0.id == effect.unit.typeId } }
@@ -1020,7 +1047,7 @@ struct MixerEffectsStack: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Focus \(name) in the Effects Lane")
+                    .help("Click to focus \(name). Drag to reorder.")
                     .accessibilityLabel("Focus \(name)")
                     Menu {
                         EffectCatalogMenu(folders: catalog) { replace(effect.id, $0) }
@@ -1036,18 +1063,31 @@ struct MixerEffectsStack: View {
                     .fixedSize()
                     .help("Replace \(name)")
                     .accessibilityLabel("Replace \(name)")
+                    .stripDragControl()
                 }
+                .effectStripOffset(drag, index: index, layout: layout, axis: .vertical, animate: !reduceMotion)
             }
-            MixerAddMenu(title: "Effect") {
-                EffectCatalogMenu(folders: catalog, choose: add)
-            }
-            .frame(height: MixerStripMetrics.compactRowHeight)
         }
-        .environment(\.appearsActive, true)
-        .controlSize(.small)
-        .font(.system(size: 10))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Effects Stack")
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+        .effectStripMonitor(enabled: canDrag, strips: ids, layout: layout, axis: .vertical,
+                            resolveDrop: { point, draft in
+            guard (0..<width).contains(point.x), (0..<layout.insertionOffset(at: ids.count)).contains(point.y) else {
+                var outside = draft
+                outside.target = nil
+                return outside
+            }
+            return draft
+        }, click: canDrag ? { id, _, _ in focus(id) } : nil) { preview in
+            drag = preview?.held == true ? preview : nil
+        } commit: { id, source, draft in
+            guard let target = draft.target, source != target else { return }
+            let boundary = target > source ? target + 1 : target
+            reorder(id, ids.indices.contains(boundary) ? ids[boundary] : nil)
+        }
+        .onChange(of: ids) { _, _ in drag = nil }
+        .onChange(of: canDrag) { _, enabled in
+            if !enabled { drag = nil }
+        }
     }
 }
 

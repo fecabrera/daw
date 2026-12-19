@@ -8,6 +8,13 @@ enum StackAction {
     Power(Id),
     Replace(Id, Item),
     Add(Item),
+    Move(Id, usize),
+}
+
+#[derive(Clone)]
+struct StackDrag {
+    effect: Id,
+    order: Vec<Id>,
 }
 
 impl DawUi {
@@ -111,6 +118,16 @@ impl DawUi {
                 effects.extend(effects_catalog::instantiate(&[id]));
                 self.edit(target.edit(effects, compact));
             }
+            StackAction::Move(id, slot) => {
+                match self
+                    .session
+                    .project
+                    .transfer_effects(target, target, &[id], slot, false)
+                {
+                    Ok(transfer) => self.edit(transfer.edit),
+                    Err(error) => self.fail(error),
+                }
+            }
         }
     }
 
@@ -120,6 +137,20 @@ impl DawUi {
         effects: &[EffectInstance],
     ) -> Option<StackAction> {
         let mut action = None;
+        let drag_key = ui.id().with("mixer-effect-drag");
+        let mut drag = ui.ctx().data_mut(|data| {
+            let drag = data.get_temp::<StackDrag>(drag_key);
+            data.remove::<StackDrag>(drag_key);
+            drag
+        });
+        let order: Vec<_> = effects.iter().map(|effect| effect.id).collect();
+        let mut slots = Vec::with_capacity(effects.len());
+        if !ui.is_enabled()
+            || ui.input(|input| !input.focused || input.key_pressed(egui::Key::Escape))
+            || drag.as_ref().is_some_and(|drag| drag.order != order)
+        {
+            drag = None;
+        }
         for effect in effects {
             let name = match &effect.unit {
                 EffectSettings::Hosted(settings) => settings.plugin.name.as_str(),
@@ -129,7 +160,7 @@ impl DawUi {
                     .map_or_else(|| unit.type_id(), |entry| entry.name),
             };
             ui.push_id(effect.id, |ui| {
-                egui::Frame::new()
+                let frame = egui::Frame::new()
                     .inner_margin(egui::Margin::symmetric(menus::ITEM_PADDING, 0))
                     .show(ui, |ui| {
                         if mixer_power_menu(ui, name, effect.unit.enabled(), |ui, width| {
@@ -143,11 +174,23 @@ impl DawUi {
                                             .max(0.0),
                                         height,
                                     ],
-                                    egui::Button::new(egui::RichText::new(name).small()).truncate(),
+                                    egui::Button::new(egui::RichText::new(name).small())
+                                        .truncate()
+                                        .sense(if order.len() > 1 {
+                                            Sense::click_and_drag()
+                                        } else {
+                                            Sense::click()
+                                        }),
                                 )
                                 .on_hover_text(name);
                             if label.clicked() {
                                 action = Some(StackAction::Open(effect.id));
+                            }
+                            if label.drag_started_by(egui::PointerButton::Primary) {
+                                drag = Some(StackDrag {
+                                    effect: effect.id,
+                                    order: order.clone(),
+                                });
                             }
                             rows::input_group_edge(ui, true);
                             let replace = ui
@@ -179,7 +222,48 @@ impl DawUi {
                             action = Some(StackAction::Power(effect.id));
                         }
                     });
+                slots.push(frame.response.rect);
             });
+        }
+        if let Some(drag) = drag {
+            action = None;
+            if let (Some(first), Some(last)) = (slots.first(), slots.last()) {
+                let viewport = first.union(*last).intersect(ui.clip_rect());
+                let pointer = ui.input(|input| input.pointer.latest_pos());
+                let slot = pointer
+                    .filter(|point| viewport.contains(*point))
+                    .map(|point| {
+                        slots
+                            .iter()
+                            .take_while(|rect| point.y >= rect.center().y)
+                            .count()
+                    });
+                let changed = slot
+                    .filter(|&slot| crate::drag::group_insertion(&order, &[drag.effect], slot).1);
+                ui.ctx().set_cursor_icon(if slot.is_some() {
+                    egui::CursorIcon::Grabbing
+                } else {
+                    egui::CursorIcon::NotAllowed
+                });
+                if let Some(slot) = changed {
+                    let y = slots
+                        .get(slot)
+                        .map_or(last.bottom(), |rect| rect.top())
+                        .clamp(viewport.top(), viewport.bottom());
+                    ui.painter_at(viewport).hline(
+                        viewport.x_range(),
+                        y,
+                        Stroke::new(2.0, theme::accent(ui.ctx())),
+                    );
+                    if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary))
+                    {
+                        action = Some(StackAction::Move(drag.effect, slot));
+                    }
+                }
+            }
+            if ui.input(|input| input.pointer.primary_down()) {
+                ui.ctx().data_mut(|data| data.insert_temp(drag_key, drag));
+            }
         }
         let add = add_rack_button(ui, "+ Effect").on_hover_text("Add Effect");
         menus::Dropdown::show_from_button(&add, |ui| {

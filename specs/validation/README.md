@@ -60,6 +60,18 @@ Workspace tests passed in both profiles with Audio Unit registration run
 separately on macOS. Workspace Clippy and the 15-item desktop editing
 checklist passed.
 
+## Mixer effect reordering
+
+Both desktop apps passed the pointer test for moving the second effect before
+the first. It verifies that the chain stays unchanged during the drag and
+after Escape, then checks the new order after release. The after screenshot
+shows the same order in the Mixer stack and the Effects Lane. The egui input
+tests also verified the power, focus and replacement controls.
+Workspace debug and release tests, Clippy, and the iPad simulator workflow
+passed. All 16 editing items passed in both desktop screenshot runs. The
+native screenshots came from a direct rerun after the combined run stopped
+on a separate plot deletion assertion in `ProjectSmoke.swift`.
+
 ## Editor playhead drag
 
 The egui regression drags the Audio and MIDI editor rulers at their own zoom
