@@ -663,10 +663,15 @@ pub(super) fn check_track_lifecycle(view: ViewMode) {
             .all(|track| track.group_id.is_none())
     );
 
-    app.edit(Edit::ReorderTrack {
-        track_id: added,
-        index: 0,
-    });
+    if view == ViewMode::Mixer {
+        app.select_track(added, false);
+        drag_mixer_track(&mut app, &ctx, added, first, |_, _| {});
+    } else {
+        app.edit(Edit::ReorderTrack {
+            track_id: added,
+            index: 0,
+        });
+    }
     frame(&mut app, &ctx, vec![]);
     assert_eq!(app.session.project.tracks[0].id, added);
     if view == ViewMode::Mixer {
@@ -688,6 +693,122 @@ pub(super) fn check_track_lifecycle(view: ViewMode) {
         assert!(!app.mixer_bounds.contains_key(&added));
         assert!(app.mixer_bounds.contains_key(&first));
     }
+}
+
+#[test]
+fn mixer_drag_moves_selected_tracks_into_a_group_and_out_through_the_gutter() {
+    let mut app = DawUi::default();
+    let ctx = context();
+    let first = app.session.project.add_track().unwrap();
+    let second = app.session.project.add_track().unwrap();
+    let group = app.session.project.add_group_track().unwrap();
+    app.set_view_mode(ViewMode::Mixer, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    app.select_track(first, false);
+    app.select_track(second, true);
+    let start = app
+        .mixer_track_header(first, app.mixer_bounds[&first])
+        .center();
+    let group_header = app.mixer_track_header(group, app.mixer_bounds[&group]);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(group_header.center())],
+    );
+    assert_eq!(app.track_drag, Some(first));
+    assert!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .all(|track| track.group_id.is_none())
+    );
+    frame(&mut app, &ctx, vec![button(group_header.center(), false)]);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .map(|track| (track.id, track.group_id))
+            .collect::<Vec<_>>(),
+        [(group, None), (first, Some(group)), (second, Some(group))]
+    );
+    let start = app
+        .mixer_track_header(first, app.mixer_bounds[&first])
+        .center();
+    let group_strip = app.mixer_bounds[&group];
+    let before_group = Pos2::new(group_strip.left() + 5.0, group_strip.top() + 3.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(before_group)],
+    );
+    frame(&mut app, &ctx, vec![button(before_group, false)]);
+    assert_eq!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .map(|track| (track.id, track.group_id))
+            .collect::<Vec<_>>(),
+        [(first, None), (second, None), (group, None)]
+    );
+}
+
+pub(super) fn drag_mixer_track(
+    app: &mut DawUi,
+    ctx: &egui::Context,
+    source: Id,
+    destination: Id,
+    mut capture: impl FnMut(&mut DawUi, &str),
+) {
+    capture(app, "mixer-track-drag-before");
+    frame(app, ctx, vec![]);
+    let original = app.session.project.clone();
+    let origin = app
+        .mixer_track_header(source, app.mixer_bounds[&source])
+        .center();
+    let header = app.mixer_track_header(destination, app.mixer_bounds[&destination]);
+    let target = Pos2::new(header.left() + header.width() * 0.25, header.center().y);
+    for cancel in [true, false] {
+        frame(
+            app,
+            ctx,
+            vec![egui::Event::PointerMoved(origin), button(origin, true)],
+        );
+        frame(app, ctx, vec![egui::Event::PointerMoved(target)]);
+        assert_eq!(app.track_drag, Some(source));
+        assert_eq!(
+            app.session.project, original,
+            "A held drag must leave the project unchanged"
+        );
+        if cancel {
+            frame(app, ctx, vec![key(egui::Key::Escape)]);
+        } else {
+            capture(app, "mixer-track-drag-preview");
+        }
+        frame(app, ctx, vec![button(target, false)]);
+        assert!(app.track_drag.is_none());
+        if cancel {
+            assert_eq!(app.session.project, original);
+        }
+    }
+    frame(app, ctx, vec![]);
+    assert_eq!(app.session.project.tracks[0].id, source);
+    assert_eq!(app.session.project.tracks[1].id, destination);
+    assert!(app.mixer_bounds[&source].left() < app.mixer_bounds[&destination].left());
+    capture(app, "mixer-track-drag-after");
 }
 
 #[test]

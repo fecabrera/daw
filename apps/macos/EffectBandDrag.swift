@@ -389,6 +389,12 @@ struct EffectStripDragInput: NSViewRepresentable {
 
         private var canDrag: Bool { enabled && (strips.count > 1 || allowsCopy || redirect != nil) }
 
+#if WORKFLOW_EVIDENCE
+        func receiveWorkflowEvent(_ event: SoundDeskEvent) {
+            _ = handle(event)
+        }
+#endif
+
         private func alongAxis(_ point: CGPoint) -> CGPoint {
             axis == .horizontal ? point : CGPoint(x: point.y, y: point.x)
         }

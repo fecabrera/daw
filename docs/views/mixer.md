@@ -19,19 +19,18 @@ Audio track headers show a waveform icon. MIDI track headers show a keyboard ico
 
 Nested tracks have a colored gutter above their headers. Each gutter connects to its parent header and uses that parent’s color. Deeper groups add another gutter, up to three visible nesting levels. Header sizes stay the same, and the lower output controls remain aligned.
 
-In the native macOS Mixer, drag a header left or right to reorder its
-strip. Command-click or Shift-click to select several strips. Drag any
+Drag a track header left or right to reorder its
+strip. Command-click, Ctrl-click on Windows or Linux, or Shift-click to select several strips. Drag any
 selected header to move the selection together in its original order.
 Drop on the center of a group header to add tracks at the end of the group.
 Drag into the gap between an expanded group header and its first child to
 add tracks at the start. To move out,
 drop in the empty space to the right of the last strip, or drag up to the
 top gutter and drop between top-level strips. A group or beat track moves
-with its children. Beat subtracks reorder within their beat track.
-Neighboring strips slide aside with haptic feedback at each new position.
-Dragged strips lift away from their parent gutters. The gutters expand and
-shrink with the strips as you drag into and out of a group drop target.
-The destination gutter expands from left to right.
+with its children. In the native macOS Mixer, Beat subtracks reorder within their beat track.
+The native app gives haptic feedback as neighboring strips slide aside. Its
+gutters expand and shrink as you drag into or out of a group. The cross-platform
+app marks the insertion boundary or highlights the destination group during the drag.
 Release to commit the move, or press Escape to cancel.
 
 The input selector sits below the strip header. It matches the output destination row’s width and height. In egui, both labels use the same text size, and the input label is centered. Audio tracks show their recording channels. **MIDI Input** lets you choose the track’s input channel and monitoring mode. Master, groups, Returns and beat strips show a disabled **None**.

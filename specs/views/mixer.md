@@ -3,6 +3,15 @@
 For operation, see [Mixer](../../docs/views/mixer.md). Timeline’s Track mixer uses
 the same strip renderer; see [View panels](view-menu.md#timeline-track-mixer).
 
+## Track header drag
+
+Dragging a Mixer header previews a new insertion boundary or group. Keep the
+saved order and routing fixed until release. Move the selected project tracks
+and their descendants in project order. Preserve strip IDs, clip state and
+selection. Scroll the source bank near its edges and keep Master pinned.
+Escape, loss of focus and a release outside the bank cancel the edit.
+The cross-platform app commits one shared `MoveTracks` edit for a valid drop.
+
 ## Header text
 
 Track, group, Return and Master names use the shared Outfit Semibold font

@@ -233,7 +233,17 @@ struct SoundDeskWorkflowEvidence: View {
             _ = try await run(.rename(row, title), "rename track") {
                 $0.tracks.contains { $0.id == row.track && $0.name == title }
             }
-            _ = try await run(.reorder(track.id, before: first.id), "reorder track") { $0.tracks.first?.id == track.id }
+            if workspace == .mixer {
+                guard let second = initial.tracks.dropFirst().first else { throw CocoaError(.fileReadCorruptFile) }
+                try await captureMixerTrackDrag(window, output: output, playback: playback, first: first.id, second: second.id)
+                _ = try await awaitProject("reorder by dragging a Mixer strip") {
+                    $0.tracks.prefix(2).map(\.id) == [second.id, first.id]
+                }
+                try shot("mixer-track-drag-after.png")
+                print("EDITING PASS mixer-track-drag")
+            } else {
+                _ = try await run(.reorder(track.id, before: first.id), "reorder track") { $0.tracks.first?.id == track.id }
+            }
             let grouped = try await run(.group([row, .init(track: first.id)]), "group tracks") { project in
                 guard let group = project.tracks.first(where: { $0.id == row.track })?.groupId else { return false }
                 return project.tracks.first(where: { $0.id == first.id })?.groupId == group
@@ -357,6 +367,59 @@ struct SoundDeskWorkflowEvidence: View {
         _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
+    }
+
+    @MainActor
+    private func captureMixerTrackDrag(_ window: NSWindow, output: URL, playback: SoundDeskPlayback,
+                                       first: UUID, second: UUID) async throws {
+        func sourceMonitor(in view: NSView) -> EffectStripDragInput.Monitor? {
+            if let monitor = view as? EffectStripDragInput.Monitor, monitor.enabled,
+               monitor.strips.prefix(2).elementsEqual([first, second]) { return monitor }
+            return view.subviews.lazy.compactMap { sourceMonitor(in: $0) }.first
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        guard let content = window.contentView, let monitor = sourceMonitor(in: content) else {
+            throw AudioPreferences.Error(message: "Could not find the Mixer source drag monitor.")
+        }
+        let y = MixerHeader.height / 2
+        let start = monitor.convert(CGPoint(x: monitor.layout.starts[1] + monitor.layout.widths[1] / 2, y: y), to: nil)
+        let end = monitor.convert(CGPoint(x: monitor.layout.starts[0] + monitor.layout.widths[0] / 4, y: y), to: nil)
+        let original = try await playback.loadDocument().tracks.map(\.id)
+
+        func event(_ type: NSEvent.EventType, at point: CGPoint) throws {
+            guard let input = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            monitor.receiveWorkflowEvent(input)
+        }
+        try save(window, to: output.appending(path: "mixer-track-drag-before.png"))
+        print("SCREENSHOT mixer-track-drag-before.png")
+        for cancel in [true, false] {
+            try event(.leftMouseDown, at: start)
+            try event(.leftMouseDragged, at: end)
+            guard monitor.dragging, try await playback.loadDocument().tracks.map(\.id) == original else {
+                throw AudioPreferences.Error(message: "The Mixer drag must preview without changing track order.")
+            }
+            if cancel {
+                guard let escape = NSEvent.keyEvent(with: .keyDown, location: end, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, characters: "\u{1b}", charactersIgnoringModifiers: "\u{1b}", isARepeat: false,
+                    keyCode: 53) else { throw CocoaError(.featureUnsupported) }
+                monitor.receiveWorkflowEvent(escape)
+            } else {
+                try await Task.sleep(for: .milliseconds(175))
+                try save(window, to: output.appending(path: "mixer-track-drag-preview.png"))
+                print("SCREENSHOT mixer-track-drag-preview.png")
+            }
+            try event(.leftMouseUp, at: end)
+            if cancel {
+                guard !monitor.dragging, try await playback.loadDocument().tracks.map(\.id) == original else {
+                    throw AudioPreferences.Error(message: "Escape must cancel the Mixer drag.")
+                }
+            }
+        }
     }
 
     @MainActor

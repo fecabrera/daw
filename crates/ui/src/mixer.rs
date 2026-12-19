@@ -2,6 +2,7 @@ use super::*;
 use crate::panels::HEADER_HEIGHT;
 
 mod beat;
+mod drag_tracks;
 mod effects;
 mod strip;
 
@@ -659,6 +660,15 @@ impl DawUi {
                             );
                             let mut strip_ui = ui
                                 .new_child(egui::UiBuilder::new().max_rect(rect).id_salt("strip"));
+                            let header = self.mixer_track_header(track.id, rect);
+                            let header_drag = ui.interact(
+                                header,
+                                ui.id().with("track-drag"),
+                                Sense::click_and_drag(),
+                            );
+                            if self.track_name_edit.is_none() {
+                                self.start_track_drag(ui, &header_drag, track.id);
+                            }
                             let rack_bounds = self.mixer_strip(
                                 &mut strip_ui,
                                 rect,
@@ -678,11 +688,36 @@ impl DawUi {
                                     if !self.track_selected(track.id) {
                                         self.select_track(track.id, false);
                                     }
+                                    if track.kind == daw_core::TrackKind::Beat {
+                                        self.navigate_beat_owner(track.id, None, false);
+                                    }
                                 } else if ui.input(|i| i.pointer.primary_pressed()) {
                                     let toggle =
                                         ui.input(|i| i.modifiers.shift || i.modifiers.command);
-                                    self.select_track(track.id, toggle);
+                                    if toggle
+                                        || !self.track_selected(track.id)
+                                        || !ui.rect_contains_pointer(header)
+                                    {
+                                        self.select_track(track.id, toggle);
+                                        if track.kind == daw_core::TrackKind::Beat {
+                                            self.navigate_beat_owner(track.id, None, false);
+                                        }
+                                    }
                                 }
+                            }
+                            if self.track_drag.is_none()
+                                && self.track_name_edit.is_none()
+                                && ui.is_enabled()
+                                && self.editing_enabled()
+                                && ui.rect_contains_pointer(header)
+                                && ui.input(|i| {
+                                    i.focused
+                                        && i.pointer.primary_clicked()
+                                        && !i.modifiers.shift
+                                        && !i.modifiers.command
+                                })
+                            {
+                                self.select_track(track.id, false);
                                 if track.kind == daw_core::TrackKind::Beat {
                                     self.navigate_beat_owner(track.id, None, false);
                                 }
@@ -710,6 +745,7 @@ impl DawUi {
                         self.mixer_beat_children(ui, &track, tracks_rect, &mut outlines);
                     }
                 });
+                self.mixer_track_reorder(ui, &outlines, tracks_rect.intersect(ui.clip_rect()));
             });
         // Each strip owns its left divider. Only the last exposed edge needs a right one.
         if let Some((_, rect)) = outlines.last()

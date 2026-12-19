@@ -263,6 +263,18 @@ fn capture_workflow_evidence() {
     super::effects::check_effect_lane_editing(|app, name| {
         capture(app, &capture_ctx, &mut editing_textures, &output, name);
     });
+    let mut mixer_app = DawUi::default();
+    let first = mixer_app.session.project.add_track().unwrap();
+    let second = mixer_app.session.project.add_midi_track().unwrap();
+    let mixer_ctx = context();
+    mixer_ctx.set_pixels_per_point(scale);
+    mixer_app.set_view_mode(ViewMode::Mixer, &mixer_ctx);
+    // Reuse the input context so the held-pointer preview remains visible.
+    let mut drag_textures = HashMap::new();
+    super::mixer::drag_mixer_track(&mut mixer_app, &mixer_ctx, second, first, |app, name| {
+        capture(app, &mixer_ctx, &mut drag_textures, &output, name);
+    });
+    println!("EDITING PASS mixer-track-drag");
     for item in ["effects-add", "effects-reorder", "effects-delete"] {
         println!("EDITING PASS {item}");
     }

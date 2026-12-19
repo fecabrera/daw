@@ -44,8 +44,21 @@ test. It records the empty, added, reordered, and deleted states.
 Native track and Effects Lane scenarios run the workspace actions and check
 the committed project. Native playback smoke tests check the corresponding
 clip changes, Beat subtrack commands, and instrument edits through the
-Rust bridge. On egui, Mixer follows the track order set in Timeline or
-Instrument. Native Mixer also supports reordering directly on the strips.
+Rust bridge.
+
+## Mixer strip reordering
+
+The editing checklist adds a shared Mixer drag item. Both apps drag the
+second strip before the first, check that Escape preserves the project, then
+repeat the drag and check that release commits the new order. The report
+records `mixer-track-drag-before.png`, `mixer-track-drag-preview.png` and
+`mixer-track-drag-after.png` for both apps. The egui input suite also
+checks that dragging two selected strips into and out of a group retains
+their relative order. On Apple Silicon, 1,197 egui library tests passed in the
+test profile, and all 32 Mixer tests passed in the release profile.
+Workspace tests passed in both profiles with Audio Unit registration run
+separately on macOS. Workspace Clippy and the 15-item desktop editing
+checklist passed.
 
 ## Editor playhead drag
 

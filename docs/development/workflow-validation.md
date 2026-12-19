@@ -80,7 +80,7 @@ and update installation require separate verification.
 ## Editing workflows
 
 The platform suite runs the egui input tests and the macOS project and playback
-smoke checks. The screenshot run requires the same 14 editing items from egui
+smoke checks. The screenshot run requires the same 15 editing items from egui
 and SwiftUI on macOS. The report shows each app's result per item. A missing
 or duplicate result fails the run.
 
@@ -88,7 +88,7 @@ or duplicate result fails the run.
 | --- | --- | --- |
 | Place audio and move, trim, and stretch clips | Pointer tests cover source drops, file drops, overlap, trim, and stretch. They check the preview, release, and cancellation. | Playback smoke checks Finder and project source placement, clip move, and trim and stretch against their previews. The native screenshot test checks that dragging an arranged audio clip keeps Timeline active. |
 | Create MIDI and Beat clips | Empty lane and Beat creation tests check the new pattern and its selection. | Timeline creates both clip types through the workspace action. Playback smoke checks the resulting patterns and placement. |
-| Add, rename, reorder, group, ungroup, and delete tracks | Input tests cover track commands in Timeline and Mixer and drag reordering in Timeline and Instrument. Mixer tests verify the strip order after project edits. | The workspace scenario verifies each edit in Timeline, Mixer, and Instrument. It records `<view>-tracks-grouped.png` for each view. |
+| Add, rename, reorder, group, ungroup, and delete tracks | Input tests cover track commands and direct Mixer strip reordering. They also verify that dragging selected strips into and out of a group preserves their order. | The workspace scenario verifies each edit in Timeline, Mixer, and Instrument, including a Mixer header drag. It records `<view>-tracks-grouped.png` for each view. |
 | Edit instrument layers, components, and Beat subtracks | Input tests cover layer and component editing, Macro names, and Beat subtrack creation, rename, reorder, and deletion. | Playback smoke checks layer add, reorder and delete, grouping layers for a move, and renaming a Macro. Workspace scenarios cover adding, renaming, reordering and deleting Beat subtracks, with separate focus checks in Timeline and the Beat Editor. |
 | Add, reorder, and delete Effects Lane units | The screenshot scenario drives catalog and installed effect drags, then deletes through the keyboard. | The screenshot scenario invokes the lane's add, reorder, and remove actions and verifies the chain by unit ID. |
 
@@ -97,6 +97,12 @@ Both desktop apps record `effects-lane-before.png`, `effects-lane-added.png`,
 call the view actions directly except where they explicitly exercise a pointer
 or a focused field. Track grouping applies to project tracks. Beat subtracks
 stay inside their parent, and instrument layers can be selected and moved together.
+
+Both apps press and drag the second Mixer strip before the first. The check
+verifies that the saved order stays fixed while the pointer is held and after
+Escape. It repeats the drag and verifies the new order after release. See
+`mixer-track-drag-before.png`, `mixer-track-drag-preview.png`, and
+`mixer-track-drag-after.png`.
 
 ## iPad editor
 

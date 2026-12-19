@@ -5164,12 +5164,15 @@ impl DawUi {
                     daw_core::TrackKind::Return => (icons::Lucide::CornerDownLeft, "Return track"),
                     daw_core::TrackKind::Group => unreachable!(),
                 };
-                let timeline =
-                    !mixer && matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument);
+                let reorder = if mixer {
+                    self.view_mode == ViewMode::Mixer
+                } else {
+                    matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument)
+                };
                 let response = icons::header_icon_tinted(
                     ui,
                     icon,
-                    if timeline {
+                    if reorder {
                         Sense::click_and_drag()
                     } else {
                         Sense::hover()
@@ -5180,7 +5183,7 @@ impl DawUi {
                 response.widget_info(|| {
                     egui::WidgetInfo::labeled(egui::WidgetType::Image, ui.is_enabled(), label)
                 });
-                if timeline {
+                if reorder {
                     self.start_track_drag(ui, &response, track.id);
                     response
                         .on_hover_text(label)
@@ -5240,7 +5243,7 @@ impl DawUi {
             mixer && matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument);
         let reorder = (!mixer
             && matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument))
-            || (self.view_mode == ViewMode::Mixer && track.kind == daw_core::TrackKind::Return);
+            || self.view_mode == ViewMode::Mixer;
         let font_size = if mixer {
             panels::HEADER_FONT_SIZE
         } else {

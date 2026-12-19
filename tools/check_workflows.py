@@ -22,7 +22,7 @@ REGISTRATION_TEST = "native_audio_component_registration_and_host_calls"
 EDITING_ITEMS = (
     "place-audio", "create-midi", "create-beat", "move-clip", "trim-clip", "stretch-clip",
     "tracks-timeline", "tracks-mixer", "tracks-instrument", "beat-subtracks", "instrument-layers",
-    "effects-add", "effects-reorder", "effects-delete",
+    "effects-add", "effects-reorder", "effects-delete", "mixer-track-drag",
 )
 CI_CHECKS = {
     "formatting": ("Formatting", "formatting.log"),
@@ -387,7 +387,9 @@ def main():
                 "-E", "test(=tests::workflow_evidence::capture_workflow_evidence)",
             ]
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
-        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=effects_editing, editing=True)
+        mixer_drag = tuple(f"mixer-track-drag-{state}.png" for state in ("before", "preview", "after"))
+        editing_images = effects_editing + mixer_drag
+        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
@@ -395,7 +397,7 @@ def main():
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
             grouped_tracks = tuple(f"{view}-tracks-grouped.png" for view in ("timeline", "mixer", "instrument"))
             evidence.captures("native-macos", label, native, env=capture_env,
-                              required=effects_editing + grouped_tracks, editing=True)
+                              required=editing_images + grouped_tracks, editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
