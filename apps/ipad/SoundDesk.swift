@@ -170,7 +170,11 @@ extension View {
             try await captureLandscape(in: folder)
             projectActions.settings()
             try await capture("project-settings")
-            projectActions.dismissSettings()
+            projectActions.dismissDialog()
+            try await Task.sleep(for: .milliseconds(500))
+            projectActions.export()
+            try await capture("export-settings")
+            projectActions.dismissDialog()
             try await Task.sleep(for: .milliseconds(500))
             projectActions.setAppSettingsVisible(true)
             for page in AppSettingsPage.allCases {
@@ -406,7 +410,7 @@ struct ProjectToolbarActions {
     let save: () -> Void
     let settings: () -> Void
     let export: () -> Void
-    let dismissSettings: () -> Void
+    let dismissDialog: () -> Void
     let setAppSettingsVisible: (Bool) -> Void
     let selectAppSettingsPage: (AppSettingsPage) -> Void
     let canReplace: Bool

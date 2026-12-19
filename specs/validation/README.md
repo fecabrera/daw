@@ -22,6 +22,12 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## iPad Export Audio
+
+Compare the before and after `export-settings.png` captures in the iPad
+simulator. The sheet fits the settings on one background. The Channels row
+and both footer actions are fully visible.
+
 ## iPad toolbar Save
 
 Compare the iPad `timeline.png` before and after. Save uses

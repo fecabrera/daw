@@ -66,7 +66,7 @@ def main():
         sim("launch", device, bundle, "--workflow-demo")
         docs = home / "Documents"
         for name in (
-            "timeline", "project-settings", "app-settings", "app-settings-audio",
+            "timeline", "project-settings", "export-settings", "app-settings", "app-settings-audio",
             "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
             "history-redone", "toolbar-save", "instrument", "mixer-inputs", "mixer-resize-before",
             "mixer-resize-after", "timeline-track-height-42", "timeline-track-height-22",

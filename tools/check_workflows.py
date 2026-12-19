@@ -409,7 +409,7 @@ def main():
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
-            ], env=capture_env, required=("toolbar-save.png", "timeline-arrangement-borders.png",
+            ], env=capture_env, required=("toolbar-save.png", "export-settings.png", "timeline-arrangement-borders.png",
                                          "timeline-clip-options.png",
                                          "multiband-compressor-nine-bands.png", "timeline-midi-editor.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",

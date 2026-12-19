@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Fit the iPad Export Audio sheet to its settings so the Channels row is visible.
 - Keep the iPad project, Undo, and Redo toolbar icons steady during taps and brief operations.
 - Restore drag and drop from the iPad catalog. The item lifts out of the catalog, and chords, effects, and instrument components switch to their placement previews over compatible lanes.
 - Keep effect controls fixed within their strips. Multiband Compressor uses more horizontal space as bands are added.

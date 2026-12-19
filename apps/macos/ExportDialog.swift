@@ -2,6 +2,11 @@ import Observation
 import SwiftUI
 
 struct ExportDialog: View {
+#if os(iOS)
+    private let fittedSheet = true
+#else
+    private let fittedSheet = false
+#endif
     let project: SoundDeskProject
     let submit: (ExportSettings, ExportOptions) -> Void
     let cancel: () -> Void
@@ -23,50 +28,98 @@ struct ExportDialog: View {
 
     var body: some View {
         SoundDeskDocumentDialog(title: "Export Audio", action: "Export", cancel: cancel,
+                               fittedSheet: fittedSheet,
                                enabled: bounds.startFrame < bounds.endFrame,
                                submit: { submit(settings, settings.options(bounds: bounds, projectRate: project.sampleRateHz)) }) {
+#if os(iOS)
+            ViewThatFits(in: .vertical) {
+                settingsCard.fixedSize(horizontal: false, vertical: true)
+                ScrollView {
+                    settingsCard
+                }
+            }
+#else
             Form {
-                HStack {
-                    endpoint(start: true)
-                    Divider()
-                    endpoint(start: false)
-                }
-                Toggle("Include audio tail", isOn: $settings.includeTail)
-                Picker("Format", selection: $settings.format) {
-                    ForEach(ExportSettings.Format.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                Picker("Sample rate", selection: Binding(get: { settings.outputRate(project.sampleRateHz) },
-                                                          set: { settings.sampleRateHz = $0 })) {
-                    ForEach(settings.rates, id: \.self) { Text(ProjectQuality.rateLabel($0)).tag($0) }
-                }
-                if settings.format == .wav {
-                    Picker("Encoding", selection: $settings.wavEncoding) {
-                        Text("PCM 16-bit").tag(UInt32(16))
-                        Text("PCM 24-bit").tag(UInt32(24))
-                        Text("IEEE float 32-bit").tag(UInt32(32))
-                    }
-                } else {
-                    Picker("Bitrate", selection: settings.format == .aac ? $settings.aacBitrate : $settings.mp3Bitrate) {
-                        ForEach([128, 192, 256, 320] as [UInt32], id: \.self) { Text("\($0) kbps").tag($0) }
-                    }
-                    LabeledContent("Bitrate mode", value: settings.format == .aac ? "Variable (target bitrate)" : "Constant (CBR)")
-                }
-                Picker("Channels", selection: $settings.mono) {
-                    Text("Stereo").tag(false)
-                    Text("Mono").tag(true)
-                }
+                fields
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
             .frame(height: 338)
-#if os(macOS)
             .onModifierKeysChanged(mask: .shift) { _, modifiers in shiftHeld = modifiers.contains(.shift) }
 #endif
-            .onChange(of: settings.format) { _, _ in
-                if let rate = settings.sampleRateHz, !settings.rates.contains(rate) { settings.sampleRateHz = nil }
-            }
+        }
+        .onChange(of: settings.format) { _, _ in
+            if let rate = settings.sampleRateHz, !settings.rates.contains(rate) { settings.sampleRateHz = nil }
         }
     }
+
+    @ViewBuilder private var fields: some View {
+        HStack {
+            endpoint(start: true)
+            Divider()
+#if os(iOS)
+                .frame(height: 24)
+#endif
+            endpoint(start: false)
+        }
+        Toggle("Include audio tail", isOn: $settings.includeTail)
+        picker("Format", selection: $settings.format) {
+            ForEach(ExportSettings.Format.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        picker("Sample rate", selection: Binding(get: { settings.outputRate(project.sampleRateHz) },
+                                                  set: { settings.sampleRateHz = $0 })) {
+            ForEach(settings.rates, id: \.self) { Text(ProjectQuality.rateLabel($0)).tag($0) }
+        }
+        if settings.format == .wav {
+            picker("Encoding", selection: $settings.wavEncoding) {
+                Text("PCM 16-bit").tag(UInt32(16))
+                Text("PCM 24-bit").tag(UInt32(24))
+                Text("IEEE float 32-bit").tag(UInt32(32))
+            }
+        } else {
+            picker("Bitrate", selection: settings.format == .aac ? $settings.aacBitrate : $settings.mp3Bitrate) {
+                ForEach([128, 192, 256, 320] as [UInt32], id: \.self) { Text("\($0) kbps").tag($0) }
+            }
+            LabeledContent("Bitrate mode", value: settings.format == .aac ? "Variable (target bitrate)" : "Constant (CBR)")
+        }
+        picker("Channels", selection: $settings.mono) {
+            Text("Stereo").tag(false)
+            Text("Mono").tag(true)
+        }
+    }
+
+    @ViewBuilder private func picker<Value: Hashable, Content: View>(
+        _ title: String, selection: Binding<Value>, @ViewBuilder content: () -> Content
+    ) -> some View {
+        let control = Picker(title, selection: selection, content: content)
+#if os(iOS)
+        LabeledContent(title) {
+            control.labelsHidden().pickerStyle(.menu)
+        }
+#else
+        control
+#endif
+    }
+
+#if os(iOS)
+    private var settingsCard: some View {
+        Group(subviews: fields) { rows in
+            VStack(spacing: 0) {
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Divider() }
+                    row
+                        .padding(.vertical, 4)
+                        .frame(minHeight: 44)
+                }
+            }
+            .padding(.horizontal, 12)
+            .background(.primary.opacity(0.035), in: .rect(cornerRadius: 9))
+            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.07)) }
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 12)
+    }
+#endif
 
     private func endpoint(start: Bool) -> some View {
         HStack(spacing: 6) {

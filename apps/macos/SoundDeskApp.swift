@@ -309,7 +309,7 @@ struct SoundDeskApp: App {
                         .environment(\.projectToolbarActions, ProjectToolbarActions(
                             new: { request(.new) }, open: { request(.open) }, save: { save() },
                             settings: { showFileDialog(.projectSettings) }, export: { showFileDialog(.export) },
-                            dismissSettings: cancelFileDialog,
+                            dismissDialog: cancelFileDialog,
                             setAppSettingsVisible: { showingSettings = $0 },
                             selectAppSettingsPage: { appSettingsPage = $0 },
                             canReplace: !otherFileActivity, canSave: canSaveProject, isRecording: capturing,
