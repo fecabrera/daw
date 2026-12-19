@@ -948,7 +948,6 @@ impl DawUi {
         &mut self,
         ui: &mut egui::Ui,
         clip: &Clip,
-        panel: &panels::ControlPanel,
         label_width: f32,
         commands: &mut Vec<Edit>,
     ) {
@@ -963,23 +962,19 @@ impl DawUi {
             .count()
             > 1
         {
+            ui.add_space(8.0);
             ui.small("Fade values show one clip; changes apply to selected audio clips.");
         }
         for left in [true, false] {
-            ui.add(egui::Separator::default().spacing(12.0));
-            rows::centered(ui, panels::ControlPanel::content_row_height(ui), |ui| {
-                ui.label(
-                    egui::RichText::new(if left { "Fade in" } else { "Fade out" })
-                        .small()
-                        .color(theme::palette(ui.ctx()).secondary),
-                );
-            });
+            let title = if left { "Fade in" } else { "Fade out" };
+            let mut group = clip_settings::option_group(ui, title);
+            let content = &mut group.content_ui;
             let mut fades = preview;
             let edge = selected_fade(&mut fades, left);
             let mut changed = false;
             let mut mode_changed = false;
-            panel.field_row(
-                ui,
+            clip_settings::option_row(
+                content,
                 label_width,
                 |ui| {
                     ui.small("Mode");
@@ -1019,27 +1014,26 @@ impl DawUi {
                 .clip_fade_limit(clip.id, left, edge.crossfade);
             let mut ms = edge.length_frames.min(maximum) as f64 * 1000.0
                 / f64::from(self.session.project.sample_rate_hz);
-            if panel
-                .field_row(
-                    ui,
-                    label_width,
-                    |ui| {
-                        ui.small("Duration");
-                    },
-                    |ui| {
-                        clip_settings::setting_number(
-                            ui,
-                            ui.make_persistent_id((clip.id, "fade-duration", left)),
-                            &mut ms,
-                            0.0..=maximum as f64 * 1000.0
-                                / f64::from(self.session.project.sample_rate_hz),
-                            1.0,
-                            " ms",
-                        )
-                    },
-                )
-                .inner
-                .changed()
+            if clip_settings::option_row(
+                content,
+                label_width,
+                |ui| {
+                    ui.small("Duration");
+                },
+                |ui| {
+                    clip_settings::setting_number(
+                        ui,
+                        ui.make_persistent_id((clip.id, "fade-duration", left)),
+                        &mut ms,
+                        0.0..=maximum as f64 * 1000.0
+                            / f64::from(self.session.project.sample_rate_hz),
+                        1.0,
+                        " ms",
+                    )
+                },
+            )
+            .inner
+            .changed()
             {
                 edge.length_frames = self.session.project.frames(ms / 1000.0).min(maximum);
                 changed = true;
@@ -1048,29 +1042,28 @@ impl DawUi {
                 edge.length_frames = edge.length_frames.min(maximum);
             }
             let mut shape = f64::from((visual_level(*edge) - 0.5) * 200.0);
-            if panel
-                .field_row(
-                    ui,
-                    label_width,
-                    |ui| {
-                        ui.small("Shape");
-                    },
-                    |ui| {
-                        ui.add_enabled_ui(edge.length_frames > 0, |ui| {
-                            clip_settings::setting_number(
-                                ui,
-                                ui.make_persistent_id((clip.id, "fade-shape", left)),
-                                &mut shape,
-                                -70.0..=70.0,
-                                1.0,
-                                "%",
-                            )
-                        })
-                        .inner
-                    },
-                )
-                .inner
-                .changed()
+            if clip_settings::option_row(
+                content,
+                label_width,
+                |ui| {
+                    ui.small("Shape");
+                },
+                |ui| {
+                    ui.add_enabled_ui(edge.length_frames > 0, |ui| {
+                        clip_settings::setting_number(
+                            ui,
+                            ui.make_persistent_id((clip.id, "fade-shape", left)),
+                            &mut shape,
+                            -70.0..=70.0,
+                            1.0,
+                            "%",
+                        )
+                    })
+                    .inner
+                },
+            )
+            .inner
+            .changed()
             {
                 let level =
                     (shape as f32 / 200.0 + 0.5).clamp(ClipFade::MIN_LEVEL, ClipFade::MAX_LEVEL);
@@ -1078,30 +1071,29 @@ impl DawUi {
                 changed = true;
             }
             let mut position = f64::from(visual_position(*edge) * 100.0);
-            if panel
-                .field_row(
-                    ui,
-                    label_width,
-                    |ui| {
-                        ui.small("Position");
-                    },
-                    |ui| {
-                        ui.add_enabled_ui(edge.length_frames > 0, |ui| {
-                            clip_settings::setting_number(
-                                ui,
-                                ui.make_persistent_id((clip.id, "fade-position", left)),
-                                &mut position,
-                                15.0..=85.0,
-                                0.5,
-                                "%",
-                            )
-                        })
-                        .inner
-                        .on_hover_text(format!("Midpoint: {position:.0}%"))
-                    },
-                )
-                .inner
-                .changed()
+            if clip_settings::option_row(
+                content,
+                label_width,
+                |ui| {
+                    ui.small("Position");
+                },
+                |ui| {
+                    ui.add_enabled_ui(edge.length_frames > 0, |ui| {
+                        clip_settings::setting_number(
+                            ui,
+                            ui.make_persistent_id((clip.id, "fade-position", left)),
+                            &mut position,
+                            15.0..=85.0,
+                            0.5,
+                            "%",
+                        )
+                    })
+                    .inner
+                    .on_hover_text(format!("Midpoint: {position:.0}%"))
+                },
+            )
+            .inner
+            .changed()
             {
                 let value =
                     (position as f32 / 100.0).clamp(ClipFade::MIN_POSITION, ClipFade::MAX_POSITION);
@@ -1109,6 +1101,7 @@ impl DawUi {
                     .clamp(ClipFade::MIN_POSITION, ClipFade::MAX_POSITION);
                 changed = true;
             }
+            group.end(ui);
             if changed {
                 edge.length_frames = edge.length_frames.min(self.session.project.clip_fade_limit(
                     clip.id,

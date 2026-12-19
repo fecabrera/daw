@@ -250,6 +250,19 @@ fn capture_workflow_evidence() {
     app.close_application_settings();
     assert!(!app.application_settings_open());
     app.set_view_mode(ViewMode::Timeline, &ctx);
+    app.set_timeline_editor_visible(false);
+    app.set_effects_lane_visible(false);
+    let audio = &app.session.project.tracks[0];
+    app.select_clip(audio.clips[0].id, audio.id, false);
+    app.clip_settings_visible = true;
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-clip-options",
+    );
+    app.clip_settings_visible = false;
     app.set_timeline_editor_visible(true);
     let notes = [
         (0, 60, 32),

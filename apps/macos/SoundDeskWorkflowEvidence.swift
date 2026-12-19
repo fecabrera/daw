@@ -14,6 +14,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineTrackSize: Double? = nil
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
+    var clipOptions = false
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
@@ -177,6 +178,13 @@ struct SoundDeskWorkflowEvidence: View {
             }
             scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 2)
             try await Task.sleep(for: .milliseconds(250))
+            guard let audioClip = initial.tracks.first(where: { $0.kind == "audio" })?.clips.first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id, clipOptions: true)
+            try await Task.sleep(for: .milliseconds(500))
+            try save(window, to: output.appending(path: "timeline-clip-options.png"))
+            print("SCREENSHOT timeline-clip-options.png")
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))

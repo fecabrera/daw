@@ -73,7 +73,7 @@ def main():
             "timeline-group-gutter-before", "timeline-group-gutter-hold", "timeline-group-gutter-outside",
             "timeline-group-gutter-enter", "timeline-group-gutter-leave",
             "daw.drive-v2", "daw.multiband-eq",
-            "daw.harmonic-lift", "mixer-effect-stack", "timeline-midi-editor",
+            "daw.harmonic-lift", "timeline-clip-options", "mixer-effect-stack", "timeline-midi-editor",
             "timeline-midi-editor-playhead-preview", "export",
         ):
             wait_for_stage(name)

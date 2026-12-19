@@ -91,7 +91,7 @@ struct AudioEditor: View {
                         AudioClipOptions(
                             clip: clip.flatMap { clipControls.selection.ids.contains($0.id) ? $0 : nil },
                             asset: asset, sourceTempo: clip.flatMap { sourceTempos[$0.assetId] },
-                            sampleRate: sampleRate, accent: accent, border: border, background: headerBackground,
+                            sampleRate: sampleRate, border: border, background: headerBackground,
                             editable: editable, fadeLimits: fadeLimits, selection: selection,
                             audioSelection: selectedAudio.isEmpty ? nil : selectedAudio, shiftHeld: shiftHeld,
                             edit: edit, reportError: reportError
@@ -697,7 +697,6 @@ struct ClipInspector: View {
     let editable: Bool
     let sampleRate: UInt32
     let shiftHeld: Bool
-    let accent: Color
     let border: Color
     let background: Color
     let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
@@ -724,7 +723,7 @@ struct ClipInspector: View {
                                   tempoAsset: audio.count == 1 ? reference?.assetId : nil)
         let reply = analysis?.0 == input ? analysis?.1 : nil
         return AudioClipOptions(clip: clip, asset: asset, sourceTempo: reply?.sourceTempo,
-            sampleRate: sampleRate, accent: accent, border: border, background: background,
+            sampleRate: sampleRate, border: border, background: background,
             editable: editable, fadeLimits: reply?.crossfadeLimits ?? [], showsHeader: false,
             selection: clips, audioSelection: audio,
             beatAssets: assets.filter { $0.beatPattern != nil }.map(\.id),
@@ -748,7 +747,6 @@ private struct AudioClipOptions: View {
     let asset: SoundDeskProject.Asset?
     let sourceTempo: String?
     let sampleRate: UInt32
-    let accent: Color
     let border: Color
     let background: Color
     let editable: Bool
@@ -760,6 +758,8 @@ private struct AudioClipOptions: View {
     var shiftHeld = false
     let edit: (Edit) -> Void
     let reportError: (String) -> Void
+    @Environment(\.soundDeskThemePalette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -777,6 +777,7 @@ private struct AudioClipOptions: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10)
+                .padding(.vertical, 8)
                 .background { OverlayScrollers().accessibilityHidden(true) }
             }
         }
@@ -788,8 +789,27 @@ private struct AudioClipOptions: View {
     private func fields(for clip: Clip) -> some View {
         let clips = selection.isEmpty ? [clip] : selection
         let audio = audioSelection ?? [clip]
+        let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first
+        return VStack(alignment: .leading, spacing: 8) {
+            optionGroup("General") {
+                generalFields(clip, clips: clips, audio: audio)
+                if let reference, audio.count > 1 {
+                    Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 5)
+                }
+            }
+            if let reference {
+                fadeOptions(reference, targets: audio, left: true)
+                fadeOptions(reference, targets: audio, left: false)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func generalFields(_ clip: Clip, clips: [Clip], audio: [Clip]) -> some View {
         let multiple = clips.count > 1
-        return VStack(alignment: .leading, spacing: 0) {
+        Group {
             row("Name") {
                 if multiple {
                     Text("Multiple clips selected").foregroundStyle(.secondary)
@@ -820,15 +840,8 @@ private struct AudioClipOptions: View {
                 let beatIDs = Set(beatAssets)
                 clipNumber(.transpose, primary: clip, clips: clips.filter { !beatIDs.contains($0.assetId) })
             }
-            if let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first {
+            if !audio.isEmpty {
                 channelRows(audio)
-                if audio.count > 1 {
-                    Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
-                        .foregroundStyle(.secondary)
-                        .padding(.top, 5)
-                }
-                fadeOptions(reference, targets: audio, left: true)
-                fadeOptions(reference, targets: audio, left: false)
             }
         }
     }
@@ -836,16 +849,25 @@ private struct AudioClipOptions: View {
     private func channelRows(_ clips: [Clip]) -> some View {
         return Group {
             row("Channels") {
-                HStack(spacing: 8) {
-                    MixTogglePair(
-                        label: "Channel selection",
-                        leading: .init(symbol: "L", label: "Left channel", isOn: channel(clips, \.left),
-                                       fill: accent.opacity(0.28), isSegment: true),
-                        trailing: .init(symbol: "R", label: "Right channel", isOn: channel(clips, \.right),
-                                        fill: accent.opacity(0.28), isSegment: true)
-                    )
-                    Spacer(minLength: 0)
-                    AudioOptionCheckbox(label: "Invert channels", isOn: channel(clips, \.isSwapped))
+                let pair = MixTogglePair(
+                    label: "Channel selection",
+                    leading: .init(symbol: "L", label: "Left channel", isOn: channel(clips, \.left),
+                                   fill: Color.primary.opacity(0.18), isSegment: true),
+                    trailing: .init(symbol: "R", label: "Right channel", isOn: channel(clips, \.right),
+                                    fill: Color.primary.opacity(0.18), isSegment: true)
+                )
+                let invert = AudioOptionCheckbox(label: "Invert channels", isOn: channel(clips, \.isSwapped))
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) {
+                        pair
+                        Spacer(minLength: 0)
+                        invert
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        pair
+                        invert
+                    }
+                    .padding(.vertical, 4)
                 }
             }
             row("Polarity") {
@@ -971,15 +993,23 @@ private struct AudioClipOptions: View {
         let apply: (Edit.FadeChange) -> Void = { change in
             edit(.init(operation: .audioFades, clip: clip.id, left: left, clips: targets.map(\.id), fadeChange: change))
         }
-        return VStack(alignment: .leading, spacing: 0) {
-            Rectangle().fill(border).frame(height: 1).padding(.vertical, 6)
-            Text(title).foregroundStyle(.secondary).frame(height: 30, alignment: .leading)
+        return optionGroup(title) {
             row("Mode") {
-                BinaryPicker(label: title + " mode", titles: ("Fade", "Crossfade"),
-                                     secondEnabled: crossfadeLimit > 0 || crossfade,
-                                     selection: Binding(get: { crossfade }, set: { value in
-                    apply(.init(crossfade: value))
-                }))
+                UnitMenu(title: title + " mode", value: crossfade ? "Crossfade" : "Fade", fillsWidth: true) {
+                    ForEach([false, true], id: \.self) { value in
+                        let name = value ? "Crossfade" : "Fade"
+                        Button {
+                            if value != crossfade { apply(.init(crossfade: value)) }
+                        } label: {
+                            if value == crossfade {
+                                Label(name, systemImage: "checkmark")
+                            } else {
+                                Text(name)
+                            }
+                        }
+                        .disabled(value && !crossfade && crossfadeLimit == 0)
+                    }
+                }
                 .disabled(!editable)
             }
             number("Duration", duration, accessibility: title + " duration",
@@ -1026,10 +1056,31 @@ private struct AudioClipOptions: View {
 
     private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) {
-            Text(label).frame(width: 68, alignment: .leading)
+            Text(label).lineLimit(1).minimumScaleFactor(0.8).frame(width: 68, alignment: .leading)
             content().frame(maxWidth: .infinity, alignment: .leading)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.75)
         .frame(minHeight: 30)
+        .overlay(alignment: .top) {
+            Rectangle().fill(border.opacity(0.55)).frame(height: 1).allowsHitTesting(false)
+        }
+    }
+
+    private func optionGroup<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 10)
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(title).fontWeight(.semibold).foregroundStyle(.secondary)
+                .frame(height: 30, alignment: .leading)
+                .accessibilityAddTraits(.isHeader)
+            content()
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 3)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(palette?.color("background") ?? background.mix(with: .black, by: colorScheme == .dark ? 0.12 : 0.05),
+                    in: shape)
+        .overlay { shape.strokeBorder(border.opacity(0.45)).allowsHitTesting(false) }
     }
 
     nonisolated private static func decimal(_ text: String) -> Double? {
@@ -1115,7 +1166,17 @@ final class BooleanOptionTarget: NSObject {
 private struct AudioOptionCheckbox: View {
     let label: String
     @Binding var isOn: Bool
-    var body: some View { Toggle(label, isOn: $isOn).toggleStyle(.button) }
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Label("Invert", systemImage: isOn ? "checkmark.square.fill" : "square")
+                .font(.system(size: 10))
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+        }
+        .toggleStyle(.button)
+        .buttonStyle(SoundDeskControlStyle(cornerRadius: 4, drawsSurface: false))
+        .accessibilityLabel(label)
+    }
 }
 struct BinaryPicker: View {
     let label: String

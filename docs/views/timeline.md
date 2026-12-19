@@ -522,9 +522,8 @@ shared-boundary trimming keep their existing gestures outside the fade handles.
 
 ### Set fades in Clip settings
 
-For selected audio clips, a divider separates the fade controls from the
-other clip settings, and another divider precedes **Fade out**. Both use muted subheaders, with labels
-on the left and values on the right. Each section contains Mode (Fade/Crossfade),
+For selected audio clips, **Fade in** and **Fade out** each have a card below
+**General**. Labels appear on the left and values on the right. Each card contains Mode (Fade/Crossfade),
 Duration in milliseconds, Shape and Position. The Mode selector fills the value
 column. Drag numeric values up or down, hold Shift for finer adjustment, or
 double-click to type a value. Shape sets the control point level from −70% to +70%; Position sets
@@ -553,8 +552,9 @@ In Timeline, use the headphone-file button in the right toolbar to open Clip set
 
 ### Set channels and polarity
 
-Audio clips also have **Channels** and **Polarity** rows after Transpose, before
-the fade sections. The joined **L** and **R** buttons independently enable the
+Clip settings groups related fields in **General**, **Fade in**, and **Fade out**
+cards. For audio clips, **Channels** and **Polarity** are in General, below
+Transpose. The joined **L** and **R** buttons independently enable the
 left and right playback channels; both start enabled. The small **Invert**
 checkbox beside them swaps the left and right audio signals before these channel
 controls. It starts unchecked. Turning

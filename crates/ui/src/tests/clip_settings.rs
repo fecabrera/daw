@@ -184,7 +184,9 @@ fn clip_settings_keep_form_spacing_while_catalog_rows_use_shared_list_spacing() 
         frame(&mut app, &ctx, vec![]);
         let form = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let form_header = text_pos(&form, "Clip settings").unwrap();
+        let general = text_pos(&form, "General").unwrap();
         let first_form_row = text_pos(&form, "Name").unwrap();
+        assert!(general.x > form_header.x && general.y < first_form_row.y);
         let font = egui::TextStyle::Small.resolve(&ctx.global_style());
         let row_height = ctx.fonts_mut(|fonts| {
             fonts
@@ -197,10 +199,7 @@ fn clip_settings_keep_form_spacing_while_catalog_rows_use_shared_list_spacing() 
             .enumerate()
         {
             let actual = text_pos(&form, label).unwrap();
-            assert!(
-                (actual.x - form_header.x).abs() <= 0.5,
-                "{label} left inset"
-            );
+            assert!((actual.x - general.x).abs() <= 0.5, "{label} left inset");
             assert!(
                 (actual.y - first_form_row.y - index as f32 * row_height).abs() <= 0.5,
                 "{label}: form rows retain their own spacing"
@@ -213,7 +212,7 @@ fn clip_settings_keep_form_spacing_while_catalog_rows_use_shared_list_spacing() 
         let prompt = text_pos(&empty, "Select a clip").unwrap();
         let header = text_pos(&empty, "Clip settings").unwrap();
         assert!((prompt.x - header.x).abs() <= 0.5);
-        assert!((prompt.y - header.y - (first_form_row.y - form_header.y)).abs() <= 0.5);
+        assert!(prompt.y > header.y && prompt.y - header.y < first_form_row.y - form_header.y);
     }
 }
 
@@ -1418,6 +1417,17 @@ fn clip_channel_and_polarity_controls_follow_transpose_and_edit_groups_with_undo
     assert!(point("Channels").y > point("Transpose").y);
     assert!(point("Polarity").y > point("Channels").y);
     assert!(point("Fade in").y > point("Polarity").y);
+    let palette = theme::palette(&ctx);
+    let selected_fill = theme::toggle_fill(palette.button_background, palette.text);
+    for channel in ["L", "R"] {
+        assert!(
+            shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.fill == selected_fill && rect.rect.contains(point(channel)))
+            }),
+            "{channel} uses the neutral selected treatment"
+        );
+    }
     let before = app.session.project.clone();
     click(&mut app, &ctx, point("L"));
     for clip in &app.session.project.tracks[0].clips {

@@ -1349,7 +1349,7 @@ struct SoundDeskWorkspace: View {
         return ClipInspector(clips: clips, clip: primaryClip, tracks: previewTracks,
                                      assets: catalogAssets, editable: canEditLowerEditor,
                                      sampleRate: currentProject.sampleRateHz, shiftHeld: shiftHeld,
-                                     accent: accent, border: trackBorder, background: trackBackground,
+                                     border: trackBorder, background: trackBackground,
                                      analyze: { await playback.analyzeAudio($0) }, edit: editClipOptions,
                                      reportError: { playbackError = $0 })
     }
@@ -1660,6 +1660,13 @@ struct SoundDeskWorkspace: View {
             if let clipID = scenario.editorClip,
                let track = previewTracks.first(where: { $0.clips.contains { $0.id == clipID } }),
                let clip = track.clips.first(where: { $0.id == clipID }) {
+                if scenario.clipOptions {
+                    selectClip(clip, on: .init(track: track.id))
+                    savedLowerPane = LowerPane.none.rawValue
+                    timelineInspector = .clips
+                    return
+                }
+                if timelineInspector == .clips { timelineInspector = nil }
                 showLowerEditor(for: clip, track: .init(track: track.id))
                 if track.kind == "beat" {
                     collapsedTracks.remove(track.id)
@@ -1739,6 +1746,14 @@ struct SoundDeskWorkspace: View {
                         switchWorkspace(.mixer)
                         mixerSourceScroll.scrollTo(edge: .leading)
                         savedLowerPane = LowerPane.none.rawValue
+                    } else if page == "timeline-clip-options" {
+                        switchWorkspace(.timeline)
+                        if let track = previewTracks.first(where: { $0.kind == "audio" && !$0.clips.isEmpty }),
+                           let clip = track.clips.first {
+                            selectClip(clip, on: .init(track: track.id))
+                            savedLowerPane = LowerPane.none.rawValue
+                            timelineInspector = .clips
+                        }
                     } else if page == "timeline-track-height-42" || page == "timeline-track-height-22" {
                         switchWorkspace(.timeline)
                         trackSize = page == "timeline-track-height-42" ? 1 : 0

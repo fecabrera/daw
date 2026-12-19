@@ -287,6 +287,8 @@ extension View {
                 guard activeOption == option else { throw CocoaError(.fileReadCorruptFile) }
                 try await capture(effect)
             }
+            switchPage("timeline-clip-options")
+            try await capture("timeline-clip-options")
             switchPage("mixer-effect-stack")
             try await capture("mixer-effect-stack")
             try await showMIDIVelocityLane()

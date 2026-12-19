@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Clip Options groups
+
+The `timeline-clip-options.png` workflow captures show General, Fade in, and
+Fade out cards in egui, native macOS, and the iPad simulator. Selected L and R
+buttons use a neutral fill. The iPad portrait capture also checks the compact
+Fade menus and Invert controls in the narrow inspector.
+
+The egui clip tests check card alignment, row dividers, neutral channel
+selection, and editing through the existing clip controls. All 79 clip tests
+and the screenshot workflow passed. Workspace debug and release tests passed
+with Audio Unit registration excluded.
+
 ## Timeline arrangement borders
 
 The shared arrangement fixture shows two Marker sections, a Tempo line and

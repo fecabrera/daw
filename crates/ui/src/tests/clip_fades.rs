@@ -153,46 +153,46 @@ fn clip_settings_shape_edits_the_saved_envelope_and_painting_is_read_only() {
         .length_frames = 48_000;
     app.select_clip(id, track, false);
     app.clip_settings_visible = true;
+    app.set_timeline_editor_visible(false);
+    app.set_effects_lane_visible(false);
     frame(&mut app, &ctx, vec![]);
     let before = app.session.project.clone();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     assert_eq!(app.session.project, before);
-    for (before, after) in [("Polarity", "Fade in"), ("Position", "Fade out")] {
-        let text_rect = |name: &str| {
-            shapes
-                .iter()
-                .find_map(|s| match &s.shape {
-                    egui::Shape::Text(t) if t.galley.text() == name => {
-                        Some(Rect::from_min_size(t.pos, t.galley.size()))
-                    }
-                    _ => None,
-                })
-                .unwrap()
-        };
-        let previous = text_rect(before);
-        let next = text_rect(after);
-        let line = shapes
+    let cards = ["General", "Fade in", "Fade out"].map(|title| {
+        let heading = shapes
             .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::LineSegment { points, .. }
-                    if points[0].y == points[1].y
-                        && points
-                            .iter()
-                            .all(|point| app.effects_bounds.clip_settings.contains(*point))
-                        && points[0].y > previous.bottom()
-                        && points[0].y < next.top() =>
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == title => Some(text.pos),
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {title} card heading"));
+        let card = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.corner_radius == egui::CornerRadius::same(10)
+                        && rect.rect.contains(heading) =>
                 {
-                    Some(points[0].y)
+                    Some(rect.rect)
                 }
                 _ => None,
             })
-            .expect("section divider");
+            .expect("rounded clip options card");
         assert!(
-            ((line - previous.bottom()) - (next.top() - line)).abs() <= 1.5,
-            "divider spacing must match above and below {after}: previous bottom {}, line {line}, next top {}",
-            previous.bottom(),
-            next.top()
+            shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::LineSegment { points, .. }
+                if points[0].y == points[1].y
+                    && card.contains(points[0]) && card.contains(points[1])
+                    && points[1].x - points[0].x > card.width() - 20.0)
+            }),
+            "{title} has an inset row divider"
         );
+        card
+    });
+    for pair in cards.windows(2) {
+        assert!(pair[0].bottom() < pair[1].top());
+        assert_eq!(pair[0].x_range(), pair[1].x_range());
     }
     let label = shapes
         .iter()

@@ -88,6 +88,51 @@ impl DragChange {
     }
 }
 
+/// Start a form card while keeping its controls in the shared panel layout.
+pub(super) fn option_group(ui: &mut Ui, title: &str) -> egui::containers::frame::Prepared {
+    ui.add_space(8.0);
+    let colors = theme::palette(ui.ctx());
+    let mut group = egui::Frame::new()
+        .fill(colors.background)
+        .stroke(egui::Stroke::new(
+            1.0,
+            theme::blend(colors.background, colors.border, 45),
+        ))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(7, 2))
+        .begin(ui);
+    group
+        .content_ui
+        .set_min_width(group.content_ui.available_width());
+    let row_height = panels::ControlPanel::content_row_height(&group.content_ui);
+    crate::rows::centered(&mut group.content_ui, row_height, |ui| {
+        ui.label(
+            egui::RichText::new(title)
+                .small()
+                .strong()
+                .color(colors.secondary),
+        );
+    });
+    group
+}
+
+pub(super) fn option_row<R>(
+    ui: &mut Ui,
+    label_width: f32,
+    label: impl FnOnce(&mut Ui),
+    control: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let height = panels::ControlPanel::content_row_height(ui);
+    let row = crate::rows::field_with_height(ui, label_width, height, label, control);
+    let colors = theme::palette(ui.ctx());
+    ui.painter().hline(
+        row.response.rect.left()..=ui.max_rect().right(),
+        row.response.rect.top(),
+        egui::Stroke::new(1.0, theme::blend(colors.background, colors.border, 55)),
+    );
+    row
+}
+
 impl super::DawUi {
     pub(super) fn clear_clip_settings_edits(&mut self) {
         self.clip_settings_draft = None;
@@ -123,7 +168,6 @@ impl super::DawUi {
     fn clip_channel_settings(
         &self,
         ui: &mut Ui,
-        panel: &panels::ControlPanel,
         label_width: f32,
         clips: &[Clip],
         commands: &mut Vec<Edit>,
@@ -141,7 +185,7 @@ impl super::DawUi {
         if audio.is_empty() {
             return;
         }
-        panel.field_row(
+        option_row(
             ui,
             label_width,
             |ui| {
@@ -149,7 +193,12 @@ impl super::DawUi {
             },
             |ui| {
                 ui.horizontal(|ui| {
+                    let palette = theme::palette(ui.ctx());
                     let group = crate::rows::input_group_with_height(ui, 18.0, |ui| {
+                        let selection = &mut ui.visuals_mut().selection;
+                        selection.bg_fill =
+                            theme::toggle_fill(palette.button_background, palette.text);
+                        selection.stroke.color = palette.text;
                         let mut right = Rect::NOTHING;
                         for (left, label) in [(true, "L"), (false, "R")] {
                             let enabled = |clip: &&Clip| {
@@ -235,7 +284,7 @@ impl super::DawUi {
                 });
             },
         );
-        panel.field_row(
+        option_row(
             ui,
             label_width,
             |ui| {
@@ -416,8 +465,10 @@ impl super::DawUi {
                     .size()
                     .x;
                 crate::drag::guarded(ui, enabled, bright, |ui| {
-                    let name = panel
-                        .field_row(
+                    let mut general = option_group(ui, "General");
+                    let (name, source_row, gain, transpose) = {
+                        let ui = &mut general.content_ui;
+                        let name = option_row(
                             ui,
                             label_width,
                             |ui| {
@@ -444,8 +495,7 @@ impl super::DawUi {
                             },
                         )
                         .inner;
-                    let source_row = panel
-                        .field_row(
+                        let source_row = option_row(
                             ui,
                             label_width,
                             |ui| {
@@ -462,16 +512,15 @@ impl super::DawUi {
                             },
                         )
                         .inner;
-                    if let Some((text, tip)) = &tempo {
-                        panel.field_row(
-                            ui,
-                            label_width,
-                            |ui| field_label(ui, "Source tempo"),
-                            |ui| value_label(ui, text, tip, false, true, Sense::hover()),
-                        );
-                    }
-                    let gain = panel
-                        .field_row(
+                        if let Some((text, tip)) = &tempo {
+                            option_row(
+                                ui,
+                                label_width,
+                                |ui| field_label(ui, "Source tempo"),
+                                |ui| value_label(ui, text, tip, false, true, Sense::hover()),
+                            );
+                        }
+                        let gain = option_row(
                             ui,
                             label_width,
                             |ui| {
@@ -539,10 +588,9 @@ impl super::DawUi {
                             },
                         )
                         .inner;
-                    let transpose = ui
-                        .add_enabled_ui(transpose_enabled, |ui| {
-                            panel
-                                .field_row(
+                        let transpose = ui
+                            .add_enabled_ui(transpose_enabled, |ui| {
+                                option_row(
                                     ui,
                                     label_width,
                                     |ui| {
@@ -651,9 +699,12 @@ impl super::DawUi {
                                     },
                                 )
                                 .inner
-                        })
-                        .inner;
-                    self.clip_channel_settings(ui, panel, label_width, &clips, &mut commands);
+                            })
+                            .inner;
+                        self.clip_channel_settings(ui, label_width, &clips, &mut commands);
+                        (name, source_row, gain, transpose)
+                    };
+                    general.end(ui);
                     if let Some(audio_clip) = clips.iter().find(|candidate| {
                         self.session
                             .project
@@ -661,7 +712,7 @@ impl super::DawUi {
                             .iter()
                             .any(|asset| asset.id == candidate.asset_id && asset.is_audio())
                     }) {
-                        self.clip_fade_settings(ui, audio_clip, panel, label_width, &mut commands);
+                        self.clip_fade_settings(ui, audio_clip, label_width, &mut commands);
                     }
                     let finished = if was_editing {
                         let response = match edit.as_ref().map(|current| current.field) {

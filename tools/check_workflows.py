@@ -392,6 +392,7 @@ def main():
         editing_images = effects_editing + mixer_drag + (
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
+            "timeline-clip-options.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
         if sys.platform == "darwin":
@@ -407,7 +408,7 @@ def main():
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
-            ], env=capture_env, required=("timeline-arrangement-borders.png",))
+            ], env=capture_env, required=("timeline-arrangement-borders.png", "timeline-clip-options.png"))
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

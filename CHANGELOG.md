@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Set the minimum Timeline track height to 22 points and keep the 42-point snap stop. At 22 points, track headers keep their compact controls and clips show only their titles.
 - Animate the vertical group gutter when dragging tracks into or out of groups in the macOS and iPadOS Timeline.
 - Give Timeline Marker and Signature blocks rounded borders in the current theme's colors. On macOS and iPadOS, the boxes show inset handles, with a softer tint at fixed edges. Resizable edges use the clip-trim cursor.
+- Group Clip Options into General, Fade In, and Fade Out cards. Selected L and R channel buttons use a neutral fill.
 
 ### Fixed
 
