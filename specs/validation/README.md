@@ -22,6 +22,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Fixed effect strips
+
+The Harmonic Lift workflow captures show aligned frequency and gain controls
+and fixed footers in egui, native macOS and the iPad simulator. Compare the
+before and after `units/effect-harmonic-lift/default.png` captures in both desktop
+apps and `daw.harmonic-lift.png` on iPad. The Effects Lane scrolls horizontally.
+
+The nine-band Multiband Compressor captures show all nine selectors in one
+row and the eight crossover knobs in three Split strips. On iPad, the lane
+continues beyond the right edge of the portrait viewport. The egui regression
+test checks selector and crossover bounds and aligned footers at three scales.
+Workspace debug and release tests passed. The egui, native macOS and iPad
+simulator screenshot workflows passed.
+
 ## Local Xcode signing
 
 Xcode resolved the local development team and Apple Development identity for

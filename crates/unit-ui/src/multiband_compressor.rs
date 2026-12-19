@@ -97,60 +97,63 @@ fn ranges(
     bounds: &mut Bounds,
 ) {
     let (compact, height) = dimensions;
-    bounds.ranges =
-        panels::unit_strip(ui, height, egui::UiBuilder::new().id_salt("ranges"), |ui| {
-            if !compact {
-                egui::ScrollArea::vertical()
-                    .id_salt("crossovers")
-                    .max_height(height - 26.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = GAP;
-                        for i in 0..s.bands.len().saturating_sub(1) {
-                            let min = if i == 0 {
-                                20.0
-                            } else {
-                                s.bands[i - 1].upper_hz + 1.0
-                            };
-                            let max = s.bands[i + 1].upper_hz - 1.0;
-                            let reset = [200.0, 2000.0]
-                                .get(i)
-                                .copied()
-                                .unwrap_or((min * max).sqrt())
-                                .clamp(min, max);
-                            let spec = parameter_knobs::destination(P::EqBandFrequency)
-                                .named("Crossover")
-                                .reset_to(reset)
-                                .display_scale(SIZE / knobs::CHOICE_SIZE);
-                            let mut value = bounds
-                                .crossover_preview
-                                .filter(|(id, _)| *id == s.bands[i].id)
-                                .map_or(s.bands[i].upper_hz, |(_, hz)| hz);
-                            let response = ui
-                                .push_id(s.bands[i].id, |ui| {
-                                    knobs::row(ui, &mut value, SIZE, |ui, v| {
-                                        ui.add(Knob::new(v, spec).tooltip_name(&format!(
-                                            "Crossover {}–{}",
-                                            i + 1,
-                                            i + 2
-                                        )))
-                                    })
+    const ROWS_PER_STRIP: usize = 3;
+    let crossover_count = s.bands.len().saturating_sub(1);
+    let strip_count = crossover_count.div_ceil(ROWS_PER_STRIP).max(1);
+    for strip in 0..strip_count {
+        let response = panels::unit_strip(
+            ui,
+            height,
+            egui::UiBuilder::new().id_salt(("ranges", strip)),
+            |ui| {
+                if !compact {
+                    ui.spacing_mut().item_spacing.y = GAP;
+                    let start = strip * ROWS_PER_STRIP;
+                    for i in start..(start + ROWS_PER_STRIP).min(crossover_count) {
+                        let min = if i == 0 {
+                            20.0
+                        } else {
+                            s.bands[i - 1].upper_hz + 1.0
+                        };
+                        let max = s.bands[i + 1].upper_hz - 1.0;
+                        let reset = [200.0, 2000.0]
+                            .get(i)
+                            .copied()
+                            .unwrap_or((min * max).sqrt())
+                            .clamp(min, max);
+                        let spec = parameter_knobs::destination(P::EqBandFrequency)
+                            .named("Crossover")
+                            .reset_to(reset)
+                            .display_scale(SIZE / knobs::CHOICE_SIZE);
+                        let mut value = bounds
+                            .crossover_preview
+                            .filter(|(id, _)| *id == s.bands[i].id)
+                            .map_or(s.bands[i].upper_hz, |(_, hz)| hz);
+                        let response = ui
+                            .push_id(s.bands[i].id, |ui| {
+                                knobs::row(ui, &mut value, SIZE, |ui, v| {
+                                    ui.add(Knob::new(v, spec).tooltip_name(&format!(
+                                        "Crossover {}–{}",
+                                        i + 1,
+                                        i + 2
+                                    )))
                                 })
-                                .inner;
-                            if response.changed() {
-                                s.bands[i].upper_hz = value.clamp(min, max);
-                            }
-                            s.bands[i].upper_hz = s.bands[i].upper_hz.clamp(min, max);
-                            bounds.crossovers.push(response.rect);
+                            })
+                            .inner;
+                        if response.changed() {
+                            s.bands[i].upper_hz = value.clamp(min, max);
                         }
-                    });
-            }
-            rows::unit_footer(ui, if compact { height } else { 18.0 }, |ui| {
-                rows::unit_label(ui, "Split");
-            });
-        })
-        .response
-        .rect;
+                        s.bands[i].upper_hz = s.bands[i].upper_hz.clamp(min, max);
+                        bounds.crossovers.push(response.rect);
+                    }
+                }
+                rows::unit_footer(ui, if compact { height } else { 18.0 }, |ui| {
+                    rows::unit_label(ui, "Split");
+                });
+            },
+        );
+        bounds.ranges = bounds.ranges.union(response.response.rect);
+    }
 }
 struct BandControls<'a> {
     threshold_preview: Option<f32>,
@@ -513,7 +516,10 @@ mod spectrum_tests {
                     valid_branches: 1,
                     ..Default::default()
                 };
-                for compact in [false, true, false] {
+                for (compact, band_count) in [(false, 3), (true, 3), (false, 3), (false, 9)] {
+                    while s.bands.len() < band_count {
+                        s.add_band().unwrap();
+                    }
                     let before = s.clone();
                     let mut bounds = Bounds::default();
                     let mut solos = vec![false; s.bands.len()];
@@ -521,7 +527,7 @@ mod spectrum_tests {
                         egui::RawInput {
                             screen_rect: Some(Rect::from_min_size(
                                 egui::Pos2::ZERO,
-                                Vec2::new(1500.0, 500.0),
+                                Vec2::new(2600.0, 500.0),
                             )),
                             ..Default::default()
                         },
@@ -551,12 +557,37 @@ mod spectrum_tests {
                     );
                     out.textures_delta.clear();
                     assert_eq!(s, before);
-                    assert_eq!(bounds.crossover_markers.len(), if compact { 0 } else { 2 });
+                    let crossovers = if compact { 0 } else { band_count - 1 };
+                    assert_eq!(bounds.crossover_markers.len(), crossovers);
+                    assert_eq!(bounds.crossovers.len(), crossovers);
                     if compact {
                         assert_eq!(bounds.graph, Rect::NOTHING);
                     } else {
                         assert!(bounds.graph.right() <= bounds.ranges.left());
                         assert!(bounds.graph.contains_rect(bounds.plot));
+                        assert!(
+                            bounds
+                                .crossovers
+                                .iter()
+                                .all(|knob| bounds.ranges.contains_rect(*knob))
+                        );
+                        assert_eq!(bounds.view_buttons.len(), band_count);
+                        assert!(
+                            bounds
+                                .view_buttons
+                                .iter()
+                                .all(|button| bounds.view_column.contains_rect(*button))
+                        );
+                        if band_count == 9 {
+                            assert_eq!(bounds.crossovers[0].top(), bounds.crossovers[3].top());
+                            assert!(bounds.crossovers[3].left() > bounds.crossovers[0].right());
+                            assert!(
+                                bounds
+                                    .view_buttons
+                                    .iter()
+                                    .all(|button| button.top() == bounds.general_view.top())
+                            );
+                        }
                         for (i, marker) in bounds.crossover_markers.iter().enumerate() {
                             assert!(
                                 (marker.center().x

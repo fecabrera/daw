@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep effect controls fixed within their strips. Multiband Compressor uses more horizontal space as bands are added.
 - Keep the Timeline arrangement Add buttons visually active while dragging a Marker, Tempo, or Signature event on macOS and iPadOS.
 - Keep audio clip moves in Timeline unless the drag reaches the Instrument button to load a Sampler.
 - Preview the playhead while dragging in an editor ruler and seek when the drag ends.

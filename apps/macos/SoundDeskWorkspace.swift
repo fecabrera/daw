@@ -1795,6 +1795,8 @@ struct SoundDeskWorkspace: View {
                     addCatalogUnits(.effects, entries: [effect], row: row)
                 }, editEffect: { edit, track in
                     requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, effect: edit)))
+                }, effectEditsIdle: {
+                    pendingTimingEdit == nil && queuedTiming == nil
                 }, projectActions: projectActions)
             }
         }

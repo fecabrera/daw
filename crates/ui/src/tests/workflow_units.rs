@@ -58,6 +58,16 @@ fn make_fixtures(root: &Path) -> Vec<Fixture> {
         if let Some(changes) = effect_structure(&effect) {
             scenarios.push(("added-band".into(), changes));
         }
+        if let EffectSettings::MultibandCompressor(settings) = &effect.unit {
+            let mut settings = settings.clone();
+            while settings.bands.len() < 9 {
+                settings.add_band().unwrap();
+            }
+            scenarios.push((
+                "nine-bands".into(),
+                vec![("/unit/state/bands".into(), json!(settings.bands))],
+            ));
+        }
         if let Some(parameter) = sidechain_parameter(entry.key) {
             let source = project.add_track().unwrap();
             project.tracks.last_mut().unwrap().name = "Sidechain source".into();

@@ -143,6 +143,7 @@ extension View {
                       checkMixerDivider: () -> Bool,
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
+                      effectEditsIdle: () -> Bool,
                       projectActions: ProjectToolbarActions) async {
         let folder = URL.documentsDirectory
         func capture(_ name: String) async throws {
@@ -252,7 +253,7 @@ extension View {
             try groupGutter(.finish)
             try await waitForGrouping(false)
             switchPage("timeline")
-            let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift"]
+            let effects = ["daw.drive-v2", "daw.multiband-eq", "daw.harmonic-lift", "daw.multiband-compressor"]
             guard project.tracks.count >= effects.count else { throw CocoaError(.fileReadCorruptFile) }
             for (effect, track) in zip(effects, project.tracks) {
                 func installedEffect() async throws -> SoundDeskProject.Effect? {
@@ -266,6 +267,29 @@ extension View {
                     installed = try await installedEffect()
                 }
                 guard let installed else { throw CocoaError(.fileReadCorruptFile) }
+                if effect == "daw.multiband-compressor" {
+                    var count = installed.unit.state["bands"]?.array?.count ?? 0
+                    while count < 9 {
+                        for _ in 0..<100 where !effectEditsIdle() {
+                            try await Task.sleep(for: .milliseconds(50))
+                        }
+                        guard effectEditsIdle() else {
+                            throw AudioPreferences.Error(message: "The previous compressor edit is still pending.")
+                        }
+                        editEffect(.init(operation: .addBand, id: installed.id), track.id)
+                        var updated = count
+                        for _ in 0..<100 where updated <= count {
+                            try await Task.sleep(for: .milliseconds(50))
+                            updated = try await installedEffect()?.unit.state["bands"]?.array?.count ?? 0
+                        }
+                        guard updated > count else {
+                            throw AudioPreferences.Error(message: "The compressor did not add band \(count + 1).")
+                        }
+                        count = updated
+                    }
+                    try await capture("multiband-compressor-nine-bands")
+                    continue
+                }
                 let field: String
                 let option: String
                 let isBand = effect == "daw.multiband-eq"

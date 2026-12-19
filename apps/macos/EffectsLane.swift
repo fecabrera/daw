@@ -626,7 +626,7 @@ private struct EffectControls: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var bandDrag: EffectStripDragPreview?
     @State private var bandDragOrder: [UUID] = []
-    @State private var bandDragAxis: Axis = .horizontal
+    @State private var bandDragFromSelector = false
     @State private var plotDraft: EffectPlotDrag?
     @State private var plotCommitPending = false
     @State private var knobDraft: EffectEdit?
@@ -722,10 +722,12 @@ private struct EffectControls: View {
     }
 
     private var crossoverStrip: some View {
-        plotStrip("Split", width: EffectLayout.stripWidth) {
-            ScrollView(.vertical) {
+        let crossoverCount = max(0, bands.count - 1)
+        let rowsPerStrip = 3
+        return ForEach(Array(stride(from: 0, to: max(1, crossoverCount), by: rowsPerStrip)), id: \.self) { start in
+            plotStrip("Split", width: EffectLayout.stripWidth) {
                 VStack(spacing: 5) {
-                    ForEach(bands.indices.dropLast(), id: \.self) { index in
+                    ForEach(start..<min(start + rowsPerStrip, crossoverCount), id: \.self) { index in
                         if let value = bands[index]["upper_hz"]?.number,
                            let id = bands[index]["id"]?.choice.flatMap(UUID.init(uuidString:)) {
                             let minimum = (index > 0 ? bands[index - 1]["upper_hz"]?.number ?? 19 : 19) + 1
@@ -748,6 +750,7 @@ private struct EffectControls: View {
                     }
                 }
                 .padding(8)
+                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
     }
@@ -785,45 +788,52 @@ private struct EffectControls: View {
         let size: CGFloat = 22
         let gap: CGFloat = 1
         let layout = EffectStripDragLayout(widths: Array(repeating: size, count: bands.count), gap: gap)
-        let preview = bandPreview(on: .vertical, layout: layout)
+        let vertical = bands.count <= 7
+        let axis: Axis = vertical ? .vertical : .horizontal
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(spacing: gap))
+        let preview = bandPreview(fromSelector: true, layout: layout)
         let shape = RoundedRectangle(cornerRadius: 5)
-        return ScrollView(.vertical) {
-            VStack(spacing: 0) {
-                bandViewButton("A", name: "All bands", id: nil, size: size)
-                if !bands.isEmpty {
-                    bandViewDivider
-                    bandDragMonitor(layout: layout, axis: .vertical, click: editable ? { id, _, _ in selectBandView(id) } : nil) {
-                        VStack(spacing: gap) {
-                            ForEach(Array(bandEntries.enumerated()), id: \.element.id) { position, entry in
-                                if let id = UUID(uuidString: entry.id) {
-                                    let number = entry.index + 1
-                                    bandViewButton("\(number)", name: "Band \(number) curve", id: id, size: size,
-                                                   lifted: preview?.source == position)
-                                        .overlay(alignment: .bottom) {
-                                            if position + 1 < bands.count {
-                                                bandViewDivider.offset(y: gap).allowsHitTesting(false)
-                                            }
-                                        }
-                                        .effectStripOffset(preview, index: position, layout: layout, axis: .vertical,
-                                                                   animate: !reduceMotion && bandDragOrder == bandIDs)
-                                }
+        let selectorWidth = vertical ? 42 : 20 + CGFloat(bands.count + 1) * (size + gap) - gap
+        return stack {
+            bandViewButton("A", name: "All bands", id: nil, size: size)
+                .overlay(alignment: vertical ? .bottom : .trailing) {
+                    if !bands.isEmpty { bandViewDivider(axis) }
+                }
+            if !bands.isEmpty {
+                bandDragMonitor(layout: layout, axis: axis, fromSelector: true,
+                                click: editable ? { id, _, _ in selectBandView(id) } : nil) {
+                    stack {
+                        ForEach(Array(bandEntries.enumerated()), id: \.element.id) { position, entry in
+                            if let id = UUID(uuidString: entry.id) {
+                                let number = entry.index + 1
+                                bandViewButton("\(number)", name: "Band \(number) curve", id: id, size: size,
+                                               lifted: preview?.source == position)
+                                    .overlay(alignment: vertical ? .bottom : .trailing) {
+                                        if position + 1 < bands.count { bandViewDivider(axis) }
+                                    }
+                                    .effectStripOffset(preview, index: position, layout: layout, axis: axis,
+                                                       animate: !reduceMotion && bandDragOrder == bandIDs)
                             }
                         }
                     }
                 }
             }
-            .background(SoundDeskControlStyle.surface, in: shape)
-            .clipShape(shape)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Band Views")
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity)
         }
-        .stripSurface(width: 42, background: stripBackground)
+        .background(SoundDeskControlStyle.surface, in: shape)
+        .clipShape(shape)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Band Views")
+        .padding(.vertical, 6)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .stripSurface(width: selectorWidth, background: stripBackground)
     }
 
-    private var bandViewDivider: some View {
-        Rectangle().fill(.primary.opacity(0.28)).frame(width: 10, height: 1).accessibilityHidden(true)
+    private func bandViewDivider(_ axis: Axis) -> some View {
+        Rectangle().fill(.primary.opacity(0.28))
+            .frame(width: axis == .vertical ? 10 : 1, height: axis == .vertical ? 1 : 10)
+            .offset(x: axis == .horizontal ? 1 : 0, y: axis == .vertical ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private func bandViewButton(_ text: String, name: String, id: UUID?, size: CGFloat, lifted: Bool = false) -> some View {
@@ -1101,18 +1111,19 @@ private struct EffectControls: View {
     }
 
     private func bandDragMonitor<Content: View>(layout: EffectStripDragLayout, axis: Axis,
+                                                fromSelector: Bool = false,
                                                 click: ((UUID, SoundDeskEvent.ModifierFlags, Int) -> Void)? = nil,
                                                 @ViewBuilder content: () -> Content) -> some View {
         let ids = bandIDs
         return content().effectStripMonitor(enabled: acceptsEdits && ids.count == bands.count,
                                                      strips: ids, layout: layout, axis: axis, click: click) { preview in
             if let preview {
-                if bandDrag == nil || bandDragAxis != axis {
+                if bandDrag == nil || bandDragFromSelector != fromSelector {
                     bandDragOrder = ids
-                    bandDragAxis = axis
+                    bandDragFromSelector = fromSelector
                 }
                 bandDrag = preview
-            } else if bandDragAxis == axis {
+            } else if bandDragFromSelector == fromSelector {
                 bandDrag = nil
             }
         } commit: { id, source, drop in
@@ -1121,10 +1132,10 @@ private struct EffectControls: View {
         }
     }
 
-    private func bandPreview(on axis: Axis, layout: EffectStripDragLayout) -> EffectStripDragPreview? {
+    private func bandPreview(fromSelector: Bool = false, layout: EffectStripDragLayout) -> EffectStripDragPreview? {
         guard bandDragOrder == bandIDs, var preview = bandDrag,
               preview.held || pendingBandMoves.contains(effect.id) else { return nil }
-        if axis != bandDragAxis {
+        if fromSelector != bandDragFromSelector {
             guard let target = preview.target else { return nil }
             preview.translation = layout.snappedOffset(from: preview.source, to: target)
             preview.held = false
@@ -1190,7 +1201,7 @@ private struct EffectControls: View {
         let order = visibleBandOrder
         let index = order.firstIndex(of: band) ?? 0
         let orderMatches = bandDragOrder == bandIDs
-        let drag = bandPreview(on: .horizontal, layout: layout)
+        let drag = bandPreview(layout: layout)
         return content
             .effectStripOffset(drag, index: index, layout: layout, animate: !reduceMotion && orderMatches)
             .contextMenu {
@@ -1234,46 +1245,45 @@ private struct EffectControls: View {
         let alignTopRail = levelRail || reductionRail ||
             ["daw.eq3", "daw.harmonic-lift", "daw.ott", "daw.limiter"].contains(type)
         return VStack(spacing: 0) {
-            ScrollView(.vertical) {
-                HStack(alignment: .top, spacing: 8) {
-                    ForEach(columns.indices, id: \.self) { column in
-                        VStack(spacing: compactBand ? 3 : UnitStyle.regularRowSpacing) {
-                            ForEach(columns[column].indices, id: \.self) { row in
-                                let slot = columns[column][row]
-                                let field = switch slot {
-                                case "predelay_ms" where type == "daw.shimmer-reverb" && values["sync"]?.flag == true: "note"
-                                case "rate_hz" where values["rate_mode"]?.choice == "note": "note_rate"
-                                default: slot
-                                }
-                                Group {
-                                    if let field {
-                                        let isCrossover = type == "daw.ott" && ["low_frequency_hz", "high_frequency_hz"].contains(field)
-                                        let settings = isCrossover ? state : values
-                                        if let value = settings[field] {
-                                            control(field, value: value, band: isCrossover ? nil : band,
-                                                    bandId: isCrossover ? nil : bandId, values: settings)
-                                                .disabled(!stripEnabled || (type == "daw.plate-reverb" && field == "hq" &&
-                                                                           values["gated"]?.flag == true) ||
-                                                          (type == "daw.drive" && title == "Color" && field != "color_shape" &&
-                                                                           values["color_shape"]?.choice == "off"))
-                                                .allowsHitTesting(!editPending)
-                                        } else if field == "reduction", let bandId {
-                                            bandReduction(bandId)
-                                        }
-                                    } else {
-                                        Color.clear.accessibilityHidden(true)
-                                    }
-                                }
-                                .frame(height: rowHeight, alignment: exciterBand && row == 0 ? .top : .center)
+            HStack(alignment: .top, spacing: 8) {
+                ForEach(columns.indices, id: \.self) { column in
+                    VStack(spacing: compactBand ? 3 : UnitStyle.regularRowSpacing) {
+                        ForEach(columns[column].indices, id: \.self) { row in
+                            let slot = columns[column][row]
+                            let field = switch slot {
+                            case "predelay_ms" where type == "daw.shimmer-reverb" && values["sync"]?.flag == true: "note"
+                            case "rate_hz" where values["rate_mode"]?.choice == "note": "note_rate"
+                            default: slot
                             }
+                            Group {
+                                if let field {
+                                    let isCrossover = type == "daw.ott" && ["low_frequency_hz", "high_frequency_hz"].contains(field)
+                                    let settings = isCrossover ? state : values
+                                    if let value = settings[field] {
+                                        control(field, value: value, band: isCrossover ? nil : band,
+                                                bandId: isCrossover ? nil : bandId, values: settings)
+                                            .disabled(!stripEnabled || (type == "daw.plate-reverb" && field == "hq" &&
+                                                                       values["gated"]?.flag == true) ||
+                                                      (type == "daw.drive" && title == "Color" && field != "color_shape" &&
+                                                                       values["color_shape"]?.choice == "off"))
+                                            .allowsHitTesting(!editPending)
+                                    } else if field == "reduction", let bandId {
+                                        bandReduction(bandId)
+                                    }
+                                } else {
+                                    Color.clear.accessibilityHidden(true)
+                                }
+                            }
+                            .frame(height: rowHeight, alignment: exciterBand && row == 0 ? .top : .center)
                         }
-                        .frame(maxWidth: .infinity)
                     }
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, alignTopRail ? 9 : 4)
-                .padding(.bottom, compactBand ? 0 : 4)
             }
+            .padding(.horizontal, 8)
+            .padding(.top, alignTopRail ? 9 : 4)
+            .padding(.bottom, compactBand ? 0 : 4)
+            Spacer(minLength: 0)
             HStack(alignment: .center, spacing: variableBand ? UnitStyle.stripGap : 5) {
                 if let band, let enabled = values["enabled"]?.flag {
                     bandPower(title: title, enabled: enabled, band: band, id: bandId)

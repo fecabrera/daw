@@ -408,7 +408,8 @@ def main():
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
-            ], env=capture_env, required=("timeline-arrangement-borders.png", "timeline-clip-options.png"))
+            ], env=capture_env, required=("timeline-arrangement-borders.png", "timeline-clip-options.png",
+                                         "multiband-compressor-nine-bands.png"))
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

@@ -10,8 +10,9 @@ worker preparation and shared modulation contract. Defaults are three enabled
 bands, split at 200 Hz and 2 kHz, with unit power on, Level 0 dB and Dry/Wet 100%.
 
 The expanded strip order is Response, Split, variable band strips, Plus, Out, then open modulation
-connections. Split uses shared frequency knobs for adjacent boundaries, with
-vertical scrolling when needed. Boundaries span 20 Hz–20 kHz with a minimum 1 Hz
+connections. Split uses shared frequency knobs for adjacent boundaries, with up
+to three knobs per strip. Additional Split strips sit to the right. Boundaries
+span 20 Hz–20 kHz with a minimum 1 Hz
 gap. The outer bands reach DC and Nyquist. The last saved upper bound is the
 20 kHz sentinel; it does not cut the top range at 20 kHz.
 
@@ -213,8 +214,8 @@ standard strip frame, outer card insets and 10-point panel margin. Center every
 label on both axes. A uses the same filled button renderer, colors and size as
 the numbered controls, with all four corners rounded. Separate A from the
 numbered group with the shared 4-point strip gap. Keep this selector strip to the
-left of the Response strip. Scroll
-vertically when the band's count exceeds the column height. Compact mode hides
+left of the Response strip. With more than seven bands, lay out the buttons in
+a horizontal row. Compact mode hides
 the column and graph. The default standalone viewport adds the 42-point selector
 column to its existing width (1,032 points total) so the default Out controls
 remain visible. Additional bands retain horizontal scrolling.
@@ -225,8 +226,8 @@ UUID. Presentation reordering retains it; removing that UUID selects A. Selectio
 is not project state, automation, Solo or an Undo entry. DAW and CLAP/VST3/AUv2
 editors call the same shared body and selection/group controls.
 
-In the SwiftUI macOS preview, A is the fixed first segment of the same
-vertical group as the numbered buttons. Dragging a numbered button or a
+In SwiftUI, A is the fixed first segment of the same group as the numbered
+buttons. Dragging a numbered button or a
 band strip previews the same presentation order in both places. The drag
 applies one presentation edit on release.
 

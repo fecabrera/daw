@@ -19,52 +19,77 @@ pub(crate) fn show(
         .data(|d| d.get_temp::<ModulationTargetId>(key))
         .filter(|id| s.bands.iter().any(|band| band.id == *id));
     if !dimensions.0 {
+        const BUTTON_SIZE: f32 = 22.0;
+        let margin = 2.0 * f32::from(crate::layout::PANEL_MARGIN);
+        let gap = crate::layout::UNIT_STRIP_GAP;
+        let horizontal = s.bands.len() > 7;
+        let width = if horizontal {
+            let count = s.bands.len() as f32;
+            (count + 1.0) * BUTTON_SIZE + count * gap + margin
+        } else {
+            BUTTON_SIZE + margin
+        };
         b.view_column = crate::layout::unit_strip_with_width(
             ui,
             dimensions.1,
-            22.0 + 2.0 * f32::from(crate::layout::PANEL_MARGIN),
+            width,
             egui::UiBuilder::new().id_salt("view-selector"),
             |ui| {
-                egui::ScrollArea::vertical()
-                    .id_salt("band-views")
-                    .max_height(dimensions.1)
-                    .show(ui, |ui| {
-                        ui.spacing_mut().item_spacing.y = crate::layout::UNIT_STRIP_GAP;
-                        let all = rows::filled_square_toggle(ui, "A", selected.is_none())
-                            .on_hover_text("All bands");
-                        b.general_view = all.rect;
-                        if all.clicked() {
-                            selected = None;
-                        }
-                        let labels: Vec<_> = s
-                            .bands
+                let labels: Vec<_> = s
+                    .bands
+                    .iter()
+                    .enumerate()
+                    .map(|(i, band)| (egui::Id::new(band.id), (i + 1).to_string()))
+                    .collect();
+                let layout = if horizontal {
+                    egui::Layout::left_to_right(egui::Align::Min)
+                } else {
+                    egui::Layout::top_down(egui::Align::Min)
+                };
+                ui.with_layout(layout, |ui| {
+                    ui.spacing_mut().item_spacing = egui::Vec2::splat(gap);
+                    let all = rows::filled_square_toggle(ui, "A", selected.is_none())
+                        .on_hover_text("All bands");
+                    b.general_view = all.rect;
+                    if all.clicked() {
+                        selected = None;
+                    }
+                    let responses = if horizontal {
+                        labels
                             .iter()
-                            .enumerate()
-                            .map(|(i, band)| (egui::Id::new(band.id), (i + 1).to_string()))
-                            .collect();
-                        let group = rows::vertical_toggle_group(
+                            .zip(&s.bands)
+                            .map(|((id, label), band)| {
+                                ui.push_id(*id, |ui| {
+                                    rows::filled_square_toggle(ui, label, selected == Some(band.id))
+                                })
+                                .inner
+                            })
+                            .collect()
+                    } else {
+                        rows::vertical_toggle_group(
                             ui,
                             &labels,
                             selected.and_then(|id| s.bands.iter().position(|band| band.id == id)),
-                        );
-                        for (index, response) in group.inner.into_iter().enumerate() {
-                            let response =
-                                response.on_hover_text(format!("Band {} curve", index + 1));
-                            let id = s.bands[index].id;
-                            response.widget_info(|| {
-                                egui::WidgetInfo::selected(
-                                    egui::WidgetType::Button,
-                                    response.enabled(),
-                                    selected == Some(id),
-                                    format!("Band {} curve", index + 1),
-                                )
-                            });
-                            b.view_buttons.push(response.rect);
-                            if response.clicked() {
-                                selected = if selected == Some(id) { None } else { Some(id) };
-                            }
+                        )
+                        .inner
+                    };
+                    for (index, response) in responses.into_iter().enumerate() {
+                        let response = response.on_hover_text(format!("Band {} curve", index + 1));
+                        let id = s.bands[index].id;
+                        response.widget_info(|| {
+                            egui::WidgetInfo::selected(
+                                egui::WidgetType::Button,
+                                response.enabled(),
+                                selected == Some(id),
+                                format!("Band {} curve", index + 1),
+                            )
+                        });
+                        b.view_buttons.push(response.rect);
+                        if response.clicked() {
+                            selected = if selected == Some(id) { None } else { Some(id) };
                         }
-                    });
+                    }
+                });
             },
         )
         .response
