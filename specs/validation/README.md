@@ -53,6 +53,12 @@ Fade out cards in egui, native macOS, and the iPad simulator. Selected L and R
 buttons use a neutral fill. The iPad portrait capture also checks the compact
 Fade menus and Invert controls in the narrow inspector.
 
+Compare the before and after native captures for the Fade in and Fade out
+Mode rows. Both system pickers align at the trailing edge and show a single-line
+value. The macOS and iPad `timeline-midi-editor.png` captures show the same
+alignment for Root and Scale, with Scale dimmed when Root is Off. A macOS click
+check opens the picker from both the value and the indicator.
+
 The egui clip tests check card alignment, row dividers, neutral channel
 selection, and editing through the existing clip controls. All 79 clip tests
 and the screenshot workflow passed. Workspace debug and release tests passed

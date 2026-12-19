@@ -11,8 +11,10 @@ Transpose, and fade fields use the native vertical readout gesture with
 one edit on release. Fade changes use one selected audio clip as the
 reference and apply relative changes to the selected audio clips.
 
-In the macOS Audio Editor, text fields and fade mode pop-up menus use the
-available width to the right of their labels. The L/R buttons retain the
+In the native Audio Editor, text fields use the available width to the right
+of their labels. Fade mode uses a native system picker with primary text,
+aligned at the trailing edge. It offers Crossfade when the selected edge has
+audio available for a crossfade or already uses Crossfade. The L/R buttons retain the
 Mute/Solo dimensions. The two Invert checkboxes align at the trailing edge.
 The Clip options and Subtracks headers share their text style, padding,
 height, and bottom divider placement.

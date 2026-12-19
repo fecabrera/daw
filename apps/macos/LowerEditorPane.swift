@@ -1212,3 +1212,31 @@ struct EditorSidebarHeader<Trailing: View>: View {
         .frame(height: TimelineRulerMetrics.height)
     }
 }
+
+struct EditorOptionMenu<Value: Hashable>: View {
+    struct Choice: Identifiable {
+        let id: Value
+        let name: String
+    }
+
+    let title: String
+    let selection: Value
+    let choices: [Choice]
+    var allowsChoice: (Value) -> Bool = { _ in true }
+    let change: (Value) -> Void
+    var body: some View {
+        Picker(title, selection: Binding(get: { selection }, set: { value in
+            if value != selection && allowsChoice(value) { change(value) }
+        })) {
+            ForEach(choices.filter { $0.id == selection || allowsChoice($0.id) }) { choice in
+                Text(choice.name).tag(choice.id)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .buttonStyle(.borderless)
+        .tint(.primary)
+        .fixedSize()
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}

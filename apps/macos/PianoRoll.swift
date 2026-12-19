@@ -608,30 +608,21 @@ struct PianoRoll: View {
                     Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
                         GridRow {
                             Text("Root")
-                            Picker("Root", selection: Binding(get: { options.root ?? -1 }, set: { root in
+                            let names = ["Off", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+                            EditorOptionMenu(title: "Root", selection: options.root ?? -1,
+                                             choices: names.enumerated().map { .init(id: $0.offset - 1, name: $0.element) }) { root in
                                 changeScale(\.root, to: root < 0 ? nil : root)
-                            })) {
-                                Text("Off").tag(-1)
-                                ForEach(Array(["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"].enumerated()),
-                                        id: \.offset) { index, name in Text(name).tag(index) }
                             }
-                            .labelsHidden()
-                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         GridRow {
                             Text("Scale").foregroundStyle(options.root == nil ? .secondary : .primary)
-                            Picker("Scale", selection: Binding(get: { options.scale ?? "major" }, set: { scale in
+                            EditorOptionMenu(title: "Scale", selection: options.scale ?? "major",
+                                             choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
                                 changeScale(\.scale, to: scale)
-                            })) {
-                                ForEach(scales) { scale in Text(scale.name).tag(scale.id) }
                             }
-                            .labelsHidden()
-                            .frame(maxWidth: .infinity, alignment: .leading)
                             .disabled(options.root == nil)
                         }
                     }
-                    .pickerStyle(.menu)
-                    .tint(.primary)
                     .disabled(!noteEditsAvailable || trackingVelocity)
                     Toggle("Snap to scale", isOn: Binding(get: { options.snap == true }, set: { snap in
                         changeScale(\.snap, to: snap)

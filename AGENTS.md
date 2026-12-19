@@ -19,6 +19,7 @@ Read the instruction files that apply to your task before starting work.
 - Follow the [pull request description standard](docs/development/repository-instructions/documentation-and-dependency-licenses.md#pull-request-descriptions) when drafting a pull request.
 - If the request is unclear, confirm the intended behavior before making changes. Resolve routine implementation details within the agreed scope.
 - Inspect the code and working tree before editing. Preserve unrelated changes and user data. Keep each change focused; avoid unrelated refactoring or dependency upgrades.
+- When a UI request references an existing system control, reuse that control and its style context. Ask before substituting a custom control. Verify that the label and indicator both activate it.
 - Maintain [feature parity and a matching overall layout between the egui app and the native macOS app](specs/architecture/mvp-scope.md#desktop-feature-parity). Both apps must preserve the same workflows. Each app can follow its own design conventions for individual views and controls. Apply user-facing feature changes and fixes to both apps. Verify the affected workflow in both and report any remaining gap or verification limit.
 - Include before-and-after screenshots for every UI component change or improvement. Capture each affected app and document the comparison with the change.
 - Add every new UI component and unit to the [automated screenshot workflow](docs/development/workflow-validation.md#coverage-for-new-ui-and-units) in the same change. Capture it in each app that exposes it.

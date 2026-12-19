@@ -404,12 +404,13 @@ def main():
             timeline_gutters = tuple(f"timeline-group-gutter-{stage}.png"
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
-                              required=editing_images + grouped_tracks + timeline_gutters, editing=True)
+                              required=editing_images + grouped_tracks + timeline_gutters
+                              + ("timeline-midi-editor.png",), editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
             ], env=capture_env, required=("timeline-arrangement-borders.png", "timeline-clip-options.png",
-                                         "multiband-compressor-nine-bands.png"))
+                                         "multiband-compressor-nine-bands.png", "timeline-midi-editor.png"))
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

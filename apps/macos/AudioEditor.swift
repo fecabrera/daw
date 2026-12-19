@@ -994,21 +994,11 @@ private struct AudioClipOptions: View {
             edit(.init(operation: .audioFades, clip: clip.id, left: left, clips: targets.map(\.id), fadeChange: change))
         }
         return optionGroup(title) {
-            row("Mode") {
-                UnitMenu(title: title + " mode", value: crossfade ? "Crossfade" : "Fade", fillsWidth: true) {
-                    ForEach([false, true], id: \.self) { value in
-                        let name = value ? "Crossfade" : "Fade"
-                        Button {
-                            if value != crossfade { apply(.init(crossfade: value)) }
-                        } label: {
-                            if value == crossfade {
-                                Label(name, systemImage: "checkmark")
-                            } else {
-                                Text(name)
-                            }
-                        }
-                        .disabled(value && !crossfade && crossfadeLimit == 0)
-                    }
+            row("Mode", labelWidth: nil) {
+                EditorOptionMenu(title: title + " mode", selection: crossfade,
+                                 choices: [.init(id: false, name: "Fade"), .init(id: true, name: "Crossfade")],
+                                 allowsChoice: { !$0 || crossfade || crossfadeLimit > 0 }) { choice in
+                    apply(.init(crossfade: choice))
                 }
                 .disabled(!editable)
             }
@@ -1054,9 +1044,10 @@ private struct AudioClipOptions: View {
         }
     }
 
-    private func row<Content: View>(_ label: String, @ViewBuilder _ content: () -> Content) -> some View {
+    private func row<Content: View>(_ label: String, labelWidth: CGFloat? = 68,
+                                    @ViewBuilder _ content: () -> Content) -> some View {
         HStack(spacing: 8) {
-            Text(label).lineLimit(1).minimumScaleFactor(0.8).frame(width: 68, alignment: .leading)
+            Text(label).lineLimit(1).minimumScaleFactor(0.8).frame(width: labelWidth, alignment: .leading)
             content().frame(maxWidth: .infinity, alignment: .leading)
         }
         .lineLimit(1)
