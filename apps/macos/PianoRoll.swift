@@ -25,6 +25,7 @@ struct PianoRoll: View {
     let loopTint: Color
     let frameLimit: UInt64
     let seek: (UInt64) -> Void
+    @Binding var playheadDrag: EditorRuler.PlayheadDrag
     let editable: Bool
     let optionHeld: Bool
     let commandHeld: Bool
@@ -249,7 +250,7 @@ struct PianoRoll: View {
             .modifier(EditorNavigation(position: $scroll, zoom: $zoom,
                 range: zoomRange, pinnedWidth: keyWidth,
                 verticalZoom: { noteHeight = min(2, max(0.5, noteHeight * $0)) },
-                playhead: .init(frame: playhead, x: x(Double(playhead), unit), playing: playing && !clipControls.active,
+                playhead: .init(frame: playhead, x: x(Double(playhead), unit), playing: playing && !clipControls.active && playheadDrag.preview == nil,
                                 looping: loopEnabled),
                 primaryClick: { pressNote(at: $0, unit: unit) },
                 primaryRelease: {
@@ -547,7 +548,7 @@ struct PianoRoll: View {
     }
 
     private func releaseAuditionOnEscape() -> KeyPress.Result {
-        if cancelEditorGesture() { return .handled }
+        if playheadDrag.cancel() || cancelEditorGesture() { return .handled }
         stopAudition()
         return .ignored
     }
@@ -810,7 +811,7 @@ struct PianoRoll: View {
                 .offset(x: offset.x)
             EditorRuler(label: "MIDI ruler", grid: grid, clock: clock, framesPerPoint: 1 / unit,
                                 limit: frameLimit, border: border, loopRange: $loopRange, shiftHeld: $shiftHeld,
-                                loopEnabled: $loopEnabled, loopTint: loopTint, seek: seek)
+                                loopEnabled: $loopEnabled, loopTint: loopTint, seek: seek, playheadDrag: $playheadDrag)
                 .offset(x: keyWidth + offset.x)
             clipHeaderStrip(clips, original: original, unit: unit, width: headerWidth)
                 .offset(x: keyWidth + offset.x, y: rulerHeight)

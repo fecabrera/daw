@@ -67,8 +67,26 @@ impl DawUi {
     }
 }
 
+#[derive(Default)]
+pub(super) enum EditorPlayheadDrag {
+    #[default]
+    Idle,
+    Preview(u64),
+    Cancelled,
+}
+
+impl EditorPlayheadDrag {
+    pub(super) fn frame(&self) -> Option<u64> {
+        match self {
+            Self::Preview(frame) => Some(*frame),
+            Self::Idle | Self::Cancelled => None,
+        }
+    }
+}
+
 pub(super) struct EditorViewport {
     pub clip: Option<Id>,
+    pub playhead_drag: EditorPlayheadDrag,
     pub zoom: f32,
     pub scroll: f64,
     pub start: f64,
@@ -95,6 +113,7 @@ impl Default for EditorViewport {
     fn default() -> Self {
         Self {
             clip: None,
+            playhead_drag: EditorPlayheadDrag::default(),
             zoom: 240.0,
             scroll: 0.0,
             start: 0.0,

@@ -1361,7 +1361,13 @@ fn paint_project_playhead(painter: &egui::Painter, x: f32, top: f32, bottom: f32
 impl DawUi {
     fn project_playhead_x(&self, left: f32, scroll: f64, zoom: f32) -> f32 {
         let project = &self.session.project;
-        left + (project.seconds(project.transport.playhead_frame) - scroll) as f32 * zoom
+        let frame = if self.midi_editor.content_active {
+            self.midi_editor.content.playhead_drag.frame()
+        } else {
+            None
+        }
+        .unwrap_or(project.transport.playhead_frame);
+        left + (project.seconds(frame) - scroll) as f32 * zoom
     }
 
     pub fn settings(&self) -> settings::AppSettings {
@@ -2750,9 +2756,13 @@ impl DawUi {
         if !source_operation && !egui::Popup::is_any_open(ui.ctx()) {
             self.collection_focus = ui.ctx().memory(|m| m.focused());
         }
+        if !self.lower_editor_visible() {
+            self.midi_editor.content.playhead_drag = Default::default();
+        }
         // Cancellation below can retire a gesture before Escape reaches selection.
-        let selection_escape_available =
-            self.selection_escape_available(ui.ctx()) && !self.beat_step_stroke_active();
+        let selection_escape_available = self.selection_escape_available(ui.ctx())
+            && !self.beat_step_stroke_active()
+            && self.midi_editor.content.playhead_drag.frame().is_none();
         self.cancel_unavailable_beat_step_stroke(ui);
         self.ensure_history();
         strip_reorder::begin_frame(
@@ -4842,12 +4852,22 @@ impl DawUi {
         selection: &egui::Response,
         playhead: &egui::Response,
     ) {
+        use editor_viewport::EditorPlayheadDrag;
+        let editor = self.midi_editor.content_active;
+        if editor
+            && !ui.input(|input| input.pointer.primary_down() || input.pointer.primary_released())
+        {
+            self.midi_editor.content.playhead_drag = EditorPlayheadDrag::Idle;
+        }
         if !ui.is_enabled()
             || !self.editing_enabled()
             || !ui.input(|input| input.focused)
             || ui.input(|input| input.key_pressed(egui::Key::Escape))
         {
             self.loop_drag = None;
+            if editor && self.midi_editor.content.playhead_drag.frame().is_some() {
+                self.midi_editor.content.playhead_drag = EditorPlayheadDrag::Cancelled;
+            }
             return;
         }
         if selection.drag_started_by(egui::PointerButton::Primary) {
@@ -4899,9 +4919,22 @@ impl DawUi {
         {
             self.toggle_looping();
         }
-        if (playhead.clicked_by(egui::PointerButton::Primary)
-            || playhead.dragged_by(egui::PointerButton::Primary)
-            || playhead.drag_stopped_by(egui::PointerButton::Primary))
+        let primary = egui::PointerButton::Primary;
+        let released = playhead.clicked_by(primary) || playhead.drag_stopped_by(primary);
+        let dragging = playhead.dragged_by(primary);
+        if editor
+            && matches!(
+                self.midi_editor.content.playhead_drag,
+                EditorPlayheadDrag::Cancelled
+            )
+        {
+            return;
+        }
+        if (released
+            || dragging
+            || editor
+                && playhead.is_pointer_button_down_on()
+                && ui.input(|i| i.pointer.primary_down()))
             && let Some(pointer) = playhead.interact_pointer_pos()
         {
             let at = self.selection_frame(
@@ -4909,8 +4942,15 @@ impl DawUi {
                 0..=u64::MAX,
                 musical_time::snap_bypassed(ui),
             );
-            if at != self.session.project.transport.playhead_frame {
-                self.seek(at);
+            if editor && !released {
+                self.midi_editor.content.playhead_drag = EditorPlayheadDrag::Preview(at);
+            } else {
+                if editor {
+                    self.midi_editor.content.playhead_drag = EditorPlayheadDrag::Idle;
+                }
+                if at != self.session.project.transport.playhead_frame {
+                    self.seek(at);
+                }
             }
         }
     }
@@ -5003,13 +5043,7 @@ impl DawUi {
             [l.start_frame, l.end_frame],
             l.enabled,
         );
-        let playhead_x = rect.left()
-            + ((self
-                .session
-                .project
-                .seconds(self.session.project.transport.playhead_frame)
-                - scroll) as f32)
-                * zoom;
+        let playhead_x = self.project_playhead_x(rect.left(), scroll, zoom);
         if (rect.left()..=rect.right()).contains(&playhead_x) {
             painter.line_segment(
                 [

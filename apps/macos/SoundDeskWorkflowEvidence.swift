@@ -11,6 +11,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
     var midiEditorClip: UUID? = nil
+    var editorPlayheadPreview: UInt64? = nil
 
     enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
 
@@ -131,6 +132,10 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))
             print("SCREENSHOT timeline-midi-editor.png")
+            scenario?.editorPlayheadPreview = 12_000
+            try await Task.sleep(for: .milliseconds(250))
+            try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))
+            print("SCREENSHOT timeline-midi-editor-playhead-preview.png")
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)

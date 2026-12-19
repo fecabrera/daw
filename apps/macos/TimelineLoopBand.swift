@@ -1,6 +1,27 @@
 import SwiftUI
 
 struct EditorRuler: View {
+    struct PlayheadDrag {
+        private(set) var preview: UInt64?
+        private var cancelled = false
+
+        mutating func update(_ frame: UInt64) {
+            if !cancelled { preview = frame }
+        }
+
+        mutating func finish(at frame: UInt64) -> UInt64? {
+            defer { self = Self() }
+            return cancelled ? nil : frame
+        }
+
+        mutating func cancel() -> Bool {
+            guard preview != nil else { return false }
+            preview = nil
+            cancelled = true
+            return true
+        }
+    }
+
     let label: String
     let grid: TimelineGrid
     let clock: ProjectClock
@@ -12,8 +33,10 @@ struct EditorRuler: View {
     @Binding var loopEnabled: Bool
     let loopTint: Color
     let seek: (UInt64) -> Void
+    @Binding var playheadDrag: PlayheadDrag
     var projection: TimelineLoopBand.Projection? = nil
-    @GestureState private var seeking = false
+    @GestureState private var pointer: CGFloat?
+    @Environment(\.appearsActive) private var appearsActive
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
 
     var body: some View {
@@ -26,10 +49,11 @@ struct EditorRuler: View {
                 .overlay(alignment: .bottom) { Rectangle().fill(border).frame(height: 1).allowsHitTesting(false) }
             Color.clear.frame(height: TimelineRulerMetrics.height - band).contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
-                    .updating($seeking) { _, active, _ in active = true }
-                    .onChanged { snapFeedback.update(placement($0.location.x).target) }
+                    .updating($pointer) { value, point, _ in point = value.location.x }
+                    .onChanged { updatePlayhead(at: $0.location.x) }
                     .onEnded {
-                        seek(placement($0.location.x).frame)
+                        let destination = placement($0.location.x).frame
+                        if let frame = playheadDrag.finish(at: destination), appearsActive { seek(frame) }
                         snapFeedback.reset()
                     })
                 .accessibilityElement(children: .ignore)
@@ -37,7 +61,26 @@ struct EditorRuler: View {
         }
         .background { grid.lines(.ruler(loopBandHeight: band)) }
         .frame(width: grid.viewport, height: TimelineRulerMetrics.height)
-        .onChange(of: seeking) { _, active in if !active { snapFeedback.reset() } }
+        .onChange(of: shiftHeld) { _, _ in
+            if let pointer { updatePlayhead(at: pointer) }
+        }
+        .onChange(of: pointer == nil) { _, inactive in
+            if inactive {
+                playheadDrag = .init()
+                snapFeedback.reset()
+            }
+        }
+        .onChange(of: appearsActive) { _, active in
+            if !active { _ = playheadDrag.cancel() }
+        }
+        .onDisappear { playheadDrag = .init() }
+    }
+
+    private func updatePlayhead(at x: CGFloat) {
+        guard appearsActive else { return }
+        let target = placement(x)
+        playheadDrag.update(target.frame)
+        if playheadDrag.preview != nil { snapFeedback.update(target.target) }
     }
 
     private func placement(_ x: CGFloat) -> (frame: UInt64, target: UInt64?) {

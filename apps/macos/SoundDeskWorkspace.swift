@@ -341,6 +341,7 @@ struct SoundDeskWorkspace: View {
     @State private var masterGain: Double?
     @State private var playbackReadings = SoundDeskPlaybackReadings()
     @GestureState private var rulerPointer: CGFloat?
+    @State private var editorPlayheadDrag = EditorRuler.PlayheadDrag()
     @State private var rulerSnapFeedback = TimelineSnapFeedback<UInt64>()
     @State private var shiftHeld = false
     @State private var optionHeld = false
@@ -505,10 +506,11 @@ struct SoundDeskWorkspace: View {
     }
     private var trackBorder: Color { palette?.border ?? Color(white: colorScheme == .dark ? 0.22 : 0.78) }
     private var laneDivider: Color { palette?.color("divider") ?? trackBorder }
-    private var playhead: UInt64 {
+    private var timelinePlayhead: UInt64 {
         guard let rulerPointer else { return playbackReadings.frame }
         return seekPlacement(at: rulerPointer, scale: timelineScale).frame
     }
+    private var playhead: UInt64 { editorPlayheadDrag.preview ?? timelinePlayhead }
     private var rowHeight: CGFloat { WorkspaceZoom.trackRowHeight(at: trackSize) }
     private var contentSeconds: Double {
         let lastClip = previewTracks.lazy.flatMap(\.clips).map(\.endFrame).max() ?? 0
@@ -1626,6 +1628,11 @@ struct SoundDeskWorkspace: View {
             }
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             catalogBinding(scenario.catalog).wrappedValue = true
+            editorPlayheadDrag = .init()
+            if let frame = scenario.editorPlayheadPreview {
+                editorPlayheadDrag.update(frame)
+                return
+            }
             if let clipID = scenario.midiEditorClip,
                let track = previewTracks.first(where: { $0.clips.contains { $0.id == clipID } }),
                let clip = track.clips.first(where: { $0.id == clipID }) {
@@ -1723,6 +1730,9 @@ struct SoundDeskWorkspace: View {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     showLowerEditor(for: updated, track: .init(track: track.id))
+                }, previewEditorPlayhead: { frame in
+                    editorPlayheadDrag = .init()
+                    if let frame { editorPlayheadDrag.update(frame) }
                 }, checkMixerDivider: {
                     mixerDropArea.dividerAcceptsSourceAndMasterTouches()
                 }, showEffect: { effect, track in
@@ -2569,7 +2579,8 @@ struct SoundDeskWorkspace: View {
         let scale = timelineScale
         let x = currentProject.seconds(status.frame) * scale
         let canScroll = !panningTimeline && pendingZoomOffset == nil && !status.buffering
-            && SoundDeskEvent.pressedMouseButtons == 0 && rulerPointer == nil && clipDrag == nil
+            && SoundDeskEvent.pressedMouseButtons == 0 && rulerPointer == nil
+            && editorPlayheadDrag.preview == nil && clipDrag == nil
         if let offset = playheadFollow.offset(
             frame: status.frame, x: x, offset: horizontalOffset, viewport: viewportWidth,
             contentWidth: scrollExtent * scale, playing: status.playing, canScroll: canScroll, looping: loopEnabled
@@ -2846,12 +2857,12 @@ struct SoundDeskWorkspace: View {
         let track = editorTrack
         let selected = selectedEditorClip
         if let track, track.kind == "beat" {
-            BeatClipFocus(clips: track.clips, selected: selected, playhead: { playhead }) { clip in
+            BeatClipFocus(clips: track.clips, selected: selected, playhead: { timelinePlayhead }) { clip in
                 lowerEditor(track: track, focused: clip)
             }
         } else {
             SoundDeskLiveView {
-                let frame = playhead
+                let frame = timelinePlayhead
                 let focused = selected ?? track?.clips.first { $0.startFrame <= frame && frame < $0.endFrame }
                     ?? track?.clips.first
                 lowerEditor(track: track, focused: focused)
@@ -2942,7 +2953,7 @@ struct SoundDeskWorkspace: View {
             beatRowFrame: { id, frame in beatEditorDropGeometry.rows[id] = frame },
             beatRows: beatEditorRows(track, gutterColor: color(waveformRow?.color)),
             select: { if let track { selectClip($0, on: .init(track: track.id), fromEditor: true) } },
-            seek: { seek(to: $0) }, close: { savedLowerPane = LowerPane.none.rawValue },
+            seek: { seek(to: $0) }, playheadDrag: $editorPlayheadDrag, close: { savedLowerPane = LowerPane.none.rawValue },
             edit: { edit in
                 guard canEditLowerEditor else { return }
                 submitCatalogPlacement(.init(tracks: [], clips: [], editor: edit))
@@ -3499,6 +3510,7 @@ struct SoundDeskWorkspace: View {
 
     private func handleEscape() -> Bool {
         guard playbackError == nil, !beatEditorReordering else { return false }
+        if editorPlayheadDrag.cancel() { return true }
         if lowerEditorGestureActive {
             lowerEditorGestureCancellation += 1
         } else if preparingFinderDrop != nil || finderHover != nil {

@@ -81,6 +81,7 @@ struct LowerEditorPane: View {
     let beatRows: BeatEditorRows
     let select: (Clip) -> Void
     let seek: (UInt64) -> Void
+    @Binding var playheadDrag: EditorRuler.PlayheadDrag
     let close: () -> Void
     let edit: (EditorEdit) -> Void
     let editMIDI: ([TimelineClipPlacement.MIDIChanges]) -> Void
@@ -151,7 +152,7 @@ struct LowerEditorPane: View {
                                       sampleRate: sampleRate, playhead: playhead(), playing: playing, accent: accent, border: border,
                                       headerBackground: headerBackground, palette: palette,
                                       loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
-                                      loopTint: loopTint, frameLimit: frameLimit, seek: seek,
+                                      loopTint: loopTint, frameLimit: frameLimit, seek: seek, playheadDrag: $playheadDrag,
                                       editable: editable, optionHeld: optionHeld, commandHeld: commandHeld,
                                       fitRequest: fitRequest, reveal: reveal, edit: editMIDI, createGap: createMIDIGap,
                                       previewDraw: previewMIDIDraw, pendingNote: pendingMIDINote,
@@ -182,6 +183,7 @@ struct LowerEditorPane: View {
             }
         }
         .defaultFocus(keyboardFocus, .editor)
+        .onKeyPress(.escape) { playheadDrag.cancel() ? .handled : .ignored }
         .background(background)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Timeline Editor")
@@ -195,7 +197,7 @@ struct LowerEditorPane: View {
                              strokeActive: $beatStrokeActive, strokeCancellation: beatStrokeCancellation,
                              pendingBeatSteps: pendingBeatSteps,
                              loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
-                             loopTint: loopTint, frameLimit: frameLimit, seek: seek,
+                             loopTint: loopTint, frameLimit: frameLimit, seek: seek, playheadDrag: $playheadDrag,
                              edit: edit, clipEditMenu: clipEditMenu, clipControls: clipControls,
                              clipLengthBounds: { beatClipLengthBounds(clip.id) },
                              addSubtrack: addSubtrack, mixSubtrack: mixSubtrack,
@@ -262,7 +264,7 @@ struct LowerEditorPane: View {
             optionHeld: optionHeld, fitRequest: fitRequest, reveal: reveal, clipControls: clipControls,
             clipEditMenu: clipEditMenu,
             loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled, loopTint: loopTint,
-            frameLimit: frameLimit, select: select, seek: seek, edit: edit, reportError: reportError,
+            frameLimit: frameLimit, select: select, seek: seek, playheadDrag: $playheadDrag, edit: edit, reportError: reportError,
             audioCommand: audioCommand, canAudioCommand: canAudioCommand,
             waveform: waveform, fadeWaveforms: fadeWaveforms, analyze: analyzeAudio
         )
@@ -364,6 +366,7 @@ private struct BeatGrid: View {
     let loopTint: Color
     let frameLimit: UInt64
     let seek: (UInt64) -> Void
+    @Binding var playheadDrag: EditorRuler.PlayheadDrag
     let edit: (TimelineClipPlacement.EditorEdit) -> Void
     let clipEditMenu: EditorEditMenu
     let clipControls: EditorClipControls
@@ -499,7 +502,7 @@ private struct BeatGrid: View {
                                 rulerHeight: headerHeight, livePlayhead: {
                                     let frame = playhead()
                                     return .init(frame: frame, x: grid.tick(at: Double(frame)) * tickScale,
-                                                 playing: playing, looping: loopEnabled)
+                                                 playing: playing && playheadDrag.preview == nil, looping: loopEnabled)
                                 }))
                             .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
                                 scrollViewport.scroll(to: x)
@@ -540,8 +543,9 @@ private struct BeatGrid: View {
                                 beatPlayhead(x: x)
                             }
                         }
-                        .onChange(of: clock.timing(at: frame).signature, initial: true) { _, signature in
-                            playheadSignature = signature
+                        .onChange(of: playheadDrag.preview == nil ? clock.timing(at: frame).signature : nil,
+                                  initial: true) { _, signature in
+                            if let signature { playheadSignature = signature }
                         }
                     }
                     .frame(width: viewport, height: bodyHeight + headerHeight)
@@ -719,7 +723,7 @@ private struct BeatGrid: View {
         return EditorRuler(label: "Beat ruler", grid: grid, clock: clock,
                                    framesPerPoint: Double(sampleRate) / scale, limit: frameLimit, border: border,
                                    loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
-                                   loopTint: loopTint, seek: seek,
+                                   loopTint: loopTint, seek: seek, playheadDrag: $playheadDrag,
                                    projection: .init(point: { beatGrid.tick(at: Double($0)) * tickScale - horizontalOffset },
                                                      frame: { beatGrid.frame(at: ($0 + horizontalOffset) / tickScale) }))
     }

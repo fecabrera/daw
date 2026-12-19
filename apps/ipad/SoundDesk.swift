@@ -138,6 +138,7 @@ extension View {
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
+                      previewEditorPlayhead: (UInt64?) -> Void,
                       checkMixerDivider: () -> Bool,
                       showEffect: (String, UUID) -> Void,
                       editEffect: (EffectEdit, UUID) -> Void,
@@ -259,6 +260,9 @@ extension View {
             try await capture("mixer-effect-stack")
             try await showMIDIVelocityLane()
             try await capture("timeline-midi-editor")
+            previewEditorPlayhead(12_000)
+            try await capture("timeline-midi-editor-playhead-preview")
+            previewEditorPlayhead(nil)
             TouchFiles.export(file)
             try await capture("export")
         } catch {

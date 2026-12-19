@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Editor playhead drag
+
+The egui regression drags the Audio and MIDI editor rulers at their own zoom
+and scroll. It checks the line position, the unchanged saved cursor during the
+drag, the release seek, and Escape cancellation. Restoring the previous egui
+ruler makes the saved cursor assertion fail.
+
+The native project smoke checks the shared preview, release, and cancellation
+state used by Audio, MIDI, and Beat. Compare `timeline-midi-editor.png` with
+`timeline-midi-editor-playhead-preview.png` in the egui, native macOS, and
+iPad simulator screenshot workflow.
+
 ## MIDI Velocity lane
 
 The egui input test covers a diagonal stroke across three notes, two notes

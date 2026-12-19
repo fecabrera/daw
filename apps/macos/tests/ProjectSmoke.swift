@@ -27,6 +27,7 @@ struct ProjectSmoke {
         checkMIDINoteSnapping()
         checkClipSnapPriority()
         checkLoopBandPointer()
+        checkEditorPlayheadDrag()
         try checkMIDITrackReveal()
         checkMIDINoteCursors()
         checkPageFramePadding()
@@ -512,6 +513,20 @@ struct ProjectSmoke {
             precondition(bytes[3] == 255 && zip(actual, expected).allSatisfy { abs($0 - $1) <= 1 },
                          "\(label) knob rail expected \(expected), got \(actual)")
         }
+    }
+
+    private static func checkEditorPlayheadDrag() {
+        var drag = EditorRuler.PlayheadDrag()
+        precondition(drag.preview == nil)
+        drag.update(24_000)
+        precondition(drag.preview == 24_000)
+        drag.update(48_000)
+        precondition(drag.preview == 48_000)
+        precondition(drag.finish(at: 72_000) == 72_000 && drag.preview == nil)
+        drag.update(96_000)
+        precondition(drag.cancel() && drag.preview == nil)
+        drag.update(90_000)
+        precondition(drag.preview == nil && drag.finish(at: 90_000) == nil)
     }
 
     private static func checkMIDIVelocityEdit() {

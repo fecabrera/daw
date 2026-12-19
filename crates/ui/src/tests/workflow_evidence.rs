@@ -190,6 +190,35 @@ fn capture_workflow_evidence() {
         &output,
         "timeline-midi-editor",
     );
+    let ruler = app.midi_editor.content.ruler;
+    let start = Pos2::new(ruler.left() + 10.0, ruler.bottom() - 5.0);
+    let target = Pos2::new(ruler.center().x, start.y);
+    let saved = app.session.project.transport.playhead_frame;
+    capture_ui_at_size(
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-midi-editor-playhead-preview",
+        [WIDTH, HEIGHT],
+        vec![button(start, true), egui::Event::PointerMoved(target)],
+        |ui| app.show(ui),
+    );
+    assert!(app.midi_editor.content.playhead_drag.frame().is_some());
+    assert_eq!(app.session.project.transport.playhead_frame, saved);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            },
+            button(target, false),
+        ],
+    );
     app.select_clip(beat_clip, beat, false);
     capture(
         &mut app,
@@ -248,7 +277,15 @@ fn capture_ui(
     name: &str,
     draw: impl FnMut(&mut egui::Ui),
 ) {
-    capture_ui_at_size(ctx, textures, output, name, [WIDTH, HEIGHT], draw);
+    capture_ui_at_size(
+        ctx,
+        textures,
+        output,
+        name,
+        [WIDTH, HEIGHT],
+        Vec::new(),
+        draw,
+    );
 }
 
 fn capture_ui_at_size(
@@ -257,6 +294,7 @@ fn capture_ui_at_size(
     output: &Path,
     name: &str,
     [logical_width, logical_height]: [usize; 2],
+    mut events: Vec<egui::Event>,
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
     for settle in 0..3 {
@@ -268,6 +306,7 @@ fn capture_ui_at_size(
                     Vec2::new(logical_width as f32, logical_height as f32),
                 )),
                 time: Some(time),
+                events: std::mem::take(&mut events),
                 ..Default::default()
             },
             &mut draw,

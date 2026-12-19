@@ -37,6 +37,7 @@ struct AudioEditor: View {
     let frameLimit: UInt64
     let select: (Clip) -> Void
     let seek: (UInt64) -> Void
+    @Binding var playheadDrag: EditorRuler.PlayheadDrag
     let edit: (EditorEdit) -> Void
     let reportError: (String) -> Void
     let audioCommand: (TimelineClipCommand, Clip) -> Void
@@ -193,7 +194,7 @@ struct AudioEditor: View {
                 EditorRuler(label: "Audio ruler", grid: grid, clock: clock,
                                     framesPerPoint: Double(sampleRate) / scale, limit: frameLimit, border: border,
                                     loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
-                                    loopTint: loopTint, seek: seek)
+                                    loopTint: loopTint, seek: seek, playheadDrag: $playheadDrag)
                     .background(headerBackground)
                 Rectangle().fill(border).frame(height: 1)
                 ScrollView(.horizontal) {
@@ -253,7 +254,7 @@ struct AudioEditor: View {
                 .modifier(EditorNavigation(position: $scroll, zoom: $zoom, range: zoomRange,
                     rulerHeight: rulerHeight + 1,
                     verticalZoom: { waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
-                    playhead: .init(frame: playhead, x: x(playhead, scale), playing: playing && !clipControls.active,
+                    playhead: .init(frame: playhead, x: x(playhead, scale), playing: playing && !clipControls.active && playheadDrag.preview == nil,
                                     looping: loopEnabled)))
                 .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
                     if horizontalOffset != max(0, x) {

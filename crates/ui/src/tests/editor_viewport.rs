@@ -487,6 +487,59 @@ fn content_ruler_seeks_with_its_own_zoom_and_scroll_for_audio_and_midi() {
 }
 
 #[test]
+fn content_ruler_previews_playhead_until_release_and_escape_discards_it() {
+    for midi in [false, true] {
+        let (mut app, ctx, _, _, _) = fixture(midi);
+        app.session.project.transport.playhead_frame = 48_000;
+        frame(&mut app, &ctx, vec![]);
+        let ruler = app.midi_editor.content.ruler;
+        let start = Pos2::new(ruler.left() + ruler.width() / 4.0, ruler.bottom() - 5.0);
+        let target = Pos2::new(ruler.left() + ruler.width() / 2.0, start.y);
+        frame(&mut app, &ctx, vec![button(start, true)]);
+        let painted = frame_shapes(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(target)],
+            Vec2::new(1280.0, 800.0),
+        );
+        assert_eq!(app.session.project.transport.playhead_frame, 48_000);
+        assert!(!app.dirty);
+        let preview = app.midi_editor.content.playhead_drag.frame().unwrap();
+        assert_ne!(preview, 48_000);
+        let viewport = &app.midi_editor.content;
+        let x = ruler.left()
+            + (app.session.project.seconds(preview) - viewport.scroll) as f32 * viewport.zoom;
+        assert!(painted.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points, stroke }
+                if stroke.color == theme::accent(&ctx) && (points[0].x - x).abs() < 0.1
+                    && points[1].y > ruler.bottom())));
+        frame(&mut app, &ctx, vec![button(target, false)]);
+        assert_eq!(app.session.project.transport.playhead_frame, preview);
+        assert!(app.midi_editor.content.playhead_drag.frame().is_none());
+
+        frame(
+            &mut app,
+            &ctx,
+            vec![button(target, true), egui::Event::PointerMoved(start)],
+        );
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        assert!(app.midi_editor.content.playhead_drag.frame().is_none());
+        frame(&mut app, &ctx, vec![button(start, false)]);
+        assert_eq!(app.session.project.transport.playhead_frame, preview);
+    }
+}
+
+#[test]
 fn panning_a_fitted_clip_retains_the_new_content_view_across_frames() {
     for midi in [false, true] {
         let (mut app, ctx, _, _, _) = fixture(midi);

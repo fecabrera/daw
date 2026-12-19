@@ -59,7 +59,8 @@ def main():
             "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
             "history-redone", "instrument", "mixer-inputs", "mixer-resize-before",
             "mixer-resize-after", "daw.drive-v2", "daw.multiband-eq",
-            "daw.harmonic-lift", "mixer-effect-stack", "timeline-midi-editor", "export",
+            "daw.harmonic-lift", "mixer-effect-stack", "timeline-midi-editor",
+            "timeline-midi-editor-playhead-preview", "export",
         ):
             for _ in range(120):
                 if (docs / "failure").exists():
