@@ -256,6 +256,16 @@ struct MixerView<Strip: View>: View {
     @State private var sourceDragOrder: [SoundDeskProject.Row.ID] = []
     @State private var returnDrag: EffectStripDragPreview?
     @State private var returnDragOrder: [UUID] = []
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+#endif
+
+    private var verticalAnchor: UnitPoint {
+#if WORKFLOW_EVIDENCE
+        if workflowScenario?.showMixerEffectRows == true { return .top }
+#endif
+        return .bottom
+    }
 
     var body: some View {
         GeometryReader { space in
@@ -295,8 +305,8 @@ struct MixerView<Strip: View>: View {
                     }
                 }
             }
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .defaultScrollAnchor(verticalAnchor, for: .initialOffset)
+            .defaultScrollAnchor(verticalAnchor, for: .sizeChanges)
             .background { OverlayScrollers().accessibilityHidden(true) }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.viewport = $0 }
         }

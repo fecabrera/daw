@@ -10,6 +10,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var unitCase: UnitCase? = nil
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
+    var showMixerEffectRows = false
     var timelineTrackSize: Double? = nil
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
@@ -467,18 +468,9 @@ struct SoundDeskWorkflowEvidence: View {
             return view.subviews.lazy.compactMap { sourceMonitor(in: $0) }.first
         }
         try await Task.sleep(for: .milliseconds(300))
-        guard let content = window.contentView, let monitor = sourceMonitor(in: content) else {
-            throw AudioPreferences.Error(message: "Could not find the Mixer source drag monitor.")
-        }
-        let origin = monitor.layout.starts[1] + monitor.layout.widths[1] / 2
-        let target = monitor.layout.starts[0] + monitor.layout.widths[0] / 4
-        let start = monitor.convert(axis == .horizontal ? CGPoint(x: origin, y: MixerHeader.height / 2)
-            : CGPoint(x: monitor.bounds.midX, y: origin), to: nil)
-        let end = monitor.convert(axis == .horizontal ? CGPoint(x: target, y: MixerHeader.height / 2)
-            : CGPoint(x: monitor.bounds.midX, y: target), to: nil)
         let original = try await readOrder()
 
-        func event(_ type: NSEvent.EventType, at point: CGPoint) throws {
+        func event(_ type: NSEvent.EventType, at point: CGPoint, to monitor: EffectStripDragInput.Monitor) throws {
             guard let input = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
@@ -489,10 +481,28 @@ struct SoundDeskWorkflowEvidence: View {
         try save(window, to: output.appending(path: "\(name)-before.png"))
         print("SCREENSHOT \(name)-before.png")
         for cancel in [true, false] {
-            try event(.leftMouseDown, at: start)
-            try event(.leftMouseDragged, at: end)
-            guard monitor.dragging, try await readOrder() == original else {
-                throw AudioPreferences.Error(message: "The Mixer drag must preview without changing the saved order.")
+            guard let content = window.contentView, let monitor = sourceMonitor(in: content) else {
+                throw AudioPreferences.Error(message: "\(name): could not find the Mixer source drag monitor.")
+            }
+            let origin = monitor.layout.starts[1] + monitor.layout.widths[1] / 2
+            let target = monitor.layout.starts[0] + monitor.layout.widths[0] / 4
+            let sourcePoint = axis == .horizontal ? CGPoint(x: origin, y: MixerHeader.height / 2)
+                : CGPoint(x: monitor.bounds.midX, y: origin)
+            let targetPoint = axis == .horizontal ? CGPoint(x: target, y: MixerHeader.height / 2)
+                : CGPoint(x: monitor.bounds.midX, y: target)
+            guard monitor.visibleRect.contains(sourcePoint), monitor.visibleRect.contains(targetPoint) else {
+                throw AudioPreferences.Error(message: "\(name): drag endpoints are outside the visible Mixer region "
+                    + "(source \(sourcePoint), target \(targetPoint), visible \(monitor.visibleRect)).")
+            }
+            let start = monitor.convert(sourcePoint, to: nil)
+            let end = monitor.convert(targetPoint, to: nil)
+            try event(.leftMouseDown, at: start, to: monitor)
+            try event(.leftMouseDragged, at: end, to: monitor)
+            guard monitor.dragging else {
+                throw AudioPreferences.Error(message: "\(name): the monitor did not start a drag preview.")
+            }
+            guard try await readOrder() == original else {
+                throw AudioPreferences.Error(message: "\(name): the saved order changed before release.")
             }
             if cancel {
                 guard let escape = NSEvent.keyEvent(with: .keyDown, location: end, modifierFlags: [],
@@ -505,7 +515,7 @@ struct SoundDeskWorkflowEvidence: View {
                 try save(window, to: output.appending(path: "\(name)-preview.png"))
                 print("SCREENSHOT \(name)-preview.png")
             }
-            try event(.leftMouseUp, at: end)
+            try event(.leftMouseUp, at: end, to: monitor)
             if cancel {
                 guard !monitor.dragging, try await readOrder() == original else {
                     throw AudioPreferences.Error(message: "Escape must cancel the Mixer drag.")
@@ -569,6 +579,11 @@ struct SoundDeskWorkflowEvidence: View {
 
     @MainActor
     private func captureMixerStack(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let originalSize = content.frame.size
+        // Exercise the scrollable layout from CI, including the open Effects Lane below it.
+        window.setContentSize(NSSize(width: 1024, height: 674))
+        defer { window.setContentSize(originalSize) }
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
                                             recoveryRoot: recovery.appending(path: "mixer-effect-stack"))
         let project = try await playback.loadDocument()
@@ -600,7 +615,7 @@ struct SoundDeskWorkflowEvidence: View {
                 self.project = routed
                 self.playback = playback
                 fixtureID = "mixer-effect-stack"
-                scenario = .init(workspace: .mixer, catalog: .sources)
+                scenario = .init(workspace: .mixer, catalog: .sources, showMixerEffectRows: true)
                 try await Task.sleep(for: .milliseconds(250))
                 try save(window, to: output.appending(path: "mixer-effect-stack.png"))
                 print("SCREENSHOT mixer-effect-stack.png")
@@ -612,8 +627,7 @@ struct SoundDeskWorkflowEvidence: View {
                                            axis: .vertical, ids: original, readOrder: order)
                 for _ in 0..<200 {
                     if try await order() == Array(original.reversed()) {
-                        scenario = .init(workspace: .mixer, catalog: .sources,
-                                         editing: .select(.init(track: track.id), showEffects: true))
+                        scenario?.editing = .select(.init(track: track.id))
                         try await Task.sleep(for: .milliseconds(300))
                         try save(window, to: output.appending(path: "mixer-effect-drag-after.png"))
                         print("SCREENSHOT mixer-effect-drag-after.png")

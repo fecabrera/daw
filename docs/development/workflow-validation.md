@@ -57,7 +57,7 @@ of both apps.
 | Native Timeline group gutters | Compare the `before`, `hold`, `outside`, `enter`, and `leave` captures named `timeline-group-gutter-*.png` on macOS and in the iPad simulator. The `hold` case floats a child over its current 22-point row and keeps the group gutter in place. Both apps verify that preview leaves project membership intact. |
 | MIDI Velocity lane | Captures five velocity values, including notes that start together, in egui, Native Preview, and the optional iPad simulator run. All three use `timeline-midi-editor.png`. |
 | Mixer resize | Default and resized output sections in egui, Native Preview, and the optional iPad simulator run. |
-| Mixer Effects Stack | Installed effect rows and their placement between routing and Sends in egui, Native Preview, and the optional iPad simulator run. |
+| Mixer Effects Stack | Installed effect rows and their placement between routing and Sends in egui, Native Preview, and the optional iPad simulator run. The native reorder check shows both effect rows in a compact window with the Effects Lane open before starting the drag. |
 | Editing workflows | Clip placement and edges, pattern creation, track and Beat subtrack edits, instrument editing, and Effects Lane editing. See the coverage below. |
 | Built-in units | Every built-in effect and instrument component, using the same project fixtures in egui and Native Preview. The report links screenshots by unit and state, and `unit-states.json` records the settings used for each shot. |
 | Native Preview on macOS | Project and playback smoke checks, native windows showing each catalog in Timeline, Instrument, and Mixer, and effect-control screenshots in each built-in theme. |

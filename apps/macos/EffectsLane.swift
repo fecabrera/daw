@@ -124,6 +124,16 @@ struct EffectsLane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @State private var handledWorkflowEffect: SoundDeskWorkflowScenario.EffectAction?
+
+    private struct WorkflowEffectRequest: Equatable {
+        let action: SoundDeskWorkflowScenario.EffectAction?
+        let ready: Bool
+    }
+
+    private var workflowEffectRequest: WorkflowEffectRequest {
+        .init(action: workflowScenario?.effects, ready: close != nil && acceptsEdits)
+    }
 #endif
 
     private var acceptsEdits: Bool { editable && !editPending }
@@ -173,8 +183,13 @@ struct EffectsLane: View {
             effectChain(contentWidth: contentWidth)
         }
 #if WORKFLOW_EVIDENCE
-        .onChange(of: workflowScenario?.effects) { _, action in
-            guard close != nil, acceptsEdits, let action else { return }
+        .onChange(of: workflowEffectRequest, initial: true) { _, request in
+            guard let action = request.action else {
+                handledWorkflowEffect = nil
+                return
+            }
+            guard request.ready, handledWorkflowEffect != action else { return }
+            handledWorkflowEffect = action
             switch action {
             case .add(let entry): add(entry, nil)
             case .reorder(let id, let before): reorder([id], before)

@@ -139,6 +139,28 @@ passed. All 16 editing items passed in both desktop screenshot runs. The
 native screenshots came from a direct rerun after the combined run stopped
 on a separate plot deletion assertion in `ProjectSmoke.swift`.
 
+### Compact macOS Mixer effect drag
+
+The macOS evidence job for revision `e5009dd4` stopped during the Mixer effect
+drag. Its 1024 × 674 capture showed the bottom of the strips and an open
+Effects Lane. Both effect rows were above the visible part of the Mixer.
+
+The workflow uses that window size with the Effects Lane open and anchors
+the Mixer at the effect rows. It checks both points against the drag
+monitor's visible region before sending the events. Restoring the bottom
+anchor in an isolated native build failed this check. The corrected fixture
+passed the move preview, Escape cancellation, and committed reorder.
+
+The Effects Lane workflow also waits for edit availability and dispatches
+each requested action once. An isolated native run that held the lane busy
+when the delete arrived reproduced the earlier timeout with the old
+dispatcher. The corrected dispatcher applied the delete when the lane
+became ready.
+
+The local egui and macOS screenshot checks passed all editing cases and
+unit screenshot coverage. Workspace debug and release tests, native Audio
+Unit registration, and CLI workflow checks passed.
+
 ## Native plot band deletion smoke check
 
 The macOS test supplies mouse-button state for its synthetic plot events.

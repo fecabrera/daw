@@ -2156,6 +2156,7 @@ struct SoundDeskWorkspace: View {
 
     private var lowerPane: LowerPane {
 #if WORKFLOW_EVIDENCE
+        if workflowScenario?.showMixerEffectRows == true { return .effects }
         if let unitCase = workflowScenario?.unitCase { return unitCase.page == .effects ? .effects : .none }
 #endif
         let pane = LowerPane(rawValue: savedLowerPane) ?? (legacyEditorVisible ? .editor : .none)
