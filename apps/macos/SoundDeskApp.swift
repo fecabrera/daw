@@ -180,6 +180,7 @@ struct SoundDeskApp: App {
     private var workspaceLocked: Bool { documentExclusive || exportReport != nil || separationReport != nil || sourceReport != nil }
 
     private var canMaintainSources: Bool { !fileBusy && !takeRetained && sourceActionsReady && project?.recovered == false }
+    private var canSaveProject: Bool { !otherFileActivity && project != nil }
 
     private var otherFileActivity: Bool {
         loading || changingDevices || changingMIDI || openingProject || choosingDestination || fileDialog != nil || documentActivity != nil
@@ -223,7 +224,7 @@ struct SoundDeskApp: App {
             }
         }.disabled(otherFileActivity || recentProjects.isEmpty)
         Divider()
-        Button("Save") { save() }.keyboardShortcut("s").disabled(otherFileActivity || project == nil)
+        Button("Save") { save() }.keyboardShortcut("s").disabled(!canSaveProject)
         Button("Save as…") { showFileDialog(.saveName) }
             .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(fileBusy || project == nil)
         Divider()
@@ -306,12 +307,12 @@ struct SoundDeskApp: App {
                                  })
 #if os(iOS)
                         .environment(\.projectToolbarActions, ProjectToolbarActions(
-                            new: { request(.new) }, open: { request(.open) },
+                            new: { request(.new) }, open: { request(.open) }, save: { save() },
                             settings: { showFileDialog(.projectSettings) }, export: { showFileDialog(.export) },
                             dismissSettings: cancelFileDialog,
                             setAppSettingsVisible: { showingSettings = $0 },
                             selectAppSettingsPage: { appSettingsPage = $0 },
-                            canReplace: !otherFileActivity, canConfigure: !fileBusy,
+                            canReplace: !otherFileActivity, canSave: canSaveProject, canConfigure: !fileBusy,
                             canExport: !fileBusy && exportSelection != nil))
 #endif
                         .id(loadID)

@@ -209,6 +209,22 @@ extension View {
             let redone = try await playback.loadDocument()
             guard redone.master.gainDb == -6 else { throw CocoaError(.fileReadCorruptFile) }
             try await capture("history-redone")
+            switchPage("timeline")
+            let manifest = folder.appending(path: "WorkflowDemo/project.json")
+            guard try await SoundDeskProject.load(manifest).master.gainDb == project.master.gainDb else {
+                throw AudioPreferences.Error(message: "The toolbar Save fixture must start with an unsaved gain edit.")
+            }
+            projectActions.save()
+            var savedGain = project.master.gainDb
+            for _ in 0..<100 {
+                savedGain = try await SoundDeskProject.load(manifest).master.gainDb
+                if savedGain == redone.master.gainDb { break }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard savedGain == redone.master.gainDb else {
+                throw AudioPreferences.Error(message: "Toolbar Save did not write the gain edit to the open project.")
+            }
+            try await capture("toolbar-save")
             history(false)
             for _ in 0..<100 {
                 if playback.status.can_redo { break }
@@ -387,12 +403,14 @@ enum AppSettingsPage: String, CaseIterable {
 struct ProjectToolbarActions {
     let new: () -> Void
     let open: () -> Void
+    let save: () -> Void
     let settings: () -> Void
     let export: () -> Void
     let dismissSettings: () -> Void
     let setAppSettingsVisible: (Bool) -> Void
     let selectAppSettingsPage: (AppSettingsPage) -> Void
     let canReplace: Bool
+    let canSave: Bool
     let canConfigure: Bool
     let canExport: Bool
 }

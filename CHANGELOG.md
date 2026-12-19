@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Save the current project from the iPad toolbar, between App Settings and Project Settings.
 - Drag track headers in the cross-platform Mixer to reorder strips and move tracks into or out of groups.
 - Reorder effects by dragging their names in the Mixer Effects Stack. The Effects Lane follows the same processing order.
 

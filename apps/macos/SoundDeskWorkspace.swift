@@ -6519,6 +6519,8 @@ struct SoundDeskWorkspace: View {
                     .accessibilityLabel("App settings").help("App settings").disabled(!actions.canConfigure)
                 Divider().frame(height: 18)
                     .padding(.horizontal, 1)
+                Button(action: actions.save) { transportIcon("tray.and.arrow.down") }
+                    .accessibilityLabel("Save project").help("Save project").disabled(!actions.canSave)
                 Button(action: actions.settings) {
                     ZStack(alignment: .bottomTrailing) {
                         Image(systemName: "doc")
@@ -6533,7 +6535,7 @@ struct SoundDeskWorkspace: View {
                     .modifier(GlassControlFace(active: false, position: .middle))
                 }
                     .accessibilityLabel("Project settings").help("Project settings").disabled(!actions.canConfigure)
-                Button(action: actions.export) { transportIcon("square.and.arrow.up", position: .trailing) }
+                Button(action: actions.export) { transportIcon("tray.and.arrow.up", position: .trailing) }
                     .accessibilityLabel("Export project").help("Export project").disabled(!actions.canExport)
             }
         }

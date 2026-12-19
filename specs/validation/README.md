@@ -22,6 +22,15 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## iPad toolbar Save
+
+Compare the iPad `timeline.png` before and after. Save uses
+`tray.and.arrow.down` between App Settings and Project Settings. Export
+uses the matching `tray.and.arrow.up` at the end of the group.
+The `toolbar-save.png` capture shows the toolbar after saving a master gain
+edit. The simulator runs the same action as the toolbar button and reads the
+saved value from the open project's manifest.
+
 ## iPad catalog drops
 
 Compare the iPad `catalog-effects-drag.png` and `catalog-chords-drag.png`

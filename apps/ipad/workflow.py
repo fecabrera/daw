@@ -68,7 +68,7 @@ def main():
         for name in (
             "timeline", "project-settings", "app-settings", "app-settings-audio",
             "app-settings-midi", "app-settings-recording", "mixer", "history-undone",
-            "history-redone", "instrument", "mixer-inputs", "mixer-resize-before",
+            "history-redone", "toolbar-save", "instrument", "mixer-inputs", "mixer-resize-before",
             "mixer-resize-after", "timeline-track-height-42", "timeline-track-height-22",
             "timeline-group-gutter-before", "timeline-group-gutter-hold", "timeline-group-gutter-outside",
             "timeline-group-gutter-enter", "timeline-group-gutter-leave",
