@@ -1110,30 +1110,35 @@ struct ProjectSmoke {
                                     charactersIgnoringModifiers: character, isARepeat: repeatKey,
                                     keyCode: forward ? 117 : 51)!
         }
+        func handle(_ event: NSEvent, mouseButtonDown: Bool = false) -> NSEvent? {
+            plot.handle(event, mouseButtonDown: mouseButtonDown)
+        }
 
         refresh()
         let point = CGPoint(x: 30, y: 30)
-        precondition(plot.handle(mouse(.leftMouseDown, point)) == nil && selection?.band == band)
+        precondition(handle(mouse(.leftMouseDown, point)) == nil && selection?.band == band)
         refresh()
-        precondition(plot.handle(delete()) == nil && removed.isEmpty, "A held point cannot delete its strip")
-        precondition(plot.handle(mouse(.leftMouseUp, point)) == nil && window.firstResponder === plot)
-        precondition(plot.handle(delete(repeatKey: true)) == nil && removed.isEmpty)
-        precondition(plot.handle(delete(modifiers: .command)) != nil && removed.isEmpty)
+        precondition(handle(delete()) == nil && removed.isEmpty, "A held point cannot delete its strip")
+        precondition(handle(mouse(.leftMouseUp, point)) == nil && window.firstResponder === plot)
+        precondition(handle(delete(), mouseButtonDown: true) == nil && removed.isEmpty,
+                     "An unrelated mouse press must block deletion")
+        precondition(handle(delete(repeatKey: true)) == nil && removed.isEmpty)
+        precondition(handle(delete(modifiers: .command)) != nil && removed.isEmpty)
         refresh(pending: true)
-        precondition(plot.handle(delete()) == nil && removed.isEmpty)
+        precondition(handle(delete()) == nil && removed.isEmpty)
         refresh(removable: false)
-        precondition(plot.handle(delete()) == nil && removed.isEmpty, "A required strip is protected")
+        precondition(handle(delete()) == nil && removed.isEmpty, "A required strip is protected")
         refresh()
-        precondition(plot.handle(delete()) == nil && removed == [band])
+        precondition(handle(delete()) == nil && removed == [band])
 
         let boundary = CGPoint(x: 48, y: 40)
-        precondition(plot.handle(mouse(.leftMouseDown, boundary)) == nil)
-        precondition(plot.handle(mouse(.leftMouseUp, boundary)) == nil)
+        precondition(handle(mouse(.leftMouseDown, boundary)) == nil)
+        precondition(handle(mouse(.leftMouseUp, boundary)) == nil)
         refresh()
-        precondition(plot.handle(delete(forward: true)) == nil && removed == [band, neighbor])
-        precondition(plot.handle(mouse(.leftMouseDown, CGPoint(x: 90, y: 40))) != nil && selection == nil)
+        precondition(handle(delete(forward: true)) == nil && removed == [band, neighbor])
+        precondition(handle(mouse(.leftMouseDown, CGPoint(x: 90, y: 40))) != nil && selection == nil)
         refresh()
-        precondition(plot.handle(delete()) != nil && removed == [band, neighbor])
+        precondition(handle(delete()) != nil && removed == [band, neighbor])
     }
 
     private static func checkLowerPaneFocus() {

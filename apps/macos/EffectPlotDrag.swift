@@ -233,7 +233,8 @@ struct EffectPlotInput: NSViewRepresentable {
             events = SoundDeskEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown, .flagsChanged]) {
                 [weak self] event in
                 guard let self, event.window === self.window else { return event }
-                return self.handle(event)
+                let mouseButtonDown = event.type == .keyDown && SoundDeskEvent.pressedMouseButtons != 0
+                return self.handle(event, mouseButtonDown: mouseButtonDown)
             }
         }
 
@@ -280,7 +281,7 @@ struct EffectPlotInput: NSViewRepresentable {
             if !ownsPress { SoundDeskCursor.arrow.set() }
         }
 
-        func handle(_ event: SoundDeskEvent) -> SoundDeskEvent? {
+        func handle(_ event: SoundDeskEvent, mouseButtonDown: Bool) -> SoundDeskEvent? {
             guard let input else { return event }
             let point = convert(event.locationInWindow, from: nil)
             switch event.type {
@@ -321,7 +322,7 @@ struct EffectPlotInput: NSViewRepresentable {
                 cancel()
                 return nil
             case .keyDown where window?.firstResponder === self && event.isUnmodifiedDelete:
-                if !event.isARepeat, !ownsPress, SoundDeskEvent.pressedMouseButtons == 0,
+                if !event.isARepeat, !ownsPress, !mouseButtonDown,
                    let window, window.isKeyWindow, window.attachedSheet == nil, !SoundDeskInput.modal,
                    input.editable, !input.editPending, input.canRemoveBand,
                    let selected = input.selected, let band = selected.band,

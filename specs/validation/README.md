@@ -72,6 +72,18 @@ passed. All 16 editing items passed in both desktop screenshot runs. The
 native screenshots came from a direct rerun after the combined run stopped
 on a separate plot deletion assertion in `ProjectSmoke.swift`.
 
+## Native plot band deletion smoke check
+
+The macOS test supplies mouse-button state for its synthetic plot events.
+The event monitor reads the real desktop state for live key events. The test
+checks that both a held plot drag and a separate mouse press block deletion.
+It also checks that Delete and Forward Delete remove the selected removable
+band after release. The native project smoke binary passed 25 consecutive runs
+on Apple Silicon. The full workflow passed workspace debug and release tests,
+Audio Unit registration, CLI checks, native project and playback smoke
+checks, and the iPad simulator workflow. Both desktop apps passed all 16
+editing checks and captured their complete screenshot sets.
+
 ## Editor playhead drag
 
 The egui regression drags the Audio and MIDI editor rulers at their own zoom
