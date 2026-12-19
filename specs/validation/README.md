@@ -35,6 +35,9 @@ Compare the project toolbar in the before and after `project-settings.png`
 captures. The icons keep their contrast against the dimmed workspace while
 the settings sheet blocks the buttons. The project buttons use the same
 label appearance during a press.
+Undo and Redo use the same press style. Compare the before and after
+`history-undone.png` and `history-redone.png` captures for the dimmed
+unavailable action.
 
 ## iPad catalog drops
 

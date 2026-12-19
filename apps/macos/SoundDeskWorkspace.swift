@@ -6497,14 +6497,19 @@ struct SoundDeskWorkspace: View {
 #if os(iOS)
     private var historyButtons: some View {
         glassControls {
-            Button { requestHistory(redo: false) } label: {
-                transportIcon("arrow.uturn.backward", position: .leading)
+            Group {
+                Button { requestHistory(redo: false) } label: {
+                    transportIcon("arrow.uturn.backward", position: .leading)
+                        .opacity(canUndo ? 1 : 0.35)
+                }
+                .accessibilityLabel("Undo").help("Undo").disabled(!canEditTracks || !canUndo)
+                Button { requestHistory(redo: true) } label: {
+                    transportIcon("arrow.uturn.forward", position: .trailing)
+                        .opacity(canRedo ? 1 : 0.35)
+                }
+                .accessibilityLabel("Redo").help("Redo").disabled(!canEditTracks || !canRedo)
             }
-            .accessibilityLabel("Undo").help("Undo").disabled(!canEditTracks || !canUndo)
-            Button { requestHistory(redo: true) } label: {
-                transportIcon("arrow.uturn.forward", position: .trailing)
-            }
-            .accessibilityLabel("Redo").help("Redo").disabled(!canEditTracks || !canRedo)
+            .buttonStyle(SteadyToolbarButtonStyle())
         }
     }
 
@@ -6545,12 +6550,12 @@ struct SoundDeskWorkspace: View {
                     }
                     .accessibilityLabel("Export project").help("Export project").disabled(!actions.canExport)
                 }
-                .buttonStyle(ProjectToolbarButtonStyle())
+                .buttonStyle(SteadyToolbarButtonStyle())
             }
         }
     }
 
-    private struct ProjectToolbarButtonStyle: ButtonStyle {
+    private struct SteadyToolbarButtonStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             // The button still gates actions while its label keeps a steady appearance.
             configuration.label.environment(\.isEnabled, true)

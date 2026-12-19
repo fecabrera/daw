@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Keep the iPad project toolbar icons steady during taps and brief file operations.
+- Keep the iPad project, Undo, and Redo toolbar icons steady during taps and brief operations.
 - Restore drag and drop from the iPad catalog. The item lifts out of the catalog, and chords, effects, and instrument components switch to their placement previews over compatible lanes.
 - Keep effect controls fixed within their strips. Multiband Compressor uses more horizontal space as bands are added.
 - Keep the Timeline arrangement Add buttons visually active while dragging a Marker, Tempo, or Signature event on macOS and iPadOS.
