@@ -135,11 +135,6 @@ struct SoundDeskWorkspace: View {
         let collapseSelection: SoundDeskProject.Row.ID?
     }
 
-    private struct TrackRename {
-        let id: SoundDeskProject.Row.ID
-        let name: String
-    }
-
     private struct ClipMenuTarget {
         let clip: SoundDeskProject.Clip
         let track: SoundDeskProject.Row.ID
@@ -405,7 +400,7 @@ struct SoundDeskWorkspace: View {
     @State private var trackMovePreview: TrackMovePreview?
     @State private var trackSnapFeedback = TimelineSnapFeedback<TrackSnap>()
     @State private var pendingTrackMove: PendingTrackMove?
-    @State private var trackRename: TrackRename?
+    @State private var trackRename: TrackNameEdit?
     @State private var mutedTracks: Set<SoundDeskProject.Row.ID> = []
     @State private var soloedTracks: Set<SoundDeskProject.Row.ID> = []
     @State private var armedTracks: Set<SoundDeskProject.Row.ID> = []
@@ -1084,7 +1079,7 @@ struct SoundDeskWorkspace: View {
                     .allowsHitTesting(acceptsEdits)
             }
         }
-        .contextMenu { if !inspector, let row, trackRename?.id != row.id { trackContextMenu(row) } }
+        .contextMenu { if !inspector, let row, trackRename?.matches(row.id, in: .trackHeader) != true { trackContextMenu(row) } }
     }
 
     private func mixerPan(_ row: SoundDeskProject.Row) -> some View {
@@ -1633,10 +1628,19 @@ struct SoundDeskWorkspace: View {
                 editorPlayheadDrag.update(frame)
                 return
             }
-            if let clipID = scenario.midiEditorClip,
+            if let clipID = scenario.editorClip,
                let track = previewTracks.first(where: { $0.clips.contains { $0.id == clipID } }),
                let clip = track.clips.first(where: { $0.id == clipID }) {
                 showLowerEditor(for: clip, track: .init(track: track.id))
+                if track.kind == "beat" {
+                    collapsedTracks.remove(track.id)
+                    verticalScrollPosition.scrollTo(edge: .bottom)
+                    if let location = scenario.trackRenameLocation, let row = track.beat?.subtracks.first {
+                        let id = SoundDeskProject.Row.ID(track: track.id, subtrack: row.id)
+                        selectBeatEditorSubtrack(row.id, on: track, extend: false)
+                        startTrackRename(id, name: row.name, in: location)
+                    }
+                }
                 return
             }
             if let unitCase = scenario.unitCase {
@@ -3031,7 +3035,9 @@ struct SoundDeskWorkspace: View {
         let owner = track?.id
         return BeatEditorRows(
             selected: Set(selectedTracks.filter { $0.track == owner }.compactMap(\.subtrack)),
-            renaming: trackRename.flatMap { $0.id.track == owner ? $0.id.subtrack : nil },
+            renaming: trackRename.flatMap { edit in
+                edit.row.track == owner && edit.location == .beatEditor ? edit : nil
+            },
             canReorder: canEditLowerEditor && !lowerEditorGestureActive && !beatStrokeActive,
             editPending: pendingTrackMove?.operation == .reorderSubtracks,
             press: { point in
@@ -3081,7 +3087,7 @@ struct SoundDeskWorkspace: View {
                 guard let track, canEditLowerEditor else { return }
                 renameBeatEditorSubtrack(id, on: track)
             },
-            finishRename: finishTrackRename,
+            finishRename: { id, name in finishTrackRename(name, expected: id) },
             duplicate: { id in
                 guard let owner, canEditLowerEditor else { return }
                 requestTrackEdit(.init(operation: .duplicateSubtracks, selection: [id], trackId: owner))
@@ -3130,7 +3136,7 @@ struct SoundDeskWorkspace: View {
     private func renameBeatEditorSubtrack(_ id: UUID, on track: SoundDeskProject.Track) {
         guard let row = track.beat?.subtracks.first(where: { $0.id == id }) else { return }
         selectBeatEditorSubtrack(id, on: track, extend: false)
-        trackRename = TrackRename(id: .init(track: track.id, subtrack: id), name: row.name)
+        startTrackRename(.init(track: track.id, subtrack: id), name: row.name, in: .beatEditor)
     }
 
     private func showLowerEditor(for clip: SoundDeskProject.Clip, track: SoundDeskProject.Row.ID) {
@@ -3462,16 +3468,22 @@ struct SoundDeskWorkspace: View {
             clearSelection()
             selectedTracks = [row.id]
         }
-        trackRename = TrackRename(id: row.id, name: row.name)
+        if row.id.subtrack != nil { collapsedTracks.remove(row.id.track) }
+        startTrackRename(row.id, name: row.name, in: .trackHeader)
     }
 
-    private func finishTrackRename(_ proposedName: String? = nil) {
-        guard let rename = trackRename else { return }
+    private func startTrackRename(_ row: SoundDeskProject.Row.ID, name: String, in location: TrackNameEdit.Location) {
+        keyboardFocus = nil
+        trackRename = TrackNameEdit(row: row, original: name, location: location)
+    }
+
+    private func finishTrackRename(_ proposedName: String? = nil, expected: UUID? = nil) {
+        guard let rename = trackRename, expected == nil || rename.id == expected else { return }
         trackRename = nil
         if let name = proposedName?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !name.isEmpty, name != rename.name {
-            requestTrackEdit(.init(operation: .rename, trackId: rename.id.track,
-                                   subtrackId: rename.id.subtrack, name: name))
+           !name.isEmpty, name != rename.original {
+            requestTrackEdit(.init(operation: .rename, trackId: rename.row.track,
+                                   subtrackId: rename.row.subtrack, name: name))
         }
     }
 
@@ -4203,7 +4215,7 @@ struct SoundDeskWorkspace: View {
         }
         .contentShape(Rectangle())
         .contextMenu {
-            if trackRename?.id != track.id { trackContextMenu(track) }
+            if trackRename?.matches(track.id, in: .trackHeader) != true { trackContextMenu(track) }
         }
     }
 
@@ -4212,31 +4224,36 @@ struct SoundDeskWorkspace: View {
         let icon = Image(systemName: track.icon)
             .font(inMixer ? .system(size: 11, weight: .medium) : nil)
             .foregroundStyle(inMixer ? .primary : .secondary).frame(width: inMixer ? 14 : 18)
-        if trackRename?.id == track.id {
+        let label = HStack(spacing: inMixer ? 4 : 9) {
+            icon
+            Text(track.name)
+                .font(.system(size: inMixer ? 11 : 13, weight: inMixer ? .semibold : .medium))
+                .foregroundStyle(palette?.color("text") ?? .primary)
+                .lineLimit(1)
+        }
+        .frame(maxWidth: .infinity, alignment: inMixer ? .center : .leading)
+        .contentShape(Rectangle())
+        if let edit = trackRename, edit.matches(track.id, in: .trackHeader) {
             HStack(spacing: inMixer ? 4 : 9) {
                 icon
-                InlineNameField(label: "Track name", name: track.name, fontSize: inMixer ? 11 : 13,
-                                        commit: { finishTrackRename($0) }, cancel: { finishTrackRename() })
-                    .frame(height: 22)
-                    .focusedValue(\.soundDeskTextEditing, true)
-                    .stripDragControl(inMixer || inReturnBank)
+                TrackNameEditor(edit: edit, fontSize: inMixer ? 11 : 13) { id, name in
+                    finishTrackRename(name, expected: id)
+                }
+                .stripDragControl(inMixer || inReturnBank)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        } else if track.id.subtrack != nil && !inMixer {
+            label
+                .trackNameTaps(select: { selectTrack(track.id) }, rename: { beginRename(track) })
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAddTraits(selectedTracks.contains(track.id) ? .isSelected : [])
+                .accessibilityAction { selectTrack(track.id) }
+                .accessibilityAction(named: "Rename") { beginRename(track) }
         } else {
             Button {
                 if inMixer { selectMixerChannel(track.id) }
                 else { selectTrack(track.id) }
-            } label: {
-                HStack(spacing: inMixer ? 4 : 9) {
-                    icon
-                    Text(track.name)
-                        .font(.system(size: inMixer ? 11 : 13, weight: inMixer ? .semibold : .medium))
-                        .foregroundStyle(palette?.color("text") ?? .primary)
-                        .lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: inMixer ? .center : .leading)
-                .contentShape(Rectangle())
-            }
+            } label: { label }
             .buttonStyle(.plain)
             .accessibilityAddTraits(selectedTracks.contains(track.id) ? .isSelected : [])
             .simultaneousGesture(TapGesture(count: 2).onEnded { beginRename(track) })

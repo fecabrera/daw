@@ -25,7 +25,7 @@ struct BeatEditorRows {
     static let width = headerWidth + auditionWidth
 
     let selected: Set<UUID>
-    let renaming: UUID?
+    let renaming: TrackNameEdit?
     let canReorder: Bool
     let editPending: Bool
     let press: (CGPoint) -> Void
@@ -41,7 +41,7 @@ struct BeatEditorRows {
     let levels: (UUID) -> SoundDeskPlayback.Levels
     let resetPeaks: (UUID) -> Void
     let rename: (UUID) -> Void
-    let finishRename: (String?) -> Void
+    let finishRename: (UUID, String?) -> Void
     let duplicate: (UUID) -> Void
     let delete: (UUID) -> Void
 }
@@ -171,7 +171,7 @@ struct LowerEditorPane: View {
                         .focused(keyboardFocus, equals: .editor)
                         .background {
                             WorkspaceZoomInput(primaryClick: { point in
-                                guard !SoundDeskInput.editingText else { return }
+                                guard !SoundDeskInput.editingText, beatRows.renaming == nil else { return }
                                 keyboardFocus.wrappedValue = .editor
                                 if track?.kind == "beat" {
                                     beatRows.press(CGPoint(x: editorFrame.minX + point.x, y: editorFrame.minY + point.y))
@@ -1060,12 +1060,9 @@ private struct BeatSubtrackControls: View {
     var body: some View {
         let id = SoundDeskProject.Row.ID(track: track.id, subtrack: row.id)
         HStack(spacing: 4) {
-            if rows.renaming == row.id {
-                InlineNameField(label: "Subtrack name", name: row.name, fontSize: 12,
-                                        commit: { rows.finishRename($0) }, cancel: { rows.finishRename(nil) })
+            if let edit = rows.renaming, edit.matches(id, in: .beatEditor) {
+                TrackNameEditor(edit: edit, fontSize: 12, finish: rows.finishRename)
                     .frame(maxWidth: .infinity)
-                    .frame(height: 22)
-                    .focusedValue(\.soundDeskTextEditing, true)
                     .stripDragControl()
             } else {
                 Text(row.name).lineLimit(1)
@@ -1074,6 +1071,10 @@ private struct BeatSubtrackControls: View {
                     .help(row.name)
                     .accessibilityAddTraits(rows.selected.contains(row.id) ? .isSelected : [])
                     .accessibilityAction { rows.select(row.id, false) }
+                    .accessibilityAction(named: "Rename") { rows.rename(row.id) }
+#if !os(macOS)
+                    .trackNameTaps(select: { rows.select(row.id, false) }, rename: { rows.rename(row.id) })
+#endif
             }
             MixTogglePair(
                 label: "Mute and Solo",

@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Keep audio clip moves in Timeline unless the drag reaches the Instrument button to load a Sampler.
 - Preview the playhead while dragging in an editor ruler and seek when the drag ends.
+- Keep the Beat subtrack name field open for editing in Timeline and the Beat Editor on macOS and iPadOS.
 
 ## [0.2.0] - 2026-12-18
 

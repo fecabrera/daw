@@ -5,6 +5,45 @@ import UIKit
 #endif
 import SwiftUI
 
+struct TrackNameEdit: Identifiable, Equatable {
+    enum Location: Equatable { case trackHeader, beatEditor }
+
+    let id = UUID()
+    let row: SoundDeskProject.Row.ID
+    let original: String
+    let location: Location
+
+    func matches(_ row: SoundDeskProject.Row.ID, in location: Location) -> Bool {
+        self.row == row && self.location == location
+    }
+}
+
+struct TrackNameEditor: View {
+    let edit: TrackNameEdit
+    let fontSize: CGFloat
+    let finish: (UUID, String?) -> Void
+
+    var body: some View {
+        InlineNameField(label: edit.row.subtrack == nil ? "Track name" : "Subtrack name",
+                        name: edit.original, fontSize: fontSize,
+                        commit: { finish(edit.id, $0) }, cancel: { finish(edit.id, nil) })
+            .id(edit.id)
+            .frame(height: 22)
+            .focusedValue(\.soundDeskTextEditing, true)
+    }
+}
+
+extension View {
+    func trackNameTaps(select: @escaping () -> Void, rename: @escaping () -> Void) -> some View {
+        gesture(TapGesture(count: 2).exclusively(before: TapGesture()).onEnded { action in
+            switch action {
+            case .first: rename()
+            case .second: select()
+            }
+        })
+    }
+}
+
 #if os(macOS)
 struct InlineNameField: NSViewRepresentable {
     let label: String

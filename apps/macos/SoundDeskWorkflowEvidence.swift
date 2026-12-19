@@ -10,8 +10,9 @@ struct SoundDeskWorkflowScenario: Equatable {
     var unitCase: UnitCase? = nil
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
-    var midiEditorClip: UUID? = nil
+    var editorClip: UUID? = nil
     var editorPlayheadPreview: UInt64? = nil
+    var trackRenameLocation: TrackNameEdit.Location? = nil
 
     enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
 
@@ -98,7 +99,8 @@ struct SoundDeskWorkflowEvidence: View {
             try await addTrack("midi", using: playback)
             try await addTrack("beat", using: playback)
             let initial = try await playback.loadDocument()
-            guard let midi = initial.tracks.first(where: { $0.kind == "midi" }) else {
+            guard let midi = initial.tracks.first(where: { $0.kind == "midi" }),
+                  let beat = initial.tracks.first(where: { $0.kind == "beat" }) else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             let placement = try await place(MIDIVelocityFixture.addPattern(track: midi.id), using: playback)
@@ -106,6 +108,12 @@ struct SoundDeskWorkflowEvidence: View {
                 throw CocoaError(.fileReadCorruptFile)
             }
             _ = try await place(MIDIVelocityFixture.notes(clip: clip.id), using: playback)
+            try await editTrack(.init(operation: .addSubtrack, trackId: beat.id), using: playback)
+            let beatPlacement = try await place(.init(tracks: [], clips: [],
+                command: .init(action: .addPattern, clips: [], primary: nil, track: beat.id, frame: 0)), using: playback)
+            guard let beatClip = beatPlacement.tracks?.first(where: { $0.id == beat.id })?.clips.first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
             self.project = try await playback.loadDocument()
             self.playback = playback
 
@@ -128,7 +136,7 @@ struct SoundDeskWorkflowEvidence: View {
                     print("SCREENSHOT \(name)")
                 }
             }
-            scenario = .init(workspace: .timeline, catalog: .sources, midiEditorClip: clip.id)
+            scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))
             print("SCREENSHOT timeline-midi-editor.png")
@@ -136,6 +144,7 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(250))
             try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))
             print("SCREENSHOT timeline-midi-editor-playhead-preview.png")
+            try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)
@@ -153,6 +162,59 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureSubtrackRename(_ window: NSWindow, output: URL, playback: SoundDeskPlayback,
+                                       track: UUID, clip: UUID) async throws {
+        func name() async throws -> String? {
+            try await playback.loadDocument().tracks.first { $0.id == track }?.beat?.subtracks.first?.name
+        }
+        let original = try await name()
+        scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
+        try await Task.sleep(for: .milliseconds(300))
+        try save(window, to: output.appending(path: "subtrack-rename-before.png"))
+        print("SCREENSHOT subtrack-rename-before.png")
+
+        for (location, stage, expected) in [
+            (TrackNameEdit.Location.trackHeader, "timeline", "Timeline renamed"),
+            (.beatEditor, "beat-editor", "Beat editor renamed")
+        ] {
+            scenario?.trackRenameLocation = location
+            try await Task.sleep(for: .milliseconds(350))
+            guard let content = window.contentView else { throw CocoaError(.fileReadUnknown) }
+            let fields = subtrackNameFields(in: content)
+            guard fields.count == 1, let field = fields.first,
+                  let editor = field.currentEditor() as? NSTextView,
+                  let delegate = field.delegate as? InlineNameField.Coordinator else {
+                throw AudioPreferences.Error(message: "Expected one focused subtrack name field in \(stage). Found \(fields.count).")
+            }
+            let image = "subtrack-rename-\(stage).png"
+            try save(window, to: output.appending(path: image))
+            print("SCREENSHOT \(image)")
+            editor.string = expected
+            guard delegate.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            var updated: String?
+            for _ in 0..<100 {
+                updated = try await name()
+                if updated == expected { break }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            guard updated == expected, updated != original else {
+                throw AudioPreferences.Error(message: "Subtrack rename did not commit in \(stage).")
+            }
+            scenario?.trackRenameLocation = nil
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    private func subtrackNameFields(in view: NSView) -> [InlineNameField.NameField] {
+        let own = (view as? InlineNameField.NameField).flatMap { field in
+            field.accessibilityLabel() == "Subtrack name" && !field.isHiddenOrHasHiddenAncestor ? field : nil
+        }
+        return (own.map { [$0] } ?? []) + view.subviews.flatMap { subtrackNameFields(in: $0) }
     }
 
     @MainActor
@@ -306,8 +368,13 @@ struct SoundDeskWorkflowEvidence: View {
 
     @MainActor
     private func addTrack(_ kind: String, using playback: SoundDeskPlayback) async throws {
-        guard playback.editTracks(.init(operation: .add, kind: kind)) else {
-            throw AudioPreferences.Error(message: "Could not queue the \(kind) fixture track.")
+        try await editTrack(.init(operation: .add, kind: kind), using: playback)
+    }
+
+    @MainActor
+    private func editTrack(_ request: TrackEdit, using playback: SoundDeskPlayback) async throws {
+        guard playback.editTracks(request) else {
+            throw AudioPreferences.Error(message: "Could not queue the fixture track edit.")
         }
         let deadline = ContinuousClock.now + .seconds(5)
         while ContinuousClock.now < deadline {
@@ -317,7 +384,7 @@ struct SoundDeskWorkflowEvidence: View {
             }
             try await Task.sleep(for: .milliseconds(25))
         }
-        throw AudioPreferences.Error(message: "Timed out adding the \(kind) fixture track.")
+        throw AudioPreferences.Error(message: "Timed out editing the fixture tracks.")
     }
 
     @MainActor

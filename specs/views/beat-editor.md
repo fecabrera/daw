@@ -512,7 +512,7 @@ the source grid. Each header uses the Timeline color strip and inherits the
 parent beat track's color. Keep the strip in the header during reorder.
 Beat Editor headers share subtrack selection with the other
 workspaces and retain the active clip selection when a row is selected.
-Inline rename uses the native track name field. The context menu duplicates
+Inline rename uses the native track name field. The pane that starts a subtrack rename owns the field even when another pane displays the same row. The context menu duplicates
 one row, and the Track shortcut duplicates the selected group in one edit.
 Native headers use the shared track Pan and Gain controls and resettable
 stereo meter. Native Beat Editor knob drags use the instrument parameter

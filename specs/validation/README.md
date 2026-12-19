@@ -22,6 +22,15 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native Beat subtrack rename
+
+The native workflow displays the same Beat subtrack in the Timeline header
+and the Beat Editor. It starts a rename in each pane, checks that exactly one
+field opens and keeps focus, and commits a different name through each field.
+Restoring the old row-only rename ownership leaves no focused field in the
+Timeline regression case. Compare `subtrack-rename-before.png`, `subtrack-rename-timeline.png`, and
+`subtrack-rename-beat-editor.png` in the native screenshot report.
+
 ## Editor playhead drag
 
 The egui regression drags the Audio and MIDI editor rulers at their own zoom

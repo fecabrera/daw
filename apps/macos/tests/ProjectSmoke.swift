@@ -28,6 +28,7 @@ struct ProjectSmoke {
         checkClipSnapPriority()
         checkLoopBandPointer()
         checkEditorPlayheadDrag()
+        checkTrackRenameOwnership()
         try checkMIDITrackReveal()
         checkMIDINoteCursors()
         checkPageFramePadding()
@@ -513,6 +514,15 @@ struct ProjectSmoke {
             precondition(bytes[3] == 255 && zip(actual, expected).allSatisfy { abs($0 - $1) <= 1 },
                          "\(label) knob rail expected \(expected), got \(actual)")
         }
+    }
+
+    private static func checkTrackRenameOwnership() {
+        let row = SoundDeskProject.Row.ID(track: UUID(), subtrack: UUID())
+        let timeline = TrackNameEdit(row: row, original: "Kick", location: .trackHeader)
+        let beat = TrackNameEdit(row: row, original: "Kick", location: .beatEditor)
+        precondition(timeline.matches(row, in: .trackHeader) && !timeline.matches(row, in: .beatEditor))
+        precondition(beat.matches(row, in: .beatEditor) && !beat.matches(row, in: .trackHeader))
+        precondition(timeline.id != beat.id && !beat.matches(.init(track: row.track), in: .beatEditor))
     }
 
     private static func checkEditorPlayheadDrag() {

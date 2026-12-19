@@ -155,7 +155,7 @@ after playback stops, even when the beat track is collapsed in Timeline.
 
 - Right-click anywhere in a subtrack header, including its controls, meters or empty space, to open its context menu. Opening or dismissing the menu does not change controls or pattern content.
 - The menu groups **Rename** and **Duplicate** first, then **Trigger pitch** and **Stops**, then **Delete**. **Duplicate** copies the clicked subtrack’s settings into a new row without beat steps. Use Command/Ctrl+R to rename one selected subtrack or Command/Ctrl+D to duplicate the selected subtracks.
-- Double-click a name, or use its context menu, to rename it. In the beat editor, double-clicking the empty header area beside the name also starts renaming. Mix controls retain their own double-click actions. The name uses the same text input as track names and starts with the whole name selected. Enter accepts; Escape or moving focus elsewhere cancels.
+- Double-click a name, double-tap it on iPad, or choose **Rename** from its context menu. In the beat editor, double-clicking the empty header area beside the name also starts renaming. Mix controls retain their own double-click actions. The name uses the same text input as track names and starts with the whole name selected. Enter accepts; Escape or moving focus elsewhere cancels.
 
 Track duplication copies processing settings into fresh subtrack identities and starts with no clips, like audio and MIDI track duplication.
 
