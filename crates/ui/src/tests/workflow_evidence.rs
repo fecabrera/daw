@@ -9,6 +9,87 @@ mod units;
 const WIDTH: usize = 1280;
 const HEIGHT: usize = 800;
 
+fn capture_arrangement_blocks(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+) {
+    let mut project = daw_core::Project::default();
+    let bar = u64::from(project.sample_rate_hz) * 2;
+    project.markers = [(0, "Intro"), (2 * bar, "Verse")]
+        .into_iter()
+        .map(|(start_frame, name)| daw_core::ArrangementMarker {
+            id: Id::new_v4(),
+            name: name.into(),
+            start_frame,
+            length_frames: Some(2 * bar),
+        })
+        .collect();
+    project.timing.signatures = [(0, 4), (2 * bar, 3)]
+        .into_iter()
+        .map(|(start_frame, numerator)| daw_core::SignatureEvent {
+            id: Id::new_v4(),
+            start_frame,
+            signature: daw_core::TimeSignature {
+                numerator,
+                denominator: 4,
+            },
+        })
+        .collect();
+    project.display.arrangement_expanded = true;
+    project.validate().unwrap();
+    if let Some(root) = std::env::var_os("DAW_WORKFLOW_UNIT_FIXTURES") {
+        let directory = PathBuf::from(root).join("arrangement-borders");
+        fs::create_dir_all(&directory).unwrap();
+        serde_json::to_writer(
+            fs::File::create(directory.join("project.json")).unwrap(),
+            &project,
+        )
+        .unwrap();
+    }
+    let mut app = DawUi::default();
+    app.session.project = project;
+    app.arrangement.collapsed = false;
+    capture(
+        &mut app,
+        ctx,
+        textures,
+        output,
+        "timeline-arrangement-borders",
+    );
+    let ruler = app.arrangement.ruler_bounds;
+    let start = Pos2::new(ruler.left() + app.zoom, ruler.bottom() + 16.0);
+    let end = start + Vec2::new(app.zoom, 0.0);
+    capture_ui_at_size(
+        ctx,
+        textures,
+        output,
+        "timeline-arrangement-drag",
+        [WIDTH, HEIGHT],
+        vec![
+            egui::Event::PointerMoved(start),
+            button(start, true),
+            egui::Event::PointerMoved(end),
+        ],
+        |ui| app.show(ui),
+    );
+    assert_eq!(app.session.project.markers[0].start_frame, 0);
+    frame(
+        &mut app,
+        ctx,
+        vec![
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: Default::default(),
+            },
+            button(end, false),
+        ],
+    );
+}
+
 #[test]
 #[ignore = "run through tools/check_workflows.py to collect screenshots"]
 fn capture_workflow_evidence() {
@@ -47,6 +128,8 @@ fn capture_workflow_evidence() {
     app.select_track(midi, false);
     app.set_effects_lane_visible(true);
     let mut textures = HashMap::new();
+
+    capture_arrangement_blocks(&ctx, &mut textures, &output);
 
     app.set_effects_lane_visible(false);
     for (size, height, image) in [

@@ -316,6 +316,14 @@ impl DawUi {
             self.arrangement.drag = None;
         }
         self.update_arrangement_drag(ui);
+        if self
+            .arrangement
+            .drag
+            .as_ref()
+            .is_some_and(|drag| drag.edge != DragEdge::Move)
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
+        }
         let valid: HashSet<_> = [Kind::Marker, Kind::Tempo, Kind::Signature]
             .into_iter()
             .flat_map(|kind| {
@@ -537,6 +545,7 @@ impl DawUi {
                     continue;
                 }
                 let painter = ui.painter().with_clip_rect(lane);
+                let selected = self.arrangement.selection.contains(&(kind, item.id));
                 if kind == Kind::Tempo {
                     painter.hline(
                         x.max(lane.left())..=right.min(lane.right()),
@@ -553,16 +562,20 @@ impl DawUi {
                     painter.circle_filled(
                         Pos2::new(x, heights[i]),
                         3.0,
-                        panels::unit_header_text(
-                            ui.ctx(),
-                            self.arrangement.selection.contains(&(kind, item.id)),
-                        ),
+                        panels::unit_header_text(ui.ctx(), selected),
                     );
                 } else {
-                    painter.rect_filled(block, 0.0, theme::arrangement_block_fill(ui.ctx()));
+                    let fill = theme::arrangement_block_fill(ui.ctx());
+                    let border = theme::blend(fill, palette.text, if selected { 50 } else { 28 });
+                    painter.rect(
+                        block,
+                        3.0,
+                        fill,
+                        Stroke::new(1.0, border),
+                        egui::StrokeKind::Inside,
+                    );
                 }
                 let text_rect = block.intersect(lane);
-                let selected = self.arrangement.selection.contains(&(kind, item.id));
                 if self.section_name_input(ui, item, text_rect) {
                     continue;
                 }

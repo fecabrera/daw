@@ -175,6 +175,8 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
         .position(|shape| {
             matches!(&shape.shape, egui::Shape::Rect(rect)
                 if rect.fill == theme::arrangement_block_fill(&ctx)
+                    && rect.corner_radius == egui::CornerRadius::same(3)
+                    && rect.stroke == Stroke::new(1.0, theme::blend(rect.fill, theme::palette(&ctx).text, 28))
                     && rect.rect.x_range().contains(playhead_x)
                     && rect.rect.top() == ruler.bottom()
                     && rect.rect.bottom() == ruler.bottom() + beat_editor::SUBTRACK_LANE_HEIGHT - 1.0)
@@ -191,13 +193,41 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
         3.0 * beat_editor::SUBTRACK_LANE_HEIGHT
     );
     let origin = Pos2::new(ruler.left() + app.zoom + 12.0, ruler.bottom() + 12.0);
+    let first_track_top = app.lane_bounds[&track].top();
+    let add_icons = |shapes: &[egui::epaint::ClippedShape]| {
+        let header_right = ruler.left() - TRACK_LANE_GAP;
+        let controls = Rect::from_min_max(
+            Pos2::new(
+                header_right - 8.0 - icons::COMPACT_BUTTON_SIZE,
+                ruler.bottom(),
+            ),
+            Pos2::new(header_right - 8.0, first_track_top),
+        );
+        shapes
+            .iter()
+            .filter_map(|shape| {
+                let egui::Shape::Rect(rect) = &shape.shape else {
+                    return None;
+                };
+                (rect.brush.is_some() && controls.contains_rect(rect.rect)).then_some(rect.fill)
+            })
+            .collect::<Vec<_>>()
+    };
+    let before = add_icons(&shapes);
+    assert_eq!(before.len(), 3);
     frame(
         &mut app,
         &ctx,
         vec![egui::Event::PointerMoved(origin), button(origin, true)],
     );
     let end = origin + Vec2::new(app.zoom, 0.0);
-    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    let preview = frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(end)],
+        Vec2::new(1280.0, 800.0),
+    );
+    assert_eq!(add_icons(&preview), before);
     assert_eq!(app.session.project.markers[0].start_frame, frames(1.0));
     frame(&mut app, &ctx, vec![button(end, false)]);
     assert_eq!(app.session.project.markers[0].start_frame, frames(2.0));
@@ -414,6 +444,12 @@ fn signature_edges_move_shared_boundaries_and_keep_origin_fixed() {
     // The origin block's right edge moves the following change.
     let right = Pos2::new(ruler.left() + 2.0 * app.zoom - 2.0, y);
     let end = right + Vec2::new(app.zoom * 0.5, 0.0);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(right)]);
+    let hovered = ctx.run_ui(egui::RawInput::default(), |ui| app.show(ui));
+    assert_eq!(
+        hovered.platform_output.cursor_icon,
+        egui::CursorIcon::ResizeHorizontal,
+    );
     frame(
         &mut app,
         &ctx,

@@ -1,5 +1,32 @@
 import SwiftUI
 
+struct TimelineRangeSurface: View {
+    static let cornerRadius: CGFloat = 3
+
+    let fill: Color
+    let border: Color
+    let leadingHandle: Color?
+    let trailingHandle: Color?
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius)
+        shape.fill(fill)
+            .overlay { shape.strokeBorder(border, lineWidth: 1) }
+            .overlay(alignment: .leading) {
+                if let leadingHandle { handle(leadingHandle).padding(.leading, 2) }
+            }
+            .overlay(alignment: .trailing) {
+                if let trailingHandle { handle(trailingHandle).padding(.trailing, 2) }
+            }
+    }
+
+    private func handle(_ tint: Color) -> some View {
+        Capsule()
+            .fill(tint)
+            .frame(width: 2, height: 8)
+    }
+}
+
 struct EditorRuler: View {
     struct PlayheadDrag {
         private(set) var preview: UInt64?
@@ -150,17 +177,9 @@ struct TimelineLoopBand: View {
             ZStack(alignment: .topLeading) {
                 Color.clear
                 if start < geometry.size.width, end >= 0 {
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(tint.opacity(enabled ? 0.32 : 0.12))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 3).strokeBorder(tint.opacity(0.65))
-                        }
-                        .overlay(alignment: .leading) {
-                            handle(tint).padding(.leading, 2)
-                        }
-                        .overlay(alignment: .trailing) {
-                            handle(tint).padding(.trailing, 2)
-                        }
+                    TimelineRangeSurface(fill: tint.opacity(enabled ? 0.32 : 0.12),
+                                         border: tint.opacity(0.65),
+                                         leadingHandle: tint, trailingHandle: tint)
                         .frame(width: max(1, end - start))
                         .padding(.vertical, 2)
                         .offset(x: start)
@@ -215,12 +234,6 @@ struct TimelineLoopBand: View {
             }
             .accessibilityElement(children: .contain)
         }
-    }
-
-    private func handle(_ tint: Color) -> some View {
-        Capsule()
-            .fill(tint)
-            .frame(width: 2, height: 8)
     }
 
     private func point(_ frame: UInt64) -> CGFloat {

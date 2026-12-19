@@ -36,6 +36,17 @@ def main():
         sim("io", device, "screenshot", output / name)
         print("SCREENSHOT", name, flush=True)
 
+    def wait_for_stage(name):
+        for _ in range(120):
+            if (docs / "failure").exists():
+                capture("failure.png")
+                raise RuntimeError((docs / "failure").read_text())
+            if (docs / "stage").exists() and (docs / "stage").read_text() == name:
+                break
+            time.sleep(0.5)
+        else:
+            capture("timeout.png")
+            raise RuntimeError(f"Editor failed to reach {name}")
     try:
         sim("boot", device)
         sim("bootstatus", device, "-b")
@@ -65,16 +76,7 @@ def main():
             "daw.harmonic-lift", "mixer-effect-stack", "timeline-midi-editor",
             "timeline-midi-editor-playhead-preview", "export",
         ):
-            for _ in range(120):
-                if (docs / "failure").exists():
-                    capture("failure.png")
-                    raise RuntimeError((docs / "failure").read_text())
-                if (docs / "stage").exists() and (docs / "stage").read_text() == name:
-                    break
-                time.sleep(0.5)
-            else:
-                capture("timeout.png")
-                raise RuntimeError(f"Editor failed to reach {name}")
+            wait_for_stage(name)
             if name == "export":
                 time.sleep(6)
             capture(name + ".png")
@@ -93,6 +95,19 @@ def main():
         if hashlib.sha256(mix.read_bytes()).digest() != expected:
             raise ValueError("Simulator mix differs from the desktop CLI export")
         print("Matching demo WAV SHA-256", expected.hex())
+        if fixtures := os.environ.get("DAW_WORKFLOW_UNIT_FIXTURES"):
+            sim("terminate", device, bundle)
+            shutil.rmtree(demo)
+            shutil.copytree(Path(fixtures) / "arrangement-borders", demo)
+            for name in ("stage", "timeline.done", wide):
+                (docs / name).unlink()
+            sim("launch", device, bundle, "--workflow-demo")
+            wait_for_stage("timeline")
+            (docs / "timeline.done").touch()
+            wait_for_stage("project-settings")
+            arrangement = "timeline-arrangement-borders.png"
+            shutil.copyfile(docs / wide, output / arrangement)
+            print("SCREENSHOT", arrangement, flush=True)
     finally:
         sim("delete", device)
 

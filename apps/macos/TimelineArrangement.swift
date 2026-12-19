@@ -105,6 +105,9 @@ struct TimelineArrangement: View {
     @State private var lastClick: (target: ClickTarget, time: TimeInterval)?
     @GestureState private var pointerDragging = false
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+#endif
 
     private static let rowHeight: CGFloat = 32
     static func height(lanes: Int) -> CGFloat { rowHeight * CGFloat(lanes) }
@@ -146,10 +149,15 @@ struct TimelineArrangement: View {
                             Image(systemName: "plus")
                                 .font(.system(size: 10, weight: .semibold))
                                 .frame(width: 22, height: 22)
+#if WORKFLOW_EVIDENCE
+                                .background {
+                                    ArrangementAddButtonCheck(previewing: workflowScenario?.arrangementPreview == true && dragging)
+                                }
+#endif
                         }
                         .buttonStyle(SoundDeskControlStyle(cornerRadius: MixToggle.cornerRadius))
-                        .disabled(!addButtonsAvailable || dragging)
-                        .allowsHitTesting(editable)
+                        .disabled(!addButtonsAvailable)
+                        .allowsHitTesting(editable && !dragging)
                         .help("Add \(lane.eventName) at playhead")
                         .accessibilityLabel("Add \(lane.eventName) at playhead")
                     }
@@ -173,6 +181,18 @@ struct TimelineArrangement: View {
             }
         }
         .background(laneBackground)
+#if WORKFLOW_EVIDENCE
+        .onChange(of: workflowScenario?.arrangementPreview) { _, preview in
+            guard preview == true, let marker = Self.events(in: project, lane: .marker).first else {
+                cancelDrag()
+                return
+            }
+            let midpoint = (x(at: marker.frame) + (marker.end.map(x(at:)) ?? grid.viewport)) / 2
+            move(marker, events: Self.events(in: project, lane: .marker),
+                 startX: midpoint, translation: CGSize(width: grid.scale, height: 0))
+            precondition(drag?.delta != nil && drag?.delta != 0, "The Marker must preview a move.")
+        }
+#endif
         .onChange(of: cancellation) { _, _ in
             lastClick = nil
             cancelDrag()
@@ -244,28 +264,57 @@ struct TimelineArrangement: View {
         let left = max(0, start)
         let width = max(0, min(grid.viewport, end) - left)
         let selected = selection.contains(event.id)
+        let leadingHandle = !tempo && start >= 0
+        let trailingHandle = !tempo && end <= grid.viewport
+        let handleTint: Color = selected ? .primary : .secondary
         return ZStack(alignment: .leading) {
-            if !tempo {
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(selected ? Color.primary.opacity(0.16) : trackBorder.opacity(0.35))
+            if !tempo, width > 0 {
+                // Leave the real edges outside the clip when a section runs offscreen.
+                let bleed = TimelineRangeSurface.cornerRadius + 1
+                let surfaceStart = max(-bleed, start)
+                let surfaceEnd = min(grid.viewport + bleed, end)
+                Color.clear
+                    .overlay(alignment: .leading) {
+                        TimelineRangeSurface(fill: selected ? Color.primary.opacity(0.16) : trackBorder.opacity(0.35),
+                                             border: selected ? Color.primary.opacity(0.55) : Color.secondary.opacity(0.65),
+                                             leadingHandle: leadingHandle ? handleTint.opacity(original.isProtected ? 0.45 : 1) : nil,
+                                             trailingHandle: trailingHandle ? handleTint.opacity(event.end == nil ? 0.45 : 1) : nil)
+                            .frame(width: surfaceEnd - surfaceStart)
+                            .offset(x: surfaceStart - left)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             if renameKey == event.id {
                 InlineNameField(label: "Section name", name: event.name, fontSize: 11,
                                         commit: { commitRename(event.id, name: $0) }, cancel: { renameKey = nil })
                     .frame(height: 22)
                     .focusedValue(\.soundDeskTextEditing, true)
-                    .padding(.horizontal, 3)
+                    .padding(.leading, leadingHandle ? 6 : 3)
+                    .padding(.trailing, trailingHandle ? 6 : 3)
             } else {
                 Text(event.title)
                     .font(.caption)
                     .lineLimit(1)
                     .padding(.leading, tempo ? 8 : 6)
+                    .padding(.trailing, trailingHandle ? 6 : 0)
                     .offset(y: tempo ? min(8, max(-8, tempoY(event.bpm ?? 120, range: tempoRange) - 16)) : 0)
             }
         }
         .frame(width: width, height: Self.rowHeight - 8, alignment: .leading)
         .clipped()
         .contentShape(Rectangle())
+        .modifier(TimelineClipHoverPointer { point in
+            guard editable, renameKey == nil, !tempo else { return nil }
+            let edge = if let drag {
+                drag.event.id == original.id ? drag.edge : nil
+            } else {
+                trimEdge(of: event, at: left + point.x)
+            }
+            guard let edge else { return nil }
+            return TimelineClipEdgePointer.style(
+                TimelineClipEdgePointer.cursor(for: .trim, left: edge == .left, option: false, shift: shiftHeld))
+        })
         .offset(x: left, y: 4)
         .allowsHitTesting(width > 0)
         .accessibilityHidden(width == 0)
@@ -285,14 +334,16 @@ struct TimelineArrangement: View {
         }
         .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named(event.id.lane))
             .updating($pointerDragging) { _, active, _ in active = true }
-            .onChanged { move(original, events: events, gesture: $0) }
+            .onChanged { gesture in
+                move(original, events: events, startX: gesture.startLocation.x, translation: gesture.translation)
+            }
             .onEnded { gesture in
                 defer { cancelDrag() }
                 guard drag?.event.id == original.id else { return }
                 let inside = (0...grid.viewport).contains(gesture.location.x)
                     && (original.id.lane == .tempo || (0...Self.rowHeight).contains(gesture.location.y))
                 guard inside else { return }
-                move(original, events: events, gesture: gesture)
+                move(original, events: events, startX: gesture.startLocation.x, translation: gesture.translation)
                 guard let drag, drag.delta != 0 || drag.bpm != nil else { return }
                 let ids = selection.filter { $0.lane == original.id.lane }.compactMap(\.id)
                 apply(.init(operation: .move, item: original.id, bpm: drag.bpm, selected: ids,
@@ -365,7 +416,7 @@ struct TimelineArrangement: View {
     }
 
     private func add(_ lane: Lane, at frame: UInt64, editValue: Bool) {
-        guard editable else { return }
+        guard editable, !dragging else { return }
         if lane != .marker, let event = Self.events(in: project, lane: lane).first(where: { $0.frame == frame }) {
             select(event.id, extending: false)
             return
@@ -425,18 +476,19 @@ struct TimelineArrangement: View {
         }
     }
 
-    private func move(_ event: Event, events: [Event], gesture: DragGesture.Value) {
+    private func trimEdge(of event: Event, at point: CGFloat) -> TimelineArrangementEdit.Edge? {
+        guard event.id.lane != .tempo else { return nil }
+        if !event.isProtected, abs(point - x(at: event.frame)) <= 5 { return .left }
+        if let end = event.end, abs(point - x(at: end)) <= 5 { return .right }
+        return nil
+    }
+
+    private func move(_ event: Event, events: [Event], startX: CGFloat, translation: CGSize) {
         guard editable else { return }
         if drag == nil {
             lastClick = nil
             let tempo = event.id.lane == .tempo
-            let left = x(at: event.frame)
-            let right = event.end.map(x(at:))
-            let press = gesture.startLocation.x
-            let edge: TimelineArrangementEdit.Edge? = if tempo { nil }
-            else if !event.isProtected, abs(press - left) <= 5 { .left }
-            else if let right, abs(press - right) <= 5 { .right }
-            else { nil }
+            let edge = trimEdge(of: event, at: startX)
             guard !event.isProtected || tempo || edge == .right else { return }
             let linkedEvent: Event? = switch edge {
             case .left: events.last { $0.id != event.id && $0.end == event.frame }
@@ -451,7 +503,7 @@ struct TimelineArrangement: View {
             dragging = true
         }
         guard var cursor = drag, cursor.event.id == event.id else { return }
-        let tempoTranslation = cursor.tempoMotion?.move(to: gesture.translation)
+        let tempoTranslation = cursor.tempoMotion?.move(to: translation)
         if let tempoTranslation, let bpm = cursor.rawBPM {
             let y = tempoTranslation.height
             let change = Double(y - cursor.previousY) * (shiftHeld ? 0.1 : 1)
@@ -463,7 +515,7 @@ struct TimelineArrangement: View {
             }
             cursor.previousY = y
         }
-        let horizontal = tempoTranslation?.width ?? (gesture.translation.width + grid.offset - cursor.initialOffset)
+        let horizontal = tempoTranslation?.width ?? (translation.width + grid.offset - cursor.initialOffset)
         if tempoTranslation != nil && horizontal == 0 {
             cursor.delta = 0
             snapFeedback.update(nil)
@@ -536,6 +588,19 @@ struct TimelineArrangement: View {
         dragging = false
         snapFeedback.reset()
     }
+
+#if WORKFLOW_EVIDENCE
+    private struct ArrangementAddButtonCheck: View {
+        let previewing: Bool
+        @Environment(\.isEnabled) private var enabled
+
+        var body: some View {
+            Color.clear.onChange(of: previewing && !enabled, initial: true) { _, disabledDuringPreview in
+                precondition(!disabledDuringPreview, "An arrangement preview disabled a lane Add button.")
+            }
+        }
+    }
+#endif
 
     private struct ArrangementEventEditor: View {
         @State var initial: Draft

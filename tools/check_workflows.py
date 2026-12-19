@@ -389,7 +389,10 @@ def main():
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
-        editing_images = effects_editing + mixer_drag + ("timeline-track-height-42.png", "timeline-track-height-22.png")
+        editing_images = effects_editing + mixer_drag + (
+            "timeline-track-height-42.png", "timeline-track-height-22.png",
+            "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
+        )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
@@ -404,7 +407,7 @@ def main():
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
-            ])
+            ], env=capture_env, required=("timeline-arrangement-borders.png",))
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

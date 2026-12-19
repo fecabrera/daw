@@ -22,6 +22,31 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline arrangement borders
+
+The shared arrangement fixture shows two Marker sections, a Tempo line and
+two Signature blocks. Compare `timeline-arrangement-borders.png` in the
+before and after egui, native macOS, and iPad simulator captures. Marker and
+Signature blocks have a rounded inner border. Native captures also show the
+loop-style handles, with dimmed handles on the first and final Signature
+edges. The Tempo line keeps its existing style.
+
+Separate macOS and iPad simulator captures of a single 4/4 block verify
+that both fixed ends show dimmed inset handles.
+
+The egui arrangement tests cover the border geometry, the resize cursor at a
+Signature boundary, and existing selection, resize, and drag behavior. The
+egui and native macOS captures show the lane Add buttons during a Marker move
+in `timeline-arrangement-drag.png`. Both check that the buttons retain their
+enabled appearance. Restoring the former drag guard in an isolated native
+build triggers the enabled-state assertion.
+
+Workspace checks passed in the debug and release profiles with
+`cargo test --locked --workspace --no-fail-fast --
+--skip native_audio_component_registration_and_host_calls`. The release
+run also used `--release`. All 18 arrangement tests passed in the focused
+debug and release runs.
+
 ## Native Timeline group gutter preview
 
 The workflow starts with two audio tracks in a group and one outside it.

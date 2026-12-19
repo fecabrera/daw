@@ -94,9 +94,14 @@ navigation suspension to the SwiftUI viewport. Snap ruler seeks and loop
 endpoints to the nearest visible grid line in bounds. Moving a loop snaps the
 start and preserves its frame length. Sample Shift for the preview and again
 at release to bypass snapping.
-The SwiftUI preview uses the timeline panel and lane colors for Markers,
-Tempo, and Signature. Unselected blocks use the theme border color. Selected
-Marker and Signature blocks use a neutral highlight.
+Use the loop selection's 3-point corner radius and 1-point inner border for
+Marker and Signature blocks. Keep their neutral fills and draw the outline
+with the current theme's foreground tones. Increase the border contrast when
+the block is selected. On macOS and iPadOS, reuse the loop selection's inset
+handles at the visible ends of the boxes. Dim the handles at the first
+Signature's fixed start and the final Signature's open end. Use the
+clip-trim cursor over resizable edges on desktop. Keep the Tempo line and
+points at their existing appearance.
 The View menu and arrangement lane headers expose visibility for each lane.
 Save and Save As capture the current Timeline zoom, horizontal and vertical
 scroll, track height, editor height, and lane expansion in the shared project
@@ -108,7 +113,8 @@ each pulse to one per target until the gesture leaves that target.
 The arrangement lanes apply marker, tempo, and signature edits on the
 playback worker through the shared project history. Use the lane header
 buttons to add at the playhead. Keep their appearance steady during ruler
-scrubbing. Accept edits after the ruler gesture ends. Open an event to edit
+scrubbing and arrangement block drags. Accept edits after the ruler gesture
+ends. Open an event to edit
 its label or timing value, drag to move it, and use Delete or the event menu to
 remove it.
 Keep the starting tempo and signature in place. Shift bypasses position

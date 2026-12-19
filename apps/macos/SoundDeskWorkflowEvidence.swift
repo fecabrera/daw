@@ -15,6 +15,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorClip: UUID? = nil
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
+    var arrangementPreview = false
     var editing: Editing? = nil
     var effects: EffectAction? = nil
 
@@ -194,6 +195,7 @@ struct SoundDeskWorkflowEvidence: View {
             }
             try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
             try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
+            try await captureArrangementBorders(window, output: output, recovery: recovery)
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
@@ -203,6 +205,29 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureArrangementBorders(_ window: NSWindow, output: URL, recovery: URL) async throws {
+        guard let fixtures = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"] else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        let manifest = URL(filePath: fixtures).appending(path: "arrangement-borders/project.json")
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        project = try await playback.loadDocument()
+        self.playback = playback
+        fixtureID = "arrangement-borders"
+        scenario = .init(workspace: .timeline, catalog: .effects)
+        try await Task.sleep(for: .milliseconds(500))
+        let file = "timeline-arrangement-borders.png"
+        try save(window, to: output.appending(path: file))
+        print("SCREENSHOT \(file)")
+        scenario?.arrangementPreview = true
+        try await Task.sleep(for: .milliseconds(300))
+        let preview = "timeline-arrangement-drag.png"
+        try save(window, to: output.appending(path: preview))
+        print("SCREENSHOT \(preview)")
+        scenario?.arrangementPreview = false
     }
 
     @MainActor

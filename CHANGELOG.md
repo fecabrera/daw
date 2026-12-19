@@ -16,9 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Set the minimum Timeline track height to 22 points and keep the 42-point snap stop. At 22 points, track headers keep their compact controls and clips show only their titles.
 - Animate the vertical group gutter when dragging tracks into or out of groups in the macOS and iPadOS Timeline.
+- Give Timeline Marker and Signature blocks rounded borders in the current theme's colors. On macOS and iPadOS, the boxes show inset handles, with a softer tint at fixed edges. Resizable edges use the clip-trim cursor.
 
 ### Fixed
 
+- Keep the Timeline arrangement Add buttons visually active while dragging a Marker, Tempo, or Signature event on macOS and iPadOS.
 - Keep audio clip moves in Timeline unless the drag reaches the Instrument button to load a Sampler.
 - Preview the playhead while dragging in an editor ruler and seek when the drag ends.
 - Keep the Beat subtrack name field open for editing in Timeline and the Beat Editor on macOS and iPadOS.
