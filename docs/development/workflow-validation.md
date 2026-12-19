@@ -55,6 +55,7 @@ of both apps.
 | MIDI Velocity lane | Captures five velocity values, including notes that start together, in egui, Native Preview, and the optional iPad simulator run. All three use `timeline-midi-editor.png`. |
 | Mixer resize | Default and resized output sections in egui, Native Preview, and the optional iPad simulator run. |
 | Mixer Effects Stack | Installed effect rows and their placement between routing and Sends in egui, Native Preview, and the optional iPad simulator run. |
+| Editing workflows | Clip placement and edges, pattern creation, track and Beat subtrack edits, instrument editing, and Effects Lane editing. See the coverage below. |
 | Built-in units | Every built-in effect and instrument component, using the same project fixtures in egui and Native Preview. The report links screenshots by unit and state, and `unit-states.json` records the settings used for each shot. |
 | Native Preview on macOS | Project and playback smoke checks, native windows showing each catalog in Timeline, Instrument, and Mixer, and effect-control screenshots in each built-in theme. |
 | Platform checks | Native Audio Unit registration on macOS, GTK window screenshots on Linux, and owned plug-in hosting fixtures in CI. |
@@ -75,6 +76,27 @@ by separate playback and DSP checks. Continuous settings and combinations use
 representative values.
 Physical audio and MIDI devices, external plug-in editors, model downloads,
 and update installation require separate verification.
+
+## Editing workflows
+
+The platform suite runs the egui input tests and the macOS project and playback
+smoke checks. The screenshot run requires the same 14 editing items from egui
+and SwiftUI on macOS. The report shows each app's result per item. A missing
+or duplicate result fails the run.
+
+| Workflow | egui | Native macOS |
+| --- | --- | --- |
+| Place audio and move, trim, and stretch clips | Pointer tests cover source drops, file drops, overlap, trim, and stretch. They check the preview, release, and cancellation. | Playback smoke checks Finder and project source placement, clip move, and trim and stretch against their previews. The native screenshot test checks that dragging an arranged audio clip keeps Timeline active. |
+| Create MIDI and Beat clips | Empty lane and Beat creation tests check the new pattern and its selection. | Timeline creates both clip types through the workspace action. Playback smoke checks the resulting patterns and placement. |
+| Add, rename, reorder, group, ungroup, and delete tracks | Input tests cover track commands in Timeline and Mixer and drag reordering in Timeline and Instrument. Mixer tests verify the strip order after project edits. | The workspace scenario verifies each edit in Timeline, Mixer, and Instrument. It records `<view>-tracks-grouped.png` for each view. |
+| Edit instrument layers, components, and Beat subtracks | Input tests cover layer and component editing, Macro names, and Beat subtrack creation, rename, reorder, and deletion. | Playback smoke checks layer add, reorder and delete, grouping layers for a move, and renaming a Macro. Workspace scenarios cover adding, renaming, reordering and deleting Beat subtracks, with separate focus checks in Timeline and the Beat Editor. |
+| Add, reorder, and delete Effects Lane units | The screenshot scenario drives catalog and installed effect drags, then deletes through the keyboard. | The screenshot scenario invokes the lane's add, reorder, and remove actions and verifies the chain by unit ID. |
+
+Both desktop apps record `effects-lane-before.png`, `effects-lane-added.png`,
+`effects-lane-reordered.png`, and `effects-lane-deleted.png`. Native scenarios
+call the view actions directly except where they explicitly exercise a pointer
+or a focused field. Track grouping applies to project tracks. Beat subtracks
+stay inside their parent, and instrument layers can be selected and moved together.
 
 ## iPad editor
 

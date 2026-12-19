@@ -938,7 +938,7 @@ fn layer_labels_follow_positions_and_double_click_opens_the_numbered_tab() {
     assert!(!app.dirty);
 }
 #[test]
-fn layer_headers_preview_and_commit_reorders_and_cancel_invalid_drops() {
+pub(super) fn layer_headers_preview_and_commit_reorders_and_cancel_invalid_drops() {
     for area in ["icon", "name", "blank", "inset", "gutter", "body"] {
         for action in ["commit", "escape", "window", "outside", "same", "disabled"] {
             let (mut app, ctx, layers) = layer_header_fixture();
@@ -1864,7 +1864,7 @@ fn layer_context_menu_orders_actions_and_duplicates_on_release() {
 }
 
 #[test]
-fn instrument_track_rename_shortcut_uses_native_and_keyboard_dispatch() {
+pub(super) fn instrument_track_rename_shortcut_uses_native_and_keyboard_dispatch() {
     for native in [false, true] {
         let (mut app, ctx, layers) = layer_header_fixture();
         app.instrument_ui.select_layer(layers[1].id);
@@ -1965,7 +1965,7 @@ fn layer_menu_dismissal_and_rename_shortcut_guards_preserve_the_project() {
 }
 
 #[test]
-fn layer_and_envelope_removal_keep_other_layers_and_guard_the_last_layer() {
+pub(super) fn layer_and_envelope_removal_keep_other_layers_and_guard_the_last_layer() {
     fn menu(app: &mut DawUi, ctx: &egui::Context, point: Pos2, text: &str) -> Pos2 {
         for pressed in [true, false] {
             frame(
@@ -3378,7 +3378,7 @@ fn click_note_or_lane(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
 }
 
 #[test]
-fn empty_midi_lane_double_click_creates_one_beat_without_switching_views() {
+pub(super) fn empty_midi_lane_double_click_creates_one_beat_without_switching_views() {
     let mut app = DawUi::default();
     let ctx = context();
     frame(&mut app, &ctx, vec![]);

@@ -1385,6 +1385,13 @@ struct PlaybackSmoke {
                                                      value: .flag(false)))
         try check(powered.output?.state["macro_module"]?.object?["controls"]?.array?.first?.object?["enabled"]?.flag == false,
                   "Toggle the Macro strip without bypassing the module")
+        let renamed = try await editInstrument(.init(operation: .parameter, owner: output,
+                                                     path: ["macro_module", "controls", firstMacro.uuidString, "name"],
+                                                     value: .choice("Filter movement")))
+        let namedMacro = renamed.output?.state["macro_module"]?.object?["controls"]?.array?.first?.object
+        try check(namedMacro?["id"]?.choice.flatMap(UUID.init(uuidString:)) == firstMacro
+                  && namedMacro?["name"]?.choice == "Filter movement",
+                  "Rename the Macro without replacing its identity")
         _ = try await editInstrument(.init(operation: .moveStrip, owner: output, strip: .macro, id: firstMacro, index: 1))
         let macroState = await playback.instrumentModulation(macro, owner: output, track: midi)
         try check(macroState?.destinations.last?.destination.target == firstMacro,

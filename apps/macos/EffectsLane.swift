@@ -122,6 +122,9 @@ struct EffectsLane: View {
     @State private var effectDrag: EffectStripDragPreview?
     @State private var effectDragOrder: [UUID] = []
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+#endif
 
     private var acceptsEdits: Bool { editable && !editPending }
 
@@ -169,6 +172,16 @@ struct EffectsLane: View {
         } content: { contentWidth in
             effectChain(contentWidth: contentWidth)
         }
+#if WORKFLOW_EVIDENCE
+        .onChange(of: workflowScenario?.effects) { _, action in
+            guard close != nil, acceptsEdits, let action else { return }
+            switch action {
+            case .add(let entry): add(entry, nil)
+            case .reorder(let id, let before): reorder([id], before)
+            case .remove(let id): remove([id])
+            }
+        }
+#endif
         .focusedValue(\.soundDeskFocusedEditTarget, target)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.frame = $0 }
         .onChange(of: insertion == nil) { _, inactive in

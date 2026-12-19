@@ -53,7 +53,7 @@ fn begin_move(
 }
 
 #[test]
-fn moving_into_a_clip_previews_both_survivors_and_commits_only_on_release() {
+pub(super) fn moving_into_a_clip_previews_both_survivors_and_commits_only_on_release() {
     for shift in [false, true] {
         let (mut app, target, source, neighbor, moving) = move_fixture();
         let ctx = context();

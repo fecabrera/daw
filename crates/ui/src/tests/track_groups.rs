@@ -312,7 +312,7 @@ fn group_effects_reuse_catalog_controls_and_atomic_transfers() {
 }
 
 #[test]
-fn pointer_track_drops_commit_on_release_and_escape_keeps_the_original_tree() {
+pub(super) fn pointer_track_drops_commit_on_release_and_escape_keeps_the_original_tree() {
     for cancel in [false, true] {
         let (mut app, ctx, group, ids) = grouped_fixture();
         let original = app.session.project.clone();

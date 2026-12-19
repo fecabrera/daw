@@ -767,7 +767,7 @@ fn selected_audio_sources_drop_as_one_undoable_edit() {
 }
 
 #[test]
-fn source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane() {
+pub(super) fn source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane() {
     use super::instrument_catalog::click;
 
     let mut app = DawUi::default();

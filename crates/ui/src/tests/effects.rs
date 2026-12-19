@@ -4135,6 +4135,10 @@ fn opening_effects_lane_gives_it_shortcut_focus() {
 
 #[test]
 fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
+    check_effect_lane_editing(|_, _| {});
+}
+
+pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str)) {
     for (view, master) in [
         (ViewMode::Timeline, false),
         (ViewMode::Timeline, true),
@@ -4164,6 +4168,11 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
                 .map(|e| e.id)
                 .collect::<Vec<_>>()
         };
+        let capture_here = view == ViewMode::Timeline && !master;
+        if capture_here {
+            capture(&mut app, "effects-lane-before");
+            frame(&mut app, &ctx, vec![]);
+        }
         let start = app.effects_bounds.entry.center();
         click(&mut app, &ctx, start);
         let drive = reveal_catalog_row(&mut app, &ctx, |b| b.drive_entry);
@@ -4200,6 +4209,10 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
             app.effect_chain(app.effects_target().unwrap()).unwrap().0[1].unit,
             daw_core::EffectSettings::DriveV2(_)
         ));
+        if capture_here {
+            capture(&mut app, "effects-lane-added");
+            frame(&mut app, &ctx, vec![]);
+        }
         let start = unit_title_point(app.effects_bounds.drive_v2_units[0].header);
         let end = Pos2::new(app.effects_bounds.chain[0].1.left() + 2.0, start.y);
         begin_effect_drag(&mut app, &ctx, start, end);
@@ -4211,6 +4224,10 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
         frame(&mut app, &ctx, vec![button(end, false)]);
         frame(&mut app, &ctx, vec![]);
         assert_eq!(ids_of(&app), [ids[1], ids[0]]);
+        if capture_here {
+            capture(&mut app, "effects-lane-reordered");
+            frame(&mut app, &ctx, vec![]);
+        }
         let first = unit_title_point(app.effects_bounds.drive_v2_units[0].header);
         let second = unit_title_point(app.effects_bounds.units[0].header);
         end_click_sequence(&mut app, &ctx);
@@ -4238,6 +4255,9 @@ fn timeline_catalog_drag_reorder_and_delete_share_effect_lane_behavior() {
             serde_json::to_value(&app.session.project.tracks[0].clips).unwrap(),
             clips
         );
+        if capture_here {
+            capture(&mut app, "effects-lane-deleted");
+        }
     }
 }
 

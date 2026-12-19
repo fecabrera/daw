@@ -13,8 +13,31 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorClip: UUID? = nil
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
+    var editing: Editing? = nil
+    var effects: EffectAction? = nil
 
     enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
+
+    enum Editing: Equatable {
+        case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
+        case add(String)
+        case rename(SoundDeskProject.Row.ID, String)
+        case reorder(UUID, before: UUID)
+        case group(Set<SoundDeskProject.Row.ID>)
+        case ungroup(UUID)
+        case remove(Set<SoundDeskProject.Row.ID>)
+        case addSubtrack(UUID)
+        case reorderSubtrack(UUID, UUID, index: Int)
+        case createPattern(UUID)
+        case placeClip(TimelineClipPlacement)
+        case instrument(UUID, InstrumentEdit)
+    }
+
+    enum EffectAction: Equatable {
+        case add(String)
+        case reorder(UUID, before: UUID)
+        case remove(UUID)
+    }
 
     struct UnitCase: Decodable, Equatable {
         enum Page: String, Decodable { case effects, layer, lfos, envelopes, main }
@@ -71,6 +94,8 @@ struct SoundDeskWorkflowEvidence: View {
                                  }
                              })
                     .id(fixtureID)
+                    // The editing checks can run while CI has another window in front.
+                    .environment(\.appearsActive, true)
             } else {
                 ProgressView()
             }
@@ -145,6 +170,7 @@ struct SoundDeskWorkflowEvidence: View {
             try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))
             print("SCREENSHOT timeline-midi-editor-playhead-preview.png")
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
+            try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)
@@ -162,6 +188,175 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    @MainActor
+    private func captureEditing(_ window: NSWindow, output: URL, playback: SoundDeskPlayback, beat: UUID) async throws {
+        typealias Row = SoundDeskProject.Row.ID
+        typealias Editing = SoundDeskWorkflowScenario.Editing
+        typealias Workspace = SoundDeskWorkflowScenario.Workspace
+
+        func awaitProject(_ stage: String, where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+            let deadline = ContinuousClock.now + .seconds(8)
+            while ContinuousClock.now < deadline {
+                let project = try await playback.loadDocument()
+                if matches(project) {
+                    // Allow the workspace to consume the worker reply and render the committed state.
+                    try await Task.sleep(for: .milliseconds(175))
+                    return project
+                }
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            throw AudioPreferences.Error(message: "Editing workflow did not complete: \(stage).")
+        }
+
+        func shot(_ name: String) throws {
+            try save(window, to: output.appending(path: name))
+            print("SCREENSHOT \(name)")
+        }
+
+        for workspace in [Workspace.timeline, .mixer, .instrument] {
+            func run(_ edit: Editing, _ stage: String, where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+                scenario = .init(workspace: workspace, catalog: .effects, editing: edit)
+                return try await awaitProject("\(workspace.rawValue) \(stage)", where: matches)
+            }
+            let initial = try await playback.loadDocument()
+            let existing = Set(initial.tracks.map(\.id))
+            let kind = workspace == .instrument ? "midi" : "audio"
+            let added = try await run(.add(kind), "add \(kind)") {
+                $0.tracks.contains { !existing.contains($0.id) && $0.kind == kind }
+            }
+            guard let track = added.tracks.first(where: { !existing.contains($0.id) }),
+                  let first = initial.tracks.first else { throw CocoaError(.fileReadCorruptFile) }
+            let row = Row(track: track.id)
+            let title = "\(workspace.rawValue.capitalized) workflow"
+            _ = try await run(.rename(row, title), "rename track") {
+                $0.tracks.contains { $0.id == row.track && $0.name == title }
+            }
+            _ = try await run(.reorder(track.id, before: first.id), "reorder track") { $0.tracks.first?.id == track.id }
+            let grouped = try await run(.group([row, .init(track: first.id)]), "group tracks") { project in
+                guard let group = project.tracks.first(where: { $0.id == row.track })?.groupId else { return false }
+                return project.tracks.first(where: { $0.id == first.id })?.groupId == group
+            }
+            guard let group = grouped.tracks.first(where: { $0.id == row.track })?.groupId else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try shot("\(workspace.rawValue)-tracks-grouped.png")
+            _ = try await run(.ungroup(group), "ungroup tracks") { project in
+                !project.tracks.contains { $0.id == group }
+                    && project.tracks.contains { $0.id == track.id && $0.groupId == nil }
+                    && project.tracks.contains { $0.id == first.id && $0.groupId == nil }
+            }
+            _ = try await run(.remove([row]), "delete track") { !$0.tracks.contains { $0.id == row.track } }
+            print("EDITING PASS tracks-\(workspace.rawValue)")
+
+            if workspace == .instrument { continue }
+            let original = initial.tracks.first { $0.id == beat }?.beat?.subtracks.map(\.id) ?? []
+            let withSubtrack = try await run(.addSubtrack(beat), "add Beat subtrack") {
+                $0.tracks.first { $0.id == beat }?.beat?.subtracks.count == original.count + 1
+            }
+            guard let subtrack = withSubtrack.tracks.first(where: { $0.id == beat })?.beat?.subtracks
+                .first(where: { !original.contains($0.id) }) else { throw CocoaError(.fileReadCorruptFile) }
+            let subtrackRow = Row(track: beat, subtrack: subtrack.id)
+            _ = try await run(.rename(subtrackRow, title), "rename Beat subtrack") {
+                $0.tracks.first { $0.id == beat }?.beat?.subtracks.contains { $0.id == subtrack.id && $0.name == title } == true
+            }
+            _ = try await run(.reorderSubtrack(beat, subtrack.id, index: 0), "reorder Beat subtrack") {
+                $0.tracks.first { $0.id == beat }?.beat?.subtracks.map(\.id) == [subtrack.id] + original
+            }
+            _ = try await run(.remove([subtrackRow]), "delete Beat subtrack") {
+                $0.tracks.first { $0.id == beat }?.beat?.subtracks.map(\.id) == original
+            }
+        }
+        print("EDITING PASS beat-subtracks")
+
+        let initial = try await playback.loadDocument()
+        for kind in ["midi", "beat"] {
+            guard let track = initial.tracks.first(where: { $0.kind == kind }) else { throw CocoaError(.fileReadCorruptFile) }
+            scenario = .init(workspace: .timeline, catalog: .sources, editing: .createPattern(track.id))
+            _ = try await awaitProject("create \(kind) clip in Timeline") {
+                $0.tracks.first { $0.id == track.id }?.clips.count == track.clips.count + 1
+            }
+            print("EDITING PASS create-\(kind)")
+        }
+
+        guard let track = initial.tracks.first(where: { $0.kind == "audio" && ($0.effects ?? []).isEmpty }),
+              let asset = initial.assets.first(where: { $0.source != nil }),
+              let midi = initial.tracks.first(where: { $0.kind == "midi" }),
+              let layers = midi.instrument?.layers, let first = layers.first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let frame = (track.clips.map(\.endFrame).max() ?? 0) + UInt64(initial.sampleRateHz)
+        func clips(_ project: SoundDeskProject) -> [SoundDeskProject.Clip] {
+            project.tracks.first { $0.id == track.id }?.clips ?? []
+        }
+        func editClip(_ edit: TimelineClipPlacement, _ item: String,
+                      where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+            scenario = .init(workspace: .timeline, catalog: .sources, editing: .placeClip(edit))
+            let result = try await awaitProject(item, where: matches)
+            print("EDITING PASS \(item)")
+            return result
+        }
+        let placed = try await editClip(.init(tracks: [], clips: [], catalog: .init(kind: .sources,
+            entries: [asset.id.uuidString.lowercased()], track: track.id, newTrack: nil, frame: frame)), "place-audio") {
+                clips($0).contains { $0.startFrame == frame && $0.assetId == asset.id }
+            }
+        guard let clip = clips(placed).first(where: { $0.startFrame == frame }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let movedFrame = frame + UInt64(initial.sampleRateHz)
+        _ = try await editClip(.init(tracks: [], clips: [.init(source: clip.id, id: clip.id, track: track.id,
+                                                             frame: movedFrame)]), "move-clip") {
+            clips($0).contains { $0.id == clip.id && $0.startFrame == movedFrame && $0.lengthFrames == clip.lengthFrames }
+        }
+        let cut = max(1, clip.lengthFrames / 4)
+        _ = try await editClip(.init(tracks: [], clips: [], edge: .init(kind: .trim, primary: clip.id, clips: [clip.id],
+                                                                     left: false, delta: -Int64(cut))), "trim-clip") {
+            clips($0).contains { $0.id == clip.id && $0.startFrame == movedFrame && $0.lengthFrames == clip.lengthFrames - cut }
+        }
+        _ = try await editClip(.init(tracks: [], clips: [], edge: .init(kind: .stretch, primary: clip.id, clips: [clip.id],
+                                                                     left: false, delta: Int64(cut))), "stretch-clip") {
+            clips($0).contains { $0.id == clip.id && $0.lengthFrames == clip.lengthFrames && $0.stretch != nil }
+        }
+
+        func layerIDs(_ project: SoundDeskProject) -> [UUID] {
+            project.tracks.first { $0.id == midi.id }?.instrument?.layers?.map(\.id) ?? []
+        }
+        let originalLayers = layers.map(\.id)
+        scenario = .init(workspace: .instrument, catalog: .components, editing: .instrument(midi.id, .init(operation: .addLayer)))
+        let added = try await awaitProject("add instrument layer") { layerIDs($0).count == originalLayers.count + 1 }
+        guard let layer = layerIDs(added).first(where: { !originalLayers.contains($0) }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        scenario?.editing = .instrument(midi.id, .init(operation: .placeLayers, layers: [layer], before: first.id, duplicate: false))
+        _ = try await awaitProject("reorder instrument layer") { layerIDs($0) == [layer] + originalLayers }
+        scenario?.editing = .instrument(midi.id, .init(operation: .removeLayers, layers: [layer]))
+        _ = try await awaitProject("delete instrument layer") { layerIDs($0) == originalLayers }
+        print("EDITING PASS instrument-layers")
+
+        func chain(_ project: SoundDeskProject) -> [SoundDeskProject.Effect] {
+            project.tracks.first { $0.id == track.id }?.effects ?? []
+        }
+        scenario = .init(workspace: .timeline, catalog: .effects, editing: .select(.init(track: track.id), showEffects: true))
+        try await Task.sleep(for: .milliseconds(300))
+        try shot("effects-lane-before.png")
+        scenario?.effects = .add("daw.eq3")
+        _ = try await awaitProject("Effects Lane add 3-band EQ") { chain($0).map(\.unit.typeId) == ["daw.eq3"] }
+        scenario?.effects = .add("daw.drive-v2")
+        let installed = try await awaitProject("Effects Lane add Drive") {
+            chain($0).map(\.unit.typeId) == ["daw.eq3", "daw.drive-v2"]
+        }
+        let effects = chain(installed)
+        try shot("effects-lane-added.png")
+        print("EDITING PASS effects-add")
+        scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
+        _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
+        try shot("effects-lane-reordered.png")
+        print("EDITING PASS effects-reorder")
+        scenario?.effects = .remove(effects[0].id)
+        _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
+        try shot("effects-lane-deleted.png")
+        print("EDITING PASS effects-delete")
     }
 
     @MainActor

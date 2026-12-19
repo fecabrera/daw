@@ -257,7 +257,64 @@ fn capture_workflow_evidence() {
         });
     });
     app.session.project.validate().unwrap();
+    let capture_ctx = context();
+    capture_ctx.set_pixels_per_point(scale);
+    let mut editing_textures = HashMap::new();
+    super::effects::check_effect_lane_editing(|app, name| {
+        capture(app, &capture_ctx, &mut editing_textures, &output, name);
+    });
+    for item in ["effects-add", "effects-reorder", "effects-delete"] {
+        println!("EDITING PASS {item}");
+    }
+    check_editing();
     units::capture_units(&ctx, &mut textures, &output);
+}
+
+fn check_editing() {
+    use super::{
+        beat, midi, mixer, mixer_beat, placement_overwrite, track_groups, track_shortcuts,
+        view_panels,
+    };
+
+    let cases: &[(&str, fn())] = &[
+        ("place-audio", view_panels::source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane),
+        ("create-midi", midi::empty_midi_lane_double_click_creates_one_beat_without_switching_views),
+        ("create-beat", beat::beat_creation_uses_the_same_action_and_dynamic_pattern_label),
+        ("move-clip", placement_overwrite::moving_into_a_clip_previews_both_survivors_and_commits_only_on_release),
+        ("trim-clip", super::clip_trim_preview_shows_the_waveform_and_matches_the_committed_range),
+        ("stretch-clip", super::modified_clip_edges_stretch_with_preview_snap_and_background_commit),
+        ("tracks-timeline", || {
+            mixer::check_track_lifecycle(ViewMode::Timeline);
+            track_shortcuts::add_track_menus_create_audio_or_midi_on_release();
+            track_shortcuts::rename_shortcut_uses_the_existing_editor_in_both_views();
+            track_groups::pointer_track_drops_commit_on_release_and_escape_keeps_the_original_tree();
+            track_shortcuts::track_menu_deletes_single_or_multiple_tracks_through_the_shared_action();
+        }),
+        ("tracks-mixer", || {
+            mixer::check_track_lifecycle(ViewMode::Mixer);
+            track_shortcuts::rename_shortcut_uses_the_existing_editor_in_both_views();
+        }),
+        ("tracks-instrument", || {
+            mixer::check_track_lifecycle(ViewMode::Instrument);
+            midi::instrument_track_rename_shortcut_uses_native_and_keyboard_dispatch();
+        }),
+        ("beat-subtracks", || {
+            beat::editor_subtrack_headers_live_in_the_left_panel_and_share_the_instrument_plus();
+            beat::editor_blank_subtrack_header_double_click_renames_without_changing_mix();
+            beat::editor_subtrack_reorder_owns_its_release_with_tracks_open_or_closed();
+            beat::command_delete_removes_selected_subtracks_from_timeline_and_beat_editor();
+            mixer_beat::beat_mixer_tracks_current_lane_order_and_removal_without_stale_strip_ids();
+        }),
+        ("instrument-layers", || {
+            beat::selected_subtrack_adds_layers_from_its_layer_tabs();
+            midi::layer_headers_preview_and_commit_reorders_and_cancel_invalid_drops();
+            midi::layer_and_envelope_removal_keep_other_layers_and_guard_the_last_layer();
+        }),
+    ];
+    for (name, check) in cases {
+        check();
+        println!("EDITING PASS {name}");
+    }
 }
 
 fn capture(

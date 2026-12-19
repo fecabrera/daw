@@ -31,6 +31,22 @@ Restoring the old row-only rename ownership leaves no focused field in the
 Timeline regression case. Compare `subtrack-rename-before.png`, `subtrack-rename-timeline.png`, and
 `subtrack-rename-beat-editor.png` in the native screenshot report.
 
+## Editing workflow regression coverage
+
+The [workflow matrix](../../docs/development/workflow-validation.md#editing-workflows)
+lists the automated checks for clip placement and editing, track and Beat
+subtrack editing, instrument editing, and the Effects Lane. Both apps passed
+the same 14 editing items on Apple Silicon. The egui suite passed 1,196
+tests, and the native playback smoke check passed. The Effects Lane screenshot
+scenario reuses the same pointer and keyboard sequence as the regression
+test. It records the empty, added, reordered, and deleted states.
+
+Native track and Effects Lane scenarios run the workspace actions and check
+the committed project. Native playback smoke tests check the corresponding
+clip changes, Beat subtrack commands, and instrument edits through the
+Rust bridge. On egui, Mixer follows the track order set in Timeline or
+Instrument. Native Mixer also supports reordering directly on the strips.
+
 ## Editor playhead drag
 
 The egui regression drags the Audio and MIDI editor rulers at their own zoom

@@ -315,7 +315,7 @@ fn beat_mixer_selection_targets_lane_effects_and_parent_click_restores_track_sco
 }
 
 #[test]
-fn beat_mixer_tracks_current_lane_order_and_removal_without_stale_strip_ids() {
+pub(super) fn beat_mixer_tracks_current_lane_order_and_removal_without_stale_strip_ids() {
     let (mut app, ctx, parent, rows) = setup(settings::ColorTheme::Light);
     app.edit(Edit::Beat {
         track_id: parent,

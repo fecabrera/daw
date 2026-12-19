@@ -19,6 +19,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 REGISTRATION_TEST = "native_audio_component_registration_and_host_calls"
+EDITING_ITEMS = (
+    "place-audio", "create-midi", "create-beat", "move-clip", "trim-clip", "stretch-clip",
+    "tracks-timeline", "tracks-mixer", "tracks-instrument", "beat-subtracks", "instrument-layers",
+    "effects-add", "effects-reorder", "effects-delete",
+)
 CI_CHECKS = {
     "formatting": ("Formatting", "formatting.log"),
     "clippy": ("Clippy", "clippy.log"),
@@ -159,7 +164,7 @@ class Evidence:
                 "logs": logs,
             })
 
-    def captures(self, name, label, command, *, env=None):
+    def captures(self, name, label, command, *, env=None, required=(), editing=False):
         directory = self.screenshots / name
         directory.mkdir()
         env = {**(env or os.environ), "DAW_WORKFLOW_SCREENSHOTS": str(directory)}
@@ -168,14 +173,29 @@ class Evidence:
         images = sorted(directory.rglob("*.png"))
         result["screenshots"] = [self.relative(path) for path in images]
         log = (self.output / result["logs"][0]).read_text(encoding="utf-8", errors="replace")
-        lines = (ANSI_ESCAPE.sub("", line).strip() for line in log.splitlines())
+        lines = [ANSI_ESCAPE.sub("", line).strip() for line in log.splitlines()]
         expected = {line.partition(" ")[2] for line in lines if line.startswith("SCREENSHOT ")}
         valid = {path.relative_to(directory).as_posix(): dimensions for path in images if (dimensions := png_dimensions(path))}
         result["screenshot_dimensions"] = {self.relative(directory / name): size for name, size in valid.items()}
-        if not expected or expected != valid.keys() or len(valid) != len(images):
+        missing = sorted(set(required) - valid.keys())
+        if missing:
+            result["status"] = "failed"
+            result["error"] = f"Missing editing screenshots: {', '.join(missing)}."
+            print(result["error"], flush=True)
+        elif not expected or expected != valid.keys() or len(valid) != len(images):
             result["status"] = "failed"
             result["error"] = "Screenshot receipts are missing or do not match the PNG files."
             print(result["error"], flush=True)
+        if editing:
+            passed = [line.removeprefix("EDITING PASS ") for line in lines if line.startswith("EDITING PASS ")]
+            result["editing"] = {item: "passed" if passed.count(item) == 1 else "failed" for item in EDITING_ITEMS}
+            if sorted(passed) != sorted(EDITING_ITEMS):
+                result["status"] = "failed"
+                failed = [item for item, status in result["editing"].items() if status == "failed"]
+                unexpected = sorted(set(passed) - set(EDITING_ITEMS))
+                error = ", ".join(failed + unexpected)
+                result["error"] = f"Editing checklist results are missing, duplicated or unexpected: {error}."
+                print(result["error"], flush=True)
 
     def record_units(self, index):
         try:
@@ -253,6 +273,14 @@ class Evidence:
             lines.append(f"- **{result['status']}** {result['name']} {links}".rstrip())
             if result.get("error"):
                 lines.append(f"  {result['error']}")
+        editing_checks = [result for result in self.results if "editing" in result]
+        if editing_checks:
+            labels = [result["name"] for result in editing_checks]
+            lines += ["", "## Editing checklist", "", "| Item | " + " | ".join(labels) + " |",
+                      "| --- | " + " | ".join("---" for _ in labels) + " |"]
+            for item in EDITING_ITEMS:
+                states = [result["editing"][item] for result in editing_checks]
+                lines.append(f"| {item} | " + " | ".join(states) + " |")
         lines += ["", "## Screenshots", ""]
         for result in self.results:
             for path in result.get("screenshots", []):
@@ -358,13 +386,16 @@ def main():
                 "--run-ignored", "only", "--no-tests", "fail", "--success-output", "immediate",
                 "-E", "test(=tests::workflow_evidence::capture_workflow_evidence)",
             ]
-        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env)
+        effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
+        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=effects_editing, editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
                 native.append("--playback")
             label = "Native Preview project and playback evidence" if not args.screenshots_only else "Native Preview project and screenshots"
-            evidence.captures("native-macos", label, native, env=capture_env)
+            grouped_tracks = tuple(f"{view}-tracks-grouped.png" for view in ("timeline", "mixer", "instrument"))
+            evidence.captures("native-macos", label, native, env=capture_env,
+                              required=effects_editing + grouped_tracks, editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

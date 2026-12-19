@@ -63,17 +63,24 @@ class WorkflowEvidenceTest(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as temp:
             evidence = Evidence(Path(temp))
-            evidence.captures("native", "Native window", [
+            command = [
                 sys.executable, "-c",
                 "import os, pathlib, sys; "
                 "pathlib.Path(os.environ['DAW_WORKFLOW_SCREENSHOTS'], 'window.png').write_bytes(bytes.fromhex(sys.argv[1])); "
                 "print('SCREENSHOT window.png')",
                 image.hex(),
-            ])
+            ]
+            evidence.captures("native", "Native window", command, required=("window.png",))
             self.assertEqual(evidence.finish(), 0)
             self.assertEqual(evidence.results[-1]["screenshot_dimensions"], {
                 "screenshots/native/window.png": (1, 1),
             })
+            evidence.captures("editing-image", "Missing editing screenshot", command, required=("effects-lane-added.png",))
+            self.assertEqual(evidence.results[-1]["status"], "failed")
+            self.assertIn("effects-lane-added.png", evidence.results[-1]["error"])
+            evidence.captures("editing-checks", "Missing editing results", command, editing=True)
+            self.assertEqual(evidence.results[-1]["status"], "failed")
+            self.assertEqual(evidence.results[-1]["editing"]["effects-add"], "failed")
 
     def test_unit_coverage_requires_the_same_planned_images_in_both_apps(self):
         with tempfile.TemporaryDirectory() as temp:

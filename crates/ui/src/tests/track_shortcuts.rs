@@ -602,7 +602,7 @@ fn track_menu_disables_items_without_selection_or_when_ui_is_disabled() {
 }
 
 #[test]
-fn rename_shortcut_uses_the_existing_editor_in_both_views() {
+pub(super) fn rename_shortcut_uses_the_existing_editor_in_both_views() {
     for mode in [
         crate::mixer::ViewMode::Timeline,
         crate::mixer::ViewMode::Mixer,
@@ -1072,7 +1072,7 @@ fn command_delete_removes_selected_tracks_in_one_undo_step() {
 }
 
 #[test]
-fn track_menu_deletes_single_or_multiple_tracks_through_the_shared_action() {
+pub(super) fn track_menu_deletes_single_or_multiple_tracks_through_the_shared_action() {
     for group in [false, true] {
         let (mut app, tracks, clips) = multi_clip_fixture();
         let ctx = context();
@@ -1477,7 +1477,7 @@ fn open_add_track_dropdown(
 }
 
 #[test]
-fn add_track_menus_create_audio_or_midi_on_release() {
+pub(super) fn add_track_menus_create_audio_or_midi_on_release() {
     for dropdown in [false, true] {
         for empty in [true, false] {
             for action in [TrackAction::Add, TrackAction::AddMidi] {

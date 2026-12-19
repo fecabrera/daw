@@ -625,6 +625,72 @@ fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
 }
 
 #[test]
+fn mixer_tracks_follow_add_group_ungroup_reorder_and_delete() {
+    check_track_lifecycle(ViewMode::Mixer);
+}
+
+pub(super) fn check_track_lifecycle(view: ViewMode) {
+    let mut app = DawUi::default();
+    let ctx = context();
+    let first = app.session.project.add_track().unwrap();
+    app.set_view_mode(view, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let add = if view == ViewMode::Instrument {
+        TrackAction::AddMidi
+    } else {
+        TrackAction::Add
+    };
+    app.perform_track_action(add, &ctx);
+    let added = app.session.project.tracks[1].id;
+    frame(&mut app, &ctx, vec![]);
+    if view == ViewMode::Mixer {
+        assert!(app.mixer_bounds[&first].left() < app.mixer_bounds[&added].left());
+    }
+
+    app.select_track(first, false);
+    app.select_track(added, true);
+    app.perform_track_action(TrackAction::Group, &ctx);
+    let group = app.session.project.tracks[0].id;
+    assert_eq!(app.session.project.tracks[1].group_id, Some(group));
+    assert_eq!(app.session.project.tracks[2].group_id, Some(group));
+    app.select_track(group, false);
+    app.perform_track_action(TrackAction::Ungroup, &ctx);
+    assert!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .all(|track| track.group_id.is_none())
+    );
+
+    app.edit(Edit::ReorderTrack {
+        track_id: added,
+        index: 0,
+    });
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.session.project.tracks[0].id, added);
+    if view == ViewMode::Mixer {
+        assert!(app.mixer_bounds[&added].left() < app.mixer_bounds[&first].left());
+    }
+    app.select_track(added, false);
+    app.perform_track_action(TrackAction::Delete, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .map(|track| track.id)
+            .collect::<Vec<_>>(),
+        [first]
+    );
+    if view == ViewMode::Mixer {
+        assert!(!app.mixer_bounds.contains_key(&added));
+        assert!(app.mixer_bounds.contains_key(&first));
+    }
+}
+
+#[test]
 fn mixer_divider_resizes_all_faders_without_editing_the_project() {
     let (mut app, track) = fixture();
     let ctx = context();

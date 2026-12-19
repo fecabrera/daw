@@ -1602,6 +1602,8 @@ struct SoundDeskWorkspace: View {
 #if WORKFLOW_EVIDENCE
         .onChange(of: workflowScenario, initial: true) { _, scenario in
             guard let scenario else { return }
+            // The Effects Lane consumes these actions without changing workspace selection.
+            if scenario.effects != nil { return }
             if let action = scenario.samplerClipAction {
                 switch action {
                 case .moveInTimeline(let clipID):
@@ -1623,6 +1625,10 @@ struct SoundDeskWorkspace: View {
             }
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             catalogBinding(scenario.catalog).wrappedValue = true
+            if let editing = scenario.editing {
+                performWorkflowEdit(editing)
+                return
+            }
             editorPlayheadDrag = .init()
             if let frame = scenario.editorPlayheadPreview {
                 editorPlayheadDrag.update(frame)
@@ -3893,15 +3899,61 @@ struct SoundDeskWorkspace: View {
                 guard !cancelledTrackDrag, let selection = trackDragSelection,
                       let move = previewTrackMove(at: drag.location) else { return }
                 trackSnapFeedback.update(move.snap)
-                let request = TrackEdit(
-                    operation: .move,
-                    selection: previewTracks.map(\.id).filter(selection.contains),
-                    parent: move.drop.parent,
-                    before: move.drop.boundary < previewTracks.count ? previewTracks[move.drop.boundary].id : nil
-                )
-                requestTrackEdit(request, preview: move.tracks, expand: move.drop.parent)
+                commitTrackMove(selection, drop: move.drop, preview: move.tracks)
             }
     }
+
+    private func commitTrackMove(_ selection: Set<UUID>, drop: TrackDrop, preview: [SoundDeskProject.Track]) {
+        let request = TrackEdit(operation: .move, selection: previewTracks.map(\.id).filter(selection.contains),
+                                parent: drop.parent,
+                                before: drop.boundary < previewTracks.count ? previewTracks[drop.boundary].id : nil)
+        requestTrackEdit(request, preview: preview, expand: drop.parent)
+    }
+
+#if WORKFLOW_EVIDENCE
+    private func performWorkflowEdit(_ edit: SoundDeskWorkflowScenario.Editing) {
+        precondition(canEditTracks, "The editing fixture requires an editable workspace. \(playbackError ?? "")")
+        switch edit {
+        case .select(let row, let showEffects):
+            if workspace == .mixer { selectMixerChannel(row, extend: false) }
+            else { selectTrack(row) }
+            if showEffects { savedLowerPane = LowerPane.effects.rawValue }
+        case .add(let kind):
+            addTrack(kind: kind)
+        case .rename(let id, let name):
+            guard let row = project.visibleRows(collapsed: [], in: previewTracks).first(where: { $0.id == id }) else { return }
+            beginRename(row)
+            finishTrackRename(name)
+        case .reorder(let id, let before):
+            if workspace == .mixer {
+                moveMixerTracks([id], .init(parent: nil, before: before, entersGroup: false))
+            } else if let boundary = previewTracks.firstIndex(where: { $0.id == before }),
+                      let moved = SoundDeskProject.Track.moving([id], to: boundary, parent: nil, in: previewTracks) {
+                commitTrackMove([id], drop: .init(boundary: boundary, parent: nil, entersGroup: false), preview: moved)
+            }
+        case .group(let rows):
+            groupTracks(rows)
+        case .ungroup(let group):
+            ungroupTracks([.init(track: group)])
+        case .remove(let rows):
+            deleteTracks(rows)
+        case .addSubtrack(let track):
+            if let index = previewTracks.firstIndex(where: { $0.id == track }) { addBeatSubtrack(to: index) }
+        case .reorderSubtrack(let track, let subtrack, let index):
+            reorderMixerSubtracks(track, [subtrack], index)
+        case .createPattern(let track):
+            let scale = 180.0
+            let end = previewTracks.first(where: { $0.id == track })?.clips.map { $0.startFrame + $0.lengthFrames }.max() ?? 0
+            let x = (Double(end) / Double(currentProject.sampleRateHz) + 2) * scale
+            _ = createPattern(in: track, at: x, scale: scale, free: true, fromEditor: false)
+        case .placeClip(let placement):
+            if playback.preview(placement) != nil { submitCatalogPlacement(placement) }
+        case .instrument(let track, let edit):
+            selectTrack(.init(track: track))
+            requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track, instrument: edit)))
+        }
+    }
+#endif
 
     private func trackRowPosition(_ row: SoundDeskProject.Row, index: Int) -> TrackRowPosition {
         if let pointer = trackDragPointer, let origin = trackDragOrigins[row.id] {

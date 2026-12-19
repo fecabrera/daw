@@ -564,7 +564,7 @@ fn velocity_popup_accepts_typed_values_and_preserves_other_clip_content() {
 }
 
 #[test]
-fn editor_subtrack_reorder_owns_its_release_with_tracks_open_or_closed() {
+pub(super) fn editor_subtrack_reorder_owns_its_release_with_tracks_open_or_closed() {
     for tracks_open in [false, true] {
         for cancel in ["none", "escape", "focus", "outside", "view"] {
             let (mut app, ctx, parent, first, _) = setup();
@@ -773,7 +773,7 @@ fn editor_without_active_clip_keeps_headers_but_shows_no_pattern_cells() {
 }
 
 #[test]
-fn beat_creation_uses_the_same_action_and_dynamic_pattern_label() {
+pub(super) fn beat_creation_uses_the_same_action_and_dynamic_pattern_label() {
     let mut app = DawUi::default();
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
@@ -1478,7 +1478,7 @@ fn empty_beat_track_has_no_placeholder_pattern_and_keeps_mix_controls() {
 }
 
 #[test]
-fn selected_subtrack_adds_layers_from_its_layer_tabs() {
+pub(super) fn selected_subtrack_adds_layers_from_its_layer_tabs() {
     let (mut app, ctx, track, row, _) = setup();
     app.navigate_beat_owner(track, Some(row), false);
     app.view_mode = ViewMode::Instrument;
@@ -1591,7 +1591,7 @@ fn escape_cancels_a_subtrack_rename_without_clearing_its_selection() {
 }
 
 #[test]
-fn editor_blank_subtrack_header_double_click_renames_without_changing_mix() {
+pub(super) fn editor_blank_subtrack_header_double_click_renames_without_changing_mix() {
     let (mut app, ctx, _, row, _) = setup();
     let before = app.session.project.clone();
     let name = app.beat_ui.headers[&row];
@@ -1847,7 +1847,7 @@ fn changing_subtracks_replaces_hidden_layer_selection_without_editing_the_projec
 }
 
 #[test]
-fn editor_subtrack_headers_live_in_the_left_panel_and_share_the_instrument_plus() {
+pub(super) fn editor_subtrack_headers_live_in_the_left_panel_and_share_the_instrument_plus() {
     let (mut app, ctx, track, row, clip) = setup();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let panel = app.midi_editor.panel_bounds;
@@ -4031,7 +4031,7 @@ fn timeline_beat_child_controls_edit_only_the_shared_subtrack_bus() {
 }
 
 #[test]
-fn command_delete_removes_selected_subtracks_from_timeline_and_beat_editor() {
+pub(super) fn command_delete_removes_selected_subtracks_from_timeline_and_beat_editor() {
     for (editor, key) in [(false, egui::Key::Delete), (true, egui::Key::Backspace)] {
         let (mut app, ctx, parent, first, clip) = setup();
         let survivor = BeatSubtrack::new("Snare".into());
