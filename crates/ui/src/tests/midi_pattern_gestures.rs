@@ -134,7 +134,7 @@ fn lower_pattern_gestures_preview_then_commit_using_content_coordinates() {
             if (rect.rect.left() - overview_left).abs() < 0.2
             && (rect.rect.width() - length as f32 / 48000.0 * 45.0).abs() < 0.2
             && (rect.rect.top() - overview.top()).abs() < 0.2
-            && rect.stroke.width == 2.0)),
+            && has_preview_outline(&shapes, rect.rect, theme::accent(&ctx)))),
             "overview preview {mode:?}"
         );
         let preview = app.midi_editor.pattern_header_bounds[&id];

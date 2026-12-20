@@ -230,7 +230,26 @@ fn paint_clip_drag_ghost(
     } else {
         theme::palette(painter.ctx()).error
     };
-    painter.rect_stroke(block, 2.0, Stroke::new(2.0, color), StrokeKind::Inside);
+    painter.extend(clip_ghost_outline(block, painter.clip_rect(), color));
+}
+
+fn clip_ghost_outline(block: Rect, visible: Rect, color: egui::Color32) -> Vec<egui::Shape> {
+    if !block.intersects(visible) {
+        return Vec::new();
+    }
+    // Extend outside the visible area so cropped clips keep straight edges
+    // without generating dashes across the entire offscreen clip.
+    let block = block.intersect(visible.expand(14.0));
+    let mut path = Vec::new();
+    egui::epaint::tessellator::path::rounded_rectangle(
+        &mut path,
+        block.shrink(1.0_f32.min(block.width() * 0.25)),
+        egui::epaint::CornerRadiusF32::same(f32::from(clip_paint::CORNER_RADIUS) - 1.0),
+    );
+    if let Some(first) = path.first().copied() {
+        path.push(first);
+    }
+    egui::Shape::dashed_line(&path, Stroke::new(2.0, color), 4.0, 3.0)
 }
 
 const NUMERIC_WIDTH: f32 = 36.0;
@@ -901,19 +920,26 @@ impl ClipDragMode {
     fn at(block: Rect, pointer: Pos2, compact_timeline: bool) -> Self {
         let left = (pointer.x - block.left()).abs();
         let right = (pointer.x - block.right()).abs();
-        if left.min(right) < trim::EDGE_RESIZE_RADIUS {
-            let split = if compact_timeline {
-                block.center().y
-            } else {
-                block.top() + clip_paint::HEADER_HEIGHT
-            };
+        let title_bottom = block.top() + clip_paint::title_height(block);
+        let split = if compact_timeline {
+            block.center().y
+        } else {
+            title_bottom
+        };
+        let edge_width = if pointer.y < title_bottom {
+            // Narrow titles must retain room to start a move between their edges.
+            trim::EDGE_RESIZE_RADIUS.min(block.width() * 0.25)
+        } else {
+            trim::EDGE_RESIZE_RADIUS
+        };
+        if left.min(right) < edge_width {
             match (pointer.y < split, left <= right) {
                 (true, true) => Self::LoopLeft,
                 (true, false) => Self::LoopRight,
                 (false, true) => Self::TrimLeft,
                 (false, false) => Self::TrimRight,
             }
-        } else if pointer.y < block.top() + 26.0 {
+        } else if pointer.y < title_bottom + 6.0 {
             Self::Move
         } else {
             Self::Body
@@ -5014,7 +5040,13 @@ impl DawUi {
     fn time_ruler_at(&mut self, ui: &egui::Ui, rect: Rect, id: egui::Id) {
         let zoom = self.view_zoom();
         let scroll = self.view_scroll();
-        let labels = Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.bottom() - 20.0));
+        let labels = Rect::from_min_max(
+            rect.min,
+            Pos2::new(
+                rect.right(),
+                (rect.top() + range_selection::LANE_HEIGHT).min(rect.bottom()),
+            ),
+        );
         let ticks = Rect::from_min_max(labels.left_bottom(), rect.max);
         let selection_response = ui
             .interact(labels, id.with("selection"), Sense::click_and_drag())
@@ -5030,7 +5062,7 @@ impl DawUi {
         let l = self.displayed_loop();
         let (x1, x2) = self.loop_pixels(rect);
         if l.end_frame > l.start_frame {
-            range_selection::paint(ui, labels, x1, x2, l.enabled);
+            range_selection::paint_loop(&painter.with_clip_rect(labels), labels, x1, x2, l.enabled);
         }
         if let Some(pointer) = selection_response.hover_pos() {
             let mode = self
@@ -5051,6 +5083,7 @@ impl DawUi {
             labels,
             [l.start_frame, l.end_frame],
             l.enabled,
+            true,
         );
         let playhead_x = self.project_playhead_x(rect.left(), scroll, zoom);
         if (rect.left()..=rect.right()).contains(&playhead_x) {
@@ -6485,7 +6518,8 @@ impl DawUi {
                 || daw_core::default_track_color(self.session.project.tracks.len()),
                 |track| track.color,
             );
-        let colors = theme::clip_colors(track_color, clip.color);
+        let tint = theme::display_color(clip.color.unwrap_or(track_color));
+        let colors = theme::timeline_clip_colors(ui.ctx(), tint);
         paint_clip_drag_ghost(&painter, block, valid, |ghost| {
             if let Some(audio) = audio {
                 self.paint_clip(
@@ -6493,22 +6527,13 @@ impl DawUi {
                     track_color,
                     block,
                     &clip,
-                    false.into(),
+                    clip_paint::ClipAppearance::Ghost,
                     Some(PreparedClipSource::Audio(audio)),
                 );
             } else {
-                ghost.rect_filled(block, 2.0, colors.body);
-                let header =
-                    Rect::from_min_max(block.min, Pos2::new(block.right(), block.top() + 22.0));
-                ghost.rect_filled(header, 2.0, colors.header);
+                ghost.rect_filled(block, clip_paint::CORNER_RADIUS, colors.body);
+                clip_paint::paint_timeline_header(ghost, block, &clip.name, colors, true);
                 let text = ghost.with_clip_rect(block);
-                text.text(
-                    Pos2::new(header.left() + 7.0, header.center().y),
-                    egui::Align2::LEFT_CENTER,
-                    &clip.name,
-                    egui::FontId::proportional(11.0),
-                    colors.text,
-                );
                 text.text(
                     Pos2::new(block.center().x, block.top() + 44.0),
                     egui::Align2::CENTER_CENTER,
@@ -6574,12 +6599,28 @@ impl DawUi {
             || drag.mode.stretch_edge().is_some()
             || drag.mode == ClipDragMode::Move)
             && previews.iter().all(|preview| preview.valid);
+        let moving = drag.mode == ClipDragMode::Move;
+        if moving && mask_neighbors && incoming_count > 0 && !drag.duplicate {
+            for (track, clip) in std::iter::once((drag.track, &drag.clip)).chain(
+                drag.clips
+                    .iter()
+                    .filter(|entry| entry.clip.id != drag.clip.id)
+                    .map(|entry| (entry.track, &entry.clip)),
+            ) {
+                if let Some(lane) = self.lane_bounds.get(&track).copied() {
+                    self.mask_clip_preview(ui, viewport, lane, track, clip);
+                }
+            }
+        }
+        if mask_neighbors && !moving {
+            self.mask_neighbor_previews(ui, viewport, &previews);
+        }
         self.paint_placement_preview(
             ui,
             viewport,
             &previews,
             preview_project.as_ref(),
-            mask_neighbors.then_some(incoming_count),
+            (mask_neighbors && moving).then_some(incoming_count),
         );
         ui.ctx().set_cursor_icon(
             if drag.mode == ClipDragMode::Move
@@ -6607,10 +6648,10 @@ impl DawUi {
         if let Some(start) = neighbor_start {
             self.mask_neighbor_previews(ui, viewport, &previews[start..]);
         }
-        self.paint_preview_clips_from_project(ui, viewport, previews, project);
+        self.paint_preview_clips_from_project(ui, viewport, previews, project, neighbor_start);
     }
     fn paint_preview_clips(&self, ui: &egui::Ui, viewport: Rect, previews: &[ClipPreview]) {
-        self.paint_preview_clips_from_project(ui, viewport, previews, None);
+        self.paint_preview_clips_from_project(ui, viewport, previews, None, Some(0));
     }
     fn paint_preview_clips_from_project(
         &self,
@@ -6618,8 +6659,9 @@ impl DawUi {
         viewport: Rect,
         previews: &[ClipPreview],
         project: Option<&daw_core::Project>,
+        neighbor_start: Option<usize>,
     ) {
-        for preview in previews {
+        for (index, preview) in previews.iter().enumerate() {
             if preview.removed {
                 continue;
             }
@@ -6651,16 +6693,27 @@ impl DawUi {
                         .map(PreparedClipSource::Midi)
                         .or_else(|| asset.beat_pattern.as_ref().map(PreparedClipSource::Beat))
                 });
-            paint_clip_drag_ghost(&painter, block, preview.valid, |ghost| {
+            if neighbor_start.is_some_and(|start| index >= start) {
                 self.paint_clip(
-                    ghost,
+                    &painter,
                     track_color,
                     block,
                     &preview.clip,
                     false.into(),
                     source,
                 );
-            });
+            } else {
+                paint_clip_drag_ghost(&painter, block, preview.valid, |ghost| {
+                    self.paint_clip(
+                        ghost,
+                        track_color,
+                        block,
+                        &preview.clip,
+                        clip_paint::ClipAppearance::Ghost,
+                        source,
+                    );
+                });
+            }
         }
     }
     fn finish_clip_drag(&mut self, ui: &mut egui::Ui) {
@@ -7107,8 +7160,6 @@ mod tests {
         app.select_clip(clip.id, track, false);
         let before = format!("{:?}", app.session.project);
         let ctx = context();
-        let clip_colors =
-            theme::clip_colors(app.session.project.tracks[0].color, clip.color).selected_header();
         let mut initial_lane = None;
         for color_theme in [
             settings::ColorTheme::Dark,
@@ -7123,6 +7174,7 @@ mod tests {
             app.set_settings(&ctx, settings.clone());
             frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+            let clip_colors = clip_surface(&ctx, app.session.project.tracks[0].color, clip.color);
             let palette = theme::palette(&ctx);
             let lane = app.lane_bounds[&track];
             if let Some(initial) = initial_lane {
@@ -7175,7 +7227,7 @@ mod tests {
                 |s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == theme::LIGHT.missing)
             )
         );
-        assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Test" && t.fallback_color == theme::ClipColors { header: theme::LIGHT.border, selection_header: theme::GREY_200, ..Default::default() }.selected_header().text)));
+        assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Test" && t.fallback_color == theme::LIGHT.text)));
         app.open_settings();
         assert!(!app.file_action_enabled(FileAction::New));
         assert_eq!(app.settings().theme, settings::ColorTheme::Light);
@@ -7620,7 +7672,7 @@ mod tests {
         shift_frame(&mut app, &ctx, vec![button(end, false)], true);
         shift_frame(&mut app, &ctx, vec![], false);
         assert_eq!(app.selected_clips, HashSet::from(ids));
-        // Selection adds no borders, including missing-source clips across tracks.
+        // The same accent outline follows every selected clip across tracks.
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         for entry in app.selected_clip_snapshots() {
             let block = app.clip_block(
@@ -7629,10 +7681,10 @@ mod tests {
                 entry.clip.start_frame,
             );
             assert!(
-                !shapes
+                shapes
                     .iter()
                     .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
-                if rect.rect == block && rect.stroke == Stroke::new(2.0, clip_paint::header_colors(&ctx, theme::ClipColors::default(), true, true).header)))
+                if rect.rect == block && rect.stroke == Stroke::new(2.0, theme::accent(&ctx))))
             );
         }
         assert!(!app.dirty);
@@ -7935,8 +7987,12 @@ mod tests {
                                 &preview.clip,
                                 preview.clip.start_frame,
                             );
-                            assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
-                            let colors = theme::clip_colors(
+                            assert_eq!(
+                                has_preview_outline(&shapes, block, theme::accent(&ctx)),
+                                block.intersects(app.timeline_bounds),
+                            );
+                            let colors = clip_surface(
+                                &ctx,
                                 daw_core::default_track_color(preview.track_index),
                                 preview.clip.color,
                             );
@@ -8367,6 +8423,46 @@ mod tests {
     }
 
     #[test]
+    fn clip_title_drag_moves_at_normal_and_narrow_zooms() {
+        for (zoom, track_size, y) in [(70.0, 2.0, 9.0), (5.0, 2.0, 9.0), (5.0, 0.0, 16.0)] {
+            let (mut app, track) = fixture();
+            app.zoom = zoom;
+            app.timeline_track_size = track_size;
+            app.session.project.tracks[0].clips[0].length_frames = frames(1.0);
+            let clip = app.session.project.tracks[0].clips[0].clone();
+            let ctx = context();
+            frame(&mut app, &ctx, vec![]);
+            let lane = app.lane_bounds[&track];
+            let block = app.clip_block(lane, &clip, clip.start_frame);
+            assert_eq!(block.width(), zoom);
+            let origin = Pos2::new(block.center().x, block.top() + y);
+            let compact = app.compact_timeline_clip(block);
+            for x in [block.left() + 0.5, block.right() - 0.5] {
+                assert!(
+                    ClipDragMode::at(block, Pos2::new(x, origin.y), compact)
+                        .resize_edge()
+                        .is_some()
+                );
+            }
+            let target = origin + Vec2::new(zoom * 4.0, 0.0);
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(origin)]);
+            frame(&mut app, &ctx, vec![button(origin, true)]);
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(target)]);
+            assert_eq!(
+                app.drag.as_ref().map(|drag| drag.mode),
+                Some(ClipDragMode::Move),
+                "zoom {zoom}, track size {track_size}"
+            );
+            assert_eq!(app.session.project.tracks[0].clips[0], clip);
+            frame(&mut app, &ctx, vec![button(target, false)]);
+            assert_eq!(
+                app.session.project.tracks[0].clips[0].start_frame,
+                frames(4.0)
+            );
+        }
+    }
+
+    #[test]
     fn multiple_clip_drag_move_and_duplicate_preserve_layout_and_preview() {
         for duplicate in [false, true] {
             for across_tracks in [false, true] {
@@ -8423,15 +8519,12 @@ mod tests {
                             ) <= 1
                         );
                         assert!(preview.valid);
-                        assert!(has_preview_outline(
-                            &shapes,
-                            app.clip_block(
-                                app.lane_bounds[&preview.track],
-                                &preview.clip,
-                                preview.clip.start_frame
-                            ),
-                            theme::accent(&ctx)
-                        ));
+                        let lane = app.lane_bounds[&preview.track];
+                        let block = app.clip_block(lane, &preview.clip, preview.clip.start_frame);
+                        assert_eq!(
+                            has_preview_outline(&shapes, block, theme::accent(&ctx)),
+                            block.intersects(lane),
+                        );
                     }
                     assert_eq!(app.selected_clip_snapshots().len(), 3);
                     assert!(!app.dirty);
@@ -8545,20 +8638,22 @@ mod tests {
                 assert_eq!(previews.len(), if duplicate { 6 } else { 4 });
                 assert_eq!(format!("{:?}", app.session.project), before);
                 assert!(!app.dirty);
-                for preview in previews {
+                for (index, preview) in previews.into_iter().enumerate() {
                     assert!(preview.valid);
                     if preview.removed {
                         continue;
                     }
-                    assert!(has_preview_outline(
-                        &shapes,
-                        app.clip_block(
-                            app.lane_bounds[&preview.track],
-                            &preview.clip,
-                            preview.clip.start_frame
-                        ),
-                        theme::accent(&ctx)
-                    ));
+                    let block = app.clip_block(
+                        app.lane_bounds[&preview.track],
+                        &preview.clip,
+                        preview.clip.start_frame,
+                    );
+                    if index < ids.len() {
+                        assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
+                    } else {
+                        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+                            egui::Shape::Rect(rect) if rect.rect == block && rect.stroke.width == 1.0)));
+                    }
                 }
                 let mut output = ctx.run_ui(
                     egui::RawInput {
@@ -12479,13 +12574,23 @@ mod tests {
                 app.session.project.validate().unwrap();
             }
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+            let top = ruler.top() + range_selection::INSET;
+            let bottom = ruler.top() + range_selection::LANE_HEIGHT - range_selection::INSET;
+            let fill = theme::LOOP_COLOR.gamma_multiply(0.32);
             let band = Rect::from_min_max(
-                Pos2::new(lane.left(), app.arrangement.ruler_bounds.top()),
-                Pos2::new(point(3.0).x, app.arrangement.ruler_bounds.bottom() - 20.0),
+                Pos2::new(point(0.0).x, top),
+                Pos2::new(point(3.0).x, bottom),
             );
-            assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == band && rect.fill == theme::ruler_loop_colors(&ctx, true).0)));
-            assert!(!shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.fill == theme::ruler_loop_colors(&ctx, true).0 && rect.rect.bottom() > app.arrangement.ruler_bounds.bottom() - 20.0)));
-            assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.fill == theme::LOOP_COLOR && rect.rect.width() == 3.0 && rect.rect.height() == 14.0)));
+            assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.rect == band && rect.fill == fill && shape.clip_rect.left() == lane.left())));
+            assert!(
+                !shapes
+                    .iter()
+                    .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.fill == fill && rect.rect.bottom() > bottom))
+            );
+            assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.fill == theme::LOOP_COLOR && rect.rect.width() == 2.0 && rect.rect.height() == 8.0)));
             assert_eq!(app.session.project.transport.playhead_frame, frames(8.0));
             assert!(app.session.project.transport.r#loop.enabled);
             assert_eq!(app.session.project.tracks[0].clips[0].start_frame, 0);
@@ -12800,7 +12905,7 @@ mod tests {
         assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
         assert!(shapes.iter().any(
             |shape| matches!(&shape.shape, egui::Shape::LineSegment {stroke, ..}
-            if stroke.color == theme::clip_colors(app.session.project.tracks[1].color, None).waveform.gamma_multiply(0.75))
+            if stroke.color == clip_surface(&ctx, app.session.project.tracks[1].color, None).waveform.gamma_multiply(0.75))
         ));
         assert!(app.session.project.tracks[1].clips.is_empty());
         assert_eq!(app.session.project.assets.len(), 1);
@@ -13072,7 +13177,7 @@ mod tests {
                 Pos2::new(point.x, target.lane.top()),
                 Vec2::new(70.0, app.track_row_height()),
             );
-            let colors = theme::clip_colors(daw_core::default_track_color(index), None);
+            let colors = clip_surface(&ctx, daw_core::default_track_color(index), None);
             assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
             assert!(
                 shapes
@@ -13219,12 +13324,10 @@ mod tests {
                 .unwrap()
                 .is_err()
         );
-        assert!(
-            shapes
-                .iter()
-                .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
-            if rect.stroke == Stroke::new(2.0, theme::ERROR)))
-        );
+        assert!(shapes.iter().any(
+            |shape| matches!(&shape.shape, egui::Shape::LineSegment { stroke, .. }
+            if *stroke == Stroke::new(2.0, theme::ERROR))
+        ));
         assert!(!app.dirty);
         file_frame(&mut app, &ctx, &source.0, point, true);
         finish_import(&mut app, &ctx);
@@ -13233,14 +13336,35 @@ mod tests {
         assert!(app.session.project.assets.is_empty());
         assert!(!app.dirty);
     }
+    fn clip_surface(
+        ctx: &egui::Context,
+        track: daw_core::RgbColor,
+        color: Option<daw_core::RgbColor>,
+    ) -> theme::ClipColors {
+        theme::timeline_clip_colors(ctx, theme::display_color(color.unwrap_or(track)))
+    }
     fn has_preview_outline(
         shapes: &[egui::epaint::ClippedShape],
         block: Rect,
         color: egui::Color32,
     ) -> bool {
+        let edge = block.shrink(1.0_f32.min(block.width() * 0.25));
         shapes.iter().any(|shape| {
-            matches!(&shape.shape, egui::Shape::Rect(rect)
-            if rect.rect == block && rect.stroke == Stroke::new(2.0, color))
+            let egui::Shape::LineSegment {
+                points: [a, b],
+                stroke,
+            } = &shape.shape
+            else {
+                return false;
+            };
+            *stroke == Stroke::new(2.0, color)
+                && edge.expand(0.05).contains(*a)
+                && edge.expand(0.05).contains(*b)
+                && a.distance(*b) <= 4.05
+                && ((a.y - b.y).abs() < 0.05
+                    && ((a.y - edge.top()).abs() < 0.05 || (a.y - edge.bottom()).abs() < 0.05)
+                    || (a.x - b.x).abs() < 0.05
+                        && ((a.x - edge.left()).abs() < 0.05 || (a.x - edge.right()).abs() < 0.05))
         })
     }
     #[test]
@@ -13887,7 +14011,7 @@ mod tests {
         app.session.project.validate().unwrap();
     }
     #[test]
-    fn active_clip_grid_keeps_colors_and_matches_lane_ticks_after_scroll_and_clipping() {
+    fn active_clips_reveal_the_lane_grid_in_every_theme() {
         let source = TestWav::new();
         let mut audio = daw_media::decode_wav(&source.0).unwrap();
         audio.metadata.channels = 2;
@@ -13937,7 +14061,7 @@ mod tests {
                             Rect::from_min_size(Pos2::new(250.0, 30.0), Vec2::new(500.0, 90.0));
                         let block = app.clip_block(lane, &clip, clip.start_frame);
                         let colors =
-                            theme::clip_colors(app.session.project.tracks[0].color, clip.color);
+                            clip_surface(&ctx, app.session.project.tracks[0].color, clip.color);
                         let palette = theme::palette(&ctx);
                         let prepared = match kind {
                             0 => PreparedClipSource::Audio(&audio),
@@ -13965,63 +14089,27 @@ mod tests {
                             egui::Shape::Rect(r) if r.rect == block && r.fill == colors.body)
                             })
                             .unwrap();
-                        let grid_line =
-                            |s: &egui::epaint::ClippedShape, overlay: bool| match &s.shape {
-                                egui::Shape::LineSegment { points, stroke }
-                                    if points[0].x == points[1].x
-                                        && (if overlay {
-                                            (1..=32).contains(&stroke.color.a())
-                                                && [
-                                                    theme::DARK.border,
-                                                    theme::DARK.grid,
-                                                    theme::DARK.grid_subdivision,
-                                                ]
-                                                .map(|color| color.gamma_multiply(0.1))
-                                                .contains(&stroke.color)
-                                        } else {
-                                            [palette.border, palette.grid, palette.grid_subdivision]
-                                                .contains(&stroke.color)
-                                        }) =>
-                                {
-                                    Some(points[0].x)
-                                }
-                                _ => None,
-                            };
-                        let lane_ticks: Vec<_> = out.shapes[..fill]
-                            .iter()
-                            .filter_map(|s| grid_line(s, false))
-                            .collect();
-                        let clip_ticks: Vec<_> = out.shapes[fill + 1..]
-                            .iter()
-                            .filter(|s| {
-                                s.clip_rect.top() >= block.top() + clip_paint::HEADER_HEIGHT
-                                    && s.clip_rect.bottom() <= block.bottom()
-                            })
-                            .filter_map(|s| grid_line(s, true))
-                            .collect();
-                        assert!(
-                            !out.shapes[fill + 1..].iter().any(|s| {
-                                s.clip_rect.top() >= block.top() + clip_paint::HEADER_HEIGHT
-                                    && grid_line(s, false).is_some()
-                            }),
-                            "Active clips must not repaint full-opacity grid lines"
-                        );
-                        assert!(!clip_ticks.is_empty());
-                        assert!(clip_ticks.len() < 100);
-                        for x in clip_ticks {
-                            assert!(
-                                lane_ticks
-                                    .iter()
-                                    .any(|expected| (x - expected).abs() < 0.001)
-                            );
-                        }
-                        let header = if selected {
-                            colors.selection_header
+                        let grid_line = |shape: &egui::epaint::ClippedShape| {
+                            matches!(&shape.shape, egui::Shape::LineSegment { points, stroke }
+                                if points[0].x == points[1].x
+                                    && [palette.border, palette.grid, palette.grid_subdivision].contains(&stroke.color))
+                        };
+                        assert!(out.shapes[..fill].iter().any(grid_line));
+                        assert!(!out.shapes[fill + 1..].iter().any(grid_line));
+                        assert!(colors.body.a() > 0 && colors.body.a() < 255);
+                        assert!(out.shapes.iter().any(|s| matches!(&s.shape,
+                            egui::Shape::Rect(r) if r.fill == colors.header)));
+                        let outline = if selected {
+                            Stroke::new(2.0, theme::accent(&ctx))
                         } else {
-                            colors.header
+                            Stroke::new(
+                                1.0,
+                                theme::display_color(clip.color.unwrap()).gamma_multiply(0.7),
+                            )
                         };
                         assert!(out.shapes.iter().any(|s| matches!(&s.shape,
-                            egui::Shape::Rect(r) if r.fill == header)));
+                            egui::Shape::Rect(r) if r.rect == block && r.stroke == outline
+                                && r.corner_radius == egui::CornerRadius::same(clip_paint::CORNER_RADIUS))));
                         assert_eq!(app.session.project.tracks[0].clips[0].color, None);
                         assert!(!app.dirty);
                     }
@@ -14031,7 +14119,7 @@ mod tests {
     }
 
     #[test]
-    fn disabled_clips_reveal_the_grid_and_keep_neutral_foregrounds_and_selection() {
+    fn disabled_clips_reveal_the_grid_and_dim_their_tint_and_selection() {
         let source = TestWav::new();
         let mut audio = daw_media::decode_wav(&source.0).unwrap();
         audio.metadata.channels = 2;
@@ -14066,23 +14154,16 @@ mod tests {
                             ..Default::default()
                         },
                     );
-                    let colors = theme::clip_colors(app.session.project.tracks[0].color, custom)
-                        .dimmed(&ctx);
+                    let colors = clip_surface(&ctx, app.session.project.tracks[0].color, custom);
                     let palette = theme::palette(&ctx);
-                    assert_eq!(colors.header, theme::unit_header_fill(&ctx, false));
-                    assert_eq!(colors.header.a(), 255);
-                    assert_eq!(colors.body, palette.panel.gamma_multiply(0.5));
-                    assert_eq!(colors.channel, colors.body);
-                    assert_eq!(colors.text, palette.secondary);
-                    assert_eq!(colors.waveform, palette.secondary);
-                    let header_colors = colors.selected_header();
+                    let body = colors.body.gamma_multiply(0.55);
                     frame(&mut app, &ctx, vec![]);
                     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                     assert!(shapes.iter().any(
-                        |s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == header_colors.header)
+                        |s| matches!(&s.shape, egui::Shape::Rect(r) if r.fill == colors.header.gamma_multiply(0.55))
                     ));
-                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == colors.waveform)));
-                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Test" && t.fallback_color == header_colors.text)));
+                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == colors.waveform.gamma_multiply(0.55))));
+                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == "Test" && t.fallback_color == colors.text.gamma_multiply(0.55))));
                     let lane = if view == ViewMode::Edit {
                         app.midi_editor.content.bounds
                     } else {
@@ -14091,8 +14172,8 @@ mod tests {
                     app.midi_editor.content_active = view == ViewMode::Edit;
                     let block = app.clip_block(lane, &app.session.project.tracks[0].clips[0], 0);
                     app.midi_editor.content_active = false;
-                    assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == block && r.stroke.width > 0.0)));
-                    assert!(colors.body.a() > 0 && colors.body.a() < 255);
+                    assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == block && r.stroke == Stroke::new(2.0, theme::accent(&ctx).gamma_multiply(0.55)))));
+                    assert!(body.a() > 0 && body.a() < 255);
                     let grid_index = shapes.iter().rposition(|s| matches!(&s.shape, egui::Shape::LineSegment { points, stroke } if points[0].x == points[1].x && points[0].x > block.left() && points[0].x < block.right() && points[0].y <= block.top() && points[1].y >= block.bottom() && [palette.grid, palette.grid_subdivision, palette.border].contains(&stroke.color))).expect("Grid crosses the disabled clip");
                     let egui::Shape::LineSegment { points, .. } = &shapes[grid_index].shape else {
                         unreachable!()
@@ -14104,7 +14185,7 @@ mod tests {
                         opaque.is_empty(),
                         "{view:?} {block:?} {body_point:?}: {opaque:?}"
                     );
-                    let fills = shapes[grid_index + 1..].iter().filter(|s| matches!(&s.shape, egui::Shape::Rect(r) if s.clip_rect.contains(body_point) && r.rect.contains(body_point) && r.fill == colors.body)).count();
+                    let fills = shapes[grid_index + 1..].iter().filter(|s| matches!(&s.shape, egui::Shape::Rect(r) if s.clip_rect.contains(body_point) && r.rect.contains(body_point) && r.fill == body)).count();
                     assert_eq!(
                         fills, 1,
                         "Retain the background color without doubling channel opacity"
@@ -14152,8 +14233,8 @@ mod tests {
             clip.length_frames = 48000;
             let clip = clip.clone();
             app.session.audio.insert(clip.asset_id, audio.clone());
-            let colors = theme::clip_colors(track_color, custom);
             let ctx = context();
+            let colors = clip_surface(&ctx, track_color, custom);
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
             let has_fill = |shapes: &[egui::epaint::ClippedShape], color| {
                 shapes.iter().any(
@@ -14179,7 +14260,7 @@ mod tests {
                     .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
                 if rect.fill == colors.body && rect.rect.right() <= lane.left() && rect.rect != stripe))
             );
-            for color in [colors.body, colors.header, colors.channel] {
+            for color in [colors.body, colors.header] {
                 assert!(has_fill(&shapes, color));
             }
             assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::LineSegment {stroke, ..} if stroke.color == colors.waveform)));
@@ -14216,11 +14297,8 @@ mod tests {
                 color: None,
             });
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-            for color in [
-                theme::CLIP,
-                theme::ClipColors::default().selected_header().header,
-                theme::CLIP_CHANNEL,
-            ] {
+            let legacy = clip_surface(&ctx, daw_core::LEGACY_CLIP_COLOR, None);
+            for color in [legacy.body, legacy.header] {
                 assert!(has_fill(&shapes, color));
             }
             app.session.audio.clear();
@@ -14285,7 +14363,7 @@ mod tests {
             assert!(has_clip_fill(
                 &shapes,
                 app.clip_block(first_lane, &clip, 0),
-                theme::clip_colors(first_color, override_color).body
+                clip_surface(&ctx, first_color, override_color).body
             ));
             frame(
                 &mut app,
@@ -14297,7 +14375,7 @@ mod tests {
             assert!(has_clip_fill(
                 &shapes,
                 block,
-                theme::clip_colors(second_color, override_color)
+                clip_surface(&ctx, second_color, override_color)
                     .body
                     .gamma_multiply(0.75)
             ));
@@ -14308,7 +14386,7 @@ mod tests {
             assert!(has_clip_fill(
                 &shapes,
                 block,
-                theme::clip_colors(second_color, override_color).body
+                clip_surface(&ctx, second_color, override_color).body
             ));
             app.edit(Edit::SetTrackColor {
                 track_id: second,
@@ -14318,16 +14396,20 @@ mod tests {
             assert!(has_clip_fill(
                 &shapes,
                 block,
-                theme::clip_colors(changed_color, override_color).body
+                clip_surface(&ctx, changed_color, override_color).body
             ));
             assert_eq!(app.session.project.tracks[1].clips[0].color, override_color);
 
             let point = Pos2::new(second_lane.left() - 20.0, second_lane.center().y);
             let new_block = app.clip_block(second_lane, &clip, 0);
-            let inherited = theme::clip_colors(changed_color, None);
+            let inherited = clip_surface(&ctx, changed_color, None);
             let loading = file_frame(&mut app, &ctx, &source.0, point, false);
-            assert!(loading.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
-                if rect.rect.left_top() == second_lane.left_top() && rect.fill == inherited.body.gamma_multiply(0.75))));
+            assert!(
+                loading
+                    .iter()
+                    .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.rect.left_top() == second_lane.left_top() && rect.fill == inherited.body.gamma_multiply(0.75)))
+            );
             let shapes = ready_file_hover(&mut app, &ctx, &source.0, point);
             assert!(has_clip_fill(
                 &shapes,
@@ -14421,7 +14503,7 @@ mod tests {
                 }
                 let block = app.clip_block(lane, &preview.clip, preview.clip.start_frame);
                 assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
-                let colors = theme::clip_colors(app.session.project.tracks[0].color, None);
+                let colors = clip_surface(&ctx, app.session.project.tracks[0].color, None);
                 let extension_x = if left {
                     block.left() + 5.0
                 } else {
@@ -14901,7 +14983,7 @@ mod tests {
                 assert_eq!(preview.clip.length_frames, frames(0.25));
                 let block = app.clip_block(lane, &preview.clip, preview.clip.start_frame);
                 assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
-                assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == theme::clip_colors(app.session.project.tracks[0].color, None).waveform.gamma_multiply(0.75))));
+                assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::LineSegment { stroke, .. } if stroke.color == clip_surface(&ctx, app.session.project.tracks[0].color, None).waveform.gamma_multiply(0.75))));
                 let unchanged = &app.session.project.tracks[0].clips[0];
                 assert_eq!(
                     (

@@ -413,8 +413,10 @@ impl Timeline {
         labels: egui::Rect,
         selection: [u64; 2],
         enabled: bool,
+        timeline_style: bool,
     ) {
         use egui::{Pos2, Stroke};
+        let palette = crate::theme::palette(painter.ctx());
         let ticks = egui::Rect::from_min_max(labels.left_bottom(), rect.max);
         let loop_fill = crate::theme::ruler_loop_colors(painter.ctx(), enabled).0;
         let selection_rect = egui::Rect::from_min_max(
@@ -429,7 +431,7 @@ impl Timeline {
         );
         painter.line_segment(
             [ticks.left_top(), ticks.right_top()],
-            Stroke::new(1.0_f32, crate::theme::palette(painter.ctx()).border),
+            Stroke::new(1.0_f32, palette.border),
         );
         for tick in self.ticks(rect.width()) {
             let x = rect.left() + tick.x;
@@ -445,15 +447,33 @@ impl Timeline {
             } else {
                 ticks.bottom() - 5.0
             };
+            let line_color = if !timeline_style {
+                palette.secondary
+            } else if tick.bar {
+                palette.border
+            } else if tick.whole_beat {
+                palette.grid
+            } else {
+                palette.grid_subdivision
+            };
             painter.line_segment(
                 [Pos2::new(x, top), Pos2::new(x, ticks.bottom())],
-                Stroke::new(1.0_f32, crate::theme::palette(painter.ctx()).secondary),
+                Stroke::new(1.0_f32, line_color),
             );
             if let Some(label) = tick.label {
-                let position = Pos2::new(x + 3.0, labels.center().y);
+                let position = Pos2::new(
+                    x + if timeline_style { 7.0 } else { 3.0 },
+                    labels.center().y,
+                );
                 let font = egui::FontId::proportional(11.0);
-                let outside = crate::theme::palette(painter.ctx()).text;
-                let inside = if enabled {
+                let outside = if timeline_style {
+                    palette.secondary
+                } else {
+                    palette.text
+                };
+                let inside = if timeline_style {
+                    if enabled { palette.text } else { outside }
+                } else if enabled {
                     crate::theme::contrast_color(loop_fill)
                 } else if painter.ctx().theme() == egui::Theme::Dark {
                     crate::theme::CLIP_TEXT
@@ -1024,6 +1044,7 @@ mod ruler_color_tests {
                                     Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 20.0)),
                                     [0, end],
                                     enabled,
+                                    false,
                                 );
                             },
                         );

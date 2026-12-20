@@ -14,7 +14,7 @@ fn track_toolbar_collapses_arrangement_without_leaving_a_row() {
     frame(&mut app, &ctx, vec![]);
     let ruler = app.arrangement.ruler_bounds;
     assert_eq!(app.lane_bounds[&track].top(), ruler.bottom());
-    let open_top = ruler.bottom() + 3.0 * beat_editor::SUBTRACK_LANE_HEIGHT;
+    let open_top = ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT;
     let project = app.session.project.clone();
     let toggle = Pos2::new(
         ruler.left() - TRACK_LANE_GAP - f32::from(theme::TOOLBAR_PADDING) - 14.0,
@@ -51,7 +51,7 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
         let ruler = app.arrangement.ruler_bounds;
         let point = Pos2::new(
             ruler.left() - TIMELINE_HEADER_SPAN + 25.0,
-            ruler.bottom() + (lane as f32 + 0.5) * beat_editor::SUBTRACK_LANE_HEIGHT,
+            ruler.bottom() + (lane as f32 + 0.5) * range_selection::LANE_HEIGHT,
         );
         let track_top = app.lane_bounds[&track].top();
         frame(
@@ -143,7 +143,7 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
         frame(&mut app, &ctx, vec![]);
         assert_eq!(
             app.lane_bounds[&track].top(),
-            track_top - beat_editor::SUBTRACK_LANE_HEIGHT
+            track_top - range_selection::LANE_HEIGHT
         );
         assert!(!app.dirty);
     }
@@ -163,10 +163,7 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
     let ctx = context();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let ruler = app.arrangement.ruler_bounds;
-    assert_eq!(
-        theme::arrangement_block_fill(&ctx),
-        egui::Color32::from_gray(43)
-    );
+    let palette = theme::palette(&ctx);
     assert_eq!(ruler.bottom(), app.effects_bounds.header.bottom());
     assert!(shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::LineSegment{points,stroke} if *stroke==Stroke::new(1.0,theme::palette(&ctx).border)&&points[0].x==ruler.left()-TIMELINE_HEADER_SPAN&&points[1].x==ruler.right()&&points[0].y==app.effects_bounds.header.bottom()-0.5&&points[1].y==points[0].y)));
     let playhead_x = ruler.left() + 2.0 * app.zoom;
@@ -174,12 +171,12 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
         .iter()
         .position(|shape| {
             matches!(&shape.shape, egui::Shape::Rect(rect)
-                if rect.fill == theme::arrangement_block_fill(&ctx)
+                if rect.fill == theme::palette(&ctx).border.gamma_multiply(0.35)
                     && rect.corner_radius == egui::CornerRadius::same(3)
-                    && rect.stroke == Stroke::new(1.0, theme::blend(rect.fill, theme::palette(&ctx).text, 28))
+                    && rect.stroke == Stroke::new(1.0, palette.secondary.gamma_multiply(0.65))
                     && rect.rect.x_range().contains(playhead_x)
-                    && rect.rect.top() == ruler.bottom()
-                    && rect.rect.bottom() == ruler.bottom() + beat_editor::SUBTRACK_LANE_HEIGHT - 1.0)
+                    && rect.rect.top() == ruler.bottom() + range_selection::INSET
+                    && rect.rect.bottom() == ruler.bottom() + range_selection::LANE_HEIGHT - range_selection::INSET)
         })
         .expect("marker fill under the playhead");
     assert!(shapes[marker_fill + 1..].iter().any(|shape| {
@@ -190,7 +187,7 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
     }));
     assert_eq!(
         app.lane_bounds[&track].top() - ruler.bottom(),
-        3.0 * beat_editor::SUBTRACK_LANE_HEIGHT
+        3.0 * range_selection::LANE_HEIGHT
     );
     let origin = Pos2::new(ruler.left() + app.zoom + 12.0, ruler.bottom() + 12.0);
     let first_track_top = app.lane_bounds[&track].top();
@@ -440,7 +437,7 @@ fn signature_edges_move_shared_boundaries_and_keep_origin_fixed() {
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
     let ruler = app.arrangement.ruler_bounds;
-    let y = ruler.bottom() + 2.0 * beat_editor::SUBTRACK_LANE_HEIGHT + 16.0;
+    let y = ruler.bottom() + 2.0 * range_selection::LANE_HEIGHT + 16.0;
     // The origin block's right edge moves the following change.
     let right = Pos2::new(ruler.left() + 2.0 * app.zoom - 2.0, y);
     let end = right + Vec2::new(app.zoom * 0.5, 0.0);
@@ -690,9 +687,9 @@ fn signature_spans_remain_continuous_through_resize_and_the_final_value_fills_th
     let ctx = context();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let ruler = app.arrangement.ruler_bounds;
-    let top = ruler.bottom() + 2.0 * beat_editor::SUBTRACK_LANE_HEIGHT;
+    let top = ruler.bottom() + 2.0 * range_selection::LANE_HEIGHT;
     let fills_end = |shapes: &[egui::epaint::ClippedShape]| {
-        shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Rect(r) if r.rect.top()==top && r.rect.right()==ruler.right()-1.0 && r.fill==theme::arrangement_block_fill(&ctx)))
+        shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Rect(r) if r.rect.top()==top + range_selection::INSET && r.rect.right()==ruler.right() && r.fill==theme::palette(&ctx).border.gamma_multiply(0.35)))
     };
     assert!(fills_end(&shapes));
     let bpm = shapes
@@ -1137,7 +1134,7 @@ fn lane_plus_buttons_add_at_the_playhead_without_collapsing_or_opening_dialogs()
         let ruler = app.arrangement.ruler_bounds;
         let point = Pos2::new(
             ruler.left() - TRACK_LANE_GAP - 8.0 - icons::COMPACT_BUTTON_SIZE * 0.5,
-            ruler.bottom() + beat_editor::SUBTRACK_LANE_HEIGHT * (lane as f32 + 0.5),
+            ruler.bottom() + range_selection::LANE_HEIGHT * (lane as f32 + 0.5),
         );
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         assert!(shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::Rect(rect) if rect.rect.center()==point && rect.rect.size()==Vec2::splat(icons::COMPACT_BUTTON_SIZE))));
@@ -1155,7 +1152,7 @@ fn lane_plus_buttons_add_at_the_playhead_without_collapsing_or_opening_dialogs()
         assert!(app.error.is_none());
         assert_eq!(
             app.lane_bounds[&track].top() - ruler.bottom(),
-            3.0 * beat_editor::SUBTRACK_LANE_HEIGHT
+            3.0 * range_selection::LANE_HEIGHT
         );
         match lane {
             0 => {
@@ -1204,7 +1201,7 @@ fn lane_plus_buttons_are_disabled_during_conflicting_jobs() {
     for lane in 0..3 {
         let point = Pos2::new(
             ruler.left() - TRACK_LANE_GAP - 8.0 - icons::COMPACT_BUTTON_SIZE * 0.5,
-            ruler.bottom() + beat_editor::SUBTRACK_LANE_HEIGHT * (lane as f32 + 0.5),
+            ruler.bottom() + range_selection::LANE_HEIGHT * (lane as f32 + 0.5),
         );
         frame(
             &mut app,
@@ -1215,4 +1212,42 @@ fn lane_plus_buttons_are_disabled_during_conflicting_jobs() {
         assert_eq!(app.session.project, before);
     }
     drop(sender);
+}
+
+#[test]
+fn clip_title_can_take_pointer_input_after_selecting_a_marker() {
+    let (mut app, track) = expanded_fixture();
+    app.session.project.markers.push(ArrangementMarker {
+        id: Id::new_v4(),
+        start_frame: 0,
+        name: "Intro".into(),
+        length_frames: Some(frames(2.0)),
+    });
+    let ctx = context();
+    frame(&mut app, &ctx, vec![]);
+    let ruler = app.arrangement.ruler_bounds;
+    let marker = Pos2::new(ruler.left() + 35.0, ruler.bottom() + 12.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(marker), button(marker, true)],
+    );
+    frame(&mut app, &ctx, vec![button(marker, false)]);
+    assert!(app.arrangement_has_focus(&ctx));
+
+    let origin = app.lane_bounds[&track].min + Vec2::new(24.0, 9.0);
+    let target = origin + Vec2::new(app.zoom * 2.0, 0.0);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(origin)]);
+    frame(&mut app, &ctx, vec![button(origin, true)]);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(target)]);
+    assert_eq!(
+        app.drag.as_ref().map(|drag| drag.mode),
+        Some(ClipDragMode::Move)
+    );
+    assert!(!app.arrangement_has_focus(&ctx));
+    frame(&mut app, &ctx, vec![button(target, false)]);
+    assert_eq!(
+        app.session.project.tracks[0].clips[0].start_frame,
+        frames(2.0)
+    );
 }

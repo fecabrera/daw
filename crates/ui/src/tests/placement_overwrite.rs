@@ -73,15 +73,18 @@ pub(super) fn moving_into_a_clip_previews_both_survivors_and_commits_only_on_rel
         assert_eq!(pieces[0].clip.end(), placed.start_frame);
         assert_eq!(pieces[1].clip.start_frame, placed.end());
         for preview in &previews {
-            assert!(has_preview_outline(
-                &shapes,
-                app.clip_block(
-                    app.lane_bounds[&target],
-                    &preview.clip,
-                    preview.clip.start_frame
-                ),
-                theme::accent(&ctx)
-            ));
+            let block = app.clip_block(
+                app.lane_bounds[&target],
+                &preview.clip,
+                preview.clip.start_frame,
+            );
+            if preview.clip.id == moving.id {
+                assert!(has_preview_outline(&shapes, block, theme::accent(&ctx)));
+            } else {
+                assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+                    egui::Shape::Rect(rect) if rect.rect == block && rect.stroke.width == 1.0)));
+                assert!(!has_preview_outline(&shapes, block, theme::accent(&ctx)));
+            }
         }
         assert_eq!(format!("{:?}", app.session.project), original);
         assert!(!app.dirty);
@@ -211,11 +214,10 @@ fn file_drop_previews_middle_split_and_publishes_all_ranges_after_import_succeed
     right.start_frame = target.start + frames(1.0);
     right.length_frames = neighbor.end() - right.start_frame;
     for piece in [&left, &right] {
-        assert!(has_preview_outline(
-            &shapes,
-            app.clip_block(lane, piece, piece.start_frame),
-            theme::accent(&ctx)
-        ));
+        let block = app.clip_block(lane, piece, piece.start_frame);
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::Rect(rect) if rect.rect == block && rect.stroke.width == 1.0)));
+        assert!(!has_preview_outline(&shapes, block, theme::accent(&ctx)));
     }
     assert_eq!(format!("{:?}", app.session.project), before);
     let prepared_samples = app

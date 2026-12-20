@@ -273,19 +273,36 @@ impl DawUi {
                     .iter()
                     .find(|clip| clip.id == preview.clip.id)
             {
-                let block = self.clip_block(lane, original, original.start_frame);
-                let painter = ui.painter_at(viewport.intersect(lane).intersect(block));
-                painter.rect_filled(block, 0.0, theme::palette(ui.ctx()).background);
-                self.paint_grid(&painter, lane);
-                if self.view_mode == ViewMode::Timeline {
-                    panels::ControlPanel::paint_row_dividers(&painter, lane, false, true);
-                } else {
-                    painter.line_segment(
-                        [lane.left_bottom(), lane.right_bottom()],
-                        Stroke::new(1.0, theme::palette(ui.ctx()).border),
-                    );
-                }
+                self.mask_clip_preview(ui, viewport, lane, preview.track, original);
             }
+        }
+    }
+
+    pub(super) fn mask_clip_preview(
+        &self,
+        ui: &egui::Ui,
+        viewport: Rect,
+        lane: Rect,
+        track: Id,
+        original: &Clip,
+    ) {
+        let block = self.clip_block(lane, original, original.start_frame);
+        let painter = ui.painter_at(viewport.intersect(lane).intersect(block));
+        let palette = theme::palette(ui.ctx());
+        let background = if self.view_mode == ViewMode::Timeline && self.track_selected(track) {
+            theme::selected_track_background(ui.ctx())
+        } else {
+            palette.background
+        };
+        painter.rect_filled(block, 0.0, background);
+        self.paint_grid(&painter, lane);
+        if self.view_mode == ViewMode::Timeline {
+            panels::ControlPanel::paint_row_dividers(&painter, lane, false, true);
+        } else {
+            painter.line_segment(
+                [lane.left_bottom(), lane.right_bottom()],
+                Stroke::new(1.0, palette.border),
+            );
         }
     }
 

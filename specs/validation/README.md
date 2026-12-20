@@ -22,6 +22,41 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui clip-title moves
+
+The pointer regression reproduced a blocked clip move after selecting a Marker.
+The move now takes pointer ownership from the focused Marker. The screenshot
+workflow begins its move with an arrangement block selected and checks the
+destination through release.
+
+The zoom regression reproduced a loop resize when dragging the center of a
+five-point clip title. It now exercises moving both regular and compact titles
+and confirms that the edge handles remain available. Both regressions failed
+before the fix. The macOS workflow passed, including 1,201 egui tests in
+both debug and release, the move capture, and the native smoke checks.
+The egui desktop executable rebuilt successfully.
+
+## Cross-platform Timeline styling
+
+Compare `timeline-effects.png` and `timeline-arrangement-borders.png` from
+the egui workflow before and after the change, using the Native Preview
+captures as the reference. The clip grid shows through the tint. Markers,
+signatures, and the loop share the same block height and inset handles.
+The active loop is also captured in `timeline-loop-active.png`.
+
+The egui workflow captures the start, preview, and committed state of a move
+and a duplication. The destination uses a dashed outline during both drags.
+The source clears during the move and stays visible during the duplication.
+The capture verifies the destination frame and whether the original remains
+after release.
+
+The egui library suite passed 1,199 tests. It checks the clip tint and
+outline in Dark, Light, and Silver themes, the loop border and both handles,
+and the visible preview when a clip moves partly outside the Timeline.
+The macOS workflow validation passed. It included the egui and Native Preview
+screenshots, native project and playback smoke checks, formatting, strict
+Clippy, and both debug and release workspace tests.
+
 ## Timeline clip release
 
 The egui regression checks the actual shapes returned on mouse-up. Before

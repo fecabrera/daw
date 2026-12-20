@@ -3595,7 +3595,7 @@ fn detailed_beat_thumbnails_share_trim_repeat_stretch_mapping_with_midi() {
             .collect(),
     };
     app.set_view_zoom(400.0);
-    let color = theme::clip_colors(app.session.project.tracks[0].color, None).waveform;
+    let color = clip_surface(&ctx, app.session.project.tracks[0].color, None).waveform;
     for trimmed in [false, true] {
         for stretched in [false, true] {
             for repeated in [false, true] {
@@ -3772,7 +3772,7 @@ fn beat_thumbnails_keep_first_and_sixty_first_rows_separate() {
     app.session.project.validate().unwrap();
     let clip = app.session.project.tracks[0].clips[0].clone();
     app.set_view_zoom(120.0);
-    let color = theme::clip_colors(app.session.project.tracks[0].color, None).waveform;
+    let color = clip_surface(&ctx, app.session.project.tracks[0].color, None).waveform;
     let mut out = ctx.run_ui(
         egui::RawInput {
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 500.0))),

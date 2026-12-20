@@ -130,7 +130,7 @@ fn editor_and_timeline_share_clip_painting_and_group_selection() {
                     };
                     assert!(block.left() < lane.left(), "exercise viewport clipping");
                     let colors =
-                        theme::clip_colors(app.session.project.tracks[0].color, override_color);
+                        clip_surface(&ctx, app.session.project.tracks[0].color, override_color);
                     let shell = shapes
                         .iter()
                         .filter_map(|shape| match &shape.shape {
@@ -142,36 +142,30 @@ fn editor_and_timeline_share_clip_painting_and_group_selection() {
                     let body_shape = shapes.iter().find(|shape| matches!(&shape.shape, egui::Shape::Rect(rect) if rect.rect == block && rect.fill == colors.body)).unwrap();
                     assert_eq!(body_shape.clip_rect, block.shrink(0.5).intersect(lane));
                     let outline = shell.iter().find(|rect| rect.stroke.width > 0.0);
-                    assert!(outline.is_none(), "clip selection must not add an outline");
-                    let header_colors = if selection == 0 {
-                        colors
+                    let stroke = if selection == 0 {
+                        let tint = override_color.unwrap_or(app.session.project.tracks[0].color);
+                        Stroke::new(1.0, theme::display_color(tint).gamma_multiply(0.7))
                     } else {
-                        colors.selected_header()
+                        Stroke::new(2.0, theme::accent(&ctx))
                     };
-                    if selection != 0 {
-                        assert!(header_colors.header.r() >= colors.header.r());
-                        assert!(header_colors.header.g() >= colors.header.g());
-                        assert!(header_colors.header.b() >= colors.header.b());
-                        assert_ne!(header_colors.header, colors.header);
-                    }
+                    assert_eq!(outline.map(|rect| rect.stroke), Some(stroke));
                     let header = shapes
                         .iter()
                         .find_map(|shape| match &shape.shape {
                             egui::Shape::Rect(rect)
-                                if rect.fill == header_colors.header
-                                    && rect.rect.min == block.min =>
+                                if rect.fill == colors.header && rect.rect.min == block.min =>
                             {
                                 Some(rect)
                             }
                             _ => None,
                         })
                         .unwrap();
-                    assert_eq!(header.rect.height(), 22.0);
+                    assert_eq!(header.rect.height(), clip_paint::HEADER_HEIGHT);
                     assert_eq!(
                         header.corner_radius,
                         egui::CornerRadius {
-                            nw: 2,
-                            ne: 2,
+                            nw: clip_paint::CORNER_RADIUS,
+                            ne: clip_paint::CORNER_RADIUS,
                             sw: 0,
                             se: 0
                         }
@@ -190,7 +184,7 @@ fn editor_and_timeline_share_clip_painting_and_group_selection() {
                         })
                         .unwrap();
                     assert_eq!(title.pos.x - block.left(), 7.0);
-                    assert_eq!(title.fallback_color, header_colors.text);
+                    assert_eq!(title.fallback_color, colors.text);
                     let notes = shapes
                         .iter()
                         .filter_map(|shape| match &shape.shape {
@@ -202,7 +196,8 @@ fn editor_and_timeline_share_clip_painting_and_group_selection() {
                                 Some((
                                     (rect.rect.left() - block.left()).round() as i32,
                                     rect.rect.width().round() as i32,
-                                    ((block.bottom() - rect.rect.top()) / (block.height() - 22.0)
+                                    ((block.bottom() - rect.rect.top())
+                                        / (block.height() - clip_paint::HEADER_HEIGHT)
                                         * 1000.0)
                                         .round() as i32,
                                     rect.rect.height().round() as i32,

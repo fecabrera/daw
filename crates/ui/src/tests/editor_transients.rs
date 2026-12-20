@@ -38,7 +38,7 @@ fn cached_markers_paint_only_in_lower_editor_without_project_edits() {
         assert!(!lines.is_empty());
         assert!(lines.iter().all(|points| points[0].x == points[1].x
             && points[0].y > app.midi_editor.track_bounds.bottom()));
-        let colors = theme::clip_colors(app.session.project.tracks[0].color, None);
+        let colors = clip_surface(&ctx, app.session.project.tracks[0].color, None);
         let block = shapes
             .iter()
             .find_map(|shape| match &shape.shape {

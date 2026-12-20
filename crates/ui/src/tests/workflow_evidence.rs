@@ -57,6 +57,9 @@ fn capture_arrangement_blocks(
         output,
         "timeline-arrangement-borders",
     );
+    app.session.project.transport.r#loop.enabled = true;
+    capture(&mut app, ctx, textures, output, "timeline-loop-active");
+    app.session.project.transport.r#loop.enabled = false;
     let ruler = app.arrangement.ruler_bounds;
     let start = Pos2::new(ruler.left() + app.zoom, ruler.bottom() + 16.0);
     let end = start + Vec2::new(app.zoom, 0.0);
@@ -95,38 +98,97 @@ fn capture_clip_release(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
 ) {
-    let (mut app, source) = fixture();
-    let destination = app.session.project.add_track().unwrap();
-    app.session.project.tracks[0].clips[0].start_frame = frames(2.0);
-    capture(&mut app, ctx, textures, output, "timeline-clip-move-before");
-    let origin = app.lane_bounds[&source].min + Vec2::new(app.zoom * 2.0 + 20.0, 12.0);
-    let target = Pos2::new(
-        origin.x + app.zoom,
-        app.lane_bounds[&destination].top() + 12.0,
-    );
-    frame(
-        &mut app,
-        ctx,
-        vec![egui::Event::PointerMoved(origin), button(origin, true)],
-    );
-    for (stage, events) in [
-        ("preview", vec![egui::Event::PointerMoved(target)]),
-        ("committed", vec![button(target, false)]),
-    ] {
-        capture_ui_at_size(
+    for duplicate in [false, true] {
+        let (mut app, source) = fixture();
+        let destination = app.session.project.add_track().unwrap();
+        let clip = &mut app.session.project.tracks[0].clips[0];
+        let wave = TestWav::new();
+        app.session
+            .audio
+            .insert(clip.asset_id, daw_media::decode_wav(&wave.0).unwrap());
+        clip.start_frame = frames(2.0);
+        clip.length_frames = frames(1.0);
+        let action = if duplicate { "duplicate" } else { "move" };
+        if !duplicate {
+            app.arrangement.collapsed = false;
+            app.session
+                .project
+                .markers
+                .push(daw_core::ArrangementMarker {
+                    id: Id::new_v4(),
+                    start_frame: 0,
+                    name: "Intro".into(),
+                    length_frames: Some(frames(2.0)),
+                });
+        }
+        capture(
+            &mut app,
             ctx,
             textures,
             output,
-            &format!("timeline-clip-move-{stage}"),
-            [WIDTH, HEIGHT],
-            events,
-            |ui| app.show(ui),
+            &format!("timeline-clip-{action}-before"),
+        );
+        if !duplicate {
+            let ruler = app.arrangement.ruler_bounds;
+            let marker = Pos2::new(ruler.left() + 35.0, ruler.bottom() + 12.0);
+            frame(
+                &mut app,
+                ctx,
+                vec![egui::Event::PointerMoved(marker), button(marker, true)],
+            );
+            frame(&mut app, ctx, vec![button(marker, false)]);
+            assert!(app.arrangement_has_focus(ctx));
+        }
+        let origin = app.lane_bounds[&source].min + Vec2::new(app.zoom * 2.0 + 20.0, 12.0);
+        let target = Pos2::new(
+            origin.x + app.zoom,
+            app.lane_bounds[&destination].top() + 12.0,
+        );
+        let modifiers = egui::Modifiers {
+            alt: duplicate && cfg!(target_os = "macos"),
+            ctrl: duplicate && !cfg!(target_os = "macos"),
+            ..Default::default()
+        };
+        frame(
+            &mut app,
+            ctx,
+            vec![
+                egui::Event::PointerMoved(origin),
+                button_with_modifiers(origin, true, modifiers),
+            ],
+        );
+        for (stage, mut events) in [
+            ("preview", vec![egui::Event::PointerMoved(target)]),
+            (
+                "committed",
+                vec![button_with_modifiers(target, false, modifiers)],
+            ),
+        ] {
+            events.insert(0, egui::Event::ModifiersChanged(modifiers));
+            capture_ui_at_size(
+                ctx,
+                textures,
+                output,
+                &format!("timeline-clip-{action}-{stage}"),
+                [WIDTH, HEIGHT],
+                events,
+                |ui| app.show(ui),
+            );
+        }
+        assert_eq!(
+            app.session.project.tracks[1].clips[0].start_frame,
+            frames(3.0)
+        );
+        assert_eq!(
+            app.session.project.tracks[0].clips.len(),
+            usize::from(duplicate)
+        );
+        frame(
+            &mut app,
+            ctx,
+            vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)],
         );
     }
-    assert_eq!(
-        app.session.project.tracks[1].clips[0].start_frame,
-        frames(3.0)
-    );
 }
 
 #[test]

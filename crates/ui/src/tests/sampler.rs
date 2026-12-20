@@ -1076,7 +1076,7 @@ fn sampler_preview_reuses_standard_local_grid_and_ruler_at_project_tempo() {
                 let b = &app.instrument_ui.samplers[0];
                 assert_eq!(b.waveform.size(), empty_preview.size());
                 let body = Rect::from_min_max(
-                    b.ruler.left_bottom() + Vec2::new(0.0, clip_paint::HEADER_HEIGHT),
+                    b.ruler.left_bottom() + Vec2::new(0.0, clip_paint::COMPACT_HEIGHT),
                     b.waveform.max,
                 );
                 let waveform_color =

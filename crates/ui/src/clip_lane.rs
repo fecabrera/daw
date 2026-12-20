@@ -8,6 +8,16 @@ impl DawUi {
             && !clip_paint::has_body(block)
     }
 
+    /// Clip pointer gestures can take over from a focused non-text control.
+    /// Clip commands keep their separate keyboard focus rules.
+    fn clip_pointer_editing_available(&self, ui: &egui::Ui) -> bool {
+        self.view_mode != ViewMode::Instrument
+            && ui.is_enabled()
+            && self.edit_shortcuts_available(ui.ctx())
+            && !ui.ctx().text_edit_focused()
+            && !egui::Popup::is_any_open(ui.ctx())
+    }
+
     pub(super) fn clip_lane_interaction(
         &mut self,
         ui: &mut egui::Ui,
@@ -174,20 +184,16 @@ impl DawUi {
                         .resize_edge()
                         .is_some()
             });
-        let ctx = ui.ctx();
-        // A press on a visible clip edge can take over from a focused control,
-        // such as a beat step. Text editing and keyboard shortcuts keep their guards.
-        let drag_origin = if let Some(pos) = edge_press {
-            (self.view_mode != ViewMode::Instrument
-                && self.edit_shortcuts_available(ctx)
-                && !ctx.text_edit_focused())
-            .then_some(pos)
-        } else if response.drag_started() && self.clip_actions_available(ctx) {
-            response.interact_pointer_pos()
-        } else {
-            None
-        };
-        if let Some(pos) = drag_origin {
+        // Edges are armed on press. A title drag starts when the clip's
+        // response crosses the ordinary pointer threshold.
+        let drag_origin = edge_press.or_else(|| {
+            response
+                .interact_pointer_pos()
+                .filter(|_| response.drag_started_by(egui::PointerButton::Primary))
+        });
+        if let Some(pos) =
+            drag_origin.filter(|_| response.enabled() && self.clip_pointer_editing_available(ui))
+        {
             // Capture edges on press, before egui's movement threshold. Both views
             // need the same source snapshot for their first resize preview.
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
@@ -218,6 +224,13 @@ impl DawUi {
             // headers and edges start clip gestures; note bodies have their own handlers.
             if self.midi_editor.content_active && mode == ClipDragMode::Body {
                 return;
+            }
+            if mode == ClipDragMode::Move {
+                ui.ctx().memory_mut(|memory| {
+                    if let Some(focused) = memory.focused() {
+                        memory.surrender_focus(focused);
+                    }
+                });
             }
             self.timeline_editor.sample_drop_context = if mode == ClipDragMode::Move
                 && !self.midi_editor.content_active

@@ -1,6 +1,9 @@
 //! Range-bar geometry shared by the project loop ruler and sample selection.
 use crate::{LoopDragMode, theme};
-use egui::{Pos2, Rect, Ui};
+use egui::{Color32, Painter, Pos2, Rect, Stroke, StrokeKind, Ui, vec2};
+
+pub(super) const LANE_HEIGHT: f32 = 25.0;
+pub(super) const INSET: f32 = 2.0;
 
 pub(super) struct Gesture {
     pub mode: LoopDragMode,
@@ -82,4 +85,57 @@ pub(super) fn paint(ui: &Ui, rect: Rect, left: f32, right: f32, enabled: bool) {
             );
         }
     }
+}
+
+/// Paint the shared Timeline range surface in its lane coordinates. The
+/// painter clips scrolled edges, so an offscreen endpoint never gains a handle.
+pub(super) fn paint_surface(
+    painter: &Painter,
+    lane: Rect,
+    left: f32,
+    right: f32,
+    fill: Color32,
+    border: Color32,
+    handles: [Color32; 2],
+) {
+    if right <= lane.left() || left >= lane.right() || right <= left {
+        return;
+    }
+    let block = Rect::from_min_max(
+        Pos2::new(left, lane.top() + INSET),
+        Pos2::new(right, lane.bottom() - INSET),
+    );
+    painter.rect(
+        block,
+        3.0,
+        fill,
+        Stroke::new(1.0, border),
+        StrokeKind::Inside,
+    );
+    let inset = (INSET + 1.0).min(block.width() * 0.25);
+    let width = 2.0_f32.min(block.width() * 0.5);
+    for (x, color) in [left + inset, right - inset].into_iter().zip(handles) {
+        painter.rect_filled(
+            Rect::from_center_size(Pos2::new(x, block.center().y), vec2(width, 8.0)),
+            1.0,
+            color,
+        );
+    }
+}
+
+pub(super) fn paint_loop(painter: &Painter, lane: Rect, left: f32, right: f32, enabled: bool) {
+    let tint = if enabled {
+        theme::LOOP_COLOR
+    } else {
+        theme::palette(painter.ctx()).secondary
+    };
+    paint_surface(
+        painter,
+        lane,
+        left,
+        right,
+        tint.gamma_multiply(if enabled { 0.32 } else { 0.12 }),
+        tint.gamma_multiply(0.65),
+        [tint; 2],
+    );
 }

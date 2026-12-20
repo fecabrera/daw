@@ -305,26 +305,26 @@ fn independent_transport_buttons_preserve_size_hover_and_semantic_colors_in_all_
             );
             let (left, right) = app.loop_pixels(ruler);
             let band = Rect::from_min_max(
-                Pos2::new(left, ruler.top()),
-                Pos2::new(right, ruler.bottom() - 20.0),
+                Pos2::new(left, ruler.top() + range_selection::INSET),
+                Pos2::new(
+                    right,
+                    ruler.top() + range_selection::LANE_HEIGHT - range_selection::INSET,
+                ),
             );
-            let fill = if looping {
-                egui::Color32::from_rgb(208, 172, 60)
-            } else {
-                theme::TOOLBAR_HOVER_FILL
-            };
+            let palette = theme::palette(&ctx);
             let handle = if looping {
                 loop_fill
             } else {
-                theme::toggle_colors(&ctx, false).1
+                palette.secondary
             };
+            let fill = handle.gamma_multiply(if looping { 0.32 } else { 0.12 });
             assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
-                egui::Shape::Rect(paint) if paint.rect == band && paint.fill == fill)));
-            for x in [left, right] {
-                let bounds = Rect::from_min_max(
-                    Pos2::new(x - 1.5, band.top() + 2.0),
-                    Pos2::new(x + 1.5, band.bottom() - 2.0),
-                );
+                egui::Shape::Rect(paint) if paint.rect == band && paint.fill == fill
+                    && paint.corner_radius == egui::CornerRadius::same(3)
+                    && paint.stroke == Stroke::new(1.0, handle.gamma_multiply(0.65)))));
+            for x in [left + 3.0, right - 3.0] {
+                let bounds =
+                    Rect::from_center_size(Pos2::new(x, band.center().y), Vec2::new(2.0, 8.0));
                 assert!(output.shapes.iter().any(|shape| matches!(&shape.shape,
                     egui::Shape::Rect(paint) if paint.rect == bounds && paint.fill == handle)));
             }
@@ -333,7 +333,7 @@ fn independent_transport_buttons_preserve_size_hover_and_semantic_colors_in_all_
                     egui::Shape::Text(text) if text.galley.text() == "2"
                         && band.contains(text.pos)
                         && text.galley.job.sections.iter().all(|section|
-                            section.format.color == egui::Color32::BLACK))));
+                            section.format.color == palette.text))));
             }
             output.textures_delta.clear();
         }

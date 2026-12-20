@@ -1042,7 +1042,12 @@ fn shortened_clip_previews_restore_lane_dividers_at_the_shared_row_coordinates()
                             (block.right() + next.right()) * 0.5
                         };
                         let palette = theme::palette(&ctx);
-                        let mask = shapes.iter().rposition(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == block && r.fill == palette.background)).expect("original clip erased by preview mask");
+                        let background = if app.track_selected(track) {
+                            theme::selected_track_background(&ctx)
+                        } else {
+                            palette.background
+                        };
+                        let mask = shapes.iter().rposition(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == block && r.fill == background)).expect("original clip erased by preview mask");
                         {
                             let y = lane.bottom() - 0.5;
                             let point = Pos2::new(gap_x, y);

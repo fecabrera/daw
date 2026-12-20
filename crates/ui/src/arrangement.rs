@@ -382,7 +382,7 @@ impl DawUi {
                 continue;
             }
             let (row, _) = ui.allocate_exact_size(
-                Vec2::new(ui.available_width(), beat_editor::SUBTRACK_LANE_HEIGHT),
+                Vec2::new(ui.available_width(), range_selection::LANE_HEIGHT),
                 Sense::hover(),
             );
             let header = Rect::from_min_max(
@@ -537,8 +537,8 @@ impl DawUi {
                     )
                 } else {
                     Rect::from_min_max(
-                        Pos2::new(x, lane.top()),
-                        Pos2::new(right.max(x + 2.0) - 1.0, lane.bottom() - 1.0),
+                        Pos2::new(x, lane.top() + range_selection::INSET),
+                        Pos2::new(right, lane.bottom() - range_selection::INSET),
                     )
                 };
                 if !block.intersects(lane) {
@@ -565,14 +565,39 @@ impl DawUi {
                         panels::unit_header_text(ui.ctx(), selected),
                     );
                 } else {
-                    let fill = theme::arrangement_block_fill(ui.ctx());
-                    let border = theme::blend(fill, palette.text, if selected { 50 } else { 28 });
-                    painter.rect(
-                        block,
-                        3.0,
+                    let (fill, border, handle) = if selected {
+                        (
+                            palette.text.gamma_multiply(0.16),
+                            palette.text.gamma_multiply(0.55),
+                            palette.text,
+                        )
+                    } else {
+                        (
+                            palette.border.gamma_multiply(0.35),
+                            palette.secondary.gamma_multiply(0.65),
+                            palette.secondary,
+                        )
+                    };
+                    let fixed = handle.gamma_multiply(0.45);
+                    range_selection::paint_surface(
+                        &painter,
+                        lane,
+                        x,
+                        right,
                         fill,
-                        Stroke::new(1.0, border),
-                        egui::StrokeKind::Inside,
+                        border,
+                        [
+                            if kind == Kind::Signature && item.frame == 0 {
+                                fixed
+                            } else {
+                                handle
+                            },
+                            if kind == Kind::Signature && i + 1 == items.len() {
+                                fixed
+                            } else {
+                                handle
+                            },
+                        ],
                     );
                 }
                 let text_rect = block.intersect(lane);

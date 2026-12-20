@@ -242,7 +242,7 @@ impl DawUi {
                             bounds.ruler = ruler;
                             let clip_rect = Rect::from_min_max(ruler.left_bottom(), wave.max);
                             let body = Rect::from_min_max(
-                                clip_rect.min + Vec2::new(0.0, crate::clip_paint::HEADER_HEIGHT),
+                                clip_rect.min + Vec2::new(0.0, crate::clip_paint::COMPACT_HEIGHT),
                                 clip_rect.max,
                             );
                             let palette = theme::palette(ui.ctx());
@@ -316,6 +316,7 @@ impl DawUi {
                                     bar,
                                     preview.map(|frame| clock.output_frame(frame)),
                                     true,
+                                    false,
                                 );
                                 for r in [
                                     Rect::from_min_max(

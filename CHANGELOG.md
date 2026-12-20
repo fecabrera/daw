@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Match the cross-platform Timeline to the Swift apps. Clips use tinted bodies and rounded outlines, move and duplication previews use dashed outlines, and Marker, Signature, and loop selection blocks use matching borders and inset handles.
+
+### Fixed
+
+- Restore clip-title drags in the cross-platform Timeline after selecting an arrangement block. Narrow clips keep a center area for moving at low zoom.
+
 ## [0.2.1] - 2026-12-20
 
 ### Added

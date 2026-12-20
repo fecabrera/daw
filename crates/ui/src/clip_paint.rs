@@ -2,10 +2,20 @@
 use super::*;
 use daw_core::MidiPattern;
 
-pub(super) const HEADER_HEIGHT: f32 = 22.0;
+pub(super) const HEADER_HEIGHT: f32 = 20.0;
+pub(super) const COMPACT_HEIGHT: f32 = 22.0;
+pub(super) const CORNER_RADIUS: u8 = 5;
 
 pub(super) fn has_body(block: Rect) -> bool {
-    block.bottom() > block.top() + HEADER_HEIGHT
+    block.height() > COMPACT_HEIGHT
+}
+/// The arrangement title and its move/edge split use the same geometry.
+pub(super) fn title_height(block: Rect) -> f32 {
+    if has_body(block) {
+        HEADER_HEIGHT
+    } else {
+        block.height()
+    }
 }
 /// Half on each clip edge leaves one logical point between touching clips.
 pub(super) const PAINT_INSET: f32 = 0.5;
@@ -13,6 +23,7 @@ pub(super) const PAINT_INSET: f32 = 0.5;
 pub(super) enum ClipAppearance {
     Normal(bool),
     Repeated,
+    Ghost,
 }
 
 impl From<bool> for ClipAppearance {
@@ -158,39 +169,43 @@ impl DawUi {
         let compound = self.session.compound_views.contains_key(&clip.asset_id);
         let missing = audio.is_none() && pattern.is_none() && beat.is_none() && !compound;
         let lane = painter.clip_rect();
-        let colors = if missing {
-            theme::ClipColors::default()
+        let palette = theme::palette(painter.ctx());
+        let tint = if missing {
+            palette.secondary
         } else {
-            theme::clip_colors(track_color, clip.color)
+            theme::display_color(clip.color.unwrap_or(track_color))
         };
-        let colors = if clip.muted {
-            colors.dimmed(painter.ctx())
-        } else {
-            colors
-        };
+        let colors = theme::timeline_clip_colors(painter.ctx(), tint);
         let colors = if matches!(appearance, ClipAppearance::Repeated) {
             colors.repeated(painter.ctx())
         } else {
             colors
         };
+        let mut content = painter.clone();
+        if clip.muted && !matches!(appearance, ClipAppearance::Ghost) {
+            content.multiply_opacity(0.55);
+        }
         let header = if pattern.is_none() && beat.is_none() {
             self.clip_fade_header_rect(block, clip, painter.ctx())
         } else {
             block
         };
+        let rounded = header == block;
+        let left_radius = if header.left() == block.left() {
+            CORNER_RADIUS
+        } else {
+            0
+        };
+        let right_radius = if header.right() == block.right() {
+            CORNER_RADIUS
+        } else {
+            0
+        };
         let body_corners = egui::CornerRadius {
-            nw: if header.left() == block.left() { 2 } else { 0 },
-            sw: if header.left() == block.left() { 2 } else { 0 },
-            ne: if header.right() == block.right() {
-                2
-            } else {
-                0
-            },
-            se: if header.right() == block.right() {
-                2
-            } else {
-                0
-            },
+            nw: left_radius,
+            sw: left_radius,
+            ne: right_radius,
+            se: right_radius,
         };
         // Crossfade ownership moves the visual boundary into the adjacent clip.
         // Split only painting at that boundary; clocks and gesture bounds stay unchanged.
@@ -199,7 +214,7 @@ impl DawUi {
             if !region.is_positive() {
                 continue;
             }
-            let clip_painter = painter.with_clip_rect(region.intersect(lane));
+            let clip_painter = content.with_clip_rect(region.intersect(lane));
             clip_painter.rect_filled(
                 block,
                 body_corners,
@@ -210,7 +225,7 @@ impl DawUi {
                 },
             );
             let painted_header =
-                paint_header(&clip_painter, header, &clip.name, colors, missing, selected);
+                paint_timeline_header(&clip_painter, header, &clip.name, colors, rounded);
             let body = Rect::from_min_max(
                 Pos2::new(
                     block.left(),
@@ -224,31 +239,6 @@ impl DawUi {
                 }
                 self.paint_clip_fade_background(&clip_painter, block, clip);
                 self.paint_neighbor_crossfades(&clip_painter, block, clip, true);
-            }
-            if !clip.muted && !missing {
-                // Recover the lane origin from the clip's project position, not
-                // the painter's clip rect (which can start inside a scrolled clip).
-                let origin = block.left()
-                    - (self.session.project.seconds(clip.start_frame) - self.view_scroll()) as f32
-                        * self.view_zoom();
-                let grid = Rect::from_min_max(
-                    Pos2::new(
-                        block.left(),
-                        (block.top() + HEADER_HEIGHT).min(block.bottom()),
-                    ),
-                    block.max,
-                )
-                .intersect(clip_painter.clip_rect());
-                if grid.is_positive() {
-                    let mut grid_painter = clip_painter.with_clip_rect(grid);
-                    grid_painter.multiply_opacity(0.1);
-                    // Colored clip fills need the same contrast in every theme.
-                    self.musical_timeline().paint_grid_with_palette(
-                        &grid_painter,
-                        Rect::from_min_max(Pos2::new(origin, grid.top()), grid.max),
-                        theme::DARK,
-                    );
-                }
             }
             if show_body && missing {
                 clip_painter.text(
@@ -378,6 +368,19 @@ impl DawUi {
             if show_body && pattern.is_none() && beat.is_none() {
                 self.paint_neighbor_crossfades(&clip_painter, block, clip, false);
             }
+        }
+        if rounded && !matches!(appearance, ClipAppearance::Ghost) {
+            let (width, outline) = if selected {
+                (2.0, theme::accent(painter.ctx()))
+            } else {
+                (1.0, tint.gamma_multiply(0.7))
+            };
+            content.rect_stroke(
+                block,
+                CORNER_RADIUS,
+                Stroke::new(width, outline),
+                StrokeKind::Inside,
+            );
         }
         if show_body && pattern.is_none() && beat.is_none() {
             self.paint_clip_fade_controls(painter, block, clip);
@@ -551,6 +554,35 @@ pub(super) fn header_colors(
     }
 }
 
+pub(super) fn paint_timeline_header(
+    painter: &egui::Painter,
+    block: Rect,
+    name: &str,
+    colors: theme::ClipColors,
+    rounded: bool,
+) -> Rect {
+    let radius = if rounded { CORNER_RADIUS } else { 0 };
+    let header = Rect::from_min_size(block.min, Vec2::new(block.width(), title_height(block)));
+    let corners = egui::CornerRadius {
+        nw: radius,
+        ne: radius,
+        sw: if has_body(block) { 0 } else { radius },
+        se: if has_body(block) { 0 } else { radius },
+    };
+    painter.rect_filled(header, corners, colors.header);
+    let inset = (block.width() * 0.25).min(7.0);
+    painter
+        .with_clip_rect(header.intersect(painter.clip_rect()))
+        .text(
+            Pos2::new(header.left() + inset, header.center().y),
+            egui::Align2::LEFT_CENTER,
+            name,
+            fonts::semibold(11.0),
+            colors.text,
+        );
+    header
+}
+
 /// Shared audio/MIDI clip title strip, also used inside the Sampler preview.
 pub(super) fn paint_header(
     painter: &egui::Painter,
@@ -563,7 +595,7 @@ pub(super) fn paint_header(
     let colors = header_colors(painter.ctx(), colors, missing, selected);
     let header = Rect::from_min_max(
         block.min,
-        Pos2::new(block.right(), block.top() + HEADER_HEIGHT),
+        Pos2::new(block.right(), block.top() + COMPACT_HEIGHT),
     );
     painter.rect_filled(
         header,

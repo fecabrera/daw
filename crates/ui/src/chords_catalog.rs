@@ -346,6 +346,7 @@ impl DawUi {
                         self.timeline_bounds,
                         &previews,
                         Some(&candidate.project),
+                        None,
                     );
                 }
                 #[cfg(test)]

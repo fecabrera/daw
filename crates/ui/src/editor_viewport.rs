@@ -444,7 +444,7 @@ impl DawUi {
             painter.rect_filled(rect, 0.0, colors.background);
             painter.rect_filled(labels, 0.0, colors.panel);
             self.musical_timeline()
-                .paint_ruler_ticks(&painter, rect, labels, [0, 0], false);
+                .paint_ruler_ticks(&painter, rect, labels, [0, 0], false, false);
             ui.interact(rect, ui.id().with("beat-source-ruler"), Sense::hover())
                 .on_hover_text("Select audio range");
         } else {

@@ -397,7 +397,9 @@ def main():
             "timeline-clip-options.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
-                          required=editing_images + ("timeline-clip-move-before.png",), editing=True)
+                          required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png")
+                          + tuple(f"timeline-clip-duplicate-{stage}.png"
+                                  for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:

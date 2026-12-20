@@ -472,7 +472,7 @@ fn content_ruler_seeks_with_its_own_zoom_and_scroll_for_audio_and_midi() {
         let view = (app.midi_editor.content.zoom, app.midi_editor.content.scroll);
         let overview = (app.midi_editor.zoom, app.midi_editor.scroll);
         let ruler = app.midi_editor.content.ruler;
-        let point = Pos2::new(ruler.left() + view.0 * 0.25, ruler.center().y);
+        let point = Pos2::new(ruler.left() + view.0 * 0.25, ruler.bottom() - 5.0);
         click(&mut app, &ctx, point);
         assert_eq!(app.session.project.transport.playhead_frame, 72000);
         assert_eq!(app.session.project.transport.r#loop, region);

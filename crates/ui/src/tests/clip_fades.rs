@@ -302,7 +302,7 @@ fn clip_settings_shape_edits_the_saved_envelope_and_painting_is_read_only() {
 fn lower_editor_fades_keep_their_drag_clock_when_clip_options_read_the_preview() {
     let (mut app, ctx, _, id) = super::audio_editor::audio_fixture();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-    let color = theme::clip_colors(app.session.project.tracks[0].color, None).body;
+    let color = clip_surface(&ctx, app.session.project.tracks[0].color, None).body;
     let block = shapes
         .iter()
         .find_map(|shape| match &shape.shape {
@@ -506,7 +506,7 @@ fn crossfade_shading_is_applied_once_regardless_of_saved_clip_order() {
             let outline_probe = Pos2::new(probe.x, block.top() + 1.0);
             assert!(!shapes.iter().any(|shape| shape.clip_rect.contains(outline_probe)
                 && matches!(&shape.shape, egui::Shape::Rect(rect)
-                    if rect.rect == visual_outline && rect.stroke == Stroke::new(2.0, theme::clip_colors(app.session.project.tracks[0].color, owner.color).selected_header().header))),
+                    if rect.rect == visual_outline && rect.stroke == Stroke::new(2.0, theme::accent(&ctx)))),
                 "selected crossfades must not add a clip outline");
             if left {
                 assert_eq!(header.left(), block.left() - width);
@@ -531,7 +531,7 @@ fn crossfade_shading_is_applied_once_regardless_of_saved_clip_order() {
                 "crossover shading must meet the header without a bright strip"
             );
             let waveform_color =
-                theme::clip_colors(app.session.project.tracks[0].color, None).waveform;
+                clip_surface(&ctx, app.session.project.tracks[0].color, None).waveform;
             let waveform_index = shapes
                 .iter()
                 .enumerate()
@@ -777,7 +777,7 @@ fn ordinary_fades_share_the_hover_and_shading_rules_in_both_panes() {
         .iter()
         .find_map(|shape| match &shape.shape {
             egui::Shape::Rect(rect)
-                if rect.fill == theme::clip_colors(track_color, None).body
+                if rect.fill == clip_surface(&ctx, track_color, None).body
                     && rect.rect.top() >= app.midi_editor.track_bounds.bottom() =>
             {
                 Some(rect.rect)

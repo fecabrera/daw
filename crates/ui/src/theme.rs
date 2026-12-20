@@ -53,15 +53,6 @@ pub(super) fn selected_track_header_background(ctx: &Context) -> Color32 {
     }
 }
 
-/// Supplied dark conductor fill; retain contrasting header surfaces in light themes.
-pub(super) fn arrangement_block_fill(ctx: &Context) -> Color32 {
-    if ctx.global_style().visuals.dark_mode {
-        unit_separator(ctx)
-    } else {
-        unit_header_fill(ctx, false)
-    }
-}
-
 /// Related clip colors resolved together for clips and their drag previews.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipColors {
@@ -140,6 +131,22 @@ pub fn clip_colors(
     clip_palette(display_color(color))
 }
 
+/// Swift Timeline uses the stored tint over the current theme's track surface.
+pub(super) fn timeline_clip_colors(ctx: &Context, tint: Color32) -> ClipColors {
+    let colors = palette(ctx);
+    ClipColors {
+        body: colors
+            .panel
+            .gamma_multiply(0.35)
+            .blend(tint.gamma_multiply(0.16)),
+        header: blend(colors.panel, tint, 35),
+        channel: Color32::TRANSPARENT,
+        waveform: colors.text.gamma_multiply(0.57),
+        text: colors.text,
+        selection_header: accent(ctx),
+    }
+}
+
 /// Derive readable foregrounds and related surfaces from one clip body color.
 fn clip_palette(body: Color32) -> ClipColors {
     let header = blend(body, Color32::BLACK, 20);
@@ -153,7 +160,7 @@ fn clip_palette(body: Color32) -> ClipColors {
     }
 }
 
-const fn display_color(color: daw_core::RgbColor) -> Color32 {
+pub(super) const fn display_color(color: daw_core::RgbColor) -> Color32 {
     Color32::from_rgb(color.r, color.g, color.b)
 }
 

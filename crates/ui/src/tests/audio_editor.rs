@@ -46,8 +46,8 @@ fn click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
     frame(app, ctx, vec![button(point, false)]);
 }
 
-fn waveform_body(app: &DawUi, shapes: &[egui::epaint::ClippedShape]) -> Rect {
-    let color = theme::clip_colors(app.session.project.tracks[0].color, None).body;
+fn waveform_body(app: &DawUi, ctx: &egui::Context, shapes: &[egui::epaint::ClippedShape]) -> Rect {
+    let color = clip_surface(ctx, app.session.project.tracks[0].color, None).body;
     shapes
         .iter()
         .find_map(|shape| match &shape.shape {
@@ -65,16 +65,27 @@ fn waveform_body(app: &DawUi, shapes: &[egui::epaint::ClippedShape]) -> Rect {
         .expect("enlarged waveform body")
 }
 
-fn check_peaks(app: &DawUi, shapes: &[egui::epaint::ClippedShape], body: Rect) {
-    check_clip_peaks(app, shapes, body, app.selected_clip.unwrap());
+fn check_peaks(
+    app: &DawUi,
+    ctx: &egui::Context,
+    shapes: &[egui::epaint::ClippedShape],
+    body: Rect,
+) {
+    check_clip_peaks(app, ctx, shapes, body, app.selected_clip.unwrap());
 }
 
-fn check_clip_peaks(app: &DawUi, shapes: &[egui::epaint::ClippedShape], body: Rect, clip_id: Id) {
+fn check_clip_peaks(
+    app: &DawUi,
+    ctx: &egui::Context,
+    shapes: &[egui::epaint::ClippedShape],
+    body: Rect,
+    clip_id: Id,
+) {
     let track = &app.session.project.tracks[0];
     let clip = track.clips.iter().find(|c| c.id == clip_id).unwrap();
     let cached = app.session.audio_for_clip(clip);
     let audio = cached.unwrap_or(&app.session.audio[&clip.asset_id]);
-    let color = theme::clip_colors(track.color, clip.color).waveform;
+    let color = clip_surface(ctx, track.color, clip.color).waveform;
     let frames_per_pixel = 48000.0 / f64::from(app.midi_editor.content.zoom);
     let height = body.height() / f32::from(audio.metadata.channels);
     for fraction in [0.1, 0.35, 0.7] {
@@ -83,8 +94,8 @@ fn check_clip_peaks(app: &DawUi, shapes: &[egui::epaint::ClippedShape], body: Re
         let color = if clip.repeat.is_some()
             && clip.start_frame + local >= crate::editor_viewport::original_cycle_end(clip)
         {
-            theme::clip_colors(track.color, clip.color)
-                .repeated(&context())
+            clip_surface(ctx, track.color, clip.color)
+                .repeated(ctx)
                 .waveform
         } else {
             color
@@ -148,23 +159,23 @@ fn audio_editor_waveform_follows_primary_selection_zoom_scroll_and_playhead() {
         app.selected_clips.insert(second_id);
         let before = app.session.project.clone();
         let painted = shapes(&mut app, &ctx);
-        let body = waveform_body(&app, &painted);
+        let body = waveform_body(&app, &ctx, &painted);
         assert_eq!(body.x_range(), app.midi_editor.content.bounds.x_range());
         assert!(body.height() > app.midi_editor.track_bounds.height() * 4.0);
-        check_peaks(&app, &painted, body);
+        check_peaks(&app, &ctx, &painted, body);
         let scroll = app.midi_editor.scroll;
         app.select_clip(second_id, track, false);
         let painted = shapes(&mut app, &ctx);
-        let body = waveform_body(&app, &painted);
+        let body = waveform_body(&app, &ctx, &painted);
         assert_eq!(app.midi_editor.scroll, scroll);
         assert_eq!(body.x_range(), app.midi_editor.content.bounds.x_range());
-        check_peaks(&app, &painted, body);
+        check_peaks(&app, &ctx, &painted, body);
         app.midi_editor.content.fitted = false;
         app.midi_editor.content.zoom *= 2.0;
         app.midi_editor.content.scroll += 0.025;
         app.session.project.transport.playhead_frame = 8640;
         let painted = shapes(&mut app, &ctx);
-        let zoomed = waveform_body(&app, &painted);
+        let zoomed = waveform_body(&app, &ctx, &painted);
         assert!((zoomed.width() - body.width() * 2.0).abs() < 0.1);
         assert_eq!(app.midi_editor.scroll, scroll);
         let playhead_x = app.midi_editor.content.bounds.left()
@@ -195,7 +206,7 @@ fn audio_editor_waveform_uses_trim_loop_phase_and_prepared_pitch_and_stretch() {
     clip.stretch = Some(daw_core::ClipStretch::new(2, 1).unwrap());
     clip.transpose = 7;
     let painted = shapes(&mut app, &ctx);
-    check_peaks(&app, &painted, waveform_body(&app, &painted));
+    check_peaks(&app, &ctx, &painted, waveform_body(&app, &ctx, &painted));
     let clip = app.session.project.tracks[0].clips[0].clone();
     let key = daw_media::ClipAudioKey::for_clip(&clip).unwrap();
     let prepared = key
@@ -209,7 +220,7 @@ fn audio_editor_waveform_uses_trim_loop_phase_and_prepared_pitch_and_stretch() {
     assert!(app.session.audio_for_clip(&clip).is_some());
     let before = app.session.project.clone();
     let painted = shapes(&mut app, &ctx);
-    check_peaks(&app, &painted, waveform_body(&app, &painted));
+    check_peaks(&app, &ctx, &painted, waveform_body(&app, &ctx, &painted));
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
     assert!(app.job.is_none());
@@ -619,7 +630,7 @@ fn audio_content_gestures_preview_and_commit_without_refitting_or_replacing_sour
         let painted = shapes(&mut app, &ctx);
         let lane = app.midi_editor.content.bounds;
         let expected_left = lane.left() + (start as f32 / 48000.0 - 0.08) * 1500.0;
-        let color = theme::clip_colors(before.tracks[0].color, None).body;
+        let color = clip_surface(&ctx, before.tracks[0].color, None).body;
         assert!(
             painted
                 .iter()
@@ -701,7 +712,7 @@ fn audio_content_shared_boundary_uses_lower_zoom_and_previews_both_clips() {
     assert_eq!(app.session.project, before);
     let painted = shapes(&mut app, &ctx);
     let lane = app.midi_editor.content.bounds;
-    let color = theme::clip_colors(before.tracks[0].color, None).body;
+    let color = clip_surface(&ctx, before.tracks[0].color, None).body;
     for (start, length) in [(4800, 1920), (6720, 1680)] {
         let left = lane.left() + (start as f32 / 48000.0 - 0.08) * 1500.0;
         assert!(painted.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
@@ -803,7 +814,7 @@ fn audio_content_boundary_removal_preserves_view_through_empty_selection() {
     assert!(app.drag.as_ref().unwrap().linked_boundary);
     let painted = shapes(&mut app, &ctx);
     let lane = app.midi_editor.content.bounds;
-    let color = theme::clip_colors(before.tracks[0].color, None).body;
+    let color = clip_surface(&ctx, before.tracks[0].color, None).body;
     assert!(
         painted
             .iter()
@@ -827,7 +838,7 @@ fn audio_content_boundary_removal_preserves_view_through_empty_selection() {
         );
     }
     let painted = shapes(&mut app, &ctx);
-    waveform_body(&app, &painted);
+    waveform_body(&app, &ctx, &painted);
     assert_eq!(app.selected_clip, None);
     let clips = &app.session.project.tracks[0].clips;
     assert_eq!(clips.len(), 1);
@@ -878,15 +889,15 @@ fn unselected_audio_track_keeps_all_waveforms_navigation_and_selection() {
             let before = app.session.project.clone();
             let content = (app.midi_editor.content.zoom, app.midi_editor.content.scroll);
             let overview = (app.midi_editor.zoom, app.midi_editor.scroll);
-            let body = waveform_body(&app, &before_shapes);
-            check_peaks(&app, &before_shapes, body);
+            let body = waveform_body(&app, &ctx, &before_shapes);
+            check_peaks(&app, &ctx, &before_shapes, body);
             app.selected_clip = None;
             app.selected_clips.clear();
             for _ in 0..3 {
                 let painted = shapes(&mut app, &ctx);
-                assert_eq!(waveform_body(&app, &painted), body);
+                assert_eq!(waveform_body(&app, &ctx, &painted), body);
                 // Verify the same waveform peaks even with no primary selection.
-                check_clip_peaks(&app, &painted, body, first);
+                check_clip_peaks(&app, &ctx, &painted, body, first);
                 if !fitted {
                     assert!(painted.iter().any(|shape| matches!(&shape.shape,
                         egui::Shape::Text(text) if text.galley.text() == "Neighbor waveform"
@@ -947,13 +958,13 @@ fn audio_track_without_initial_clip_selection_has_waveforms_and_full_scroll_exte
     app.midi_editor.content = Default::default();
     let before = app.session.project.clone();
     let painted = shapes(&mut app, &ctx);
-    waveform_body(&app, &painted);
+    waveform_body(&app, &ctx, &painted);
     assert_eq!(app.selected_clip, None);
     assert_eq!(app.selected_track, Some(track));
     assert!(app.midi_editor.content.end > 120.0);
     app.midi_editor.content.scroll = 119.9;
     let painted = shapes(&mut app, &ctx);
-    waveform_body(&app, &painted);
+    waveform_body(&app, &ctx, &painted);
     assert_eq!(app.midi_editor.content.scroll, 119.9);
     app.session.project.tracks[0].clips.clear();
     let painted = shapes(&mut app, &ctx);
@@ -963,7 +974,7 @@ fn audio_track_without_initial_clip_selection_has_waveforms_and_full_scroll_exte
     app.session.project = before.clone();
     app.selected_track = None;
     let painted = shapes(&mut app, &ctx);
-    let color = theme::clip_colors(before.tracks[0].color, None).body;
+    let color = clip_surface(&ctx, before.tracks[0].color, None).body;
     assert!(!painted.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Rect(rect) if rect.fill == color)));
     assert_eq!(app.session.project, before);
@@ -994,7 +1005,7 @@ fn repeated_audio_sections_keep_dimmed_colors_and_reject_lower_editor_gestures()
         + (app.session.project.seconds(end) - app.midi_editor.content.scroll) as f32
             * app.midi_editor.content.zoom;
     let original = Rect::from_min_max(block.min, Pos2::new(x, block.bottom()));
-    let dimmed = theme::clip_colors(app.session.project.tracks[0].color, clip.color)
+    let dimmed = clip_surface(&ctx, app.session.project.tracks[0].color, clip.color)
         .repeated(&ctx)
         .waveform;
     assert!(painted.iter().any(

@@ -644,22 +644,15 @@ impl DawUi {
             if (edges[0] && fades.fade_out.crossfade) || (edges[1] && fades.fade_in.crossfade) {
                 let rect = self.clip_rect_relative_to(block, clip, other);
                 let painter = painter.with_clip_rect(painter.clip_rect().intersect(block));
-                let colors = theme::clip_colors(track.color, other.color);
-                let colors = if other.muted {
-                    colors.dimmed(painter.ctx())
-                } else {
-                    colors
-                };
                 if background {
+                    let tint = theme::display_color(other.color.unwrap_or(track.color));
+                    let colors = theme::timeline_clip_colors(painter.ctx(), tint);
                     let header = self.clip_fade_header_rect(rect, other, painter.ctx());
-                    clip_paint::paint_header(
-                        &painter,
-                        header,
-                        &other.name,
-                        colors,
-                        false,
-                        self.clip_selected(other.id),
-                    );
+                    let mut title = painter.clone();
+                    if other.muted {
+                        title.multiply_opacity(0.55);
+                    }
+                    clip_paint::paint_timeline_header(&title, header, &other.name, colors, false);
                 }
                 self.paint_clip_fade_layer(&painter, rect, other, background);
             }
@@ -780,7 +773,8 @@ impl DawUi {
                     source.gain
                         * fade.gain(position as f32 / length.saturating_sub(1).max(1) as f32)
                 };
-                let colors = theme::clip_colors(track.color, other.color);
+                let tint = theme::display_color(other.color.unwrap_or(track.color));
+                let colors = theme::timeline_clip_colors(painter.ctx(), tint);
                 match source.source {
                     crate::compound_waveform::ContinuationSource::Audio(audio, unprepared) => {
                         waveforms::paint_source_peaks_with_gain(
