@@ -78,8 +78,10 @@ of both apps.
 | Platform checks | Native Audio Unit registration on macOS, GTK window screenshots on Linux, and owned plug-in hosting fixtures in CI. |
 
 The egui workflow screenshots render offscreen at the detected display scale,
-with a 1× fallback for headless runs. Native Preview window captures use the
-window's backing scale, and its control samples use the main screen's scale.
+with a 1× fallback for headless runs. On macOS they use the desktop host's
+menu configuration, with the system menu outside the captured window.
+Native Preview window captures use the window's backing scale, and its
+control samples use the main screen's scale.
 On Linux, the GTK smoke test captures the rendered Native and Custom windows at
 the Xvfb display scale. When `DAW_GTK_SMOKE_SCREENSHOTS` names an output
 directory, the smoke test fails if either PNG cannot be captured or written.

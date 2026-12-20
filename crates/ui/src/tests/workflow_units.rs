@@ -335,7 +335,7 @@ fn capture_case(
         image.strip_suffix(".png").unwrap(),
         [1600, HEIGHT],
         Vec::new(),
-        |ui| app.show(ui),
+        |ui| show_capture_app(app, ui),
     );
 }
 

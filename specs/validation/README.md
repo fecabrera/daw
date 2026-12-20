@@ -22,6 +22,15 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## macOS egui capture menu
+
+The offscreen egui runner uses the macOS desktop menu setting for full-window
+and unit captures. The system menu sits outside the captured app window. The
+regression checks the rendered File label with both menu settings and confirms
+that it is absent from the macOS capture. All 1,203 enabled egui UI tests passed.
+Formatting, Clippy, workspace debug and release tests, and the desktop
+screenshot workflow passed.
+
 ## Audio Editor clip styling
 
 The Swift Audio Editor uses the clip color or track color for the title, body,

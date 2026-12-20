@@ -74,7 +74,7 @@ fn capture_arrangement_blocks(
             button(start, true),
             egui::Event::PointerMoved(end),
         ],
-        |ui| app.show(ui),
+        |ui| show_capture_app(&mut app, ui),
     );
     assert_eq!(app.session.project.markers[0].start_frame, 0);
     frame(
@@ -172,7 +172,7 @@ fn capture_clip_release(
                 &format!("timeline-clip-{action}-{stage}"),
                 [WIDTH, HEIGHT],
                 events,
-                |ui| app.show(ui),
+                |ui| show_capture_app(&mut app, ui),
             );
         }
         assert_eq!(
@@ -439,7 +439,7 @@ fn capture_workflow_evidence() {
         "timeline-midi-editor-playhead-preview",
         [WIDTH, HEIGHT],
         vec![button(start, true), egui::Event::PointerMoved(target)],
-        |ui| app.show(ui),
+        |ui| show_capture_app(&mut app, ui),
     );
     assert!(app.midi_editor.content.playhead_drag.frame().is_some());
     assert_eq!(app.session.project.transport.playhead_frame, saved);
@@ -619,7 +619,39 @@ fn capture(
     output: &Path,
     name: &str,
 ) {
-    capture_ui(ctx, textures, output, name, |ui| app.show(ui));
+    capture_ui(ctx, textures, output, name, |ui| show_capture_app(app, ui));
+}
+
+fn show_capture_app(app: &mut DawUi, ui: &mut egui::Ui) {
+    // Match the macOS desktop host. Its AppKit menu is outside the capture.
+    #[cfg(target_os = "macos")]
+    app.use_native_menu();
+    app.show(ui);
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn capture_uses_macos_menu_host() {
+    let ctx = context();
+    let mut app = DawUi::default();
+    let input = || egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(
+            Pos2::ZERO,
+            Vec2::new(WIDTH as f32, HEIGHT as f32),
+        )),
+        ..Default::default()
+    };
+    let has_file_menu = |frame: &egui::FullOutput| {
+        frame.shapes.iter().any(
+            |shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "File"),
+        )
+    };
+    let mut fallback = ctx.run_ui(input(), |ui| app.show(ui));
+    fallback.textures_delta.clear();
+    assert!(has_file_menu(&fallback));
+    let mut capture = ctx.run_ui(input(), |ui| show_capture_app(&mut app, ui));
+    capture.textures_delta.clear();
+    assert!(!has_file_menu(&capture));
 }
 
 fn capture_ui(
