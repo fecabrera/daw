@@ -256,10 +256,12 @@ Advice below these controls uses the same smaller grey text as separation model 
 
 Open **Settings → Playback → Seek mode**. **Fast** is the default when you
 start Play from a selected position or jump while playback is running. Audio
-clips play from the destination offset. MIDI notes and beat hits play from
-their next start, including starts at the destination. Reverb and delay tails
-from before the destination clear. Pausing and resuming at the same position
-continues the sound in progress.
+clips play from the destination offset. Pressing Play also starts MIDI notes
+that are already held at that position, including inside a clip repeat.
+During a jump while playing, MIDI waits for the next note start. Beat hits
+start at their next onset in both cases. Reverb and delay tails from before
+the destination clear. Pausing and resuming at the same position continues
+the sound in progress.
 
 Choose **Exact** to reconstruct the sound at the destination, including held
 notes and effect tails. Seeks can take longer when the destination is far from a

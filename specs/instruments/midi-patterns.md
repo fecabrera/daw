@@ -678,8 +678,9 @@ pairs. Unmatched notes start at
 their own pitch. Rests preserve the previous group. Apply each clip's
 transpose and clamp both pitches before calculating the interval. Indexed
 chase initializes the ramp at the note's elapsed age with
-the normal restart phase. Fast seek uses the score reference for later
-attacks. Isolated auditions and fixed-pitch Beat triggers start at their
+the normal restart phase. Fast Play uses this chase for held MIDI notes.
+Fast jumps during playback use the score reference for later attacks.
+Isolated auditions and fixed-pitch Beat triggers start at their
 target pitch.
 
 Live MIDI groups accepted note-ons from each target's first attack through

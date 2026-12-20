@@ -151,6 +151,14 @@ pub(crate) struct NoteState {
     released: Option<u64>,
 }
 impl NoteState {
+    pub fn held_only(self) -> Self {
+        if self.held == 0 {
+            Self::default()
+        } else {
+            self
+        }
+    }
+
     pub fn mapped(self, map: impl Fn(u64) -> u64) -> Self {
         Self {
             held: self.held,

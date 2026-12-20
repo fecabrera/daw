@@ -1593,7 +1593,11 @@ impl AudioOutput {
         if resume {
             self.immediate(state.into(), true)
         } else {
-            self.prepare_playback_position(state, mode);
+            self.prepare_playback_position(
+                state,
+                (mode == PlaybackSeek::Fast)
+                    .then_some(preparation::DestinationPreparation::FastPlay),
+            );
             Ok(())
         }
     }
@@ -1667,14 +1671,21 @@ impl AudioOutput {
         self.drain();
         let mut state = self.current_transport();
         state.frame = frame;
-        self.prepare_playback_position(state, mode);
+        self.prepare_playback_position(
+            state,
+            (state.playing && mode == PlaybackSeek::Fast)
+                .then_some(preparation::DestinationPreparation::FastSeek),
+        );
         Ok(())
     }
-    fn prepare_playback_position(&mut self, state: TransportState, mode: PlaybackSeek) {
+    fn prepare_playback_position(
+        &mut self,
+        state: TransportState,
+        destination: Option<preparation::DestinationPreparation>,
+    ) {
         self.saturator_flight = None;
         self.prepare_dispatched(Some(preparation::TransportRequest {
-            destination: (state.playing && mode == PlaybackSeek::Fast)
-                .then_some(preparation::DestinationPreparation::FastSeek),
+            destination,
             ..state.into()
         }));
     }

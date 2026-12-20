@@ -22,6 +22,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Fast Play inside a MIDI note
+
+The Fast Play regression starts two frames into a note in the second pass of
+a four-bar repeat at 94 BPM. Through the public output transport and its
+preparation worker, the previous code produced zero output. The fix makes
+the held note audible in the first callback block. The same test checks
+silence when Play starts after note-off or when a Fast jump during playback
+lands at the held note. The callback heap check also applies to these cases.
+
+The reported project validated and rendered audible MIDI at the affected
+position in an offline export. A render probe against a copy confirmed that
+Fast Play produces audio at the reported position and at the saved playhead.
+The output suite, strict Clippy, macOS playback smoke, and the egui, macOS,
+and iPad simulator workflows passed. Debug and release workspace tests
+passed with the macOS Audio Unit registration check excluded.
+
 ## iPad File menu overflow
 
 Compare the iPad `timeline.png` and `timeline-landscape.png` captures before

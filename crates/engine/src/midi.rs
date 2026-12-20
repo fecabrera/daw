@@ -11,6 +11,12 @@ use daw_oscillator::Oscillator;
 use daw_unit_core::{AmplitudeNote, ModulationContext, process_modulation};
 use daw_unit_core::{ProcessingContext, SourceUnit};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DestinationNoteStart {
+    HeldNotes,
+    NextOnset,
+}
+
 #[derive(Clone)]
 struct NoteEvent {
     frame: u64,
@@ -1087,7 +1093,7 @@ pub(crate) struct MidiTrackRuntime {
     fingerprint: u64,
     held_sample: [f32; 2],
     last_clip: Option<Id>,
-    fast_seek_lead: Option<u64>,
+    destination_start: Option<(u64, DestinationNoteStart)>,
     last_repeat_pass: u128,
     next_event: usize,
     first_stop_in_pass: usize,
@@ -1948,7 +1954,7 @@ impl MidiTrackRuntime {
             clips,
             sample_rate_hz: project.sample_rate_hz,
             last_clip: None,
-            fast_seek_lead: None,
+            destination_start: None,
             last_repeat_pass: 0,
             next_event: 0,
             first_stop_in_pass: 0,
@@ -2913,10 +2919,10 @@ impl MidiTrackRuntime {
             voice.reset();
         }
         self.last_clip = None;
-        self.fast_seek_lead = None;
+        self.destination_start = None;
     }
-    pub(super) fn start_without_chasing(&mut self, lead: u64) {
-        self.fast_seek_lead = Some(lead);
+    pub(super) fn prepare_destination_start(&mut self, lead: u64, notes: DestinationNoteStart) {
+        self.destination_start = Some((lead, notes));
         self.layer_samples.fill([0.0; 2]);
         self.block_source_fade = 0.0;
     }
@@ -3436,13 +3442,15 @@ impl MidiTrackRuntime {
         frame: u64,
         loop_region: Option<(u64, u64)>,
     ) -> [f32; 2] {
-        if let Some(lead) = &mut self.fast_seek_lead
+        if let Some((lead, _)) = &mut self.destination_start
             && *lead > 0
         {
             *lead -= 1;
             return [0.0; 2];
         }
-        let fast_start = self.fast_seek_lead.take().is_some();
+        let destination_notes = self.destination_start.take().map(|(_, notes)| notes);
+        let next_onset = destination_notes == Some(DestinationNoteStart::NextOnset);
+        let held_only = destination_notes == Some(DestinationNoteStart::HeldNotes);
         if self.audition_gate.is_some_and(|gate| frame >= gate) {
             self.audition_gate = None;
             self.end_notes();
@@ -3552,7 +3560,7 @@ impl MidiTrackRuntime {
                 .map_or(position, |s| s.original_frame(position));
             let restarted = self.last_clip != Some(clip.id) || repeat_wrapped;
             if restarted {
-                self.first_stop_in_pass = if fast_start {
+                self.first_stop_in_pass = if next_onset {
                     prepared
                         .stops
                         .partition_point(|stop| output_frame(clip, *stop) < position)
@@ -3564,7 +3572,7 @@ impl MidiTrackRuntime {
                     0
                 };
             }
-            if restarted && !wrapped && !repeat_wrapped && !fast_start {
+            if restarted && !wrapped && !repeat_wrapped && !next_onset {
                 self.carried_stop_gain = None;
                 self.beat_stopped = false;
                 self.previous_stop_gain = 1.0;
@@ -3573,6 +3581,7 @@ impl MidiTrackRuntime {
                     .next_event
                     .checked_sub(1)
                     .map_or_else(Default::default, |i| prepared.note_states[i]);
+                let state = if held_only { state.held_only() } else { state };
                 let chase_prefix = !carries_clips || frame > clip.start_frame;
                 let preserve_live_release = if !chase_prefix {
                     false
@@ -3629,10 +3638,10 @@ impl MidiTrackRuntime {
                         let (pitch, velocity) = event.on.unwrap();
                         let pitch = clip_pitch(pitch, clip.transpose);
                         let (absolute_start, absolute_end, duration) = occurrence(event);
+                        if (!chase_prefix || held_only) && i128::from(frame) >= absolute_end {
+                            continue;
+                        }
                         if !chase_prefix {
-                            if i128::from(frame) >= absolute_end {
-                                continue;
-                            }
                             self.shared.event(true, Some(duration));
                         }
                         let elapsed = u64::try_from((i128::from(frame) - absolute_start).max(0))
@@ -3671,7 +3680,7 @@ impl MidiTrackRuntime {
                     }
                 }
             } else {
-                if fast_start {
+                if next_onset {
                     self.next_event = prepared
                         .events
                         .partition_point(|event| output_frame(clip, event.frame) < position);
@@ -4334,7 +4343,7 @@ mod tests {
             clip.length_frames = stretch.map_or(96_000, |s| s.scale(96_000).unwrap());
             let target = output_frame(clip, 24_000);
             let mut fast = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
-            fast.start_without_chasing(2);
+            fast.prepare_destination_start(2, DestinationNoteStart::NextOnset);
             for frame in target - 2..target {
                 assert_eq!(fast.sample(frame), [0.0; 2]);
             }

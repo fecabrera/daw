@@ -1641,6 +1641,92 @@ fn metronome_updates_and_callback_processing_are_allocation_free() {
 }
 
 #[test]
+fn fast_play_reconstructs_the_note_at_a_midi_repeat_destination() {
+    use daw_core::*;
+
+    let mut plan = modulated_note_plan();
+    let project = &mut plan.project;
+    project.edit(Edit::SetTempo { bpm: 94.0 }).unwrap();
+    project.transport.r#loop.enabled = false;
+    project.tracks[0].instrument.as_mut().unwrap().layers[0]
+        .amplitude
+        .present = true;
+    let clip_id = project.tracks[0].clips[0].id;
+    project
+        .edit(Edit::ReplaceMidiPattern {
+            clip_id,
+            pattern: MidiPattern {
+                length_ticks: 15_360,
+                notes: vec![MidiNote {
+                    id: Id::new_v4(),
+                    start_tick: 0,
+                    length_ticks: 3_840,
+                    pitch: 40,
+                    velocity: 100,
+                }],
+            },
+        })
+        .unwrap();
+    let repeat_length = project.midi_frame(15_360) - 1;
+    let clip = &mut project.tracks[0].clips[0];
+    clip.length_frames = repeat_length * 2;
+    clip.repeat = Some(ClipLoop {
+        length_frames: repeat_length,
+        phase_frame: 0,
+    });
+    let held_frame = repeat_length + 2;
+    let released_frame = repeat_length + project.midi_frame(3_840) + 2;
+    project.validate().unwrap();
+
+    for (destination, jump, sounds) in [
+        (held_frame, false, true),
+        (released_frame, false, false),
+        (held_frame, true, false),
+    ] {
+        let mut plan = plan.clone();
+        plan.project.transport.playhead_frame = if jump { 0 } else { destination };
+        let (mut output, mut callback) = controlled_output_for_plan(48_000, plan);
+        output.preparation = preparation::Worker::new(output.status.clone()).unwrap();
+        if jump {
+            callback.renderer.play();
+        }
+        output.status.publish_transport(&callback.renderer);
+        if jump {
+            output.seek(destination).unwrap();
+        } else {
+            output.play().unwrap();
+        }
+        let revision = output.requested_revision();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while output.applied_revision() != revision {
+            output.drain();
+            realtime(|| callback.update());
+            assert!(
+                Instant::now() < deadline,
+                "Fast destination did not activate"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(callback.renderer.playhead, destination);
+        assert!(callback.renderer.playing);
+        let peak = realtime(|| {
+            (0..1024)
+                .flat_map(|_| callback.next_project_sample())
+                .map(f32::abs)
+                .fold(0.0, f32::max)
+        });
+        if sounds {
+            assert!(
+                peak > 0.001,
+                "the held MIDI note must play, peak was {peak}"
+            );
+        } else {
+            assert_eq!(peak, 0.0, "unexpected prior note at frame {destination}");
+        }
+    }
+}
+
+#[test]
 fn seek_mode_applies_to_fresh_playback_and_playing_jumps() {
     #[derive(Clone, Copy, Debug)]
     enum Start {

@@ -875,7 +875,7 @@ fn playback(
                     for mode in daw_output::PlaybackSeek::ALL {
                         let description = match mode {
                             daw_output::PlaybackSeek::Fast => {
-                                "Start at the destination with fresh effects and new note starts"
+                                "Use fresh effects. Play includes held MIDI notes."
                             }
                             daw_output::PlaybackSeek::Exact => {
                                 "Reconstruct earlier notes and effect history"

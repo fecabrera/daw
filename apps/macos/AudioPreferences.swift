@@ -6,7 +6,7 @@ struct TransportPreferences: Codable, Equatable, Sendable {
 
         var help: String {
             switch self {
-            case .fast: "Start at the destination with fresh effects and new note starts"
+            case .fast: "Use fresh effects. Play includes held MIDI notes."
             case .exact: "Reconstruct earlier notes and effect history"
             }
         }

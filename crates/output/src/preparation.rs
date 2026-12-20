@@ -151,6 +151,7 @@ pub(super) struct TransportRequest {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum DestinationPreparation {
+    FastPlay,
     FastSeek,
     LoopEdit,
 }
@@ -198,6 +199,7 @@ fn prepare_destination(
     }
     match preparation {
         DestinationPreparation::LoopEdit => renderer.prepare_loop_edit(state)?,
+        DestinationPreparation::FastPlay => renderer.prepare_fast_play(state)?,
         DestinationPreparation::FastSeek => renderer.prepare_fast_seek(state)?,
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

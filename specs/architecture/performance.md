@@ -44,6 +44,12 @@ Initial Play, Seek, and Stop prepare transport and latency pre-roll on the worke
 
 For a fast jump, build fresh processing on the worker, set the destination transport, and run only the latency compensation prime. Reset effect and scheduled voice state. Start scheduling at the destination, with note or beat starts on that frame included. Skip earlier note starts and their release history. Normalize out-of-loop destinations to the loop start using the current transport rules. A fresh hosted graph runs its initial alignment prime off the callback. Retain the ordinary live MIDI handoff at activation. Request the startup range from disk readers before publication. Keep the active renderer on a preparation error, timeout, or superseding request. Do not write fast state to the exact-history cache or select it as a timeout fallback for Exact.
 
+Fast Play uses the same destination preparation with indexed reconstruction
+for MIDI notes that are still held there. Use the current clip occurrence to
+restore the elapsed note age. Prior MIDI releases, earlier beat hits, and
+effect history stay cleared. An explicit jump during playback keeps the
+next-onset rule.
+
 Fast mode also allows a [single hosted effect insertion](external-plugin-hosting.md#processing-and-state-contracts) to inherit the active renderer without replay when delay compensation remains compatible.
 
 A compatible plan inherits the active state. For an incompatible MIDI edit or latency topology, the callback captures the transport and a monotonic project-sample clock, then returns the replacement for worker preparation. The old renderer keeps playing. The worker reconstructs transport through `TransportCache`, then catches up through the shared `Renderer::next_sample` path. This retains modulation, note scheduling, loop transitions, and latency compensation.

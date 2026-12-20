@@ -1088,18 +1088,23 @@ impl Renderer {
     /// Worker-only playback jump. Start fresh processing at the destination
     /// and feed only the samples required by latency compensation.
     pub fn prepare_fast_seek(&mut self, state: TransportState) -> Result<(), String> {
-        self.prepare_live_position(state, false)
+        self.prepare_live_position(state, Some(midi::DestinationNoteStart::NextOnset))
+    }
+
+    /// Worker-only start from rest. Reconstruct held MIDI notes with fresh effects.
+    pub fn prepare_fast_play(&mut self, state: TransportState) -> Result<(), String> {
+        self.prepare_live_position(state, Some(midi::DestinationNoteStart::HeldNotes))
     }
 
     /// Reconstruct scheduled notes at the new loop position without replaying effect history.
     pub fn prepare_loop_edit(&mut self, state: TransportState) -> Result<(), String> {
-        self.prepare_live_position(state, true)
+        self.prepare_live_position(state, None)
     }
 
     fn prepare_live_position(
         &mut self,
         state: TransportState,
-        chase_notes: bool,
+        note_start: Option<midi::DestinationNoteStart>,
     ) -> Result<(), String> {
         debug_assert!(state.playing);
         self.playing = true;
@@ -1110,7 +1115,7 @@ impl Renderer {
             .filter(|(start, end)| state.frame < *start || state.frame >= *end)
             .map_or(state.frame, |(start, _)| start);
         self.reset_processing();
-        if !chase_notes {
+        if let Some(note_start) = note_start {
             for (index, runtime) in self.midi.iter_mut().enumerate() {
                 let Some(runtime) = runtime else { continue };
                 let mut lead = if self.hosted.is_some() || self.sidechains.active() {
@@ -1121,7 +1126,13 @@ impl Renderer {
                 if region.is_none() {
                     lead = lead.min(self.playhead);
                 }
-                runtime.start_without_chasing(lead);
+                let track_id = self.plan.project.tracks[index].id;
+                let note_start = if self.plan.beat_tracks.contains_key(&track_id) {
+                    midi::DestinationNoteStart::NextOnset
+                } else {
+                    note_start
+                };
+                runtime.prepare_destination_start(lead, note_start);
             }
         }
         if self.hosted.is_some() {
