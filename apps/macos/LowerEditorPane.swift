@@ -108,7 +108,7 @@ struct LowerEditorPane: View {
     let frameLimit: UInt64
     let audioCommand: (TimelineClipCommand, Clip) -> Void
     let canAudioCommand: (TimelineClipCommand, Clip) -> Bool
-    let waveform: (Clip, GraphicsContext, CGRect, Double) -> Void
+    let waveform: (Clip) -> SoundDeskProject.Waveform?
     let fadeWaveforms: (Clip, TimelineFadeGeometry, CGRect, [Clip], GraphicsContext) -> Void
     let analyzeAudio: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
     let reportError: (String) -> Void
@@ -266,7 +266,7 @@ struct LowerEditorPane: View {
             loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled, loopTint: loopTint,
             frameLimit: frameLimit, select: select, seek: seek, playheadDrag: $playheadDrag, edit: edit, reportError: reportError,
             audioCommand: audioCommand, canAudioCommand: canAudioCommand,
-            waveform: waveform, fadeWaveforms: fadeWaveforms, analyze: analyzeAudio
+            clipColor: clipColor, waveform: waveform, fadeWaveforms: fadeWaveforms, analyze: analyzeAudio
         )
         .id(track.id)
     }

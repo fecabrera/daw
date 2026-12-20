@@ -42,7 +42,8 @@ struct AudioEditor: View {
     let reportError: (String) -> Void
     let audioCommand: (TimelineClipCommand, Clip) -> Void
     let canAudioCommand: (TimelineClipCommand, Clip) -> Bool
-    let waveform: (Clip, GraphicsContext, CGRect, Double) -> Void
+    let clipColor: (Clip) -> Color
+    let waveform: (Clip) -> SoundDeskProject.Waveform?
     let fadeWaveforms: (Clip, TimelineFadeGeometry, CGRect, [Clip], GraphicsContext) -> Void
     let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
 
@@ -57,6 +58,9 @@ struct AudioEditor: View {
     @State private var horizontalOffset: CGFloat = 0
     @State private var scroll = ScrollPosition(x: 0)
     @Environment(\.appearsActive) private var appearsActive
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+#endif
     @GestureState private var pointerDown = false
     @State private var edgeDrag: EditorClipEdgeDrag?
     @State private var clipDrag = EditorClipGestures()
@@ -65,7 +69,9 @@ struct AudioEditor: View {
     @State private var hoveredClip: UUID?
     private static let viewportCoordinates = "Audio Editor waveform"
     private let rulerHeight = TimelineRulerMetrics.height
-    private let titleHeight: CGFloat = 19
+    private let titleHeight: CGFloat = 20
+    private let waveformTop: CGFloat = 30
+    private let clipCornerRadius: CGFloat = 5
 
     private struct AnalysisInput: Equatable {
         let visible: [Clip]
@@ -299,7 +305,13 @@ struct AudioEditor: View {
     }
 
     private func fitClip(_ clip: Clip, viewport: CGFloat) {
-        let length = Double(max(1, min(clip.lengthFrames, clip.firstCycleFrames)))
+        let firstCycle = min(clip.lengthFrames, clip.firstCycleFrames)
+#if WORKFLOW_EVIDENCE
+        let target = workflowScenario?.fitAudioRepeat == true ? clip.lengthFrames : firstCycle
+#else
+        let target = firstCycle
+#endif
+        let length = Double(max(1, target))
         zoom = log2((zoomSpan ?? trackLength) / length)
         scroll.scrollTo(x: Double(clip.startFrame) * viewport / length)
     }
@@ -325,85 +337,138 @@ struct AudioEditor: View {
 
     private func audioClip(_ clip: SoundDeskProject.Clip, width: CGFloat, height: CGFloat, scale: Double,
                            visible: Range<CGFloat>, hasCrossfade: Bool) -> some View {
+        let tint = clipColor(clip)
+        let header = clipHeaderColor(tint)
         let selected = clipControls.selection.ids.contains(clip.id)
-        let moving = clipDrag.request?.clips.contains { $0.id == clip.id } == true && clipDrag.preview != nil
+        let moving = isMoving(clip)
         let framesPerPoint = Double(sampleRate) / scale
         let firstWidth = min(width, Double(clip.firstCycleFrames) / framesPerPoint)
-        let ghostWidth = width - firstWidth
-        return Group {
-            VStack(spacing: 0) {
-                Text(clip.name).font(.caption.weight(.semibold)).lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 6)
-                    .frame(width: firstWidth, height: titleHeight)
-                    .background(accent.opacity(0.18))
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .opacity(hasCrossfade ? 0 : 1)
-                Canvas { context, size in
-                    let bounds = CGRect(origin: .zero, size: size)
-                    let first = CGRect(x: 0, y: 0, width: firstWidth, height: size.height)
-                    let ghost = CGRect(x: firstWidth, y: 0, width: ghostWidth, height: size.height)
-                    for (region, opacity) in [(first, 1.0), (ghost, 0.38)] where
-                        region.width > 0 && region.maxX > visible.lowerBound && region.minX < visible.upperBound {
-                        var layer = context
-                        layer.clip(to: Path(region))
-                        layer.opacity = opacity
-                        waveform(clip, layer, bounds, exp2(waveformZoom))
-                    }
-                    if showTransients, let markers = transientReply?.markers[clip.id.uuidString.lowercased()] {
-                        let step = scale / Double(sampleRate)
-                        let left = max(0, visible.lowerBound)
-                        let right = min(size.width, visible.upperBound)
-                        var lines = Path()
-                        var columns: Set<Int> = []
-                        for marker in markers {
-                            var x = Double(marker.frame) * step
-                            let period = marker.period.map { Double($0) * step }
-                            if let period, period > 0, x < left { x += ceil((left - x) / period) * period }
-                            while x >= left && x < right {
-                                let column = Int(x)
-                                if columns.insert(column).inserted {
-                                    lines.move(to: CGPoint(x: Double(column) + 0.5, y: 0))
-                                    lines.addLine(to: CGPoint(x: Double(column) + 0.5, y: size.height))
-                                }
-                                guard let period, period > 0 else { break }
-                                x += max(1, ceil(1 / period)) * period
-                            }
-                        }
-                        for (region, opacity) in [(first, 0.62), (ghost, 0.28)] where region.width > 0 {
-                            var layer = context
-                            layer.clip(to: Path(region))
-                            layer.stroke(lines, with: .color(accent.opacity(opacity)), lineWidth: 1)
-                        }
-                    }
-                }
-            }
-            .background(alignment: .leading) {
-                accent.opacity(0.07).frame(width: firstWidth)
-            }
-            .background(alignment: .trailing) {
-                accent.opacity(0.035).frame(width: ghostWidth)
-            }
-            .overlay {
-                let start = Double(clip.startFrame)
-                Canvas { context, size in
-                    let range = (start + visible.lowerBound * framesPerPoint)..<(start + visible.upperBound * framesPerPoint)
-                    for frame in clock.repeatBoundaries(for: clip, pattern: false, visible: range,
-                                                        framesPerPoint: framesPerPoint) {
-                        let line = CGRect(x: (frame - start) / framesPerPoint, y: 0, width: 1, height: size.height)
-                        context.fill(Path(line), with: .color(border))
-                    }
-                }
-                .allowsHitTesting(false).accessibilityHidden(true)
-            }
-            .overlay {
+        let shape = RoundedRectangle(cornerRadius: hasCrossfade ? 0 : clipCornerRadius, style: .circular)
+        let panel = headerBackground
+        let foreground = palette?.color("text") ?? .primary
+        return Canvas { context, size in
+            let bounds = CGRect(origin: .zero, size: size)
+            let top = min(waveformTop, size.height)
+            let body = CGRect(x: 0, y: top, width: size.width, height: size.height - top)
+            let source = waveform(clip)
+            for (start, end, repeated) in [(CGFloat.zero, firstWidth, false), (firstWidth, width, true)] {
+                let left = max(start, visible.lowerBound)
+                let right = min(end, visible.upperBound)
+                guard right > left else { continue }
+                var layer = context
+                layer.clip(to: Path(CGRect(x: start, y: 0, width: end - start, height: size.height)))
+                layer.opacity = repeated ? 0.55 : 1
+                layer.fill(Path(bounds), with: .color(panel.opacity(0.35)))
+                layer.fill(Path(bounds), with: .color(tint.opacity(0.16)))
                 if !hasCrossfade {
-                    Rectangle().strokeBorder(selected || moving ? accent : border,
-                        style: .init(lineWidth: selected || moving ? 2 : 1, dash: moving ? [4, 3] : []))
+                    let title = CGRect(x: 0, y: 0, width: width, height: min(titleHeight, height))
+                    let background = palette?.background ?? .soundDeskTextBackground
+                    var titleLayer = layer
+                    titleLayer.opacity = 1
+                    titleLayer.fill(Path(title), with: .color(repeated ? header.mix(with: background, by: 0.45) : header))
                 }
+                if let source, body.height > 0 {
+                    if source.channels.count == 2 {
+                        let divider = CGRect(x: left, y: body.midY - 0.5, width: right - left, height: 1)
+                        layer.fill(Path(divider), with: .color(header))
+                    }
+                    paintPeakColumns(source, clip: clip, in: layer, body: body, visible: left..<right,
+                                     ink: foreground.opacity(0.57))
+                }
+                if showTransients, let markers = transientReply?.markers[clip.id.uuidString.lowercased()] {
+                    let step = scale / Double(sampleRate)
+                    var lines = Path()
+                    var columns: Set<Int> = []
+                    for marker in markers {
+                        var x = Double(marker.frame) * step
+                        let period = marker.period.map { Double($0) * step }
+                        if let period, period > 0, x < left { x += ceil((left - x) / period) * period }
+                        while x >= left && x < right {
+                            let column = Int(x)
+                            if columns.insert(column).inserted {
+                                lines.move(to: CGPoint(x: Double(column) + 0.5, y: body.minY))
+                                lines.addLine(to: CGPoint(x: Double(column) + 0.5, y: body.maxY))
+                            }
+                            guard let period, period > 0 else { break }
+                            x += max(1, ceil(1 / period)) * period
+                        }
+                    }
+                    layer.stroke(lines, with: .color(accent.opacity(0.62)), lineWidth: 1)
+                }
+            }
+            let start = Double(clip.startFrame)
+            let range = (start + visible.lowerBound * framesPerPoint)..<(start + visible.upperBound * framesPerPoint)
+            for frame in clock.repeatBoundaries(for: clip, pattern: false, visible: range,
+                                                framesPerPoint: framesPerPoint) {
+                let line = CGRect(x: (frame - start) / framesPerPoint, y: 0, width: 1, height: size.height)
+                context.fill(Path(line), with: .color(foreground.opacity(0.25)))
+            }
+            if !hasCrossfade {
+                let highlighted = selected || moving
+                let line: CGFloat = highlighted ? 2 : 1
+                let outline = shape.inset(by: line / 2).path(in: bounds)
+                context.stroke(outline, with: .color(highlighted ? accent : tint.opacity(0.7)),
+                               style: .init(lineWidth: line, dash: moving ? [4, 3] : []))
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if !hasCrossfade {
+                Text(clip.name).font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(foreground).lineLimit(1)
+                    .padding(.leading, min(7, width / 4))
+                    .frame(width: width, height: min(titleHeight, height), alignment: .leading)
+                    .mask(alignment: .leading) {
+                        HStack(spacing: 0) {
+                            Color.white.frame(width: firstWidth)
+                            Color.white.opacity(0.55).frame(width: width - firstWidth)
+                        }
+                    }
             }
         }
         .frame(width: width, height: height)
+        .clipShape(shape)
+        .opacity(moving ? 0.75 : clip.muted == true ? 0.55 : 1)
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    private func clipHeaderColor(_ tint: Color) -> Color {
+        headerBackground.mix(with: tint, by: 0.35)
+    }
+
+    private func isMoving(_ clip: Clip) -> Bool {
+        guard let request = clipDrag.request, clipDrag.preview != nil else { return false }
+        return request.clips.contains { $0.id == clip.id }
+    }
+
+    private func paintPeakColumns(_ source: SoundDeskProject.Waveform, clip: Clip,
+                                  in context: GraphicsContext, body: CGRect, visible: Range<CGFloat>,
+                                  ink: Color) {
+        let magnification = Float(exp2(waveformZoom))
+        let channelHeight = body.height / CGFloat(source.channels.count)
+        let amplitude = channelHeight * 0.42
+        for (channel, peaks) in source.channels.enumerated() where !peaks.isEmpty {
+            let center = body.minY + (CGFloat(channel) + 0.5) * channelHeight
+            let binsPerPoint = CGFloat(peaks.count) / body.width
+            var columns = Path()
+            for column in Int(floor(visible.lowerBound))..<Int(ceil(visible.upperBound)) {
+                let x = CGFloat(column)
+                let start = min(peaks.count - 1, Int(x * binsPerPoint))
+                let end = min(peaks.count, max(start + 1, Int(ceil((x + 1) * binsPerPoint))))
+                let gain = SoundDeskWorkspace.edgeGain(clip, progress: x / body.width) * magnification
+                var low = peaks[start].minimum
+                var high = peaks[start].maximum
+                for peak in peaks[(start + 1)..<end] {
+                    low = min(low, peak.minimum)
+                    high = max(high, peak.maximum)
+                }
+                let top = center - CGFloat(min(1, max(-1, high * gain))) * amplitude
+                let bottom = center - CGFloat(min(1, max(-1, low * gain))) * amplitude
+                if bottom > top {
+                    columns.addRect(CGRect(x: x, y: top, width: 1, height: bottom - top))
+                }
+            }
+            context.fill(columns, with: .color(ink))
+        }
     }
 
     private func clipHitArea(_ clip: Clip, start: CGFloat, width: CGFloat, height: CGFloat,
@@ -504,7 +569,10 @@ struct AudioEditor: View {
                     let inFirstCycle = geometry.left || clip.firstCycleFrames >= clip.lengthFrames
                     geometry.paint(in: context, offset: start, viewport: 0...size.width,
                                    showCurve: active, showHandles: inFirstCycle && active && (!optionHeld || draggingFade)) { bounds in
-                        fadeWaveforms(clip, geometry, bounds, clips, context)
+                        let inset = min(max(0, waveformTop - bounds.minY), bounds.height)
+                        let body = CGRect(x: bounds.minX, y: bounds.minY + inset,
+                                          width: bounds.width, height: bounds.height - inset)
+                        if body.height > 0 { fadeWaveforms(clip, geometry, body, clips, context) }
                     }
                 }
             }
@@ -546,18 +614,18 @@ struct AudioEditor: View {
                 let end = x(clip.endFrame, scale) - visible.lowerBound + layout.trailingHeaderOffset
                 guard end > start, start < size.width, end > 0 else { continue }
                 let bounds = CGRect(x: start, y: 0, width: end - start, height: size.height)
-                let moving = clipDrag.request?.clips.contains { $0.id == clip.id } == true && clipDrag.preview != nil
+                let moving = isMoving(clip)
                 let selected = clipControls.selection.ids.contains(clip.id)
                 let title = CGRect(x: start, y: 0, width: bounds.width, height: titleHeight)
                 var header = context
                 header.clip(to: Path(title))
-                header.fill(Path(title), with: .color(headerBackground))
-                header.fill(Path(title), with: .color(accent.opacity(selected ? 0.29 : 0.18)))
-                header.draw(Text(clip.name).font(.caption.weight(.semibold)),
+                let tint = clipColor(clip)
+                header.fill(Path(title), with: .color(clipHeaderColor(tint)))
+                header.draw(Text(clip.name).font(.system(size: 11, weight: .semibold)),
                             at: CGPoint(x: start + 6, y: title.midY), anchor: .leading)
                 let line: CGFloat = selected || moving ? 2 : 1
                 context.stroke(Path(bounds.insetBy(dx: line / 2, dy: line / 2)),
-                               with: .color(selected || moving ? accent : border),
+                               with: .color(selected || moving ? accent : tint.opacity(0.7)),
                                style: .init(lineWidth: line, dash: moving ? [4, 3] : []))
             }
         }

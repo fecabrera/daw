@@ -74,7 +74,7 @@ def main():
             "timeline-group-gutter-enter", "timeline-group-gutter-leave",
             "daw.drive-v2", "daw.multiband-eq",
             "daw.harmonic-lift", "multiband-compressor-nine-bands", "timeline-clip-options",
-            "mixer-effect-stack", "timeline-midi-editor",
+            "timeline-audio-editor", "mixer-effect-stack", "timeline-midi-editor",
             "timeline-midi-editor-playhead-preview", "catalog-effects-drag", "catalog-chords-drag",
             "catalog-sources-drag", "catalog-components-lift", "catalog-components-drag",
             "timeline-clip-move-preview", "timeline-clip-move-pending", "timeline-clip-move-committed",

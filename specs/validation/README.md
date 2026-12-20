@@ -22,6 +22,29 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Audio Editor clip styling
+
+The Swift Audio Editor uses the clip color or track color for the title, body,
+and normal outline. It draws stereo peak columns and a channel divider. The
+selected clip uses a thicker accent outline around both the original cycle
+and every repeat. The repeated area keeps a dimmed title band and waveform,
+with the grid visible through both channels.
+egui retains the body and channel transparency when it dims the repeat.
+
+All 1,202 enabled egui UI tests passed. The repeated-audio test checks the
+transparent channel fill, translucent body, visible header, and existing edit
+hit targets. It requires one outline across both cycles in the selected and
+unselected states. The regression failed when the outline stopped at the repeat
+seam. The Native Preview pixel check rejected the earlier split outline too. The egui screenshot workflow captured the
+regular and repeated clip states. Formatting and workspace Clippy passed.
+`cargo test --locked --workspace` passed in debug and again with `--release`.
+The macOS workflow checks Audio Unit registration separately.
+
+Native Preview passed the project and playback smoke checks and captured the
+regular and repeated clip states. The iPad simulator workflow captured the
+regular clip, and its demo export matched the desktop WAV. The before-and-after
+comparison uses the reported screenshots and captures of the demo project.
+
 ## Frameless lower Effects Lane
 
 The egui lower Effects Lane uses a fixed, full-width header above the horizontal

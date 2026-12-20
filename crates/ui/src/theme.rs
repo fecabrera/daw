@@ -68,11 +68,11 @@ impl ClipColors {
     /// Reduce repeat contrast against the editor surface while retaining its hue.
     pub fn repeated(self, ctx: &Context) -> Self {
         Self {
-            body: dimmed_repeat_color(ctx, self.body),
+            body: self.body.gamma_multiply(0.55),
             header: dimmed_repeat_color(ctx, self.header),
             selection_header: dimmed_repeat_color(ctx, self.selection_header),
-            channel: dimmed_repeat_color(ctx, self.channel),
-            waveform: dimmed_repeat_color(ctx, self.waveform),
+            channel: self.channel.gamma_multiply(0.55),
+            waveform: self.waveform.gamma_multiply(0.55),
             text: dimmed_repeat_color(ctx, self.text),
         }
     }

@@ -349,13 +349,15 @@ Choose **Reverse** from the **Clip** menu or an audio clip's context menu. It pl
 
 ### Select clips
 
-Touching clips have a small visual gap. At a crossfade, the gap follows the owning clip’s fade endpoint. Audio, MIDI and beat clips have no selection border. Selected clips use a lighter shade of their color family in the header. Headers have rounded top corners and square bottom corners. The same style applies in the track overview and audio editor.
+Clip headers use the saved clip color, or the track color if the clip has no
+override. The grid is visible through the tinted body. Selected clips use a
+thicker accent outline. At a crossfade, the visual boundary follows the owning
+clip’s fade endpoint.
 
-The musical grid uses a subtle overlay in active audio, MIDI and beat clip
-bodies, below their waveforms and notes. Clip backgrounds remain opaque, and
-their colors and headers stay unchanged.
-These overlay lines use the dark palette's colors in every theme so they remain
-visible against colored clips.
+The Audio Editor uses the same rounded outline and tinted title. Stereo clips
+show a divider between the two waveform channels. Repeated sections use a
+muted tint and waveform. The outline surrounds the full clip in both
+selection states.
 
 Click a clip to select it. Shift-click toggles group membership. Drag a rectangle in empty space to select intersecting clips; Shift-drag toggles them against the starting selection.
 

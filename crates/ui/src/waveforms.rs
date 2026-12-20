@@ -10,7 +10,7 @@ pub(super) fn paint_background(
     let channels = usize::from(audio.metadata.channels).clamp(1, 2);
     if channels == 2 {
         let top = body.center().y;
-        if colors.channel != colors.body {
+        if colors.channel != egui::Color32::TRANSPARENT && colors.channel != colors.body {
             painter.rect_filled(
                 egui::Rect::from_min_max(egui::pos2(body.left(), top), body.max),
                 0.0,

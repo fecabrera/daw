@@ -1005,13 +1005,39 @@ fn repeated_audio_sections_keep_dimmed_colors_and_reject_lower_editor_gestures()
         + (app.session.project.seconds(end) - app.midi_editor.content.scroll) as f32
             * app.midi_editor.content.zoom;
     let original = Rect::from_min_max(block.min, Pos2::new(x, block.bottom()));
-    let dimmed = clip_surface(&ctx, app.session.project.tracks[0].color, clip.color)
-        .repeated(&ctx)
-        .waveform;
-    assert!(painted.iter().any(
-        |s| matches!(s.shape, egui::Shape::LineSegment { stroke, .. }
-        if stroke.color == dimmed && s.clip_rect.left() >= original.right() - 0.1)
-    ));
+    let colors = clip_surface(&ctx, app.session.project.tracks[0].color, clip.color).repeated(&ctx);
+    let repeat_shapes = painted
+        .iter()
+        .filter(|shape| shape.clip_rect.left() >= original.right() - 0.1)
+        .collect::<Vec<_>>();
+    assert!(repeat_shapes.iter().any(|s| matches!(s.shape,
+        egui::Shape::LineSegment { stroke, .. } if stroke.color == colors.waveform)));
+    assert_eq!(colors.channel, egui::Color32::TRANSPARENT);
+    assert!(colors.body.a() > 0 && colors.body.a() < 255);
+    assert!(repeat_shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Rect(rect) if rect.fill == colors.body)));
+    assert!(repeat_shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Rect(rect) if rect.fill == colors.header)));
+    let has_outline = |shapes: &[egui::epaint::ClippedShape], stroke: Stroke| {
+        shapes
+            .iter()
+            .filter(|s| {
+                matches!(&s.shape,
+            egui::Shape::Rect(rect) if rect.rect == block && rect.stroke == stroke)
+            })
+            .count()
+            == 1
+            && shapes.iter().any(|s| {
+                matches!(&s.shape,
+                egui::Shape::Rect(rect) if rect.rect == block && rect.stroke == stroke
+                    && s.clip_rect.contains_rect(block.intersect(lane)))
+            })
+    };
+    assert!(has_outline(&painted, Stroke::new(2.0, theme::accent(&ctx))));
+    assert!(!repeat_shapes.iter().any(|s| matches!(&s.shape,
+        egui::Shape::Rect(rect) if rect.rect.top() > block.top() + crate::clip_fades::WAVEFORM_TOP
+        && rect.fill.a() == 255)));
+
     let before = app.session.project.clone();
     app.dirty = false;
     for point in [
@@ -1057,6 +1083,11 @@ fn repeated_audio_sections_keep_dimmed_colors_and_reject_lower_editor_gestures()
     assert!(!app.dirty);
     app.selected_clip = None;
     app.selected_clips.clear();
+    let tint = theme::display_color(app.session.project.tracks[0].color);
+    assert!(has_outline(
+        &shapes(&mut app, &ctx),
+        Stroke::new(1.0, tint.gamma_multiply(0.7))
+    ));
     click(
         &mut app,
         &ctx,

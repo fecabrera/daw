@@ -354,7 +354,8 @@ fn capture_workflow_evidence() {
     app.set_timeline_editor_visible(false);
     app.set_effects_lane_visible(false);
     let audio = &app.session.project.tracks[0];
-    app.select_clip(audio.clips[0].id, audio.id, false);
+    let (audio_track, audio_clip) = (audio.id, audio.clips[0].id);
+    app.select_clip(audio_clip, audio_track, false);
     app.clip_settings_visible = true;
     capture(
         &mut app,
@@ -364,7 +365,35 @@ fn capture_workflow_evidence() {
         "timeline-clip-options",
     );
     app.clip_settings_visible = false;
-    app.set_timeline_editor_visible(true);
+    app.open_clip_editor(audio_clip, audio_track, &ctx);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-audio-editor",
+    );
+    let original = app.session.project.tracks[0].clips[0].clone();
+    let (zoom, fitted) = (app.midi_editor.content.zoom, app.midi_editor.content.fitted);
+    let repeated = &mut app.session.project.tracks[0].clips[0];
+    repeated.repeat = Some(daw_core::ClipLoop {
+        length_frames: original.length_frames,
+        phase_frame: 0,
+    });
+    repeated.length_frames *= 2;
+    app.session.project.validate().unwrap();
+    app.midi_editor.content.fitted = false;
+    app.midi_editor.content.zoom *= 0.45;
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-audio-editor-repeat",
+    );
+    app.session.project.tracks[0].clips[0] = original;
+    app.midi_editor.content.zoom = zoom;
+    app.midi_editor.content.fitted = fitted;
     let notes = [
         (0, 60, 32),
         (240, 62, 64),

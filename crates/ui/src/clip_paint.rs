@@ -21,14 +21,19 @@ pub(super) fn title_height(block: Rect) -> f32 {
 pub(super) const PAINT_INSET: f32 = 0.5;
 
 pub(super) enum ClipAppearance {
-    Normal(bool),
-    Repeated,
+    Normal {
+        selected: bool,
+        repeat_start: Option<f32>,
+    },
     Ghost,
 }
 
 impl From<bool> for ClipAppearance {
     fn from(selected: bool) -> Self {
-        Self::Normal(selected)
+        Self::Normal {
+            selected,
+            repeat_start: None,
+        }
     }
 }
 
@@ -132,7 +137,13 @@ impl DawUi {
         appearance: ClipAppearance,
         prepared: Option<PreparedClipSource<'_>>,
     ) {
-        let selected = matches!(appearance, ClipAppearance::Normal(true));
+        let (selected, repeat_start) = match appearance {
+            ClipAppearance::Normal {
+                selected,
+                repeat_start,
+            } => (selected, repeat_start),
+            ClipAppearance::Ghost => (false, None),
+        };
         let cached = prepared
             .and_then(|source| match source {
                 PreparedClipSource::Audio(audio) => Some(audio),
@@ -176,11 +187,6 @@ impl DawUi {
             theme::display_color(clip.color.unwrap_or(track_color))
         };
         let colors = theme::timeline_clip_colors(painter.ctx(), tint);
-        let colors = if matches!(appearance, ClipAppearance::Repeated) {
-            colors.repeated(painter.ctx())
-        } else {
-            colors
-        };
         let mut content = painter.clone();
         if clip.muted && !matches!(appearance, ClipAppearance::Ghost) {
             content.multiply_opacity(0.55);
@@ -210,7 +216,29 @@ impl DawUi {
         // Crossfade ownership moves the visual boundary into the adjacent clip.
         // Split only painting at that boundary; clocks and gesture bounds stay unchanged.
         let show_body = has_body(block);
-        for region in clip_paint_regions(block, header) {
+        // A repeat seam changes only the content colors. The outline is painted
+        // once against the full lane after all content regions.
+        let sections = if let Some(start) = repeat_start {
+            let x = start.clamp(lane.left(), lane.right());
+            [
+                (
+                    Rect::from_min_max(lane.min, Pos2::new(x, lane.bottom())),
+                    colors,
+                ),
+                (
+                    Rect::from_min_max(Pos2::new(x, lane.top()), lane.max),
+                    colors.repeated(painter.ctx()),
+                ),
+            ]
+        } else {
+            [(Rect::EVERYTHING, colors), (Rect::NOTHING, colors)]
+        };
+        let regions = clip_paint_regions(block, header)
+            .into_iter()
+            .flat_map(|region| {
+                sections.map(|(section, colors)| (region.intersect(section), colors))
+            });
+        for (region, colors) in regions {
             if !region.is_positive() {
                 continue;
             }

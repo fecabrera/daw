@@ -1780,13 +1780,18 @@ struct SoundDeskWorkspace: View {
                         switchWorkspace(.mixer)
                         mixerSourceScroll.scrollTo(edge: .leading)
                         savedLowerPane = LowerPane.none.rawValue
-                    } else if page == "timeline-clip-options" {
+                    } else if page == "timeline-clip-options" || page == "timeline-audio-editor" {
                         switchWorkspace(.timeline)
                         if let track = previewTracks.first(where: { $0.kind == "audio" && !$0.clips.isEmpty }),
                            let clip = track.clips.first {
-                            selectClip(clip, on: .init(track: track.id))
-                            savedLowerPane = LowerPane.none.rawValue
-                            timelineInspector = .clips
+                            if page == "timeline-audio-editor" {
+                                timelineInspector = nil
+                                showLowerEditor(for: clip, track: .init(track: track.id))
+                            } else {
+                                selectClip(clip, on: .init(track: track.id))
+                                savedLowerPane = LowerPane.none.rawValue
+                                timelineInspector = .clips
+                            }
                         }
                     } else if page == "timeline-track-height-42" || page == "timeline-track-height-22" {
                         switchWorkspace(.timeline)
@@ -3309,13 +3314,7 @@ struct SoundDeskWorkspace: View {
                 guard let track else { return false }
                 return clipCommandAvailable(action, target: .init(clip: clip, track: .init(track: track.id)))
             },
-            waveform: { clip, context, bounds, magnification in
-                guard let source = sourceWaveforms[clip.assetId]?.segment(for: clip) else { return }
-                Self.paintWaveform(source, bounds: bounds, ink: .primary.opacity(0.73), context: context,
-                              magnification: Float(magnification)) {
-                    Self.edgeGain(clip, progress: $0)
-                }
-            },
+            waveform: { clip in sourceWaveforms[clip.assetId]?.segment(for: clip) },
             fadeWaveforms: { clip, geometry, bounds, clips, context in
                 if let waveformRow {
                     crossfadeArtwork(clip, geometry: geometry, bounds: bounds, clips: clips, track: waveformRow, context: context)
@@ -6034,7 +6033,7 @@ struct SoundDeskWorkspace: View {
         }
     }
 
-    private static func edgeGain(_ clip: SoundDeskProject.Clip, progress: Double) -> Float {
+    static func edgeGain(_ clip: SoundDeskProject.Clip, progress: Double) -> Float {
         guard let fades = clip.fades else { return 1 }
         let local = progress * Double(clip.lengthFrames)
         func gain(_ fade: SoundDeskProject.Clip.Fade, position: Double) -> Float {

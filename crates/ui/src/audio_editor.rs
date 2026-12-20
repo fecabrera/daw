@@ -109,28 +109,20 @@ impl DawUi {
                             ui.ctx(),
                         );
                     }
-                    let original = self.editor_original_span(lane, clip);
+                    let repeat_start = clip
+                        .repeat
+                        .map(|_| self.editor_original_span(lane, clip).right());
                     self.paint_clip(
-                        &painter.with_clip_rect(original.intersect(lane)),
+                        &painter,
                         track.color,
                         block,
                         clip,
-                        self.clip_selected(clip.id).into(),
+                        clip_paint::ClipAppearance::Normal {
+                            selected: self.clip_selected(clip.id),
+                            repeat_start,
+                        },
                         None,
                     );
-                    if clip.repeat.is_some() {
-                        let repeated =
-                            Rect::from_min_max(Pos2::new(original.right(), block.top()), block.max)
-                                .intersect(lane);
-                        self.paint_clip(
-                            &painter.with_clip_rect(repeated),
-                            track.color,
-                            block,
-                            clip,
-                            clip_paint::ClipAppearance::Repeated,
-                            None,
-                        );
-                    }
                 }
             }
         }

@@ -335,6 +335,8 @@ extension View {
             }
             switchPage("timeline-clip-options")
             try await capture("timeline-clip-options")
+            switchPage("timeline-audio-editor")
+            try await capture("timeline-audio-editor")
             switchPage("mixer-effect-stack")
             try await capture("mixer-effect-stack")
             try await showMIDIVelocityLane()

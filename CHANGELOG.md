@@ -9,11 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Match the macOS and iPadOS Audio Editor clips to the cross-platform app with track-colored titles, rounded borders, and stereo peak columns.
 - Match the cross-platform lower Effects Lane to the frameless Swift layout. The fixed header shows the effect target and has Add Effect, Close, and compact controls. The chain scrolls across the full width below it.
 - Match the cross-platform Timeline to the Swift apps. Clips use tinted bodies and rounded outlines, move and duplication previews use dashed outlines, and Marker, Signature, and loop selection blocks use matching borders and inset handles.
 
 ### Fixed
 
+- Keep the Audio Editor grid and title band visible through repeated audio. Draw one continuous outline around the original and repeated sections, including when selected. Match the two stereo-channel backgrounds in the cross-platform app.
 - Restore clip-title drags in the cross-platform Timeline after selecting an arrangement block. Narrow clips keep a center area for moving at low zoom.
 
 ## [0.2.1] - 2026-12-20

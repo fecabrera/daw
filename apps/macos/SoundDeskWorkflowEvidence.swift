@@ -14,6 +14,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineTrackSize: Double? = nil
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
+    var fitAudioRepeat = false
     var clipOptions = false
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
@@ -125,7 +126,9 @@ struct SoundDeskWorkflowEvidence: View {
                 throw CocoaError(.fileNoSuchFile)
             }
             let output = URL(filePath: path, directoryHint: .isDirectory)
-            let recovery = FileManager.default.temporaryDirectory.appending(path: "native-recovery", directoryHint: .isDirectory)
+            let recovery = FileManager.default.temporaryDirectory.appending(
+                path: "native-recovery-\(UUID())", directoryHint: .isDirectory)
+            defer { try? FileManager.default.removeItem(at: recovery) }
             let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
             _ = try await playback.loadDocument()
             try await addTrack("midi", using: playback)
@@ -187,6 +190,12 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-clip-options.png"))
             print("SCREENSHOT timeline-clip-options.png")
+            scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id)
+            try await Task.sleep(for: .milliseconds(500))
+            try save(window, to: output.appending(path: "timeline-audio-editor.png"))
+            print("SCREENSHOT timeline-audio-editor.png")
+            try await captureRepeatedAudio(window, output: output, manifest: manifest, recovery: recovery, clip: audioClip)
+            try await Task.sleep(for: .milliseconds(300))
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))
@@ -215,6 +224,56 @@ struct SoundDeskWorkflowEvidence: View {
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
+        }
+    }
+
+    @MainActor
+    private func captureRepeatedAudio(_ window: NSWindow, output: URL, manifest: URL, recovery: URL,
+                                      clip: SoundDeskProject.Clip) async throws {
+        let original = (project, self.playback, fixtureID)
+        defer {
+            scenario = nil
+            (project, self.playback, fixtureID) = original
+        }
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                             recoveryRoot: recovery.appending(path: "editor-repeat"))
+        _ = try await playback.loadDocument()
+        let reply = try await place(.init(tracks: [], clips: [], edge: .init(
+            kind: .repeat, primary: clip.id, clips: [clip.id], left: false, delta: Int64(clip.lengthFrames))),
+            using: playback)
+        guard reply.tracks?.flatMap(\.clips).contains(where: { $0.id == clip.id && $0.repeat != nil }) == true else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        project = try await playback.loadDocument()
+        self.playback = playback
+        fixtureID = "editor-repeat"
+        scenario = .init(workspace: .timeline, catalog: .sources)
+        // Let the new workspace load its tracks before selecting the clip.
+        try await Task.sleep(for: .milliseconds(300))
+        scenario?.fitAudioRepeat = true
+        scenario?.editorClip = clip.id
+        try await Task.sleep(for: .milliseconds(500))
+        let file = "timeline-audio-editor-repeat.png"
+        let url = output.appending(path: file)
+        try save(window, to: url)
+        try checkRepeatedAudioOutline(url)
+        print("SCREENSHOT \(file)")
+    }
+
+    private func checkRepeatedAudioOutline(_ url: URL) throws {
+        guard let image = NSBitmapImageRep(data: try Data(contentsOf: url)) else { throw CocoaError(.fileReadCorruptFile) }
+        // This fixture fits two cycles across the editor to the right of Clip Options.
+        // Check points in both cycles on the same rows, using the workflow's lime accent.
+        let columns = [0.29, 0.38, 0.46, 0.66, 0.76, 0.85].map { Int($0 * Double(image.pixelsWide)) }
+        let rows = (image.pixelsHigh * 3 / 5..<image.pixelsHigh).filter { y in
+            columns.allSatisfy { x in
+                guard let pixel = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return false }
+                return pixel.redComponent > 0.50 && pixel.greenComponent > 0.65
+                    && pixel.greenComponent > pixel.redComponent && pixel.greenComponent - pixel.blueComponent > 0.20
+            }
+        }
+        guard let first = rows.first, let last = rows.last, last - first > image.pixelsHigh / 10 else {
+            throw AudioPreferences.Error(message: "The selected Audio Editor outline must span the original and repeated sections.")
         }
     }
 

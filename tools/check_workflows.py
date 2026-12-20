@@ -394,7 +394,7 @@ def main():
         editing_images = effects_editing + mixer_drag + clip_move + (
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
-            "timeline-clip-options.png",
+            "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
                           required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png")
@@ -416,7 +416,7 @@ def main():
                 sys.executable, ROOT / "apps/ipad/workflow.py",
             ], env=capture_env, required=("timeline.png", "timeline-landscape.png",
                                          "toolbar-save.png", "export-settings.png", "timeline-arrangement-borders.png",
-                                         "timeline-clip-options.png",
+                                         "timeline-clip-options.png", "timeline-audio-editor.png",
                                          "multiband-compressor-nine-bands.png", "timeline-midi-editor.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
