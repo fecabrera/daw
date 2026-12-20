@@ -18,6 +18,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var fitAudioRepeat = false
     var clipOptions = false
     var editorPlayheadPreview: UInt64? = nil
+    var midiHorizontalRailHovered = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
     var clipRelease: TimelineClipReleaseStage? = nil
@@ -206,6 +207,11 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))
             print("SCREENSHOT timeline-midi-editor.png")
+            scenario?.midiHorizontalRailHovered = true
+            try await Task.sleep(for: .milliseconds(250))
+            try save(window, to: output.appending(path: "timeline-midi-horizontal-scrollbar-hover.png"))
+            print("SCREENSHOT timeline-midi-horizontal-scrollbar-hover.png")
+            scenario?.midiHorizontalRailHovered = false
             scenario?.editorPlayheadPreview = 12_000
             try await Task.sleep(for: .milliseconds(250))
             try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))

@@ -162,7 +162,9 @@ and resizing are workspace state.
 
 Overlay horizontal scrollbars within Timeline and the lower editor through
 the shared timeline scrollbar implementation. Paint them after content, and
-keep the content and arrangement viewports independent.
+keep the content and arrangement viewports independent. In the MIDI editor,
+overlay the horizontal scrollbar along the bottom edge of Velocity. Keep
+the piano roll and Velocity lane at the same size when the scrollbar appears.
 
 Use `ControlPanel::header` with a bottom `ControlPanel::row_dividers` separator for the options title. Label the lower section MIDI options for MIDI tracks and Clip options for audio tracks. The audio section calls the shared `clip_settings_body` for Name, read-only Source, Gain, Transpose, and the empty-selection prompt. Reuse Timeline’s validation, group edits, history, and release-only audio preparation; keep only section layout in the editor pane adapter. With no selected track, show the lower pane’s track-selection prompt.
 

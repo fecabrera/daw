@@ -24,11 +24,11 @@ impl DawUi {
     pub(super) fn midi_velocity_lane(
         &mut self,
         ui: &mut egui::Ui,
-        track: Id,
+        track: &daw_core::Track,
         assets: &[daw_core::Asset],
-        clips: &[Clip],
         lane: Rect,
         mut cells: Vec<VelocityCell>,
+        scrollbar: Option<Rect>,
     ) {
         let previous = self.midi_editor.velocity_stroke.take();
         #[cfg(test)]
@@ -100,7 +100,7 @@ impl DawUi {
             && self.drag.is_none();
         let mut stroke = previous.filter(|stroke| {
             allowed
-                && stroke.track == track
+                && stroke.track == track.id
                 && stroke.revision == self.change_revision
                 && stroke.viewport == lane
                 && stroke.zoom == self.view_zoom()
@@ -117,11 +117,12 @@ impl DawUi {
                     .flatten()
             })
             && visible.contains(origin)
+            && !scrollbar.is_some_and(|rail| rail.contains(origin))
             && !tiles.is_empty()
         {
             started = true;
             stroke = Some(VelocityStroke {
-                track,
+                track: track.id,
                 revision: self.change_revision,
                 viewport: lane,
                 zoom: self.view_zoom(),
@@ -180,7 +181,8 @@ impl DawUi {
         }
         if let Some(stroke) = stroke {
             if released {
-                let edits = clips
+                let edits = track
+                    .clips
                     .iter()
                     .filter_map(|clip| {
                         if !stroke.values.keys().any(|(changed, _)| *changed == clip.id) {

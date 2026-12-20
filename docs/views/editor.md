@@ -164,7 +164,7 @@ overlapping notes. Loop repeats follow move, resize, and copy previews.
 
 ## Track and scale controls
 
-The options panel stays visible beside the piano roll while you scroll. Use the Timeline track headers to select, rename, and mix tracks. The editor and the arrangement each have a horizontal scrollbar. Hover near the bottom of a pane to reveal its scrollbar.
+The options panel stays visible beside the piano roll while you scroll. Use the Timeline track headers to select, rename, and mix tracks. The editor and the arrangement each have a horizontal scrollbar. Hover at the bottom edge of the Velocity lane or scroll horizontally to reveal the MIDI Editor horizontal scrollbar. The scrollbar overlays that edge so the piano roll and the Velocity lane stay in place. Hover at the right edge of the piano roll or scroll vertically to reveal its vertical scrollbar. The arrangement scrollbar remains at the bottom of the arrangement.
 
 ### Choose a scale and snap notes
 

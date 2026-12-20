@@ -22,6 +22,27 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## MIDI Editor scrollbars
+
+The egui MIDI Editor viewport tests verify that the Velocity lane reaches the
+panel edge while the horizontal scrollbar is hidden. On hover, the scrollbar
+overlays the bottom edge of Velocity and pans the piano roll without editing
+the project. Hover leaves the piano roll and Velocity lane at the same size.
+The tests also verify that the vertical scrollbar appears at the right edge
+or during vertical scrolling and hides after scrolling stops. All 1,208
+enabled egui UI tests passed.
+
+The before and after captures show that the idle egui editor no longer has an
+empty strip below Velocity. In egui and native macOS, horizontal scrollbar
+hover changes only the pixels along the bottom edge of Velocity. In egui,
+vertical scrollbar hover changes only the pixels in the vertical scrollbar
+strip. Both desktop screenshot suites passed. The iPad simulator workflow
+passed and its idle capture shows Velocity at the panel edge.
+
+The full macOS workflow passed with `--ipad`, including the workspace debug
+and release suites, Clippy, Audio Unit registration, CLI, and native
+playback checks.
+
 ## Timeline drop space
 
 The egui regression opens the lower editor with enough tracks to fill the

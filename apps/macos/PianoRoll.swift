@@ -72,6 +72,16 @@ struct PianoRoll: View {
     private var options: SoundDeskProject.Track.MIDIInput { track.midiOptions ?? .init() }
 
     @State private var offset = CGPoint.zero
+    @State private var horizontalRailHovered = false
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+#endif
+    private var showsHorizontalRailForHover: Bool {
+#if WORKFLOW_EVIDENCE
+        if workflowScenario?.midiHorizontalRailHovered == true { return true }
+#endif
+        return horizontalRailHovered
+    }
     @State private var scroll = ScrollPosition()
     @State private var gridDrag: GridDrag?
     @State private var releasedDraw: GridDrag.Drawing?
@@ -238,6 +248,25 @@ struct PianoRoll: View {
                     velocityLane(unit: unit, height: laneHeight, width: area.size.width)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                PinnedHorizontalRail(offset: offset.x, viewport: width, contentWidth: pianoContentWidth(unit: unit, viewport: width),
+                                     externalHover: showsHorizontalRailForHover, editorLabel: "MIDI Editor") {
+                    guard !clipControls.active, gridDrag == nil, noteDrag == nil, velocityStroke == nil else { return }
+                    scroll.scrollTo(x: $0, y: offset.y)
+                }
+                .frame(width: width)
+            }
+            .onContinuousHover { phase in
+                switch phase {
+                case .active(let point):
+                    if velocityStroke == nil && noteDrag == nil && gridDrag == nil {
+                        horizontalRailHovered = point.x >= keyWidth
+                            && point.y >= area.size.height - PinnedHorizontalRail.height
+                    }
+                case .ended:
+                    horizontalRailHovered = false
+                }
+            }
         }
     }
 
@@ -247,6 +276,7 @@ struct PianoRoll: View {
                 roll(unit: unit, viewport: viewport.size)
                     .background { OverlayScrollers().accessibilityHidden(true) }
             }
+            .scrollIndicators(.hidden, axes: .horizontal)
             .modifier(EditorNavigation(position: $scroll, zoom: $zoom,
                 range: zoomRange, pinnedWidth: keyWidth,
                 verticalZoom: { noteHeight = min(2, max(0.5, noteHeight * $0)) },
@@ -670,10 +700,14 @@ struct PianoRoll: View {
     private func x(_ frame: Double, _ unit: Double) -> Double { frame * unit }
     private func frame(_ x: Double, _ unit: Double) -> Double { x / unit }
 
+    private func pianoContentWidth(unit: Double, viewport: Double) -> Double {
+        let end = max(trackLength, Double(clipDrag.preview?.clips.map(\.endFrame).max() ?? 0))
+        return max(viewport, end * unit)
+    }
+
     private func roll(unit: Double, viewport: CGSize) -> some View {
         let baseWidth = max(1, viewport.width - keyWidth)
-        let end = max(trackLength, Double(clipDrag.preview?.clips.map(\.endFrame).max() ?? 0))
-        let width = max(baseWidth, end * unit)
+        let width = pianoContentWidth(unit: unit, viewport: baseWidth)
         let height = pitchHeight * 128
         let visible = frame(offset.x, unit)..<frame(offset.x + baseWidth, unit)
         let original = entries.filter { entry in

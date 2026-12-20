@@ -428,6 +428,34 @@ fn capture_workflow_evidence() {
         &output,
         "timeline-midi-editor",
     );
+    let vertical_rail = app.midi_editor.content.bounds.right_center() - Vec2::new(2.0, 0.0);
+    capture_ui_at_size(
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-midi-scrollbar-hover",
+        [WIDTH, HEIGHT],
+        vec![egui::Event::PointerMoved(vertical_rail)],
+        |ui| show_capture_app(&mut app, ui),
+    );
+    let velocity_lane = app.midi_editor.velocity_lane_bounds;
+    let grid = app.midi_editor.content.bounds;
+    let horizontal_rail = velocity_lane.center_bottom() - Vec2::new(0.0, 2.0);
+    capture_ui_at_size(
+        &ctx,
+        &mut textures,
+        &output,
+        "timeline-midi-horizontal-scrollbar-hover",
+        [WIDTH, HEIGHT],
+        vec![egui::Event::PointerMoved(horizontal_rail)],
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert_eq!(app.midi_editor.velocity_lane_bounds, velocity_lane);
+    assert_eq!(app.midi_editor.content.bounds, grid);
+    assert_eq!(
+        app.midi_editor.content.scrollbar_bounds.bottom(),
+        velocity_lane.bottom()
+    );
     let ruler = app.midi_editor.content.ruler;
     let start = Pos2::new(ruler.left() + 10.0, ruler.bottom() - 5.0);
     let target = Pos2::new(ruler.center().x, start.y);

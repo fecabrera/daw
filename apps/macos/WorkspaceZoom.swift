@@ -11,6 +11,8 @@ struct PinnedHorizontalRail: View {
     let offset: CGFloat
     let viewport: CGFloat
     let contentWidth: CGFloat
+    var externalHover: Bool? = nil
+    var editorLabel = "Beat Editor"
     let scroll: (CGFloat) -> Void
     @State private var hovered = false
     @State private var tracking = false
@@ -19,14 +21,14 @@ struct PinnedHorizontalRail: View {
 
     var body: some View {
         let overflows = contentWidth > viewport + 0.5
-        let visible = overflows && (hovered || tracking || recentlyScrolled)
+        let visible = overflows && ((externalHover ?? hovered) || tracking || recentlyScrolled)
         Color.clear
             .frame(height: Self.height)
             .contentShape(Rectangle())
             .overlay {
                 if overflows {
                     PinnedHorizontalScroller(offset: offset, viewport: viewport, contentWidth: contentWidth,
-                                                     scroll: scroll, track: { tracking = $0 })
+                                                     editorLabel: editorLabel, scroll: scroll, track: { tracking = $0 })
                         .opacity(visible ? 1 : 0)
                         .allowsHitTesting(visible)
                 }
@@ -40,6 +42,7 @@ struct PinnedHorizontalRail: View {
                 if !Task.isCancelled { recentlyScrolled = false }
             }
             .animation(.easeOut(duration: 0.20), value: visible)
+            .allowsHitTesting(externalHover == nil || visible)
     }
 }
 
@@ -48,6 +51,7 @@ private struct PinnedHorizontalScroller: NSViewRepresentable {
     let offset: CGFloat
     let viewport: CGFloat
     let contentWidth: CGFloat
+    let editorLabel: String
     let scroll: (CGFloat) -> Void
     let track: (Bool) -> Void
 
@@ -59,7 +63,7 @@ private struct PinnedHorizontalScroller: NSViewRepresentable {
         scroller.scrollerStyle = .legacy
         scroller.target = context.coordinator
         scroller.action = #selector(Coordinator.scroll(_:))
-        scroller.setAccessibilityLabel("Beat Editor horizontal scrollbar")
+        scroller.setAccessibilityLabel("\(editorLabel) horizontal scrollbar")
         return scroller
     }
 
@@ -265,10 +269,12 @@ private struct PinnedHorizontalScroller: View {
     let offset: CGFloat
     let viewport: CGFloat
     let contentWidth: CGFloat
+    let editorLabel: String
     let scroll: (CGFloat) -> Void
     let track: (Bool) -> Void
     var body: some View {
         Slider(value: Binding(get: { offset }, set: { scroll($0) }), in: 0...max(1, contentWidth - viewport), onEditingChanged: track)
+            .accessibilityLabel("\(editorLabel) horizontal scrollbar")
     }
 }
 struct OverlayScrollers: View {

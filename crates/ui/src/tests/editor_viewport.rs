@@ -76,7 +76,8 @@ fn editor_and_timeline_scrollbars_use_standard_theme_handles_without_clipping() 
                     if midi {
                         let lane = app.midi_editor.velocity_lane_bounds;
                         assert_eq!(app.midi_editor.content.bounds.bottom(), lane.top());
-                        assert_eq!(lane.bottom(), content.top());
+                        assert_eq!(lane.bottom(), panel.bottom());
+                        assert_eq!(app.midi_editor.content.scrollbar_bounds, Rect::NOTHING);
                     } else {
                         assert_eq!(app.midi_editor.content.bounds.bottom(), panel.bottom());
                     }
@@ -1243,4 +1244,112 @@ fn lower_editor_toolbar_spans_the_sidebar_and_routes_its_controls() {
             assert_eq!((app.zoom, app.midi_editor.content.zoom), transforms);
         }
     }
+}
+
+#[test]
+fn midi_velocity_fills_the_panel_and_the_scrollbar_pans_without_drawing() {
+    let (mut app, ctx, track, clip, _) = fixture(true);
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let lane = app.midi_editor.velocity_lane_bounds;
+    let grid = app.midi_editor.content.bounds;
+    assert_eq!(lane.bottom(), app.midi_editor.panel_bounds.bottom());
+    assert_eq!(app.midi_editor.content.scrollbar_bounds, Rect::NOTHING);
+
+    app.midi_editor.draw_mode = true;
+    let before = app.session.project.clone();
+    let original_scroll = app.midi_editor.content.scroll;
+    let point = Pos2::new(lane.center().x, lane.bottom() - 5.0);
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(point)]);
+    let scrollbar = app.midi_editor.content.scrollbar_bounds;
+    assert_eq!(app.midi_editor.velocity_lane_bounds, lane);
+    assert_eq!(app.midi_editor.content.bounds, grid);
+    assert_eq!(scrollbar.bottom(), lane.bottom());
+    click(&mut app, &ctx, point);
+
+    assert!(app.midi_editor.content.scroll > original_scroll);
+    assert!(!app.midi_editor.editing_note());
+    assert_eq!(app.session.project, before);
+    let grid_center = app.midi_editor.content.bounds.center();
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(grid_center)]);
+    assert!(app.midi_editor.content.scrollbar_bounds.is_positive());
+    let time = ctx.input(|input| input.time) + 1.1;
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+            time: Some(time),
+            ..Default::default()
+        },
+        |ui| app.show(ui),
+    );
+    output.textures_delta.clear();
+    assert_eq!(app.midi_editor.content.scrollbar_bounds, Rect::NOTHING);
+    assert_eq!(
+        app.midi_editor.velocity_lane_bounds.bottom(),
+        app.midi_editor.panel_bounds.bottom()
+    );
+}
+
+#[test]
+fn piano_roll_vertical_scrollbar_reveals_only_at_the_rail_or_during_scroll() {
+    let (mut app, ctx, track, clip, _) = fixture(true);
+    ctx.all_styles_mut(|style| style.animation_time = 0.0);
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let grid = app.midi_editor.content.bounds;
+    let rail = grid.right_center() - Vec2::new(2.0, 0.0);
+    let style = ctx.global_style().spacing.scroll;
+    let scrollbar_visible = |app: &mut DawUi, elapsed, events| {
+        let time = ctx.input(|input| input.time) + elapsed;
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0))),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ui| app.show(ui),
+        );
+        output.textures_delta.clear();
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Rect(rect)
+                if rect.rect.width() <= style.bar_width
+                    && rect.rect.height() >= style.handle_min_length
+                    && (rect.rect.right() - grid.right()).abs() < 1.0
+                    && rect.rect.top() >= grid.top()
+                    && rect.rect.bottom() <= grid.bottom()
+                    && rect.fill.a() > 0)
+        })
+    };
+
+    assert!(!scrollbar_visible(
+        &mut app,
+        0.02,
+        vec![egui::Event::PointerMoved(grid.center())]
+    ));
+    assert!(scrollbar_visible(
+        &mut app,
+        0.02,
+        vec![egui::Event::PointerMoved(rail)]
+    ));
+    assert!(!scrollbar_visible(
+        &mut app,
+        0.02,
+        vec![egui::Event::PointerMoved(grid.center())]
+    ));
+    assert!(scrollbar_visible(
+        &mut app,
+        0.02,
+        vec![egui::Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: Vec2::new(0.0, -48.0),
+            modifiers: egui::Modifiers::NONE,
+            phase: egui::TouchPhase::Move,
+        }]
+    ));
+    assert!(scrollbar_visible(&mut app, 0.2, vec![]));
+    for _ in 0..20 {
+        scrollbar_visible(&mut app, 0.05, vec![]);
+    }
+    assert!(!scrollbar_visible(&mut app, 1.1, vec![]));
 }

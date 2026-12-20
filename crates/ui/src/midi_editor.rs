@@ -13,6 +13,18 @@ struct NoteCanvas {
     viewport: Rect,
 }
 
+#[derive(Clone, Copy)]
+struct PianoScroll {
+    track: Id,
+    row_height: f32,
+    center_row: f32,
+    offset: f32,
+    reveal_until: f64,
+    horizontal_offset: f64,
+    horizontal_reveal_until: f64,
+    horizontal_visible: bool,
+}
+
 const NOTE_HEIGHT: f32 = 18.0;
 pub(super) const LOWER_MIN_HEIGHT: f32 = RULER_HEIGHT + toolbars::HEIGHT + 22.0 + 2.0 * NOTE_HEIGHT;
 #[cfg(test)]
@@ -727,22 +739,51 @@ impl DawUi {
         let height = 128.0 * row_height;
         let available_height = ui.available_height();
         let grid_height = 9.0 * row_height;
-        let lane_height = (available_height - grid_height - SCROLLBAR_HEIGHT).clamp(24.0, 54.0);
-        let lane_height = if available_height - SCROLLBAR_HEIGHT >= 24.0 + 2.0 * row_height {
-            lane_height
+        let mut scroll = egui::ScrollArea::vertical().id_salt(("piano-roll", track.id));
+        let scroll_key = ui.id().with("piano-roll-scroll");
+        let previous = ui
+            .data(|data| data.get_temp::<PianoScroll>(scroll_key))
+            .filter(|scroll| scroll.track == track.id);
+        let horizontal_offset = self.view_scroll();
+        let now = ui.input(|i| i.time);
+        let horizontal_reveal_until = previous.map_or(now, |previous| {
+            if previous.horizontal_offset != horizontal_offset {
+                now + 1.0
+            } else {
+                previous.horizontal_reveal_until
+            }
+        });
+        let rail_bounds = Rect::from_min_max(
+            Pos2::new(
+                ui.max_rect().left() + KEY_WIDTH,
+                ui.max_rect().bottom() - SCROLLBAR_HEIGHT,
+            ),
+            ui.max_rect().max,
+        );
+        let overflows =
+            self.timeline_extent() * f64::from(self.view_zoom()) > f64::from(rail_bounds.width());
+        // Keep the overlay's hit area stable through note, velocity, and scrollbar drags.
+        let dragging = ui.input(|i| i.pointer.primary_down())
+            || self.midi_editor.dragging()
+            || self.drag.is_some();
+        let horizontal_visible = overflows
+            && if dragging {
+                previous.is_some_and(|previous| previous.horizontal_visible)
+            } else {
+                ui.rect_contains_pointer(rail_bounds) || horizontal_reveal_until > now
+            };
+        let lane_height = if available_height >= 24.0 + 2.0 * row_height {
+            (available_height - grid_height).clamp(24.0, 54.0)
         } else {
             0.0
         };
-        let viewport_height = (available_height - lane_height - SCROLLBAR_HEIGHT).max(0.0);
+        let viewport_height = (available_height - lane_height).max(0.0);
+        let scroll_style = ui.spacing().scroll;
         let mut velocity_cells = Vec::new();
-        let mut scroll = egui::ScrollArea::vertical().id_salt(("piano-roll", track.id));
-        let scroll_key = ui.id().with("piano-roll-scroll");
-        let previous = ui.data(|data| data.get_temp::<(Id, f32, f32)>(scroll_key));
         let offset = match previous {
-            Some((id, previous_row_height, center_row)) if id == track.id => (previous_row_height
-                != row_height)
-                .then_some(center_row * row_height - viewport_height / 2.0),
-            _ => {
+            Some(previous) => (previous.row_height != row_height)
+                .then_some(previous.center_row * row_height - viewport_height / 2.0),
+            None => {
                 let preferred = (55.0 * row_height + (available_height - viewport_height) / 2.0)
                     .max(68.0 * row_height + 8.0 - viewport_height);
                 let active_pattern = track
@@ -773,9 +814,28 @@ impl DawUi {
             scroll = scroll
                 .vertical_scroll_offset(offset.clamp(0.0, (height - viewport_height).max(0.0)));
         }
+        let viewport = Rect::from_min_size(
+            ui.next_widget_position(),
+            Vec2::new(ui.available_width(), viewport_height),
+        )
+        .intersect(ui.clip_rect());
+        let wheel =
+            ui.input(|i| i.smooth_scroll_delta.y != 0.0) && ui.rect_contains_pointer(viewport);
+        let mut reveal_until = previous.map_or(now, |previous| previous.reveal_until);
+        let reveal = wheel || reveal_until > now;
+        // Keep egui's hover and drag behavior for the rail. The normal pane
+        // hover state becomes visible only while scrolling or shortly after it.
+        let mut piano_scroll_style = scroll_style;
+        if !reveal {
+            piano_scroll_style.active_handle_opacity = 0.0;
+            piano_scroll_style.active_background_opacity = 0.0;
+        }
+        piano_scroll_style.dormant_handle_opacity = piano_scroll_style.active_handle_opacity;
+        piano_scroll_style.dormant_background_opacity =
+            piano_scroll_style.active_background_opacity;
+        ui.spacing_mut().scroll = piano_scroll_style;
         let scrolled = scroll
             .auto_shrink([false, false])
-            .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
             .max_height(viewport_height)
             .show(ui, |ui| {
                 let (canvas, _) =
@@ -824,6 +884,11 @@ impl DawUi {
                 self.piano_keyboard(ui, canvas, track.midi_options, row_height);
                 let grid = Rect::from_min_max(Pos2::new(grid_left, canvas.top()), canvas.max);
                 self.paint_grid(&ui.painter_at(note_viewport), grid);
+                let note_viewport = if horizontal_visible && lane_height == 0.0 {
+                    note_viewport.with_max_y(rail_bounds.top().max(note_viewport.top()))
+                } else {
+                    note_viewport
+                };
                 self.update_gap_note_draw(ui, track, grid, note_viewport, row_height);
                 for clip in &track.clips {
                     let Some(pattern) = assets
@@ -853,9 +918,36 @@ impl DawUi {
                     paint_project_playhead(&p, x, canvas.top(), canvas.bottom());
                 }
             });
-        let center_row =
-            (scrolled.state.offset.y + scrolled.inner_rect.height() / 2.0) / row_height;
-        ui.data_mut(|data| data.insert_temp(scroll_key, (track.id, row_height, center_row)));
+        ui.spacing_mut().scroll = scroll_style;
+        let scroll_offset = scrolled.state.offset.y;
+        if wheel
+            || (offset.is_none()
+                && previous.is_some_and(|previous| previous.offset != scroll_offset))
+        {
+            reveal_until = now + 1.0;
+            ui.ctx().request_repaint();
+        }
+        for until in [reveal_until, horizontal_reveal_until] {
+            if until > now {
+                ui.ctx()
+                    .request_repaint_after(Duration::from_secs_f64(until - now));
+            }
+        }
+        ui.data_mut(|data| {
+            data.insert_temp(
+                scroll_key,
+                PianoScroll {
+                    track: track.id,
+                    row_height,
+                    center_row: (scroll_offset + scrolled.inner_rect.height() / 2.0) / row_height,
+                    offset: scroll_offset,
+                    reveal_until,
+                    horizontal_offset,
+                    horizontal_reveal_until,
+                    horizontal_visible,
+                },
+            )
+        });
         // Paint one shell after both panes, independent of the vertically scrolled canvas.
         let outline = Rect::from_min_max(
             headers.min,
@@ -867,8 +959,21 @@ impl DawUi {
             scrolled.inner_rect.left_bottom(),
             Vec2::new(scrolled.inner_rect.width(), lane_height),
         );
-        self.midi_velocity_lane(ui, track.id, assets, &track.clips, lane, velocity_cells);
-        self.editor_scrollbar(ui, ui.max_rect().bottom(), "editor_content_scrollbar");
+        self.midi_velocity_lane(
+            ui,
+            track,
+            assets,
+            lane,
+            velocity_cells,
+            horizontal_visible.then_some(rail_bounds),
+        );
+        #[cfg(test)]
+        {
+            self.midi_editor.content.scrollbar_bounds = Rect::NOTHING;
+        }
+        if horizontal_visible {
+            self.editor_scrollbar(ui, rail_bounds.bottom(), "editor_content_scrollbar");
+        }
         if self.drag.is_some() && self.content_clip_drag {
             self.finish_clip_drag(ui);
             self.retain_content_view();

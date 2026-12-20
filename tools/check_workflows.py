@@ -395,11 +395,12 @@ def main():
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
-            "timeline-drop-space.png",
+            "timeline-drop-space.png", "timeline-midi-horizontal-scrollbar-hover.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
                           required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png",
-                                                      "timeline-midi-editor.png", "timeline-beat-editor.png")
+                                                      "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
+                                                      "timeline-beat-editor.png")
                           + tuple(f"timeline-clip-duplicate-{stage}.png"
                                   for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":
