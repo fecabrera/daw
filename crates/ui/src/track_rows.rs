@@ -165,19 +165,27 @@ impl DawUi {
             let rows = self.tracks_kind(ui, false);
             self.empty_tracks_context_menu(ui);
             self.scroll_track_drag(ui);
-            if arrangement
-                && self
+            if arrangement {
+                // Make the empty destination reachable when the track rows fill the view.
+                ui.add_space(self.track_row_height());
+                let dragging_clip = !self.content_clip_drag
+                    && self
+                        .drag
+                        .as_ref()
+                        .is_some_and(|drag| drag.mode == ClipDragMode::Move);
+                let dragging_effect = self
                     .effects_drag
                     .as_ref()
-                    .is_some_and(|drag| drag.active && !drag.is_library())
-            {
-                drag::scroll_drag(
-                    ui,
-                    drag::Axis::Vertical,
-                    360.0,
-                    self.edit_environment_available(),
-                    ui.clip_rect(),
-                );
+                    .is_some_and(|drag| drag.active && !drag.is_library());
+                if dragging_clip || dragging_effect || self.clip_catalog_drag_active() {
+                    drag::scroll_drag(
+                        ui,
+                        drag::Axis::Vertical,
+                        360.0,
+                        self.edit_environment_available(),
+                        ui.clip_rect(),
+                    );
+                }
             }
             rows
         });

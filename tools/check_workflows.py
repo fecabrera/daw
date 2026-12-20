@@ -395,6 +395,7 @@ def main():
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
+            "timeline-drop-space.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
                           required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png",

@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep an empty drop row below the last Timeline track. Drag a clip to this row to place it on a new track, even when the tracks fill the window.
+
 - Keep the Audio Editor grid and title band visible through repeated audio. Draw one continuous outline around the original and repeated sections, including when selected. Match the two stereo-channel backgrounds in the cross-platform app.
 - Restore clip-title drags in the cross-platform Timeline after selecting an arrangement block. Narrow clips keep a center area for moving at low zoom.
 

@@ -542,6 +542,28 @@ fn capture_workflow_evidence() {
     let release_ctx = context();
     release_ctx.set_pixels_per_point(scale);
     capture_clip_release(&release_ctx, &mut HashMap::new(), &output);
+    let drop_ctx = context();
+    drop_ctx.set_pixels_per_point(scale);
+    let (mut drop_app, _, _, last) = view_panels::timeline_drop_space_fixture(&drop_ctx);
+    let mut drop_textures = HashMap::new();
+    capture(
+        &mut drop_app,
+        &drop_ctx,
+        &mut drop_textures,
+        &output,
+        "timeline-drop-space-initial",
+    );
+    let track_height = drop_app.track_row_height();
+    let old_limit = (drop_app.lane_bounds[&last].bottom() - drop_app.master_bounds.top()).max(0.0);
+    for (name, offset) in [
+        ("timeline-drop-space-before", old_limit),
+        ("timeline-drop-space", old_limit + track_height),
+    ] {
+        drop_app.track_scroll_restore = Some(offset);
+        capture(&mut drop_app, &drop_ctx, &mut drop_textures, &output, name);
+    }
+    let gap = drop_app.master_bounds.top() - drop_app.lane_bounds[&last].bottom();
+    assert!((gap - track_height).abs() <= 1.0, "Trailing space: {gap}");
     units::capture_units(&ctx, &mut textures, &output);
 }
 

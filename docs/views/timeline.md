@@ -99,6 +99,10 @@ versions can ignore these events and play the project with a constant tempo.
 
 ## Track controls and display
 
+Scroll past the last track to reach the empty drop row above the pinned rows.
+Drop a clip there to place it on a new track. Hold a clip near the bottom
+edge of the scrolling tracks to reach the drop row during a drag.
+
 ### Arm audio and MIDI tracks
 
 Audio and MIDI tracks have an **R** button in its own group after M/S on the same row. A selected Audio track is ready to [record](../editing/audio-recording.md) when no track is armed. Enable R to keep an Audio track armed after you select another track. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).

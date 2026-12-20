@@ -574,7 +574,9 @@ struct SoundDeskWorkspace: View {
             let added = (arrangementClipPreview ?? []).filter { !existing.contains($0.id) }
             let ghosts = project.visibleRows(collapsed: [], in: added)
             let layoutRowCount = rows.count + (finderHover == nil ? ghosts.count : 0)
-            let height = bodyHeight(geometry.size.height - bank.height, rowCount: layoutRowCount)
+            // A preview can occupy the empty drop row without extending the scroll range again.
+            let scrollRowCount = max(layoutRowCount, rows.count + 1)
+            let height = bodyHeight(geometry.size.height - bank.height, rowCount: scrollRowCount)
             let grid = TimelineGrid(clock: displayClock, scale: scale, offset: horizontalOffset, viewport: viewport,
                                     palette: palette)
 
@@ -735,6 +737,10 @@ struct SoundDeskWorkspace: View {
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, value in
                     verticalOffset = max(0, value)
                     updateSelectionDrag()
+                    if let drag = clipDrag, case .move = drag.mode {
+                        beatSampleTarget = beatSampleDrop(at: drag.location)
+                        updateClipPreview(free: shiftHeld, copy: optionHeld)
+                    }
                     if let trackDragPointer { updateTrackMovePreview(at: trackDragPointer) }
                     if let catalogDrag { updateCatalogPreview(catalogDrag) }
                     refreshFinderPreview()
@@ -1702,6 +1708,10 @@ struct SoundDeskWorkspace: View {
                 }
                 if timelineInspector == .clips { timelineInspector = nil }
                 showLowerEditor(for: clip, track: .init(track: track.id))
+                if scenario.timelineDropSpace {
+                    Task { await workflowTimelineDropSpace(clip: clip, trackID: track.id) }
+                    return
+                }
                 if track.kind == "beat" {
                     collapsedTracks.remove(track.id)
                     verticalScrollPosition.scrollTo(edge: .bottom)
@@ -2073,8 +2083,9 @@ struct SoundDeskWorkspace: View {
                 playbackError = message
             }
             finishTempoHistoryIfReady()
-            scrollDuringTrackDrag()
-            try? await Task.sleep(for: .milliseconds(status.playing || status.recording || trackDragPointer != nil || installedEffectDrag != nil ? 33 : 75))
+            scrollDuringLaneDrag()
+            let dragging = trackDragPointer != nil || clipDrag != nil || installedEffectDrag != nil || catalogDrag != nil
+            try? await Task.sleep(for: .milliseconds(status.playing || status.recording || dragging ? 33 : 75))
         }
     }
 
@@ -2878,6 +2889,35 @@ struct SoundDeskWorkspace: View {
             playbackError = "The audio engine could not accept the command. Try again."
         }
     }
+
+#if WORKFLOW_EVIDENCE
+    private func workflowTimelineDropSpace(clip: SoundDeskProject.Clip, trackID: UUID) async {
+        // Let the new track height and lower pane settle before scrolling to the end.
+        try? await Task.sleep(for: .milliseconds(250))
+        verticalScrollPosition.scrollTo(edge: .bottom)
+        try? await Task.sleep(for: .milliseconds(250))
+        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        let occupiedHeight = CGFloat(rows.count) * rowHeight
+        let lastBottom = laneTop + occupiedHeight - verticalOffset
+        let end = CGPoint(x: headerWidth + gutter + 20, y: lastBottom + rowHeight / 2)
+        guard occupiedHeight > scrollingTrackBottom - laneTop,
+              scrollingTrackBottom - lastBottom >= rowHeight - 2,
+              timelineDropRowIndex(at: end) == rows.count,
+              let source = rows.first(where: { $0.id == .init(track: trackID) }) else {
+            preconditionFailure("The overflowing Timeline must expose a full drop row above Master.")
+        }
+        let originalIDs = previewTracks.map(\.id)
+        beginClipDrag(track: source, clip: clip, mode: .move, origin: end)
+        updateClipPreview(free: true, copy: false)
+        guard let target = clipRequest?.tracks.first, clipRequest?.tracks.count == 1,
+              clipPreview?.first(where: { $0.id == target.id })?.clips.contains(where: { $0.id == clip.id }) == true else {
+            preconditionFailure("Dropping in the reserved row must preview the clip on a new track.")
+        }
+        precondition(previewTracks.map(\.id) == originalIDs &&
+                     previewTracks.first(where: { $0.id == trackID })?.clips.contains(where: { $0.id == clip.id }) == true,
+                     "The preview must leave the saved tracks and source clip intact.")
+    }
+#endif
 
     private func followPlayhead(_ status: TimelineAudioStatus) {
         let scale = timelineScale
@@ -4545,7 +4585,7 @@ struct SoundDeskWorkspace: View {
         trackMovePreview = nil
     }
 
-    private func scrollDuringTrackDrag() {
+    private func scrollDuringLaneDrag() {
         let bottom = scrollingTrackBottom
         let pointer: CGPoint
         if let trackDragPointer, (0..<(headerWidth + gutter)).contains(trackDragPointer.x) {
@@ -4555,6 +4595,13 @@ struct SoundDeskWorkspace: View {
             let width = workspace == .instrument ? headerWidth : timelineFrame.width
             guard (0..<width).contains(local.x) else { return }
             pointer = local
+        } else if workspace == .timeline, let drag = clipDrag, case .move = drag.mode,
+                  timelineDropRowIndex(at: drag.location) != nil {
+            pointer = drag.location
+        } else if workspace == .timeline, let drag = catalogDrag,
+                  drag.kind.placesClips,
+                  timelineDropRowIndex(at: drag.point) != nil {
+            pointer = drag.point
         } else {
             return
         }

@@ -851,6 +851,63 @@ pub(super) fn source_and_arranged_clip_drags_share_timeline_preview_and_empty_la
 }
 
 #[test]
+fn dragging_a_clip_scrolls_to_the_new_track_space() {
+    let ctx = context();
+    let (mut app, source, clip, last) = timeline_drop_space_fixture(&ctx);
+    let ctx = &ctx;
+    frame(&mut app, ctx, vec![]);
+    assert!(app.lane_bounds[&last].bottom() >= app.master_bounds.top());
+    let before = app.session.project.clone();
+    let start = app.lane_bounds[&source].min + Vec2::new(10.0, 10.0);
+    let end = Pos2::new(start.x, app.master_bounds.top() - 5.0);
+    frame(
+        &mut app,
+        ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(&mut app, ctx, vec![egui::Event::PointerMoved(end)]);
+    for _ in 0..120 {
+        if app.master_bounds.top() - app.lane_bounds[&last].bottom() >= app.track_row_height() - 1.0
+        {
+            break;
+        }
+        frame(&mut app, ctx, vec![]);
+    }
+
+    let gap = app.master_bounds.top() - app.lane_bounds[&last].bottom();
+    assert!(
+        (gap - app.track_row_height()).abs() <= 1.0,
+        "Trailing space: {gap}"
+    );
+    let target = app
+        .timeline_drop_target(end, app.timeline_bounds, false)
+        .unwrap();
+    assert_eq!(target.track, None);
+    assert_eq!(target.lane.top(), app.lane_bounds[&last].bottom());
+    assert_eq!(app.session.project, before);
+
+    frame(&mut app, ctx, vec![button(end, false)]);
+    wait_for_save(&mut app);
+    assert_eq!(app.session.project.tracks.len(), before.tracks.len() + 1);
+    assert_eq!(app.session.project.tracks.last().unwrap().clips[0].id, clip);
+}
+
+pub(super) fn timeline_drop_space_fixture(ctx: &egui::Context) -> (DawUi, Id, Id, Id) {
+    let mut app = DawUi {
+        timeline_track_size: 1.0,
+        ..Default::default()
+    };
+    let source = app.session.project.add_midi_track().unwrap();
+    let clip = app.session.project.add_midi_pattern(source, 0).unwrap();
+    let last = (0..15)
+        .map(|_| app.session.project.add_track().unwrap())
+        .last()
+        .unwrap();
+    app.open_clip_editor(clip, source, ctx);
+    (app, source, clip, last)
+}
+
+#[test]
 fn pattern_sources_reuse_midi_and_beat_assets_on_compatible_tracks() {
     use super::instrument_catalog::click;
 

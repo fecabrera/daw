@@ -22,6 +22,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline drop space
+
+The egui regression opens the lower editor with enough tracks to fill the
+arrangement, then holds a clip at the bottom edge. It verifies that the full
+drop row scrolls into view and release places the clip on a new track. The
+Swift workflow scrolls past an overflowing arrangement and verifies that a
+clip previews on a new track above Master. The egui comparison shows the old
+scroll limit and the extra row at the new limit. All 1,206 enabled egui UI
+tests passed.
+
+Formatting, Clippy, Audio Unit registration, the CLI smoke checks, and both
+desktop screenshot runs passed. The workspace passed
+`cargo test --locked --workspace --no-fail-fast` in debug and with `--release`.
+The full macOS workflow passed, including Native Preview project and playback
+smoke checks.
+
 ## Lower Timeline editor toolbars
 
 Compared the egui Audio, MIDI, and Beat toolbars before and after placing

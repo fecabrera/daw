@@ -12,6 +12,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var mixerFaderHeight: Double? = nil
     var showMixerEffectRows = false
     var timelineTrackSize: Double? = nil
+    var timelineDropSpace = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
     var fitAudioRepeat = false
@@ -194,6 +195,11 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(500))
             try save(window, to: output.appending(path: "timeline-audio-editor.png"))
             print("SCREENSHOT timeline-audio-editor.png")
+            scenario = .init(workspace: .timeline, catalog: .sources, timelineTrackSize: 3,
+                             timelineDropSpace: true, editorClip: audioClip.id)
+            try await Task.sleep(for: .milliseconds(850))
+            try save(window, to: output.appending(path: "timeline-drop-space.png"))
+            print("SCREENSHOT timeline-drop-space.png")
             try await captureRepeatedAudio(window, output: output, manifest: manifest, recovery: recovery, clip: audioClip)
             try await Task.sleep(for: .milliseconds(300))
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
