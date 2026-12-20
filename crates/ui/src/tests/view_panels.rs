@@ -970,13 +970,27 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     assert!(app.midi_editor.content.bounds.is_positive());
     assert_eq!(app.view_mode, ViewMode::Timeline);
     let divider = app.timeline_editor.divider_bounds;
-    assert_eq!(app.midi_editor.panel_bounds.top(), divider.top());
+    assert_eq!(
+        app.midi_editor.panel_bounds.top(),
+        divider.top() + lower_pane::CHROME_HEIGHT + editor_toolbar::HEIGHT
+    );
+    let header = app.timeline_editor.header_bounds;
+    assert_eq!(header.top(), divider.bottom());
+    assert_eq!(header.height(), 34.0);
+    assert_eq!(
+        app.midi_editor.panel_bounds.top(),
+        header.bottom() + 1.0 + editor_toolbar::HEIGHT
+    );
+    assert_eq!(
+        app.midi_editor.panel_bounds.height(),
+        300.0 - editor_toolbar::HEIGHT
+    );
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     assert!(shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::LineSegment { points, stroke }
             if *stroke == Stroke::new(1.0, theme::palette(&ctx).border)
-                && points[0] == divider.left_top() + Vec2::new(0.0, 0.5)
-                && points[1] == divider.right_top() + Vec2::new(0.0, 0.5)
+                && points[0] == divider.left_center()
+                && points[1] == divider.right_center()
     )));
     let start = app.timeline_editor.divider_bounds.center();
     assert!(app.timeline_bounds.bottom() <= app.timeline_editor.divider_bounds.top());
@@ -1048,6 +1062,57 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     assert_eq!(app.selected_clip, Some(clip));
     assert_eq!((app.zoom, app.scroll), timeline_transform);
     assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+}
+
+#[test]
+fn lower_editor_header_shows_the_active_editor_and_closes_the_panel() {
+    let (mut app, audio) = fixture();
+    let midi = app.session.project.add_midi_track().unwrap();
+    let beat = app.session.project.add_beat_track().unwrap();
+    let ctx = context();
+    app.session.project.tracks[0].clips[0].name = "Editor clip".into();
+    let clip = app.session.project.tracks[0].clips[0].id;
+    app.session.project.tracks[1].name = "Keys track".into();
+    app.session.project.tracks[2].name = "Drums track".into();
+    let cases = [
+        (None, "Timeline Editor", None),
+        (Some(midi), "MIDI Editor", Some("Keys track")),
+        (Some(beat), "Beat Editor", Some("Drums track")),
+        (Some(audio), "Audio Editor", Some("Editor clip")),
+    ];
+
+    for (track, title, detail) in cases {
+        if let Some(track) = track {
+            app.select_track(track, false);
+            if track == audio {
+                app.select_clip(clip, track, false);
+            }
+        } else {
+            app.select_master();
+        }
+        app.set_timeline_editor_visible(true);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let header = app.timeline_editor.header_bounds;
+        assert!(header.is_positive());
+        for label in std::iter::once(title).chain(detail) {
+            assert!(
+                shapes.iter().any(|shape| {
+                    matches!(&shape.shape, egui::Shape::Text(text)
+                    if text.galley.text() == label && header.contains(text.pos))
+                }),
+                "Missing {label} in the editor header"
+            );
+        }
+        let close = app.timeline_editor.close_bounds;
+        assert_eq!(close.size(), Vec2::splat(icons::TOOLBAR_BUTTON_SIZE));
+        assert_eq!(close.center().y, header.center().y);
+        assert_eq!(header.right() - close.right(), 12.0);
+        super::instrument_catalog::click(&mut app, &ctx, close.center(), false);
+        assert!(!app.timeline_editor_visible());
+        assert!(app.timeline_clips_focused);
+    }
+    assert_eq!(app.selected_clip, Some(clip));
     assert!(!app.dirty);
 }
 

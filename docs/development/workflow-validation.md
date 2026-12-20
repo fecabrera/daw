@@ -30,6 +30,11 @@ generated files outside the checkout.
 Compare `timeline-audio-editor.png` in egui, Native Preview, and iPad evidence
 for the clip tint, title, outline, and peak columns. The desktop repeat captures
 show the dimmed repeat with its header, border, and grid visible in both channels.
+Compare the lower pane header in the Audio, MIDI, and Beat captures for the
+editor title, clip or track name, and Close. Check that each toolbar spans the
+sidebar and canvas, with Edit actions on the left and Fit and zoom on the right.
+The native Beat editor is shown in
+`subtrack-rename-before.png`.
 
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the

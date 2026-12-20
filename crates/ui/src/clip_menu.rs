@@ -275,6 +275,94 @@ impl DawUi {
         }
     }
 
+    pub(super) fn editor_clip_edit_menu(
+        &mut self,
+        ui: &mut egui::Ui,
+        track: Id,
+        clip: Option<Id>,
+        compact_audio: bool,
+    ) {
+        let enabled = self.clip_actions_available(ui.ctx()) && !ui.ctx().text_edit_focused();
+        let button = icons::note_actions_button(ui, enabled);
+        menus::Dropdown::show_from_button(&button, |ui| {
+            for action in [
+                ClipboardAction::Cut,
+                ClipboardAction::Copy,
+                ClipboardAction::Paste,
+            ] {
+                let button = menus::action_button(action.label())
+                    .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &action.shortcut()));
+                let available = self.clipboard_action_enabled(action, ui.ctx());
+                if ui.add_enabled(available, button).clicked() {
+                    self.perform_clipboard_action(action, ui.ctx());
+                    ui.close();
+                    return;
+                }
+            }
+            let delete = menus::action_button("Delete");
+            if ui
+                .add_enabled(
+                    self.clip_menu_enabled_for(ClipMenuAction::Delete, clip, ui.ctx())
+                        && clip.is_some(),
+                    delete,
+                )
+                .clicked()
+            {
+                self.perform_clip_menu_action_for(ClipMenuAction::Delete, clip, ui.ctx());
+                ui.close();
+                return;
+            }
+            menus::separator(ui);
+            let select_all = menus::action_button("Select All")
+                .shortcut_text(toolbars::menu_shortcut_text(ui.ctx(), &SELECT_ALL_SHORTCUT));
+            if ui.add_enabled(enabled, select_all).clicked() {
+                self.portion = None;
+                self.select_track_clips(track);
+                ui.close();
+                return;
+            }
+            if compact_audio {
+                menus::separator(ui);
+                self.editor_audio_actions(ui, clip, true);
+            }
+        });
+    }
+
+    pub(super) fn editor_audio_actions(&mut self, ui: &mut egui::Ui, clip: Option<Id>, menu: bool) {
+        for action in [
+            ClipMenuAction::Split,
+            ClipMenuAction::Normalize,
+            ClipMenuAction::Reverse,
+            ClipMenuAction::ToggleMuted,
+            ClipMenuAction::Separate,
+        ] {
+            let label = self.clip_menu_label_for(action, clip);
+            let button = if menu {
+                menus::action_button(label)
+            } else {
+                egui::Button::new(label).min_size(Vec2::new(0.0, toolbars::CONTROL_HEIGHT))
+            };
+            let enabled = clip.is_some() && self.clip_menu_enabled_for(action, clip, ui.ctx());
+            let tooltip = toolbars::action_tooltip_text(
+                ui.ctx(),
+                self.clip_menu_description(action, clip),
+                action.shortcut(),
+            );
+            if ui
+                .add_enabled(enabled, button)
+                .on_hover_text(tooltip.clone())
+                .on_disabled_hover_text(tooltip)
+                .clicked()
+            {
+                self.perform_clip_menu_action_for(action, clip, ui.ctx());
+                if menu {
+                    ui.close();
+                }
+                return;
+            }
+        }
+    }
+
     pub(super) fn clip_menu(&mut self, ui: &mut egui::Ui) {
         ui.set_min_width(220.0);
         self.clip_menu_items(ui, &ClipMenuAction::GROUPS, None);

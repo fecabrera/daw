@@ -116,14 +116,80 @@ pub fn horizontal_zoom(
     )
 }
 
-pub(super) fn vertical_zoom(ui: &mut Ui, zoom: &mut f32) -> egui::Response {
-    zoom_slider(
-        ui,
-        zoom,
-        0.5..=2.0,
-        "Vertical zoom",
-        crate::icons::Lucide::MoveVertical,
-    )
+/// Zoom rail used by the Audio, MIDI and Beat editor toolbars.
+pub(super) fn editor_zoom(
+    ui: &mut Ui,
+    value: &mut f32,
+    limits: std::ops::RangeInclusive<f32>,
+    width: f32,
+    vertical: bool,
+    label: &'static str,
+) -> egui::Response {
+    let palette = theme::palette(ui.ctx());
+    let response = ui
+        .push_id(label, |ui| {
+            ui.spacing_mut().slider_width = width;
+            ui.spacing_mut().slider_rail_height = SLIDER_RAIL_HEIGHT;
+            ui.spacing_mut().interact_size.y = 17.5;
+            ui.spacing_mut().interact_size.x = 0.0;
+            let visuals = ui.visuals_mut();
+            visuals.selection.bg_fill = egui::Color32::TRANSPARENT;
+            for appearance in [
+                &mut visuals.widgets.inactive,
+                &mut visuals.widgets.hovered,
+                &mut visuals.widgets.active,
+            ] {
+                appearance.bg_fill = egui::Color32::TRANSPARENT;
+                appearance.fg_stroke = egui::Stroke::NONE;
+                appearance.corner_radius = 7.into();
+                appearance.expansion = 0.0;
+            }
+            let response = ui.add(
+                egui::Slider::new(value, limits.clone())
+                    .logarithmic(true)
+                    .show_value(false)
+                    .smart_aim(false)
+                    .handle_shape(egui::style::HandleShape::Rect {
+                        aspect_ratio: 9.0 / 7.0,
+                    }),
+            );
+            // Keep egui's slider interaction and accessibility while painting its
+            // rail and thumb with separate colors.
+            let handle_center = response.rect.left()
+                + 9.0
+                + (response.rect.width() - 18.0)
+                    * ((f64::from(*value).ln() - f64::from(*limits.start()).ln())
+                        / (f64::from(*limits.end()).ln() - f64::from(*limits.start()).ln()))
+                        as f32;
+            let rail = egui::Rect::from_center_size(
+                response.rect.center(),
+                Vec2::new(response.rect.width(), SLIDER_RAIL_HEIGHT),
+            );
+            let active =
+                egui::Rect::from_min_max(rail.min, egui::pos2(handle_center, rail.bottom()));
+            let thumb = egui::Rect::from_center_size(
+                egui::pos2(handle_center, rail.center().y),
+                Vec2::new(18.0, 14.0),
+            );
+            let painter = ui.painter();
+            if handle_center.is_finite() {
+                painter.rect_filled(rail, 2.0, theme::blend(palette.input, palette.text, 38));
+                painter.rect_filled(active, 2.0, theme::accent(ui.ctx()));
+                painter.rect_filled(thumb, 7.0, egui::Color32::WHITE);
+            }
+            response.widget_info(|| {
+                egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*value), label)
+            });
+            response.on_hover_text(label)
+        })
+        .inner;
+    let icon = if vertical {
+        crate::icons::Lucide::MoveVertical
+    } else {
+        crate::icons::Lucide::MoveHorizontal
+    };
+    ui.add(icon.size(16.0).color(palette.text).image().alt_text(label));
+    response
 }
 
 fn zoom_slider(

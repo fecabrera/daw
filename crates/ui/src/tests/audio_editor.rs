@@ -387,6 +387,7 @@ fn waveform_context_menu(
 fn menu_item(shapes: &[egui::epaint::ClippedShape], label: &str) -> Pos2 {
     shapes
         .iter()
+        .rev()
         .find_map(|shape| match &shape.shape {
             egui::Shape::Text(text) if text.galley.text() == label => {
                 Some(text.pos + text.galley.size() * 0.5)
@@ -415,7 +416,7 @@ fn waveform_context_menu_matches_timeline_and_keeps_selection_and_viewports() {
         let painted = waveform_context_menu(&mut app, &ctx, point);
         assert!(egui::Popup::is_any_open(&ctx));
         let expected = ["Split", "Separate stems", "Edit", "Disable", "Delete"];
-        // The application menu bar also contains Edit.
+        // The editor toolbar and the app menu can also contain these labels.
         let menu_top = menu_item(&painted, "Split").y;
         let menu_text: Vec<_> = painted
             .iter()

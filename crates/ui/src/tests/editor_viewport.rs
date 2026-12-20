@@ -1160,3 +1160,87 @@ fn editor_escape_clears_midi_and_audio_clip_groups_and_retains_track() {
         assert!(!app.dirty);
     }
 }
+
+#[test]
+fn lower_editor_toolbar_spans_the_sidebar_and_routes_its_controls() {
+    let size = Vec2::new(1280.0, 800.0);
+    for midi in [false, true] {
+        let (mut app, track, clip) = if midi {
+            let mut app = DawUi::default();
+            let track = app.session.project.add_midi_track().unwrap();
+            let clip = app.session.project.add_midi_pattern(track, 0).unwrap();
+            (app, track, clip)
+        } else {
+            let (app, track) = super::fixture();
+            let clip = app.session.project.tracks[0].clips[0].id;
+            (app, track, clip)
+        };
+        let ctx = context();
+        app.open_clip_editor(clip, track, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+        let header = app.timeline_editor.header_bounds;
+        let sidebar = app.midi_editor.panel_bounds;
+        let toolbar = Rect::from_min_max(
+            Pos2::new(header.left(), header.bottom() + 1.0),
+            Pos2::new(header.right(), sidebar.top()),
+        );
+        let locate = |label: &str| {
+            shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        let center = text.visual_bounding_rect().center();
+                        toolbar.contains(center).then_some(center)
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| panic!("Missing toolbar control {label}"))
+        };
+        assert!(locate("Edit").x < sidebar.right());
+        assert!(app.midi_editor.content.fit_bounds.left() > sidebar.right());
+        assert!(toolbar.contains_rect(app.midi_editor.content.zoom_bounds));
+        assert_eq!(sidebar.top(), app.midi_editor.content.ruler.top());
+
+        if midi {
+            let before = app.session.project.clone();
+            click(&mut app, &ctx, locate("Draw"));
+            assert!(app.midi_editor.draw_mode);
+            assert_eq!(app.session.project, before);
+            let lane = app
+                .midi_editor
+                .content
+                .bounds
+                .intersect(app.midi_editor.grid_bounds);
+            assert!(lane.is_positive());
+            let start = Pos2::new(lane.left() + lane.width() * 0.2, lane.center().y);
+            let end = Pos2::new(lane.left() + lane.width() * 0.35, lane.center().y);
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(start), button(start, true)],
+            );
+            assert!(
+                app.midi_editor.editing_note(),
+                "Drawing did not start at {start:?}"
+            );
+            frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+            frame(&mut app, &ctx, vec![button(end, false)]);
+            assert!(
+                app.session.project.assets.iter().any(|asset| {
+                    asset
+                        .midi_pattern
+                        .as_ref()
+                        .is_some_and(|pattern| !pattern.notes.is_empty())
+                }),
+                "Drawing did not commit. Error: {:?}",
+                app.error
+            );
+        } else {
+            let transforms = (app.zoom, app.midi_editor.content.zoom);
+            click(&mut app, &ctx, locate("Disable"));
+            assert!(app.session.project.tracks[0].clips[0].muted);
+            assert_eq!((app.zoom, app.midi_editor.content.zoom), transforms);
+        }
+    }
+}

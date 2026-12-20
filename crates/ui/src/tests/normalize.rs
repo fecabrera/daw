@@ -45,6 +45,7 @@ fn normalize_menu_dialog_runs_without_a_completion_modal_and_undo_restores_gain(
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let point = shapes
             .iter()
+            .rev()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t) if t.galley.text() == "Normalize" => {
                     Some(t.pos + t.galley.size() / 2.0)

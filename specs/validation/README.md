@@ -22,6 +22,39 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Lower Timeline editor toolbars
+
+Compared the egui Audio, MIDI, and Beat toolbars before and after placing
+them above the sidebar and canvas. The Native Preview captures are the
+reference for command order, mode controls, and the Fit and zoom group.
+The interaction tests cover the toolbar position, disabling an audio clip,
+drawing a MIDI note without a modifier, and switching Beat step modes.
+All 1,205 enabled egui UI tests passed.
+
+Formatting, Clippy, and the standalone egui screenshot suite passed. The
+workspace passed `cargo test --locked --workspace --no-fail-fast` in debug and
+with `--release`. The workflow ran Audio Unit registration separately, and
+that check passed. The full macOS workflow passed, including the CLI checks,
+egui captures, and Native Preview project, playback, and screenshot checks.
+
+## Lower Timeline editor panel
+
+Compared the egui Audio, MIDI, and Beat Editor captures before and after
+adding the lower panel header, using the Native Preview captures as the
+reference. The header has the editor title, clip or track name, and Close.
+The editor retains its saved viewport height when the window has room. A pixel
+comparison of the editor bodies found no differences in the 2× demo captures.
+The Effects Lane captures also matched before and after sharing the frame.
+
+The 1,204 enabled egui UI tests passed. The lower pane tests cover the header
+text, Close and arrangement focus, the six-point resize divider, and the
+saved editor viewport height.
+
+Formatting, Clippy, and the workspace debug and release tests passed. The
+workflow ran `cargo test --locked --workspace --no-fail-fast` in debug and
+with `--release`. The macOS desktop workflow also passed, including the egui
+screenshots and Native Preview project, playback, and screenshot checks.
+
 ## macOS egui capture menu
 
 The offscreen egui runner uses the macOS desktop menu setting for full-window

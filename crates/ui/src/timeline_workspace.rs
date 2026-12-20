@@ -1,7 +1,6 @@
 //! Timeline-only inspector rail, outside all canvas input and drop bounds.
 use super::*;
 
-const EDITOR_RESIZE_HIT_HEIGHT: f32 = 6.0;
 const EDITOR_RESIZE_ABOVE_EDGE: f32 = 3.0;
 const PLAYHEAD_FOLLOW_MARGIN: f64 = 96.0;
 
@@ -71,6 +70,10 @@ pub(super) struct EditorPane {
     pub(super) toggle_bounds: Rect,
     #[cfg(test)]
     pub(super) divider_bounds: Rect,
+    #[cfg(test)]
+    pub(super) header_bounds: Rect,
+    #[cfg(test)]
+    pub(super) close_bounds: Rect,
 }
 
 #[derive(Default, PartialEq)]
@@ -105,6 +108,10 @@ impl Default for EditorPane {
             toggle_bounds: Rect::NOTHING,
             #[cfg(test)]
             divider_bounds: Rect::NOTHING,
+            #[cfg(test)]
+            header_bounds: Rect::NOTHING,
+            #[cfg(test)]
+            close_bounds: Rect::NOTHING,
         }
     }
 }
@@ -144,7 +151,7 @@ impl EditorPane {
             strip.min - Vec2::new(0.0, EDITOR_RESIZE_ABOVE_EDGE),
             Pos2::new(
                 strip.right(),
-                strip.top() + EDITOR_RESIZE_HIT_HEIGHT.min(strip.height()),
+                strip.top() + lower_pane::GAP.min(strip.height()),
             ),
         );
         let response = ui.interact(hit, Self::divider_id(ui), Sense::drag());
@@ -160,13 +167,17 @@ impl EditorPane {
         maximum: f32,
         enabled: bool,
     ) -> (f32, bool, bool) {
+        // Saved heights address the editor viewport. Reserve the new shell
+        // outside it so projects keep the same amount of editing space.
+        let chrome = lower_pane::CHROME_HEIGHT.min(maximum);
+        let maximum = maximum - chrome;
         let minimum = midi_editor::LOWER_MIN_HEIGHT.min(maximum);
         let height = self.height.clamp(minimum, maximum);
         #[cfg(test)]
         let divider = |height: f32| {
             Rect::from_min_size(
-                Pos2::new(bounds.left(), bounds.bottom() - height),
-                Vec2::new(bounds.width(), EDITOR_RESIZE_HIT_HEIGHT.min(height)),
+                Pos2::new(bounds.left(), bounds.bottom() - height - chrome),
+                Vec2::new(bounds.width(), lower_pane::GAP.min(height + chrome)),
             )
         };
         let (focused, escape) =
@@ -210,7 +221,7 @@ impl EditorPane {
         {
             self.divider_bounds = divider(height);
         }
-        (height, self.resizing(), can_resize)
+        (height + chrome, self.resizing(), can_resize)
     }
 }
 
@@ -285,8 +296,16 @@ impl DawUi {
         if !bounds.is_positive() {
             return;
         }
-        ui.painter()
-            .rect_filled(bounds, 0.0, theme::palette(ui.ctx()).background);
+        let (header, bounds) = lower_pane::frame(ui, bounds);
+        let (track, assets) = self.track_overview_content(ui);
+        if self.timeline_editor_header(ui, header, track.as_ref()) {
+            self.toggle_view_panel(ViewPanel::EditorPane, ui.ctx());
+            return;
+        }
+        if !bounds.is_positive() {
+            return;
+        }
+
         let mut pane = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt("timeline-editor-pane")
@@ -301,7 +320,6 @@ impl DawUi {
             {
                 self.apply_timeline_focus(ui.ctx());
             }
-            let (track, assets) = self.track_overview_content(ui);
             self.prepare_track_overview();
             let Some(track) = track else {
                 self.midi_editor.delete_clips = true;
@@ -312,6 +330,9 @@ impl DawUi {
                 return;
             };
             self.update_editor_note_gestures(ui);
+            self.prepare_editor_toolbar(ui, bounds.width() - TRACK_WIDTH, &track);
+            let toolbar = self.editor_toolbar(ui, bounds, &track);
+            let bounds = Rect::from_min_max(Pos2::new(bounds.left(), toolbar.bottom()), bounds.max);
             self.midi_editor_panel(ui, bounds, false);
             let canvas = Rect::from_min_max(bounds.min + Vec2::new(TRACK_WIDTH, 0.0), bounds.max);
             let mut content = ui.new_child(
@@ -325,7 +346,54 @@ impl DawUi {
                 Self::paint_beat_editor_dividers(ui, bounds, canvas.left(), beat);
             }
         });
-        panels::ControlPanel::row_dividers(ui, bounds, true, false);
+    }
+
+    fn timeline_editor_header(
+        &mut self,
+        ui: &mut egui::Ui,
+        header: Rect,
+        track: Option<&daw_core::Track>,
+    ) -> bool {
+        use daw_core::TrackKind;
+        use icons::Lucide;
+
+        let (icon, title) = match track.map(|track| track.kind) {
+            Some(TrackKind::Audio) => (Lucide::AudioLines, "Audio Editor"),
+            Some(TrackKind::Midi) => (Lucide::KeyboardMusic, "MIDI Editor"),
+            Some(TrackKind::Beat) => (Lucide::ListMusic, "Beat Editor"),
+            _ => (Lucide::PanelBottom, "Timeline Editor"),
+        };
+        let detail = track.map(|track| {
+            let clip_id = self.beat_editor_clip_id();
+            track
+                .clips
+                .iter()
+                .find(|clip| Some(clip.id) == clip_id)
+                .map_or(track.name.as_str(), |clip| clip.name.as_str())
+        });
+        let mut actions = lower_pane::actions(ui, header, "timeline-editor-actions");
+        let close = drag::guarded(
+            &mut actions,
+            self.view_panel_enabled(ViewPanel::EditorPane, ui.ctx()),
+            self.view_panel_bright(ViewPanel::EditorPane, ui.ctx()),
+            |ui| {
+                icons::borderless_toggle(
+                    ui,
+                    Lucide::X,
+                    "Close Timeline Editor",
+                    false,
+                    Vec2::splat(icons::TOOLBAR_BUTTON_SIZE),
+                )
+            },
+        )
+        .inner;
+        lower_pane::title(ui, header, close.rect.left(), icon, title, detail);
+        #[cfg(test)]
+        {
+            self.timeline_editor.header_bounds = header;
+            self.timeline_editor.close_bounds = close.rect;
+        }
+        close.clicked()
     }
 
     pub(super) fn timeline_workspace(

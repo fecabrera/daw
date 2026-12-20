@@ -105,6 +105,8 @@ struct NoteSelection {
 pub(super) struct MidiEditor {
     pub(super) content: crate::editor_viewport::EditorViewport,
     pub(super) pitch_zoom: f32,
+    pub(super) waveform_zoom: f32,
+    pub(super) draw_mode: bool,
     #[cfg(test)]
     pub(super) pitch_zoom_bounds: Rect,
     pub(super) content_active: bool,
@@ -213,6 +215,8 @@ impl Default for MidiEditor {
         Self {
             content: Default::default(),
             pitch_zoom: 0.5,
+            waveform_zoom: 1.0,
+            draw_mode: false,
             #[cfg(test)]
             pitch_zoom_bounds: Rect::NOTHING,
             content_active: false,
@@ -1015,6 +1019,7 @@ impl DawUi {
             && !egui::Popup::is_any_open(ui.ctx())
             && let Some((origin, modifiers)) = primary_press(ui)
             && !modifiers.command
+            && !self.midi_editor.draw_mode
             && viewport.contains(origin)
             && !self
                 .midi_editor
@@ -1645,7 +1650,7 @@ impl DawUi {
                 && ui.input(|i| i.pointer.button_pressed(egui::PointerButton::Primary))
                 && !egui::Popup::is_any_open(ui.ctx())
                 && let Some((pointer, modifiers)) = primary_press(ui)
-                && modifiers.command
+                && (modifiers.command || self.midi_editor.draw_mode)
                 && grid.intersect(note_viewport).contains(pointer)
                 && (clip.repeat.is_none() || pointer.x < span.right())
                 && !pattern

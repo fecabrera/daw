@@ -34,7 +34,7 @@ fn click(app: &mut DawUi, ctx: &egui::Context, point: Pos2) {
 }
 
 #[test]
-fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
+fn beat_mode_selection_and_steps_use_the_current_accent() {
     for (color_theme, accent) in [
         (
             settings::ColorTheme::Dark,
@@ -50,7 +50,7 @@ fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
         let tile = app.beat_ui.steps[&(row, 0)];
         click(&mut app, &ctx, tile.center());
         let palette = theme::palette(&ctx);
-        let accent = accent.color();
+        let (accent, accent_text) = theme::accent_button_colors(&ctx);
         for (mode_index, label) in ["On/Off", "Velocity"].into_iter().enumerate() {
             let button = app.beat_ui.step_mode_bounds.unwrap()[mode_index];
             click(&mut app, &ctx, button.center());
@@ -61,7 +61,7 @@ fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
             } else {
                 theme::blend(palette.background, accent, 50)
             };
-            for (bounds, fill) in [(button, palette.border), (tile, tile_fill)] {
+            for (bounds, fill) in [(button, accent), (tile, tile_fill)] {
                 assert!(shapes.iter().any(|item| matches!(&item.shape,
                     egui::Shape::Rect(shape) if shape.rect == bounds && shape.fill == fill
                 )));
@@ -69,7 +69,7 @@ fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
             assert!(shapes.iter().any(|item| matches!(&item.shape,
                 egui::Shape::Text(text) if text.galley.text() == label
                     && button.contains(text.visual_bounding_rect().center())
-                    && text.override_text_color.unwrap_or(text.fallback_color) == palette.text
+                    && text.override_text_color.unwrap_or(text.fallback_color) == accent_text
             )));
             if mode_index == 1 {
                 let level_bounds = Rect::from_min_max(
@@ -90,7 +90,9 @@ fn beat_mode_selection_is_neutral_and_steps_use_the_current_accent() {
 
 #[test]
 fn velocity_steps_use_the_vertical_resize_cursor_on_hover_and_drag() {
-    let (mut app, ctx, _, row, _) = setup();
+    let (mut app, ctx, track, row, clip) = setup();
+    app.open_clip_editor(clip, track, &ctx);
+    frame(&mut app, &ctx, vec![]);
     let [_, velocity] = app.beat_ui.step_mode_bounds.unwrap();
     let cursor = |app: &mut DawUi, events| {
         let mut output = ctx.run_ui(
@@ -2010,8 +2012,8 @@ fn beat_editor_shared_audition_button_previews_only_enabled_steps() {
     let panel = app.midi_editor.panel_bounds;
     let ruler = app.midi_editor.content.ruler;
     assert!(audition.left() >= panel.right());
-    assert!(audition.right() <= ruler.left());
-    assert_eq!(audition.size(), Vec2::splat(16.0));
+    assert!(audition.right() < app.midi_editor.content.fit_bounds.left());
+    assert!(audition.bottom() < ruler.top());
     click(&mut app, &ctx, audition.center());
     assert!(app.midi_editor.audition_enabled);
     assert_eq!(app.session.project, before);

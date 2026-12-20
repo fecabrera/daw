@@ -237,16 +237,54 @@ impl DawUi {
     }
 
     pub(super) fn editor_content_header(&mut self, ui: &mut egui::Ui, track: &daw_core::Track) {
-        let selected = self.beat_editor_clip_id();
-        let clip = track.clips.iter().find(|clip| Some(clip.id) == selected);
-        let midi = track.kind == daw_core::TrackKind::Midi;
-        let scrollbar = if midi || track.kind == daw_core::TrackKind::Beat {
+        let scrollbar = if matches!(
+            track.kind,
+            daw_core::TrackKind::Midi | daw_core::TrackKind::Beat
+        ) {
             ui.spacing().scroll.allocated_width()
         } else {
             0.0
         };
         let label_width = track_overview::LABEL_WIDTH;
-        let width = (ui.available_width() - label_width - scrollbar).max(1.0);
+        #[cfg(test)]
+        if !self.timeline_editor_visible() {
+            self.prepare_editor_toolbar(ui, ui.available_width(), track);
+            let toolbar = rows::fixed(ui, toolbars::HEIGHT, |ui| {
+                self.editor_toolbar_controls(ui, track, true);
+            });
+            panels::ControlPanel::pinned_row_divider(ui, toolbar.response.rect);
+        }
+        let viewport = Rect::from_min_max(
+            ui.next_widget_position() + Vec2::new(label_width, 0.0),
+            ui.max_rect().max - Vec2::new(scrollbar, 0.0),
+        );
+        self.timeline_pinch(ui, viewport);
+        self.timeline_swipe(ui, viewport);
+        self.editor_content_ruler(
+            ui,
+            scrollbar,
+            track.kind == daw_core::TrackKind::Beat,
+            label_width,
+        );
+    }
+
+    pub(super) fn prepare_editor_toolbar(
+        &mut self,
+        ui: &egui::Ui,
+        canvas_width: f32,
+        track: &daw_core::Track,
+    ) {
+        let selected = self.beat_editor_clip_id();
+        let clip = track.clips.iter().find(|clip| Some(clip.id) == selected);
+        let scrollbar = if matches!(
+            track.kind,
+            daw_core::TrackKind::Midi | daw_core::TrackKind::Beat
+        ) {
+            ui.spacing().scroll.allocated_width()
+        } else {
+            0.0
+        };
+        let width = (canvas_width - track_overview::LABEL_WIDTH - scrollbar).max(1.0);
         if track.kind == daw_core::TrackKind::Beat {
             let source = clip.and_then(|clip| {
                 self.session
@@ -275,119 +313,12 @@ impl DawUi {
                 track.clips.iter().map(Clip::end).max().unwrap_or(0),
             );
         }
-        let toolbar = rows::fixed(ui, toolbars::HEIGHT, |ui| {
-            toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
-                let zoom_enabled = self.editing_enabled() && !self.midi_editor.dragging();
-                let time_available = midi
-                    || clip.is_some()
-                    || (track.kind == daw_core::TrackKind::Audio && !track.clips.is_empty());
-                let time_zoom_enabled = zoom_enabled && time_available;
-                let zoom_bright = self.edit_environment_available() && !self.drag_feedback.active();
-                let time_zoom_bright = zoom_bright && time_available;
-                if track.kind == daw_core::TrackKind::Audio {
-                    let details_enabled = self.edit_shortcuts_available(ui.ctx())
-                        && !ui.ctx().text_edit_focused()
-                        && self.track_name_edit.is_none();
-                    let details_bright = self.edit_shortcuts_bright(ui.ctx())
-                        && !ui.ctx().text_edit_focused()
-                        && self.track_name_edit.is_none();
-                    if let Some(message) =
-                        self.editor_transients
-                            .toolbar(ui, details_enabled, details_bright)
-                    {
-                        self.diagnostic_details =
-                            Some(crate::diagnostic_details::Report::Transients(message));
-                    }
-                } else {
-                    self.editor_transients.cancel();
-                }
-                if track.kind == daw_core::TrackKind::Beat {
-                    self.beat_pattern_options(ui, track);
-                }
-                if midi {
-                    self.midi_note_actions_dropdown(ui, track.id);
-                }
-                #[cfg(test)]
-                {
-                    self.midi_editor.pitch_zoom_bounds = Rect::NOTHING;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let mut zoom = self.view_zoom();
-                    let response = drag::guarded(ui, time_zoom_enabled, time_zoom_bright, |ui| {
-                        toolbars::horizontal_zoom(
-                            ui,
-                            &mut zoom,
-                            self.midi_editor.content.minimum_zoom
-                                ..=self.midi_editor.content.maximum_zoom,
-                        )
-                    })
-                    .inner;
-                    #[cfg(test)]
-                    {
-                        self.midi_editor.content.zoom_bounds = response.rect;
-                    }
-                    if response.changed() {
-                        self.set_view_zoom(zoom);
-                    }
-                    if midi {
-                        let _response = drag::guarded(ui, zoom_enabled, zoom_bright, |ui| {
-                            toolbars::vertical_zoom(ui, &mut self.midi_editor.pitch_zoom)
-                        })
-                        .inner;
-                        #[cfg(test)]
-                        {
-                            self.midi_editor.pitch_zoom_bounds = _response.rect;
-                        }
-                    }
-                    let fit = drag::guarded(
-                        ui,
-                        time_zoom_enabled && clip.is_some(),
-                        time_zoom_bright && clip.is_some(),
-                        icons::fit_clip_button,
-                    )
-                    .inner;
-                    #[cfg(test)]
-                    {
-                        self.midi_editor.content.fit_bounds = fit.rect;
-                    }
-                    if fit.clicked() {
-                        self.midi_editor.content.fitted = true;
-                        self.midi_editor.content.zoom = self.midi_editor.content.fit_zoom;
-                        self.midi_editor.content.scroll = self.midi_editor.content.start;
-                    }
-                    if track.kind == daw_core::TrackKind::Beat {
-                        drag::guarded(ui, time_zoom_enabled, time_zoom_bright, |ui| {
-                            crate::transport_controls::readout_separator(ui);
-                            self.beat_step_mode_buttons(ui);
-                        });
-                    }
-                });
-            });
-        });
-        if !self.timeline_editor_visible() {
-            panels::ControlPanel::pinned_row_divider(ui, toolbar.response.rect);
-        }
-        panels::ControlPanel::row_dividers(ui, toolbar.response.rect, false, true);
-        let viewport = Rect::from_min_max(
-            ui.next_widget_position() + Vec2::new(label_width, 0.0),
-            ui.max_rect().max - Vec2::new(scrollbar, 0.0),
-        );
-        self.timeline_pinch(ui, viewport);
-        self.timeline_swipe(ui, viewport);
-        self.editor_content_ruler(
-            ui,
-            scrollbar,
-            midi || track.kind == daw_core::TrackKind::Beat,
-            track.kind == daw_core::TrackKind::Beat,
-            label_width,
-        );
     }
 
     fn editor_content_ruler(
         &mut self,
         ui: &mut egui::Ui,
         scrollbar: f32,
-        midi: bool,
         beat: bool,
         label_width: f32,
     ) {
@@ -399,42 +330,6 @@ impl DawUi {
             row.min + Vec2::new(label_width, 0.0),
             row.max - Vec2::new(scrollbar, 0.0),
         );
-        if midi {
-            let gutter = Rect::from_min_max(row.min, Pos2::new(rect.left(), row.bottom()));
-            let mut button_ui = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt("editor-note-audition")
-                    .max_rect(Rect::from_center_size(gutter.center(), Vec2::splat(16.0)))
-                    .layout(egui::Layout::top_down(egui::Align::Min)),
-            );
-            drag::guarded(
-                &mut button_ui,
-                self.editing_enabled() && !self.midi_editor.dragging(),
-                self.edit_environment_available() && !self.drag_feedback.active(),
-                |ui| {
-                    let response = icons::circular_button(
-                        ui,
-                        icons::Lucide::Headphones,
-                        "Audition notes",
-                        Some(self.midi_editor.audition_enabled),
-                        16.0,
-                    );
-                    #[cfg(test)]
-                    {
-                        self.midi_editor.audition_bounds = response.rect;
-                    }
-                    if response.clicked() {
-                        self.midi_editor.audition_enabled = !self.midi_editor.audition_enabled;
-                        if !self.midi_editor.audition_enabled {
-                            self.chords.audition.cancel();
-                            if let Some(output) = &self.output {
-                                output.stop_audition();
-                            }
-                        }
-                    }
-                },
-            );
-        }
         if beat {
             // Source bars are independent of project seeking and loop selection.
             let labels =

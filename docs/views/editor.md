@@ -7,7 +7,9 @@
 Double-click an audio, MIDI, or beat clip in Timeline to open the editor pane
 and fit the clip.
 Use [Timeline Editor](timeline.md#lower-editor) on the left toolbar to show or
-hide the pane.
+hide the pane. The pane header names the editor and shows the active clip or
+track. Drag the divider above the header to resize the pane. Use **Close
+Timeline Editor** to return the space to the arrangement.
 
 MIDI tracks have an **R** button in its own group after M/S on the same row. Enable several tracks to receive live MIDI together. With none enabled, input follows the selected MIDI track; its R label uses Record red on the regular background. See [live MIDI](../instruments/live-midi.md) and [recording](../editing/midi-recording.md).
 
@@ -31,6 +33,17 @@ beats. Use the arrangement to move, trim, loop, or stretch the clip.
 Press Escape to deselect clips and clear a selected time range. The displayed track,
 zoom and scroll stay unchanged. Escape first cancels an active edit or drag. In
 the beat editor, it first clears selected subtracks; press it again to deselect clips.
+
+## Editor toolbar
+
+The toolbar spans the editor above the options and canvas. Audio shows **Edit**,
+**Show transients**, and clip actions. The cross-platform app moves the clip
+actions into **Edit** when the window is narrow. Use the vertical zoom control
+to change the display height of waveforms without changing their sound.
+MIDI has **Edit** and **Draw** modes, Delete Notes, and the audition toggle.
+In **Draw**, drag in empty space to draw without holding a modifier.
+Beat puts **On/Off**, **Velocity**, clip length, and resolution on the left,
+followed by **Edit** and the audition toggle. Fit and zoom are on the right.
 
 ## Editor zoom and scroll
 

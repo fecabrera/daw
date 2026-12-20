@@ -35,7 +35,7 @@ impl DawUi {
             && !ui.input(|i| i.key_pressed(egui::Key::Escape))
             && !egui::Popup::is_any_open(ui.ctx())
             && let Some((origin, modifiers)) = primary_press(ui)
-            && modifiers.command
+            && (modifiers.command || self.midi_editor.draw_mode)
             && viewport.contains(origin)
         {
             let frame = timeline.frame_at_pixel(f64::from(origin.x - grid.left()));

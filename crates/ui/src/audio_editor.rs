@@ -2,6 +2,14 @@
 use super::*;
 
 impl DawUi {
+    pub(super) fn editor_waveform_magnification(&self) -> f32 {
+        if self.midi_editor.content_active {
+            self.midi_editor.waveform_zoom
+        } else {
+            1.0
+        }
+    }
+
     pub(super) fn audio_editor(&mut self, ui: &mut egui::Ui) {
         let (canvas, _) = ui.allocate_exact_size(
             Vec2::new(ui.available_width(), ui.available_height().max(0.0)),

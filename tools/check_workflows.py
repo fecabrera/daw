@@ -397,7 +397,8 @@ def main():
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
         )
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
-                          required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png")
+                          required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png",
+                                                      "timeline-midi-editor.png", "timeline-beat-editor.png")
                           + tuple(f"timeline-clip-duplicate-{stage}.png"
                                   for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":
@@ -410,7 +411,8 @@ def main():
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
-                              + ("timeline-midi-editor.png", "effects-lane-frameless.png", pending_clip_move), editing=True)
+                              + ("timeline-midi-editor.png", "subtrack-rename-before.png",
+                                 "effects-lane-frameless.png", pending_clip_move), editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

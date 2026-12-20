@@ -57,7 +57,11 @@ impl DawUi {
                 let header = self.instrument_lanes_header(
                     ui,
                     &panel,
-                    "Beat subtracks",
+                    if overview {
+                        "Beat subtracks"
+                    } else {
+                        "Subtracks"
+                    },
                     Some((
                         "Add beat subtrack",
                         self.editing_enabled(),
@@ -72,10 +76,11 @@ impl DawUi {
                 panel
                     .header(
                         ui,
-                        if audio {
-                            "Clip options"
-                        } else {
-                            "MIDI options"
+                        match (audio, overview) {
+                            (true, true) => "Clip options",
+                            (false, true) => "MIDI options",
+                            (true, false) => "Clip Options",
+                            (false, false) => "MIDI Options",
                         },
                         |_| {},
                     )

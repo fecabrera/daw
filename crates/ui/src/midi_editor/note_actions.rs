@@ -119,6 +119,33 @@ impl DawUi {
         }
     }
 
+    pub(crate) fn midi_mode_buttons(&mut self, ui: &mut egui::Ui) {
+        let [edit, draw] = editor_toolbar::mode_buttons(
+            ui,
+            ["Edit", "Draw"],
+            usize::from(self.midi_editor.draw_mode),
+        );
+        if edit.clicked() || draw.clicked() {
+            self.midi_editor.draw_mode = draw.clicked();
+        }
+    }
+
+    pub(crate) fn midi_delete_button(&mut self, ui: &mut egui::Ui) {
+        let enabled =
+            self.note_actions_available(ui) && !self.midi_editor.selected_notes.is_empty();
+        if icons::panel_button(
+            ui,
+            icons::Lucide::Trash2,
+            "Delete notes",
+            enabled,
+            theme::palette(ui.ctx()).text,
+        )
+        .clicked()
+        {
+            self.delete_selected_midi_notes();
+        }
+    }
+
     pub(crate) fn midi_note_actions_dropdown(&mut self, ui: &mut egui::Ui, track: Id) {
         let button = icons::note_actions_button(ui, self.note_actions_available(ui));
         #[cfg(test)]

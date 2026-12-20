@@ -691,6 +691,7 @@ impl DawUi {
             }
         }
         let length = clip.length_frames;
+        let magnification = self.editor_waveform_magnification();
         move |local| {
             let mut gain = 1.0_f32;
             for (left, fade) in [(true, fades.fade_in), (false, fades.fade_out)] {
@@ -720,7 +721,7 @@ impl DawUi {
                     );
                 }
             }
-            gain
+            gain * magnification
         }
     }
 
@@ -770,7 +771,8 @@ impl DawUi {
                     } else {
                         length.saturating_sub(1).saturating_sub(local)
                     };
-                    source.gain
+                    self.editor_waveform_magnification()
+                        * source.gain
                         * fade.gain(position as f32 / length.saturating_sub(1).max(1) as f32)
                 };
                 let tint = theme::display_color(other.color.unwrap_or(track.color));

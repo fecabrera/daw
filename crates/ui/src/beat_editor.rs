@@ -149,40 +149,19 @@ pub(super) enum BeatDragPane {
 }
 impl DawUi {
     pub(super) fn beat_step_mode_buttons(&mut self, ui: &mut egui::Ui) {
-        let palette = theme::palette(ui.ctx());
-        // The zoom controls lay out from right to left.
-        let group = rows::input_group_with_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
-            let visuals = ui.visuals_mut();
-            visuals.selection.bg_fill = palette.border;
-            visuals.selection.stroke.color = palette.text;
-            visuals.widgets.active.weak_bg_fill = palette.border;
-            visuals.widgets.active.fg_stroke.color = palette.text;
-            [
-                (StepEditMode::Velocity, "Velocity", false),
-                (StepEditMode::OnOff, "On/Off", true),
-            ]
-            .map(|(mode, label, left)| {
-                let response = ui
-                    .scope(|ui| {
-                        rows::input_group_corners(ui, left, !left);
-                        ui.add(
-                            egui::Button::new(label)
-                                .wrap_mode(egui::TextWrapMode::Extend)
-                                .min_size(Vec2::splat(icons::TOOLBAR_BUTTON_SIZE))
-                                .selected(self.beat_ui.step_mode == mode),
-                        )
-                    })
-                    .inner;
-                if response.clicked() {
-                    self.beat_ui.step_mode = mode;
-                }
-                response.rect
-            })
-        });
-        rows::group_separator(ui, group.response.rect, group.inner[0].left());
+        let [on_off, velocity] = editor_toolbar::mode_buttons(
+            ui,
+            ["On/Off", "Velocity"],
+            usize::from(self.beat_ui.step_mode == StepEditMode::Velocity),
+        );
+        if on_off.clicked() {
+            self.beat_ui.step_mode = StepEditMode::OnOff;
+        } else if velocity.clicked() {
+            self.beat_ui.step_mode = StepEditMode::Velocity;
+        }
         #[cfg(test)]
         {
-            self.beat_ui.step_mode_bounds = Some([group.inner[1], group.inner[0]]);
+            self.beat_ui.step_mode_bounds = Some([on_off.rect, velocity.rect]);
         }
     }
 
@@ -908,6 +887,7 @@ impl DawUi {
                 )
             };
             ui.label("Clip length");
+            let pill = ui.painter().add(egui::Shape::Noop);
             let monitor = transport_monitor_control(
                 ui,
                 &musical_time::duration_monitor_at_rate_in_meter(
@@ -922,6 +902,14 @@ impl DawUi {
                 ),
                 0,
                 Sense::hover(),
+            );
+            ui.painter().set(
+                pill,
+                egui::Shape::rect_filled(
+                    monitor.response.rect,
+                    11.0,
+                    theme::palette(ui.ctx()).input,
+                ),
             );
             let responses = musical_sections(ui, &monitor, 0);
             #[cfg(test)]
@@ -945,6 +933,7 @@ impl DawUi {
             {
                 self.set_beat_clip_length(clip, frames);
             }
+            ui.label("Resolution");
             let mut resolution = pattern.resolution;
             #[cfg(test)]
             {
@@ -956,6 +945,7 @@ impl DawUi {
                     None,
                     self.display_time_signature(),
                 ))
+                .width(60.0)
                 .show_ui(ui, |ui| {
                     for choice in BeatResolution::ALL {
                         let response = ui.selectable_value(

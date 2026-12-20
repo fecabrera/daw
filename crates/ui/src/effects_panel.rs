@@ -2,10 +2,6 @@ use super::*;
 
 pub(super) use daw_core::EffectChainTarget as EffectTarget;
 
-const LOWER_LANE_GAP: f32 = 6.0;
-const LOWER_LANE_HEADER_HEIGHT: f32 = 34.0;
-const LOWER_LANE_INSET: f32 = 12.0;
-
 pub(super) struct UnitLane<'a> {
     pub compact: bool,
     pub height: f32,
@@ -459,8 +455,7 @@ impl DawUi {
             let maximum = (below_track - master_height).max(0.0);
             self.timeline_editor.layout(ui, bounds, maximum, allowed)
         } else if lane_visible {
-            let height =
-                LOWER_LANE_GAP + LOWER_LANE_HEADER_HEIGHT + 1.0 + panels::unit_height(compact);
+            let height = lower_pane::CHROME_HEIGHT + panels::unit_height(compact);
             (height.min(below_track), false, false)
         } else {
             (0.0, false, false)
@@ -808,7 +803,7 @@ impl DawUi {
                 self.timeline_editor.show_resize_handle(ui, strip);
             }
         } else if lane_visible {
-            let (header, content) = Self::paint_lower_effects_lane(ui, strip);
+            let (header, content) = lower_pane::frame(ui, strip);
             self.lower_effects_header(ui, header, selected, &mut effects, &mut compact, allowed);
             let opening_focus = allowed
                 && strip.is_positive()
@@ -869,34 +864,6 @@ impl DawUi {
         }
     }
 
-    fn paint_lower_effects_lane(ui: &egui::Ui, strip: Rect) -> (Rect, Rect) {
-        let palette = theme::palette(ui.ctx());
-        let painter = ui.painter_at(strip);
-        painter.rect_filled(strip, 0.0, palette.background);
-        painter.hline(
-            strip.x_range(),
-            strip.top() + LOWER_LANE_GAP * 0.5,
-            Stroke::new(1.0, palette.border),
-        );
-        let header = Rect::from_min_max(
-            Pos2::new(
-                strip.left(),
-                (strip.top() + LOWER_LANE_GAP).min(strip.bottom()),
-            ),
-            Pos2::new(
-                strip.right(),
-                (strip.top() + LOWER_LANE_GAP + LOWER_LANE_HEADER_HEIGHT).min(strip.bottom()),
-            ),
-        );
-        let divider = (header.bottom() + 0.5).min(strip.bottom());
-        painter.hline(header.x_range(), divider, Stroke::new(1.0, palette.border));
-        let content = Rect::from_min_max(
-            Pos2::new(strip.left(), (header.bottom() + 1.0).min(strip.bottom())),
-            strip.max,
-        );
-        (header, content)
-    }
-
     fn lower_effects_header(
         &mut self,
         ui: &mut egui::Ui,
@@ -906,17 +873,9 @@ impl DawUi {
         compact: &mut bool,
         allowed: bool,
     ) {
-        let colors = theme::palette(ui.ctx());
         let bright = self.effects_keep_brightness(ui.ctx());
         let actions_enabled = allowed && self.effects_menu_available(ui.ctx());
-        let mut actions = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("lower-effects-actions")
-                .max_rect(header.shrink2(Vec2::new(LOWER_LANE_INSET, 0.0)))
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        actions.set_clip_rect(header.intersect(ui.clip_rect()));
-        actions.spacing_mut().item_spacing.x = 10.0;
+        let mut actions = lower_pane::actions(ui, header, "lower-effects-actions");
         let size = Vec2::splat(icons::TOOLBAR_BUTTON_SIZE);
         let close = drag::guarded(&mut actions, actions_enabled, bright, |ui| {
             icons::borderless_toggle(ui, icons::Lucide::X, "Close Effects Lane", false, size)
@@ -945,59 +904,31 @@ impl DawUi {
             ],
             ["Expand effects", "Collapse effects"],
         );
-        let title_rect = Rect::from_min_max(
-            header.min + Vec2::new(LOWER_LANE_INSET, 0.0),
-            Pos2::new(toggle.rect.left() - 10.0, header.bottom()),
+        let name = match target {
+            Some(EffectTarget::Master) => Some("Master"),
+            Some(EffectTarget::Track(id)) => self
+                .session
+                .project
+                .tracks
+                .iter()
+                .find(|track| track.id == id)
+                .map(|track| track.name.as_str())
+                .or_else(|| {
+                    self.session
+                        .project
+                        .beat_subtrack(id)
+                        .map(|(_, row)| row.name.as_str())
+                }),
+            _ => None,
+        };
+        lower_pane::title(
+            ui,
+            header,
+            toggle.rect.left(),
+            icons::Lucide::GalleryHorizontal,
+            "Effects Lane",
+            name,
         );
-        if title_rect.is_positive() {
-            let mut title = ui.new_child(
-                egui::UiBuilder::new()
-                    .id_salt("lower-effects-title")
-                    .max_rect(title_rect)
-                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
-            );
-            title.set_clip_rect(title_rect.intersect(ui.clip_rect()));
-            title.spacing_mut().item_spacing.x = 6.0;
-            title.add(
-                icons::Lucide::GalleryHorizontal
-                    .size(14.0)
-                    .color(colors.text)
-                    .image(),
-            );
-            title.add(
-                egui::Label::new(
-                    egui::RichText::new("Effects Lane")
-                        .font(fonts::semibold(12.0))
-                        .color(colors.text),
-                )
-                .truncate(),
-            );
-            let name = match target {
-                Some(EffectTarget::Master) => Some("Master"),
-                Some(EffectTarget::Track(id)) => self
-                    .session
-                    .project
-                    .tracks
-                    .iter()
-                    .find(|track| track.id == id)
-                    .map(|track| track.name.as_str())
-                    .or_else(|| {
-                        self.session
-                            .project
-                            .beat_subtrack(id)
-                            .map(|(_, row)| row.name.as_str())
-                    }),
-                _ => None,
-            };
-            if let Some(name) = name {
-                let (divider, _) = title.allocate_exact_size(Vec2::new(1.0, 16.0), Sense::hover());
-                title.painter().rect_filled(divider, 0.0, colors.border);
-                title.add(
-                    egui::Label::new(egui::RichText::new(name).size(11.0).color(colors.secondary))
-                        .truncate(),
-                );
-            }
-        }
         let menu = egui::Popup::menu(&add).style(menus::popup_style(ui.ctx()));
         let menu = if add_enabled {
             menu
