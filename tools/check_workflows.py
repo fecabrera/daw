@@ -410,7 +410,7 @@ def main():
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
-                              + ("timeline-midi-editor.png", pending_clip_move), editing=True)
+                              + ("timeline-midi-editor.png", "effects-lane-frameless.png", pending_clip_move), editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

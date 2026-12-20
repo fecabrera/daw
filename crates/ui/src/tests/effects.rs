@@ -1281,7 +1281,7 @@ fn eq_catalog_adds_on_double_click_and_controls_save_independent_states() {
     click(&mut app, &ctx, compact);
     frame(&mut app, &ctx, vec![]);
     assert!(app.session.project.tracks[0].effects_compact);
-    assert_eq!(app.effects_bounds.strip.height(), ROW_HEIGHT);
+    assert_eq!(app.effects_bounds.lane_viewport.height(), ROW_HEIGHT);
     assert_eq!(app.effects_bounds.units[0].knobs, [[Rect::NOTHING; 3]; 3]);
     assert!(
         app.effects_bounds.units[0]
@@ -4008,8 +4008,64 @@ fn check_effects_menu(menubar: bool) {
 }
 
 #[test]
+fn lower_effects_header_shows_the_target_and_adds_to_its_chain() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    app.session.project.tracks[0].name = "Percussion".into();
+    app.select_track(track, false);
+    app.set_effects_catalog_visible(false);
+    let size = Vec2::new(1280.0, 800.0);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let header = app.effects_bounds.lane_toolbar;
+    let text = |shapes: &[egui::epaint::ClippedShape], label: &str| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == label => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| panic!("Missing {label}"))
+    };
+    for name in ["Effects Lane", "Percussion"] {
+        assert!(
+            shapes
+                .iter()
+                .any(|shape| matches!(&shape.shape, egui::Shape::Text(t)
+                if t.galley.text() == name && header.contains(t.pos))),
+            "missing {name} in the Effects Lane header"
+        );
+    }
+    let add = app.effects_bounds.lane_add.center();
+    click(&mut app, &ctx, add);
+    let menu = frame_shapes(&mut app, &ctx, vec![], size);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(text(&menu, "EQ"))],
+    );
+    let menu = frame_shapes(&mut app, &ctx, vec![], size);
+    click(&mut app, &ctx, text(&menu, "3-band EQ"));
+    assert!(matches!(
+        app.session.project.tracks[0].effects[0].unit,
+        daw_core::EffectSettings::Eq3(_)
+    ));
+    assert!(!egui::Popup::is_any_open(&ctx));
+    app.select_master();
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    assert!(
+        shapes
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Text(t)
+        if t.galley.text() == "Master" && header.contains(t.pos)))
+    );
+    assert!(app.session.project.master.effects.is_empty());
+}
+
+#[test]
 fn closing_effects_lane_restores_arrangement_shortcuts() {
-    for toolbar in [true, false] {
+    for close_button in ["workspace toolbar", "lane header", "view action"] {
         let (mut app, _, _, _) = super::midi::fixture();
         let mut second = app.session.project.tracks[0].clips[0].clone();
         second.id = Id::new_v4();
@@ -4023,8 +4079,12 @@ fn closing_effects_lane_restores_arrangement_shortcuts() {
         assert!(app.effects_lane_focus.owns(&ctx));
         assert_eq!(app.selected_clips.len(), 1);
 
-        let events = if toolbar {
-            let close = app.effects_bounds.lane_toggle.center();
+        let events = if close_button != "view action" {
+            let close = if close_button == "workspace toolbar" {
+                app.effects_bounds.lane_toggle.center()
+            } else {
+                app.effects_bounds.lane_close.center()
+            };
             frame(
                 &mut app,
                 &ctx,
@@ -4948,7 +5008,7 @@ fn instrument_has_independent_catalog_and_shared_effects_lane_visibility() {
 }
 
 #[test]
-fn effects_lane_toolbar_stays_pinned_and_edits_saved_compact_state() {
+fn lower_effects_header_stays_pinned_and_edits_saved_compact_state() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for target in ["track", "master", "instrument"] {
             let mut app = DawUi::default();
@@ -4983,13 +5043,24 @@ fn effects_lane_toolbar_stays_pinned_and_edits_saved_compact_state() {
             app.set_effects_catalog_visible(true);
             frame(&mut app, &ctx, vec![]);
             let owner = app.effects_target().unwrap();
-            let rail = app.effects_bounds.lane_toolbar;
+            let header = app.effects_bounds.lane_toolbar;
             let toggle = app.effects_bounds.lane_compact;
-            assert_eq!(rail.width(), toolbars::HEIGHT);
-            assert_eq!(rail.right(), app.effects_bounds.strip.right());
-            assert_eq!(toggle.size(), Vec2::splat(24.0));
-            assert_eq!(toggle.min, rail.min + Vec2::splat(7.0));
-            assert!(app.effects_bounds.lane_viewport.right() <= rail.left());
+            let add = app.effects_bounds.lane_add;
+            let close = app.effects_bounds.lane_close;
+            assert_eq!(header.x_range(), app.effects_bounds.strip.x_range());
+            assert_eq!(header.top() - app.effects_bounds.strip.top(), 6.0);
+            assert_eq!(header.height(), 34.0);
+            assert_eq!(
+                app.effects_bounds.lane_viewport.top(),
+                header.bottom() + 1.0
+            );
+            assert_eq!(app.effects_bounds.lane_viewport.right(), header.right());
+            for button in [toggle, add, close] {
+                assert_eq!(button.size(), Vec2::splat(24.0));
+                assert_eq!(button.center().y, header.center().y);
+            }
+            assert!(toggle.right() < add.left() && add.right() < close.left());
+            assert_eq!(header.right() - close.right(), 12.0);
             let point = app.effects_bounds.lane_viewport.center();
             frame(
                 &mut app,
@@ -4998,7 +5069,7 @@ fn effects_lane_toolbar_stays_pinned_and_edits_saved_compact_state() {
             );
             frame(&mut app, &ctx, vec![]);
             assert!(app.effects_bounds.lane_scroll > 0.0);
-            assert_eq!(app.effects_bounds.lane_toolbar, rail);
+            assert_eq!(app.effects_bounds.lane_toolbar, header);
             assert_eq!(app.effects_bounds.lane_compact, toggle);
             app.dirty = false;
             app.selected_effects.insert(effects[0].id);

@@ -2,6 +2,10 @@ use super::*;
 
 pub(super) use daw_core::EffectChainTarget as EffectTarget;
 
+const LOWER_LANE_GAP: f32 = 6.0;
+const LOWER_LANE_HEADER_HEIGHT: f32 = 34.0;
+const LOWER_LANE_INSET: f32 = 12.0;
+
 pub(super) struct UnitLane<'a> {
     pub compact: bool,
     pub height: f32,
@@ -69,6 +73,7 @@ impl EffectsMenuAvailability {
 }
 
 struct LaneInteraction {
+    menu_bounds: Rect,
     allowed: bool,
     request_focus: bool,
     reveal: Option<Id>,
@@ -116,6 +121,8 @@ pub(crate) struct EffectsUiBounds {
     pub plate_reverb_entry: Rect,
     pub lane_toolbar: Rect,
     pub lane_compact: Rect,
+    pub lane_add: Rect,
+    pub lane_close: Rect,
     pub chain: Vec<(Id, Rect)>,
     pub lane_viewport: Rect,
     pub lane_scroll: f32,
@@ -181,6 +188,8 @@ impl Default for EffectsUiBounds {
             plate_reverb_entry: Rect::NOTHING,
             lane_toolbar: Rect::NOTHING,
             lane_compact: Rect::NOTHING,
+            lane_add: Rect::NOTHING,
+            lane_close: Rect::NOTHING,
             chain: vec![],
             lane_viewport: Rect::NOTHING,
             lane_scroll: 0.0,
@@ -450,7 +459,9 @@ impl DawUi {
             let maximum = (below_track - master_height).max(0.0);
             self.timeline_editor.layout(ui, bounds, maximum, allowed)
         } else if lane_visible {
-            (panels::unit_height(compact).min(below_track), false, false)
+            let height =
+                LOWER_LANE_GAP + LOWER_LANE_HEADER_HEIGHT + 1.0 + panels::unit_height(compact);
+            (height.min(below_track), false, false)
         } else {
             (0.0, false, false)
         };
@@ -797,34 +808,8 @@ impl DawUi {
                 self.timeline_editor.show_resize_handle(ui, strip);
             }
         } else if lane_visible {
-            ui.painter()
-                .rect_filled(strip, 0.0, theme::palette(ui.ctx()).background);
-            // The status panel owns the single separator below the effects lane.
-            panels::ControlPanel::row_dividers(ui, strip, true, false);
-            let toolbar = lane_toolbar::bounds(strip);
-            let response = lane_toolbar::show(
-                ui,
-                toolbar,
-                &mut compact,
-                (
-                    allowed
-                        && self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
-                        && selected.is_some(),
-                    self.effects_keep_brightness(ui.ctx()) && selected.is_some(),
-                ),
-                [
-                    icons::Lucide::ArrowUpFromLine,
-                    icons::Lucide::ArrowDownFromLine,
-                ],
-                ["Expand effects", "Collapse effects"],
-            );
-            #[cfg(test)]
-            {
-                self.effects_bounds.lane_toolbar = toolbar;
-                self.effects_bounds.lane_compact = response.rect;
-            }
-            #[cfg(not(test))]
-            let _ = response;
+            let (header, content) = Self::paint_lower_effects_lane(ui, strip);
+            self.lower_effects_header(ui, header, selected, &mut effects, &mut compact, allowed);
             let opening_focus = allowed
                 && strip.is_positive()
                 && std::mem::take(&mut self.effects_lane_focus_requested);
@@ -833,11 +818,12 @@ impl DawUi {
             }
             if let Some(transfer) = self.effects_lane(
                 ui,
-                strip,
+                content,
                 selected,
                 &mut effects,
                 compact,
                 LaneInteraction {
+                    menu_bounds: header.union(content),
                     allowed,
                     request_focus: focus_transferred || opening_focus || reveal.is_some(),
                     reveal,
@@ -874,6 +860,8 @@ impl DawUi {
                 self.effects_bounds.strip = Rect::NOTHING;
                 self.effects_bounds.lane_toolbar = Rect::NOTHING;
                 self.effects_bounds.lane_compact = Rect::NOTHING;
+                self.effects_bounds.lane_add = Rect::NOTHING;
+                self.effects_bounds.lane_close = Rect::NOTHING;
                 self.effects_bounds.chain.clear();
                 self.effects_bounds.lane_viewport = Rect::NOTHING;
                 self.effects_bounds.lane_scroll = 0.0;
@@ -881,16 +869,176 @@ impl DawUi {
         }
     }
 
+    fn paint_lower_effects_lane(ui: &egui::Ui, strip: Rect) -> (Rect, Rect) {
+        let palette = theme::palette(ui.ctx());
+        let painter = ui.painter_at(strip);
+        painter.rect_filled(strip, 0.0, palette.background);
+        painter.hline(
+            strip.x_range(),
+            strip.top() + LOWER_LANE_GAP * 0.5,
+            Stroke::new(1.0, palette.border),
+        );
+        let header = Rect::from_min_max(
+            Pos2::new(
+                strip.left(),
+                (strip.top() + LOWER_LANE_GAP).min(strip.bottom()),
+            ),
+            Pos2::new(
+                strip.right(),
+                (strip.top() + LOWER_LANE_GAP + LOWER_LANE_HEADER_HEIGHT).min(strip.bottom()),
+            ),
+        );
+        let divider = (header.bottom() + 0.5).min(strip.bottom());
+        painter.hline(header.x_range(), divider, Stroke::new(1.0, palette.border));
+        let content = Rect::from_min_max(
+            Pos2::new(strip.left(), (header.bottom() + 1.0).min(strip.bottom())),
+            strip.max,
+        );
+        (header, content)
+    }
+
+    fn lower_effects_header(
+        &mut self,
+        ui: &mut egui::Ui,
+        header: Rect,
+        target: Option<EffectTarget>,
+        effects: &mut Vec<daw_core::EffectInstance>,
+        compact: &mut bool,
+        allowed: bool,
+    ) {
+        let colors = theme::palette(ui.ctx());
+        let bright = self.effects_keep_brightness(ui.ctx());
+        let actions_enabled = allowed && self.effects_menu_available(ui.ctx());
+        let mut actions = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("lower-effects-actions")
+                .max_rect(header.shrink2(Vec2::new(LOWER_LANE_INSET, 0.0)))
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        actions.set_clip_rect(header.intersect(ui.clip_rect()));
+        actions.spacing_mut().item_spacing.x = 10.0;
+        let size = Vec2::splat(icons::TOOLBAR_BUTTON_SIZE);
+        let close = drag::guarded(&mut actions, actions_enabled, bright, |ui| {
+            icons::borderless_toggle(ui, icons::Lucide::X, "Close Effects Lane", false, size)
+        })
+        .inner;
+        let add_enabled = actions_enabled && target.is_some();
+        let add = drag::guarded(
+            &mut actions,
+            add_enabled,
+            bright && target.is_some(),
+            |ui| icons::borderless_toggle(ui, icons::Lucide::Plus, "Add Effect", false, size),
+        )
+        .inner;
+        let toggle = lane_toolbar::compact_button(
+            &mut actions,
+            compact,
+            (
+                allowed
+                    && self.effects_drag.as_ref().is_none_or(|drag| !drag.active)
+                    && target.is_some(),
+                bright && target.is_some(),
+            ),
+            [
+                icons::Lucide::ArrowUpFromLine,
+                icons::Lucide::ArrowDownFromLine,
+            ],
+            ["Expand effects", "Collapse effects"],
+        );
+        let title_rect = Rect::from_min_max(
+            header.min + Vec2::new(LOWER_LANE_INSET, 0.0),
+            Pos2::new(toggle.rect.left() - 10.0, header.bottom()),
+        );
+        if title_rect.is_positive() {
+            let mut title = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt("lower-effects-title")
+                    .max_rect(title_rect)
+                    .layout(egui::Layout::left_to_right(egui::Align::Center)),
+            );
+            title.set_clip_rect(title_rect.intersect(ui.clip_rect()));
+            title.spacing_mut().item_spacing.x = 6.0;
+            title.add(
+                icons::Lucide::GalleryHorizontal
+                    .size(14.0)
+                    .color(colors.text)
+                    .image(),
+            );
+            title.add(
+                egui::Label::new(
+                    egui::RichText::new("Effects Lane")
+                        .font(fonts::semibold(12.0))
+                        .color(colors.text),
+                )
+                .truncate(),
+            );
+            let name = match target {
+                Some(EffectTarget::Master) => Some("Master"),
+                Some(EffectTarget::Track(id)) => self
+                    .session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|track| track.id == id)
+                    .map(|track| track.name.as_str())
+                    .or_else(|| {
+                        self.session
+                            .project
+                            .beat_subtrack(id)
+                            .map(|(_, row)| row.name.as_str())
+                    }),
+                _ => None,
+            };
+            if let Some(name) = name {
+                let (divider, _) = title.allocate_exact_size(Vec2::new(1.0, 16.0), Sense::hover());
+                title.painter().rect_filled(divider, 0.0, colors.border);
+                title.add(
+                    egui::Label::new(egui::RichText::new(name).size(11.0).color(colors.secondary))
+                        .truncate(),
+                );
+            }
+        }
+        let menu = egui::Popup::menu(&add).style(menus::popup_style(ui.ctx()));
+        let menu = if add_enabled {
+            menu
+        } else {
+            menu.open_memory(Some(egui::SetOpenCommand::Bool(false)))
+        };
+        if let Some(item) = menu
+            .show(|ui| {
+                menus::layout(ui, menus::MIN_WIDTH, |ui| {
+                    self.effects_catalog
+                        .add_menu(ui, |id| self.can_install_external_effect(id))
+                })
+            })
+            .and_then(|action| action.inner)
+        {
+            egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&add));
+            self.apply_effects_menu_action(item.into(), target, effects, ui.ctx());
+        }
+        if close.clicked() {
+            self.toggle_view_panel(ViewPanel::EffectsLane, ui.ctx());
+        }
+        #[cfg(test)]
+        {
+            self.effects_bounds.lane_toolbar = header;
+            self.effects_bounds.lane_compact = toggle.rect;
+            self.effects_bounds.lane_add = add.rect;
+            self.effects_bounds.lane_close = close.rect;
+        }
+    }
+
     fn effects_lane(
         &mut self,
         ui: &mut egui::Ui,
-        strip: Rect,
+        content: Rect,
         target: Option<EffectTarget>,
         effects: &mut Vec<daw_core::EffectInstance>,
         compact: bool,
         interaction: LaneInteraction,
     ) -> Option<daw_core::EffectTransfer> {
         let LaneInteraction {
+            menu_bounds,
             allowed,
             request_focus,
             reveal,
@@ -929,7 +1077,6 @@ impl DawUi {
         crate::audio_sidechain::append_sources(&mut modulation_sources, &self.session.project);
         let mut remove = None;
         let mut slots = Vec::with_capacity(effects.len());
-        let content = Rect::from_min_max(strip.min, lane_toolbar::bounds(strip).left_bottom());
         let mut lane = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt(("effects-lane", target))
@@ -938,19 +1085,19 @@ impl DawUi {
         );
         lane.set_clip_rect(content.intersect(ui.clip_rect()));
         let keyboard_id = lane.id().with("effect-lane-keyboard-focus");
-        let keyboard_focus = crate::unit_selection::keyboard_focus(&mut lane, strip, keyboard_id);
+        let keyboard_focus = crate::unit_selection::keyboard_focus(&mut lane, content, keyboard_id);
         if request_focus {
             keyboard_focus.request_focus();
         }
-        if request_focus || crate::unit_selection::clicked(&lane, strip, allowed) {
+        if request_focus || crate::unit_selection::clicked(&lane, content, allowed) {
             self.instrument_ui.effects_layer = None;
             self.instrument_ui.track_effects_target = true;
         }
         let focused = self.view_mode != ViewMode::Instrument
             || self.instrument_ui.effects_layer.is_none()
-            || crate::unit_selection::clicked(&lane, strip, allowed);
+            || crate::unit_selection::clicked(&lane, content, allowed);
         if focused {
-            self.effects_lane_focus.set(&lane, strip, true);
+            self.effects_lane_focus.set(&lane, menu_bounds, true);
             self.effects_lane_focus.set_keyboard_target(keyboard_id);
         }
         let bright = self.effects_keep_brightness(lane.ctx());
@@ -970,7 +1117,7 @@ impl DawUi {
                         effects,
                         UnitLane {
                             compact,
-                            height: strip.height(),
+                            height: content.height(),
                             target,
                             allowed,
                             sources: &modulation_sources,
@@ -989,13 +1136,13 @@ impl DawUi {
         #[cfg(test)]
         {
             self.effects_bounds.chain = slots.clone();
-            self.effects_bounds.lane_viewport = scrolled.inner_rect.intersect(strip);
+            self.effects_bounds.lane_viewport = scrolled.inner_rect.intersect(content);
             self.effects_bounds.lane_scroll = scrolled.state.offset.x;
         }
-        self.effects_lane_menu(ui, strip, target, effects, &slots, allowed);
+        self.effects_lane_menu(ui, menu_bounds, target, effects, &slots, allowed);
         if allowed
             && self.effects_drag.is_none()
-            && lane.rect_contains_pointer(scrolled.inner_rect.intersect(strip))
+            && lane.rect_contains_pointer(scrolled.inner_rect.intersect(content))
             && lane.input(|input| {
                 input.focused && input.pointer.button_clicked(egui::PointerButton::Primary)
             })
@@ -1014,7 +1161,7 @@ impl DawUi {
             self.effect_selection_shortcuts(&lane, effects, allowed, &keyboard_focus);
         }
         if let Some(target) = target
-            && lane.input(|i| i.pointer.latest_pos().is_some_and(|p| strip.contains(p)))
+            && lane.input(|i| i.pointer.latest_pos().is_some_and(|p| content.contains(p)))
         {
             self.retarget_library_effect_drag(target, effects);
         }
@@ -1023,11 +1170,11 @@ impl DawUi {
                 &lane,
                 target,
                 &slots,
-                scrolled.inner_rect.intersect(strip),
+                scrolled.inner_rect.intersect(content),
                 allowed,
             )
         {
-            self.effects_lane_focus.set(&lane, strip, true);
+            self.effects_lane_focus.set(&lane, menu_bounds, true);
             self.effects_lane_focus.set_keyboard_target(keyboard_id);
             keyboard_focus.request_focus();
             return Some(transfer);
@@ -1041,7 +1188,7 @@ impl DawUi {
                 &lane,
                 effects,
                 &slots,
-                scrolled.inner_rect.intersect(strip),
+                scrolled.inner_rect.intersect(content),
                 allowed,
             );
         }

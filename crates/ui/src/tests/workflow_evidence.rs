@@ -481,7 +481,15 @@ fn capture_workflow_evidence() {
     // Reuse the input context so the held-pointer preview remains visible.
     let mut drag_textures = HashMap::new();
     super::mixer::drag_mixer_track(&mut mixer_app, &mixer_ctx, second, first, |app, name| {
-        capture(app, &mixer_ctx, &mut drag_textures, &output, name);
+        if name == "mixer-track-drag-after" {
+            // The released drag selects a track and paints its name in the Effects Lane.
+            // The input harness discards the texture updates from that frame.
+            let result_ctx = context();
+            result_ctx.set_pixels_per_point(scale);
+            capture(app, &result_ctx, &mut HashMap::new(), &output, name);
+        } else {
+            capture(app, &mixer_ctx, &mut drag_textures, &output, name);
+        }
     });
     println!("EDITING PASS mixer-track-drag");
     let stack_ctx = context();

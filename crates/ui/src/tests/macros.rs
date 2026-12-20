@@ -46,6 +46,7 @@ fn macro_catalog_adds_multiple_named_powered_strips_to_layers_and_main() {
         compact_instrument_buses(app.session.project.instrument_settings_mut(track).unwrap());
         app.select_track(track, false);
         app.set_view_mode(ViewMode::Instrument, &ctx);
+        app.set_effects_lane_visible(false);
         app.set_instrument_subview(
             crate::instrument_workspace::InstrumentSubview::Modulation,
             &ctx,
@@ -434,6 +435,7 @@ fn macro_names_commit_on_enter_and_cancel_without_changing_routes_or_power() {
                 let before = instrument.clone();
                 app.select_track(track, false);
                 app.set_view_mode(ViewMode::Instrument, &ctx);
+                app.set_effects_lane_visible(false);
                 app.set_instrument_subview(
                     crate::instrument_workspace::InstrumentSubview::Modulation,
                     &ctx,

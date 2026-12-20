@@ -27,6 +27,11 @@ Native Preview when both apps expose the UI. Use the same fixture settings for
 both apps. Confirm the report contains the new screenshots and keep the
 generated files outside the checkout.
 
+Compare egui `effects-lane-added.png` with Native Preview
+`effects-lane-frameless.png` for the full-width Effects Lane header and the
+unit row below it. The egui interaction tests check that the header stays in
+place while the unit row scrolls and that Add and Close act on the lane.
+
 ## Platform runs
 
 The platform workflow runs after branch pushes and on pull requests to main. Each

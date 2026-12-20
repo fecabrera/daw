@@ -631,6 +631,8 @@ Select track headers and choose **Track > Group** to create a shared processing 
 
 ## Add effects
 
+The lower **Effects Lane** header shows the current track, group, or Master. Use **Add Effect** in the header to open the catalog menu, or **Close Effects Lane** to return the space to the Timeline. In the cross-platform app, the compact button in the header controls the lane height. The effect chain scrolls independently below the header.
+
 Select a track, group, or Master, then use the [Effects catalog](instrument.md#effects). Browse EQ, Filters, Dynamics, Distortion, Imaging, Reverb, and Analysis. Double-click an effect, select effects and press Enter, or drag them into the effects lane. Click a folder to hide or show its entries.
 
 In the native macOS app, translucent effects follow the pointer above the

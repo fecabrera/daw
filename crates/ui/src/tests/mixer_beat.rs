@@ -227,6 +227,8 @@ fn beat_mixer_collapse_uses_saved_disclosure_without_losing_children_or_playback
 #[test]
 fn beat_mixer_controls_edit_only_the_real_lane_and_follow_existing_history() {
     let (mut app, ctx, parent, rows) = setup(settings::ColorTheme::Dark);
+    app.set_effects_lane_visible(false);
+    frame(&mut app, &ctx, vec![]);
     let original = app.session.project.clone();
     let fader = app.mixer_faders[&Some(rows[0])];
     let start = fader.center();

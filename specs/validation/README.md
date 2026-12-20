@@ -22,6 +22,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Frameless lower Effects Lane
+
+The egui lower Effects Lane uses a fixed, full-width header above the horizontal
+effect chain. The header measures 34 points and follows a six-point separator.
+The compact control stays in the header beside Add Effect and Close.
+
+The 1,202 enabled egui UI tests passed with `cargo test --locked -p daw-ui --lib`.
+They cover the target label, adding an effect to the shown track, preserving
+selection and compact state, the fixed header during horizontal scrolling, and
+restoring Timeline shortcuts when the lane closes. Formatting and workspace
+Clippy passed. Both workspace profiles passed, including debug
+`cargo test --locked --workspace` and release
+`cargo test --locked --workspace --release`. The macOS runner checks Audio Unit
+registration separately.
+
+Compared the previous and current egui `effects-lane-added.png` with Native
+Preview's `effects-lane-frameless.png`. All three show 3-band EQ followed by
+Drive. The new egui capture and the frameless reference show a full-width
+header and matching unit-row insets. The full macOS workflow passed, including
+the egui captures, Native Preview project and playback smoke checks, and native
+captures.
+
 ## egui clip-title moves
 
 The pointer regression reproduced a blocked clip move after selecting a Marker.

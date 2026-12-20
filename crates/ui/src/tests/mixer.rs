@@ -815,6 +815,9 @@ pub(super) fn drag_mixer_track(
 fn mixer_divider_resizes_all_faders_without_editing_the_project() {
     let (mut app, track) = fixture();
     let ctx = context();
+    ctx.data_mut(|data| {
+        data.insert_temp(egui::Id::new("test-frame-size"), Vec2::new(1280.0, 841.0))
+    });
     app.set_view_mode(ViewMode::Mixer, &ctx);
     frame(&mut app, &ctx, vec![]);
     let before = app.mixer_faders[&Some(track)];
@@ -871,6 +874,7 @@ fn mixer_faders_and_buttons_change_shared_values_and_preserve_group_selection() 
     let (mut app, track) = fixture();
     let second = app.session.project.add_track().unwrap();
     app.view_mode = crate::mixer::ViewMode::Mixer;
+    app.set_effects_lane_visible(false);
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
     let first_rect = app.mixer_bounds[&track];
@@ -1862,6 +1866,7 @@ fn output_spacing_uses_visible_edges_instead_of_widget_slots() {
         for pan in [-1.0, 0.0, 1.0] {
             let (mut app, track) = fixture();
             let ctx = context();
+            app.set_effects_lane_visible(false);
             app.view_mode = ViewMode::Mixer;
             app.set_settings(
                 &ctx,
@@ -2737,7 +2742,7 @@ fn mixer_master_and_right_toolbar_share_one_divider() {
         let ctx = context();
         app.view_mode = ViewMode::Mixer;
         app.set_effects_lane_visible(lane);
-        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 841.0));
         let master = app.master_bounds;
         let dividers = shapes
             .iter()

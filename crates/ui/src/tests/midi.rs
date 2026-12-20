@@ -8179,8 +8179,8 @@ fn editor_section_headers_share_panel_dividers_and_audio_options_show_selection_
         app.session.project.tracks[0].midi_options.root = Some(9);
         for (track, title, size) in [
             (midi, "MIDI options", Vec2::new(1280.0, 800.0)),
-            (audio, "Clip options", Vec2::new(960.0, 640.0)),
-            (midi, "MIDI options", Vec2::new(960.0, 640.0)),
+            (audio, "Clip options", Vec2::new(960.0, 680.0)),
+            (midi, "MIDI options", Vec2::new(960.0, 680.0)),
             (audio, "Clip options", Vec2::new(1280.0, 800.0)),
         ] {
             app.select_track(track, false);

@@ -10,7 +10,7 @@ pub(super) fn bounds(lane: Rect) -> Rect {
     )
 }
 
-/// Shared lane rail for Effects and each Instrument layer, outside horizontal scrolling.
+/// Shared rail for inline Instrument lanes, outside horizontal scrolling.
 pub(super) fn show(
     ui: &mut Ui,
     bounds: Rect,
@@ -49,7 +49,7 @@ pub(super) fn show(
 }
 
 /// Toggle the saved lane presentation on release.
-fn compact_button(
+pub(super) fn compact_button(
     ui: &mut Ui,
     compact: &mut bool,
     guard: (bool, bool),

@@ -1097,6 +1097,7 @@ fn grouped_crossfades_match_preview_and_clear_neighbor_envelopes() {
 fn group_fade_settings_apply_relative_shape_to_selected_audio() {
     let (mut app, track) = fixture();
     let ctx = context();
+    app.set_effects_lane_visible(false);
     let mut first = app.session.project.tracks[0].clips[0].clone();
     first.fades.fade_in.length_frames = 48_000;
     let mut second = first.clone();

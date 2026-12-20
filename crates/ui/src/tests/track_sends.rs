@@ -1027,7 +1027,7 @@ fn visibility_toggles_stay_at_upper_toolbar_bottom_in_both_views() {
             assert!(returns.bottom() < master.top());
             assert!(returns.top() > app.transport_bounds[0].bottom() + 100.0);
             let bottom = if lane {
-                app.effects_bounds.lane_toolbar.top()
+                app.effects_bounds.strip.top()
             } else {
                 773.0
             };

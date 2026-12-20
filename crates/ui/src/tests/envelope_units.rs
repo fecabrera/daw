@@ -122,6 +122,7 @@ fn legacy_envelope_panels_keep_independent_settings_power_and_collapse() {
             crate::instrument_workspace::InstrumentSubview::Modulation,
             &ctx,
         );
+        app.set_effects_lane_visible(false);
         let size = Vec2::new(1800.0, 800.0);
         ctx.data_mut(|data| data.insert_temp(egui::Id::new("test-frame-size"), size));
         add_legacy_envelope(&mut app, &ctx, layer);

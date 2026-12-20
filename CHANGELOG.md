@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Match the cross-platform lower Effects Lane to the frameless Swift layout. The fixed header shows the effect target and has Add Effect, Close, and compact controls. The chain scrolls across the full width below it.
 - Match the cross-platform Timeline to the Swift apps. Clips use tinted bodies and rounded outlines, move and duplication previews use dashed outlines, and Marker, Signature, and loop selection blocks use matching borders and inset handles.
 
 ### Fixed

@@ -73,6 +73,7 @@ struct SoundDeskWorkflowEvidence: View {
     @State private var project: SoundDeskProject?
     @State private var playback: SoundDeskPlayback?
     @State private var fixtureID = "demo"
+    @State private var pageFrameEnabled = true
     @State private var scenario: SoundDeskWorkflowScenario?
     @State private var display = DisplaySnapshot()
     @State private var samplerDropReply: SoundDeskDocumentReply?
@@ -107,7 +108,7 @@ struct SoundDeskWorkflowEvidence: View {
             }
         }
         .frame(minWidth: 760, minHeight: 420)
-        .modifier(SoundDeskPageFrame(settings: .init(), accent: accent))
+        .modifier(SoundDeskPageFrame(settings: .init(enabled: pageFrameEnabled), accent: accent))
         .tint(accent)
         .environment(\.soundDeskThemePalette, theme.palette)
         .environment(\.soundDeskWorkflowScenario, scenario)
@@ -458,6 +459,11 @@ struct SoundDeskWorkflowEvidence: View {
         }
         let effects = chain(installed)
         try shot("effects-lane-added.png")
+        pageFrameEnabled = false
+        try await Task.sleep(for: .milliseconds(300))
+        try shot("effects-lane-frameless.png")
+        pageFrameEnabled = true
+        try await Task.sleep(for: .milliseconds(300))
         print("EDITING PASS effects-add")
         scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
         _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
