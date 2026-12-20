@@ -109,7 +109,8 @@ struct TimelineArrangement: View {
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
 #endif
 
-    private static let rowHeight: CGFloat = 32
+    private static let rowHeight = TimelineRulerMetrics.loopBandHeight
+    private static let blockHeight = rowHeight - 2 * TimelineRulerMetrics.rangeVerticalInset
     static func height(lanes: Int) -> CGFloat { rowHeight * CGFloat(lanes) }
 
     static func events(in project: SoundDeskProject, lane: Lane) -> [Event] {
@@ -260,6 +261,8 @@ struct TimelineArrangement: View {
                             tempoRange: ClosedRange<Double>) -> some View {
         let start = x(at: event.frame)
         let tempo = event.id.lane == .tempo
+        let verticalInset = tempo ? 0 : TimelineRulerMetrics.rangeVerticalInset
+        let tempoLabelOffset = tempo ? tempoY(event.bpm ?? 120, range: tempoRange) - Self.rowHeight / 2 : 0
         let end = tempo ? start + 84 : event.end.map(x(at:)) ?? grid.viewport
         let left = max(0, start)
         let width = max(0, min(grid.viewport, end) - left)
@@ -288,7 +291,7 @@ struct TimelineArrangement: View {
             if renameKey == event.id {
                 InlineNameField(label: "Section name", name: event.name, fontSize: 11,
                                         commit: { commitRename(event.id, name: $0) }, cancel: { renameKey = nil })
-                    .frame(height: 22)
+                    .frame(height: Self.blockHeight)
                     .focusedValue(\.soundDeskTextEditing, true)
                     .padding(.leading, leadingHandle ? 6 : 3)
                     .padding(.trailing, trailingHandle ? 6 : 3)
@@ -298,10 +301,10 @@ struct TimelineArrangement: View {
                     .lineLimit(1)
                     .padding(.leading, tempo ? 8 : 6)
                     .padding(.trailing, trailingHandle ? 6 : 0)
-                    .offset(y: tempo ? min(8, max(-8, tempoY(event.bpm ?? 120, range: tempoRange) - 16)) : 0)
+                    .offset(y: min(8, max(-8, tempoLabelOffset)))
             }
         }
-        .frame(width: width, height: Self.rowHeight - 8, alignment: .leading)
+        .frame(width: width, height: tempo ? Self.rowHeight : Self.blockHeight, alignment: .leading)
         .clipped()
         .contentShape(Rectangle())
         .modifier(TimelineClipHoverPointer { point in
@@ -315,7 +318,7 @@ struct TimelineArrangement: View {
             return TimelineClipEdgePointer.style(
                 TimelineClipEdgePointer.cursor(for: .trim, left: edge == .left, option: false, shift: shiftHeld))
         })
-        .offset(x: left, y: 4)
+        .offset(x: left, y: verticalInset)
         .allowsHitTesting(width > 0)
         .accessibilityHidden(width == 0)
         .accessibilityElement(children: renameKey == event.id ? .contain : .ignore)

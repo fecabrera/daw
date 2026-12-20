@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Keep New, Open, and Save in the wide iPad toolbar. The ellipsis holds Export, App Settings, and the remaining File commands. In narrow windows, the ellipsis opens the full File menu.
 - Group Root, Scale, Snap to scale, and Velocity in a General card in MIDI Options, using the same layout as Clip Options.
 - Set the minimum Timeline track height to 22 points and keep the 42-point snap stop. At 22 points, track headers keep their compact controls and clips show only their titles.
+- Match the Marker, Tempo, and Signature lane heights to the loop selection lane on macOS and iPadOS. Marker and Signature blocks match the loop selection block height.
 - Animate the vertical group gutter when dragging tracks into or out of groups in the macOS and iPadOS Timeline.
 - Give Timeline Marker and Signature blocks rounded borders in the current theme's colors. On macOS and iPadOS, the boxes show inset handles, with a softer tint at fixed edges. Resizable edges use the clip-trim cursor.
 - Group Clip Options into General, Fade In, and Fade Out cards. Selected L and R channel buttons use a neutral fill. The native Fade Mode, MIDI Root, and MIDI Scale controls use right-aligned system pickers.

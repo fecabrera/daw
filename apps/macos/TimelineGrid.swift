@@ -3,6 +3,7 @@ import SwiftUI
 enum TimelineRulerMetrics {
     static let height: CGFloat = 44
     static let loopBandHeight: CGFloat = 25
+    static let rangeVerticalInset: CGFloat = 2
 }
 
 struct TimelineGrid {

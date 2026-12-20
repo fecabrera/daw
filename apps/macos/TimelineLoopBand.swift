@@ -181,7 +181,7 @@ struct TimelineLoopBand: View {
                                          border: tint.opacity(0.65),
                                          leadingHandle: tint, trailingHandle: tint)
                         .frame(width: max(1, end - start))
-                        .padding(.vertical, 2)
+                        .padding(.vertical, TimelineRulerMetrics.rangeVerticalInset)
                         .offset(x: start)
                 }
                 grid.lines(.labels(highlight: enabled ? start..<end : nil))

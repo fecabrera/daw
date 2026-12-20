@@ -149,6 +149,13 @@ edges. The Tempo line keeps its existing style.
 Separate macOS and iPad simulator captures of a single 4/4 block verify
 that both fixed ends show dimmed inset handles.
 
+Before-and-after `timeline-arrangement-borders.png` captures on macOS and the
+iPad simulator show all three arrangement lanes matching the 25-point loop
+selection lane. The Marker and Signature borders span 21 points, the same as
+the loop selection block. The Add buttons fit within the shorter rows. The
+egui, macOS, and iPad screenshot workflows passed. Formatting, Clippy,
+and the debug and release workspace tests also passed.
+
 The egui arrangement tests cover the border geometry, the resize cursor at a
 Signature boundary, and existing selection, resize, and drag behavior. The
 egui and native macOS captures show the lane Add buttons during a Marker move
