@@ -214,9 +214,11 @@ struct SoundDeskApp: App {
         .init(seek: seekMode, cache: seekCache, integrated: stretchEngine == .integrated)
     }
 
-    @ViewBuilder private var fileActions: some View {
-        Button("New project") { request(.new) }.keyboardShortcut("n").disabled(otherFileActivity)
-        Button("Open…") { request(.open) }.keyboardShortcut("o").disabled(otherFileActivity)
+    @ViewBuilder private func fileActions(includingToolbarActions: Bool = true) -> some View {
+        if includingToolbarActions {
+            Button("New project") { request(.new) }.keyboardShortcut("n").disabled(otherFileActivity)
+            Button("Open…") { request(.open) }.keyboardShortcut("o").disabled(otherFileActivity)
+        }
         Menu("Open recent") {
             ForEach(recentProjects) { project in
                 Button(project.name) { request(.openRecent(project.accessURL)) }
@@ -224,7 +226,9 @@ struct SoundDeskApp: App {
             }
         }.disabled(otherFileActivity || recentProjects.isEmpty)
         Divider()
-        Button("Save") { save() }.keyboardShortcut("s").disabled(!canSaveProject)
+        if includingToolbarActions {
+            Button("Save") { save() }.keyboardShortcut("s").disabled(!canSaveProject)
+        }
         Button("Save as…") { showFileDialog(.saveName) }
             .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(fileBusy || project == nil)
         Divider()
@@ -309,11 +313,16 @@ struct SoundDeskApp: App {
                         .environment(\.projectToolbarActions, ProjectToolbarActions(
                             new: { request(.new) }, open: { request(.open) }, save: { save() },
                             settings: { showFileDialog(.projectSettings) }, export: { showFileDialog(.export) },
+                            fileMenu: AnyView(fileActions()),
+                            moreFileActions: AnyView(Group {
+                                fileActions(includingToolbarActions: false)
+                                Divider()
+                                Button("App settings") { showingSettings = true }.disabled(fileBusy)
+                            }),
                             dismissDialog: cancelFileDialog,
                             setAppSettingsVisible: { showingSettings = $0 },
                             selectAppSettingsPage: { appSettingsPage = $0 },
-                            canReplace: !otherFileActivity, canSave: canSaveProject, isRecording: capturing,
-                            hasExportSelection: exportSelection != nil))
+                            canReplace: !otherFileActivity, canSave: canSaveProject))
 #endif
                         .id(loadID)
                         .modifier(SoundDeskPageFrame(settings: pageFrameSelection.wrappedValue, accent: accent.color))
@@ -545,7 +554,7 @@ struct SoundDeskApp: App {
                     .keyboardShortcut("f", modifiers: [.option, .command])
             }
             CommandGroup(replacing: .newItem) {
-                fileActions
+                fileActions()
             }
             CommandGroup(replacing: .saveItem) {}
             CommandGroup(replacing: .importExport) {}

@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## iPad File menu overflow
+
+Compare the iPad `timeline.png` and `timeline-landscape.png` captures before
+and after. In portrait, the File ellipsis fits beside Undo and Redo on the
+top row. The landscape toolbar shows New, Open, Save, a divider and the More
+File actions ellipsis. The compact menu uses the menu bar's full File command
+list. The wide menu includes Export, Project Settings, the remaining File
+commands and App Settings.
+
+The iPad simulator workflow passed. The screenshots verify the adaptive
+layout. Menu-item activation was not exercised by the workflow.
+
 ## iPad Export Audio
 
 Compare the before and after `export-settings.png` captures in the iPad
@@ -30,9 +42,9 @@ and both footer actions are fully visible.
 
 ## iPad toolbar Save
 
-Compare the iPad `timeline.png` before and after. Save uses
-`tray.and.arrow.down` between App Settings and Project Settings. Export
-uses the matching `tray.and.arrow.up` at the end of the group.
+Compare the iPad toolbar captures before and after adding Save. Save uses
+`tray.and.arrow.down`. See [iPad File menu overflow](#ipad-file-menu-overflow)
+for the current layout.
 The `toolbar-save.png` capture shows the toolbar after saving a master gain
 edit. The simulator runs the same action as the toolbar button and reads the
 saved value from the open project's manifest.

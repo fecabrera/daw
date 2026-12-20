@@ -410,16 +410,13 @@ struct ProjectToolbarActions {
     let save: () -> Void
     let settings: () -> Void
     let export: () -> Void
+    let fileMenu: AnyView
+    let moreFileActions: AnyView
     let dismissDialog: () -> Void
     let setAppSettingsVisible: (Bool) -> Void
     let selectAppSettingsPage: (AppSettingsPage) -> Void
     let canReplace: Bool
     let canSave: Bool
-    let isRecording: Bool
-    let hasExportSelection: Bool
-
-    var canConfigure: Bool { canReplace && !isRecording }
-    var canExport: Bool { canConfigure && hasExportSelection }
 }
 
 extension EnvironmentValues {
@@ -433,13 +430,22 @@ struct TouchToolbarLayout: Layout {
         static let defaultValue = false
     }
 
+    struct FitsRemainingWidth: LayoutValueKey {
+        static let defaultValue = false
+    }
+
     let windowed: Bool
     var gap: CGFloat = 10
     private var inset: CGFloat { windowed ? 64 : 0 }
 
     private func rows(_ subviews: Subviews, width: CGFloat) -> [[CGSize]] {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
-        let total = sizes.reduce(inset - gap) { $0 + $1.width + gap }
+        var sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var total = sizes.reduce(inset - gap) { $0 + $1.width + gap }
+        if total > width, let last = sizes.indices.last, subviews[last][FitsRemainingWidth.self] {
+            let leadingWidth = total - sizes[last].width
+            sizes[last] = subviews[last].sizeThatFits(.init(width: max(0, width - leadingWidth), height: nil))
+            total = leadingWidth + sizes[last].width
+        }
         if total <= width { return [sizes] }
         // Prefer the most even split that keeps every group visible.
         var bestWidth = width
