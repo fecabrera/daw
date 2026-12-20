@@ -107,8 +107,8 @@ struct EditorClipGestures {
                              controls: EditorClipControls) {
         updateMove(translation: translation, offset: offset, free: free, copy: copy, controls: controls)
         let placement = request
-        end(controls)
         if let placement { controls.commit(placement) }
+        end(controls)
     }
 
     private func movePlacement(offset: CGFloat, free: Bool, copy: Bool)

@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep moved clips at their destination when released, including while the edit is being prepared.
 - Start held MIDI notes when pressing Play in Fast seek mode, including when the playhead is inside a clip repeat.
 - Fit the iPad Export Audio sheet to its settings so the Channels row is visible.
 - Keep the iPad project, Undo, and Redo toolbar icons steady during taps and brief operations.

@@ -389,12 +389,15 @@ def main():
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
-        editing_images = effects_editing + mixer_drag + (
+        clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
+        pending_clip_move = "timeline-clip-move-pending.png"
+        editing_images = effects_editing + mixer_drag + clip_move + (
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-clip-options.png",
         )
-        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env, required=editing_images, editing=True)
+        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
+                          required=editing_images + ("timeline-clip-move-before.png",), editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
@@ -405,7 +408,7 @@ def main():
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
-                              + ("timeline-midi-editor.png",), editing=True)
+                              + ("timeline-midi-editor.png", pending_clip_move), editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",
@@ -415,7 +418,7 @@ def main():
                                          "multiband-compressor-nine-bands.png", "timeline-midi-editor.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
-                                         "catalog-components-drag.png"))
+                                         "catalog-components-drag.png", pending_clip_move) + clip_move)
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

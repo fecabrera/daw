@@ -90,6 +90,45 @@ fn capture_arrangement_blocks(
     );
 }
 
+fn capture_clip_release(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+) {
+    let (mut app, source) = fixture();
+    let destination = app.session.project.add_track().unwrap();
+    app.session.project.tracks[0].clips[0].start_frame = frames(2.0);
+    capture(&mut app, ctx, textures, output, "timeline-clip-move-before");
+    let origin = app.lane_bounds[&source].min + Vec2::new(app.zoom * 2.0 + 20.0, 12.0);
+    let target = Pos2::new(
+        origin.x + app.zoom,
+        app.lane_bounds[&destination].top() + 12.0,
+    );
+    frame(
+        &mut app,
+        ctx,
+        vec![egui::Event::PointerMoved(origin), button(origin, true)],
+    );
+    for (stage, events) in [
+        ("preview", vec![egui::Event::PointerMoved(target)]),
+        ("committed", vec![button(target, false)]),
+    ] {
+        capture_ui_at_size(
+            ctx,
+            textures,
+            output,
+            &format!("timeline-clip-move-{stage}"),
+            [WIDTH, HEIGHT],
+            events,
+            |ui| app.show(ui),
+        );
+    }
+    assert_eq!(
+        app.session.project.tracks[1].clips[0].start_frame,
+        frames(3.0)
+    );
+}
+
 #[test]
 #[ignore = "run through tools/check_workflows.py to collect screenshots"]
 fn capture_workflow_evidence() {
@@ -401,6 +440,9 @@ fn capture_workflow_evidence() {
         println!("EDITING PASS {item}");
     }
     check_editing();
+    let release_ctx = context();
+    release_ctx.set_pixels_per_point(scale);
+    capture_clip_release(&release_ctx, &mut HashMap::new(), &output);
     units::capture_units(&ctx, &mut textures, &output);
 }
 
@@ -411,18 +453,38 @@ fn check_editing() {
     };
 
     let cases: &[(&str, fn())] = &[
-        ("place-audio", view_panels::source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane),
-        ("create-midi", midi::empty_midi_lane_double_click_creates_one_beat_without_switching_views),
-        ("create-beat", beat::beat_creation_uses_the_same_action_and_dynamic_pattern_label),
-        ("move-clip", placement_overwrite::moving_into_a_clip_previews_both_survivors_and_commits_only_on_release),
-        ("trim-clip", super::clip_trim_preview_shows_the_waveform_and_matches_the_committed_range),
-        ("stretch-clip", super::modified_clip_edges_stretch_with_preview_snap_and_background_commit),
+        (
+            "place-audio",
+            view_panels::source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane,
+        ),
+        (
+            "create-midi",
+            midi::empty_midi_lane_double_click_creates_one_beat_without_switching_views,
+        ),
+        (
+            "create-beat",
+            beat::beat_creation_uses_the_same_action_and_dynamic_pattern_label,
+        ),
+        ("move-clip", || {
+            placement_overwrite::moving_into_a_clip_previews_both_survivors_and_commits_only_on_release();
+            super::clip_move_preview_is_painted_at_the_drop_position_without_editing_the_project();
+        }),
+        (
+            "trim-clip",
+            super::clip_trim_preview_shows_the_waveform_and_matches_the_committed_range,
+        ),
+        (
+            "stretch-clip",
+            super::modified_clip_edges_stretch_with_preview_snap_and_background_commit,
+        ),
         ("tracks-timeline", || {
             mixer::check_track_lifecycle(ViewMode::Timeline);
             track_shortcuts::add_track_menus_create_audio_or_midi_on_release();
             track_shortcuts::rename_shortcut_uses_the_existing_editor_in_both_views();
-            track_groups::pointer_track_drops_commit_on_release_and_escape_keeps_the_original_tree();
-            track_shortcuts::track_menu_deletes_single_or_multiple_tracks_through_the_shared_action();
+            track_groups::pointer_track_drops_commit_on_release_and_escape_keeps_the_original_tree(
+            );
+            track_shortcuts::track_menu_deletes_single_or_multiple_tracks_through_the_shared_action(
+            );
         }),
         ("tracks-mixer", || {
             mixer::check_track_lifecycle(ViewMode::Mixer);

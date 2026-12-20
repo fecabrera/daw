@@ -11,7 +11,9 @@ impl DawUi {
             .active()
             .then(|| self.clip_trim_preview_project(ui))
             .flatten();
-        let project = preview.as_ref().unwrap_or(&self.session.project);
+        let project = preview
+            .as_ref()
+            .unwrap_or_else(|| self.timeline_clip_project());
         let track = self
             .editor_track()
             .and_then(|active| project.tracks.iter().find(|track| track.id == active.id))

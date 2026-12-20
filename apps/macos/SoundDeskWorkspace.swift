@@ -386,7 +386,18 @@ struct SoundDeskWorkspace: View {
     @State private var sourceWaveforms: [UUID: SoundDeskProject.Waveform] = [:]
     @State private var hoveredClip: UUID?
     @State private var clipRequest: TimelineClipPlacement?
-    @State private var pendingClipEdit: TimelineClipPlacement?
+    @State private var pendingClipPlacement: TimelineClipPlacement.Pending?
+    private var pendingClipEdit: TimelineClipPlacement? { pendingClipPlacement?.request }
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
+    @State private var holdClipPlacementReply = false
+#endif
+    private var canConsumeClipPlacementReply: Bool {
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
+        !holdClipPlacementReply
+#else
+        true
+#endif
+    }
     @State private var timingProject: SoundDeskProject?
     @State private var pendingTimingEdit: PendingTimingEdit?
     @State private var reflectedLoop: LoopState?
@@ -1667,6 +1678,10 @@ struct SoundDeskWorkspace: View {
                 }
                 return
             }
+            if let stage = scenario.clipRelease {
+                workflowClipRelease(stage)
+                return
+            }
             if let editing = scenario.editing {
                 performWorkflowEdit(editing)
                 return
@@ -1784,14 +1799,14 @@ struct SoundDeskWorkspace: View {
                 }, showMIDIVelocityLane: {
                     switchWorkspace(.timeline)
                     guard let track = previewTracks.first(where: { $0.kind == "midi" && $0.clips.isEmpty }),
-                          submitCatalogPlacement(MIDIVelocityFixture.addPattern(track: track.id)) else {
+                          submitClipPlacement(MIDIVelocityFixture.addPattern(track: track.id)) else {
                         throw CocoaError(.fileWriteUnknown)
                     }
                     for _ in 0..<100 where pendingClipEdit != nil {
                         try await Task.sleep(for: .milliseconds(50))
                     }
                     guard let clip = previewTracks.first(where: { $0.id == track.id })?.clips.first,
-                          submitCatalogPlacement(MIDIVelocityFixture.notes(clip: clip.id)) else {
+                          submitClipPlacement(MIDIVelocityFixture.notes(clip: clip.id)) else {
                         throw CocoaError(.fileWriteUnknown)
                     }
                     for _ in 0..<100 where pendingClipEdit != nil {
@@ -1816,7 +1831,8 @@ struct SoundDeskWorkspace: View {
                     requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, effect: edit)))
                 }, effectEditsIdle: {
                     pendingTimingEdit == nil && queuedTiming == nil
-                }, catalogDrop: workflowCatalogDrop, projectActions: projectActions)
+                }, catalogDrop: workflowCatalogDrop, clipRelease: workflowCaptureClipRelease,
+                   projectActions: projectActions)
             }
         }
 #endif
@@ -1886,7 +1902,7 @@ struct SoundDeskWorkspace: View {
                     var edit = request
                     edit.normalization = options
                     normalizationRequest = nil
-                    submitCatalogPlacement(.init(tracks: [], clips: [], command: edit))
+                    submitClipPlacement(.init(tracks: [], clips: [], command: edit))
                 }
                 .tint(accent)
             }
@@ -2001,7 +2017,7 @@ struct SoundDeskWorkspace: View {
                     if playbackReadings.instrumentDisplay != modulation { playbackReadings.instrumentDisplay = modulation }
                 }
             }
-            if let reply = playback.takeClipEdit() {
+            if canConsumeClipPlacementReply, let reply = playback.takeClipEdit() {
                 finishClipEdit(reply)
                 let sources = await playback.takeWaveforms()
                 sourceWaveforms.merge(sources) { _, updated in updated }
@@ -2165,7 +2181,7 @@ struct SoundDeskWorkspace: View {
         switch kind {
         case .chords:
             guard let row else { return }
-            submitCatalogPlacement(.init(tracks: [], clips: [], catalog: .init(
+            submitClipPlacement(.init(tracks: [], clips: [], catalog: .init(
                 kind: kind, entries: entries, track: row.track, newTrack: nil, frame: playhead
             )))
         case .effects, .components:
@@ -2356,7 +2372,7 @@ struct SoundDeskWorkspace: View {
         dragCatalogEntries(drag.kind, drag.entries, point)
         guard canEditTracks, !arrangementDragging else { return }
         if let request = clipRequest, clipPreview != nil {
-            submitCatalogPlacement(request)
+            submitClipPlacement(request)
         } else if let destination = catalogUnitTarget {
             addCatalogUnits(drag.kind, entries: drag.entries, row: destination.row,
                             insertion: destination.insertion, owner: destination.owner)
@@ -2644,16 +2660,82 @@ struct SoundDeskWorkspace: View {
     }
 
     @discardableResult
-    private func submitCatalogPlacement(_ request: TimelineClipPlacement) -> Bool {
+    private func submitClipPlacement(_ request: TimelineClipPlacement) -> Bool {
+        guard pendingClipPlacement == nil else { return false }
         guard playback.place(request) else {
             submitAudio(false)
             return false
         }
-        pendingClipEdit = request
+        let displayed = clipRequest == request ? clipPreview : nil
+        pendingClipPlacement = .init(request: request, tracks: displayed,
+                                     patterns: displayed == nil ? [:] : previewPatterns)
         return true
     }
 
+    @discardableResult
+    private func releaseClipPlacement() -> Bool {
+        defer { clearClipPreview() }
+        guard let request = clipRequest, clipPreview?.isEmpty == false else { return false }
+        return submitClipPlacement(request)
+    }
+
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
+    func workflowClipRelease(_ stage: TimelineClipReleaseStage) {
+        switch stage {
+        case .preview(let placement):
+            savedLowerPane = LowerPane.none.rawValue
+            timelineInspector = nil
+            horizontalOffset = 0
+            scrollPosition.scrollTo(x: 0)
+            verticalScrollPosition.scrollTo(edge: .top)
+            clipRequest = placement
+            let reply = playback.preview(placement)
+            clipPreview = reply?.tracks
+            previewPatterns = patterns(for: reply?.assets ?? [])
+            precondition(clipPreview?.isEmpty == false, "The move must have a valid preview.")
+        case .release:
+            guard let move = clipRequest?.clips.first,
+                  let track = previewTracks.first(where: { $0.id == move.track }),
+                  let original = track.clips.first(where: { $0.id == move.id }) else {
+                preconditionFailure("The fixture must move an existing clip within its track.")
+            }
+            holdClipPlacementReply = true
+            precondition(releaseClipPlacement(), "The move must be accepted.")
+            let displayed = displayedArrangementTrack(track.id)?.clips
+            precondition(displayed?.first(where: { $0.id == original.id })?.startFrame == move.frame,
+                         "The released clip must stay at its destination while the reply is held.")
+            precondition(clipPreview == nil && original.startFrame != move.frame,
+                         "The fixture must exercise the pending placement after clearing its drag preview.")
+        case .finish:
+            holdClipPlacementReply = false
+        }
+    }
+#endif
+
 #if targetEnvironment(simulator)
+    private func workflowCaptureClipRelease(_ capture: (String) async throws -> Void) async throws {
+        switchWorkspace(.timeline)
+        guard let track = previewTracks.first(where: { $0.kind == "audio" && !$0.clips.isEmpty }),
+              let clip = track.clips.first else { throw CocoaError(.fileReadCorruptFile) }
+        let destination = clip.startFrame + UInt64(currentProject.sampleRateHz)
+        workflowClipRelease(.preview(.init(tracks: [], clips: [
+            .init(source: clip.id, id: clip.id, track: track.id, frame: destination)
+        ])))
+        try await capture("timeline-clip-move-preview")
+        workflowClipRelease(.release)
+        defer { workflowClipRelease(.finish) }
+        try await capture("timeline-clip-move-pending")
+        workflowClipRelease(.finish)
+        for _ in 0..<100 where pendingClipEdit != nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard previewTracks.first(where: { $0.id == track.id })?.clips
+            .first(where: { $0.id == clip.id })?.startFrame == destination else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try await capture("timeline-clip-move-committed")
+    }
+
     private func workflowCatalogDrop(_ kind: CatalogKind, capture: (String) async throws -> Void) async throws {
         for _ in 0..<100 where pendingClipEdit != nil || pendingTimingEdit != nil {
             try await Task.sleep(for: .milliseconds(50))
@@ -3051,7 +3133,7 @@ struct SoundDeskWorkspace: View {
 
     private func editClipOptions(_ edit: TimelineClipPlacement.EditorEdit) {
         guard canEditLowerEditor else { return }
-        submitCatalogPlacement(.init(tracks: [], clips: [], editor: edit))
+        submitClipPlacement(.init(tracks: [], clips: [], editor: edit))
     }
 
     private var pinnedEditorTrack: SoundDeskProject.Track? {
@@ -3071,8 +3153,12 @@ struct SoundDeskWorkspace: View {
     }
 
     @ViewBuilder private var lowerEditorPane: some View {
-        let track = editorTrack
-        let selected = selectedEditorClip
+        let original = editorTrack
+        let selection = selectedEditorClip
+        let pending = pendingClipPlacement
+        let destination = selection.flatMap { clip in pending?.request.clips.first { $0.id == clip.id }?.track }
+        let track = pending?.track(over: original, destination: destination) ?? original
+        let selected = selection.flatMap { clip in track?.clips.first { $0.id == clip.id } }
         if let track, track.kind == "beat" {
             BeatClipFocus(clips: track.clips, selected: selected, playhead: { timelinePlayhead }) { clip in
                 lowerEditor(track: track, focused: clip)
@@ -3145,7 +3231,16 @@ struct SoundDeskWorkspace: View {
             },
             commit: { request in
                 guard canEditLowerEditor else { return }
-                if playback.preview(request)?.tracks?.isEmpty == false { submitCatalogPlacement(request) }
+                if clipRequest != request {
+                    let reply = playback.preview(request)
+                    clipRequest = request
+                    clipPreview = reply?.tracks
+                    previewPatterns = patterns(for: reply?.assets ?? [])
+                    defer { clearClipPreview() }
+                    if clipPreview?.isEmpty == false { submitClipPlacement(request) }
+                } else if clipPreview?.isEmpty == false {
+                    submitClipPlacement(request)
+                }
             },
             trimBounds: playback.midiTrimBounds,
             loopBounds: playback.clipLoopBounds,
@@ -3173,15 +3268,15 @@ struct SoundDeskWorkspace: View {
             seek: { seek(to: $0) }, playheadDrag: $editorPlayheadDrag, close: { savedLowerPane = LowerPane.none.rawValue },
             edit: { edit in
                 guard canEditLowerEditor else { return }
-                submitCatalogPlacement(.init(tracks: [], clips: [], editor: edit))
+                submitClipPlacement(.init(tracks: [], clips: [], editor: edit))
             },
             editMIDI: { changes in
                 guard canEditLowerEditor, !changes.isEmpty else { return }
-                submitCatalogPlacement(.init(tracks: [], clips: [], midiEdits: changes))
+                submitClipPlacement(.init(tracks: [], clips: [], midiEdits: changes))
             },
             createMIDIGap: { gap in
                 guard canEditLowerEditor else { return false }
-                return submitCatalogPlacement(.init(tracks: [], clips: [], midiGap: gap))
+                return submitClipPlacement(.init(tracks: [], clips: [], midiGap: gap))
             },
             previewMIDIDraw: playback.previewMIDIDraw,
             pendingMIDINote: pendingClipEdit?.midiGap?.note.id ?? pendingClipEdit?.midiEdits?.first?.notes.first?.id,
@@ -3192,7 +3287,7 @@ struct SoundDeskWorkspace: View {
                     return false
                 }
                 let request = TimelineClipPlacement(tracks: [], clips: [], midiEdits: changes, midiPitchGesture: gesture)
-                let accepted = submitCatalogPlacement(request)
+                let accepted = submitClipPlacement(request)
                 if !accepted { playback.previewNotePitch(nil) }
                 return accepted
             },
@@ -3385,7 +3480,7 @@ struct SoundDeskWorkspace: View {
         guard let start = geometry.patternStart(at: x, clips: track.clips, snapClips: previewTracks.flatMap(\.clips), free: free)
         else { return false }
         let command = TimelineClipCommandRequest(action: .addPattern, clips: [], primary: nil, track: id, frame: start.frame)
-        guard submitCatalogPlacement(.init(tracks: [], clips: [], command: command)) else { return false }
+        guard submitClipPlacement(.init(tracks: [], clips: [], command: command)) else { return false }
         if start.target != nil { TimelineSnapFeedback<Double>.pulse() }
         if fromEditor {
             focusLowerEditor()
@@ -3457,7 +3552,7 @@ struct SoundDeskWorkspace: View {
                 var edit = request
                 edit.path = url.path
                 let placement = TimelineClipPlacement(tracks: [], clips: [], command: edit)
-                if playback.importAudio(url, using: placement) { pendingClipEdit = placement }
+                if playback.importAudio(url, using: placement) { pendingClipPlacement = .init(request: placement) }
                 else { submitAudio(false) }
             }
 #else
@@ -3466,7 +3561,7 @@ struct SoundDeskWorkspace: View {
                 var edit = request
                 edit.path = url.path
                 let placement = TimelineClipPlacement(tracks: [], clips: [], command: edit)
-                if playback.importAudio(url, using: placement) { pendingClipEdit = placement }
+                if playback.importAudio(url, using: placement) { pendingClipPlacement = .init(request: placement) }
                 else { submitAudio(false) }
             }
 #endif
@@ -3475,7 +3570,7 @@ struct SoundDeskWorkspace: View {
         case .normalize:
             normalizationRequest = request
         default:
-            submitCatalogPlacement(.init(tracks: [], clips: [], command: request))
+            submitClipPlacement(.init(tracks: [], clips: [], command: request))
         }
     }
 
@@ -3671,7 +3766,7 @@ struct SoundDeskWorkspace: View {
 
     private func bounceTracks(_ selection: Set<SoundDeskProject.Row.ID>) {
         guard acceptsEditShortcut, canBounceTracks(selection) else { return }
-        submitCatalogPlacement(.init(tracks: [], clips: [], command: trackBounceRequest(selection)))
+        submitClipPlacement(.init(tracks: [], clips: [], command: trackBounceRequest(selection)))
     }
 
     private func beginRename(_ row: SoundDeskProject.Row) {
@@ -3838,7 +3933,7 @@ struct SoundDeskWorkspace: View {
         guard let range = timeRange, canEditTracks else { return false }
         if hasClips(in: range) {
             let edit = TimelineClipPlacement.RangeEdit(sources: range.tracks, start: range.start, end: range.end)
-            submitCatalogPlacement(.init(tracks: [], clips: [], range: edit))
+            submitClipPlacement(.init(tracks: [], clips: [], range: edit))
         } else {
             timeRange = nil
         }
@@ -3960,12 +4055,12 @@ struct SoundDeskWorkspace: View {
             let destination = editorTrackID ?? focusedClipEditorTrack?.id ?? selectedTrackIndex.map { previewTracks[$0].id }
                 ?? primaryClip.flatMap { clip in previewTracks.first { $0.clips.contains { $0.id == clip.id } }?.id }
             if let token = SoundDeskPasteboard.shared.clipToken, playback.pasteClips(token, to: destination, at: playhead) {
-                pendingClipEdit = .init(tracks: [], clips: [])
+                pendingClipPlacement = .init(request: .init(tracks: [], clips: []))
             }
         case .cut, .copy:
             guard let selection = clipClipboardSelection(for: action) else { return }
             if action == .cut {
-                submitCatalogPlacement(.init(tracks: [], clips: [], cut: selection))
+                submitClipPlacement(.init(tracks: [], clips: [], cut: selection))
             } else if let token = playback.copyClips(selection) {
                 SoundDeskPasteboard.shared.writeClipToken(token)
             }
@@ -4158,7 +4253,7 @@ struct SoundDeskWorkspace: View {
             let x = (Double(end) / Double(currentProject.sampleRateHz) + 2) * scale
             _ = createPattern(in: track, at: x, scale: scale, free: true, fromEditor: false)
         case .placeClip(let placement):
-            if playback.preview(placement) != nil { submitCatalogPlacement(placement) }
+            if playback.preview(placement) != nil { submitClipPlacement(placement) }
         case .instrument(let track, let edit):
             selectTrack(.init(track: track))
             requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track, instrument: edit)))
@@ -4871,10 +4966,13 @@ struct SoundDeskWorkspace: View {
                     finishSelectionDrag()
                     return
                 }
-                defer { clearClipPreview() }
-                guard clipDrag != nil, !cancelledClipDrag else { return }
+                guard clipDrag != nil, !cancelledClipDrag else {
+                    clearClipPreview()
+                    return
+                }
                 if let target = beatSampleDrop(at: drag.location), let clip = clipDrag?.sources.first?.clip.id {
                     loadBeatSample(target, nil, clip)
+                    clearClipPreview()
                     return
                 }
                 clipDrag?.location = drag.location
@@ -4882,12 +4980,7 @@ struct SoundDeskWorkspace: View {
                 let flags = event?.type == .leftMouseUp ? event?.modifierFlags : nil
                 let modifiers = flags ?? SoundDeskEvent.modifierFlags
                 updateClipPreview(free: modifiers.contains(.shift), copy: modifiers.contains(.option))
-                guard let request = clipRequest, let clipPreview, !clipPreview.isEmpty else { return }
-                if playback.place(request) {
-                    pendingClipEdit = request
-                } else {
-                    submitAudio(false)
-                }
+                releaseClipPlacement()
             }
     }
 
@@ -5146,7 +5239,7 @@ struct SoundDeskWorkspace: View {
             }
         case .moveRange(let range, _, _):
             if !hasClips(in: range), let liveTimeRange { timeRange = liveTimeRange }
-            else if let request = clipRequest, clipPreview != nil { submitCatalogPlacement(request) }
+            else if let request = clipRequest, clipPreview != nil { submitClipPlacement(request) }
         }
         arrangementSelection.removeAll()
         resetSelectionDrag()
@@ -5391,7 +5484,13 @@ struct SoundDeskWorkspace: View {
         case beat(UUID)
     }
 
-    private var arrangementClipPreview: [SoundDeskProject.Track]? { finderHover?.preview ?? clipPreview }
+    private var arrangementClipPreview: [SoundDeskProject.Track]? {
+        finderHover?.preview ?? clipPreview ?? pendingClipPlacement?.tracks
+    }
+
+    private func displayedArrangementTrack(_ id: UUID) -> SoundDeskProject.Track? {
+        arrangementClipPreview?.first { $0.id == id }
+    }
 
     private var finderImportInFlight: Bool {
         preparingFinderDrop != nil || pendingClipEdit?.command?.action == .dropAudio
@@ -5568,7 +5667,7 @@ struct SoundDeskWorkspace: View {
         finderHover = hover
         let request = TimelineClipPlacement(tracks: [], clips: [], command: .init(action: .dropAudio, clips: [],
             primary: nil, track: row?.id.track, frame: result.frame, path: url.path))
-        if playback.importAudio(url, using: request, prepared: probe) { pendingClipEdit = request }
+        if playback.importAudio(url, using: request, prepared: probe) { pendingClipPlacement = .init(request: request) }
         else {
             endFinderDrop()
             submitAudio(false)
@@ -5727,8 +5826,10 @@ struct SoundDeskWorkspace: View {
 
     private func finishClipEdit(_ reply: TimelineClipPlacement.Reply) {
         guard let request = pendingClipEdit else { return }
-        defer { if request.command?.action == .dropAudio { endFinderDrop() } }
-        pendingClipEdit = nil
+        defer {
+            pendingClipPlacement = nil
+            if request.command?.action == .dropAudio { endFinderDrop() }
+        }
         if let error = reply.error {
             playbackError = error
         } else if let tracks = reply.tracks {
@@ -6027,7 +6128,7 @@ struct SoundDeskWorkspace: View {
 
     private func lane(_ track: SoundDeskProject.Row, index: Int, width: CGFloat, grid: TimelineGrid,
                       isNew: Bool = false) -> some View {
-        let preview = arrangementClipPreview?.first { $0.id == track.id.track && track.id.subtrack == nil }
+        let preview = track.id.subtrack == nil ? displayedArrangementTrack(track.id.track) : nil
         let visibleClips = preview?.clips ?? track.clips
         let layouts = track.icon == "waveform"
             ? TimelineCrossfadeLayout.resolve(visibleClips, pointsPerFrame: grid.scale / Double(currentProject.sampleRateHz)) : [:]
@@ -6194,7 +6295,7 @@ struct SoundDeskWorkspace: View {
                         .background(tint.opacity(0.23))
                 }
                 if rowHeight > titleHeight {
-                    if let pattern = previewPatterns[clip.assetId] ?? editedPatterns[clip.assetId] ?? currentProject.patterns[clip.assetId] {
+                    if let pattern = previewPatterns[clip.assetId] ?? pendingClipPlacement?.patterns[clip.assetId] ?? editedPatterns[clip.assetId] ?? currentProject.patterns[clip.assetId] {
                         patternMarks(pattern, clip: clip, grid: grid)
                     } else if let source = finderHover?.asset == clip.assetId ? finderHover?.probe?.waveform : sourceWaveforms[clip.assetId] {
                         let ink = crossfade == nil ? Color.primary.opacity(0.57) : waveformColor(clip, track: track)

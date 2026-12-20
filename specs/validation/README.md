@@ -22,6 +22,24 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline clip release
+
+The egui regression checks the actual shapes returned on mouse-up. Before
+the fix, the release committed the move after painting the original lanes
+and cleared the drag before painting its preview. The destination assertion
+failed on that frame and passes with the committed placement rendered.
+
+The native workflow captures the drag preview, the released placement with
+the worker reply held, and the committed placement. Compare the clip's
+position in `timeline-clip-move-preview.png`,
+`timeline-clip-move-pending.png`, and `timeline-clip-move-committed.png`.
+The pending capture exercises the same handoff used by the Timeline drag.
+An isolated native build with the old arrangement preview fallback failed
+the pending-position assertion. The macOS and iPad simulator workflows
+passed. The egui screenshot workflow passed after the capture fixture
+sent the press and the move in separate frames. Formatting, Clippy, and the
+debug and release workspace tests passed. Native Preview rebuilt successfully.
+
 ## Fast Play inside a MIDI note
 
 The Fast Play regression starts two frames into a note in the second pass of

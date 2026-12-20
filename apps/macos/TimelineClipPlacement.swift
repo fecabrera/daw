@@ -142,6 +142,19 @@ struct TimelineClipMarquee {
 }
 
 struct TimelineClipPlacement: Encodable, Equatable {
+    struct Pending {
+        let request: TimelineClipPlacement
+        var tracks: [SoundDeskProject.Track]? = nil
+        var patterns: [UUID: ClipPattern] = [:]
+
+        func track(over original: SoundDeskProject.Track?, destination: UUID?) -> SoundDeskProject.Track? {
+            guard let preview = tracks?.first(where: { $0.id == (destination ?? original?.id) }) else { return nil }
+            guard var original, original.id == preview.id else { return preview }
+            original.clips = preview.clips
+            return original
+        }
+    }
+
     struct NewTrack: Encodable, Equatable {
         let id: UUID
         let kind: String
@@ -400,6 +413,12 @@ struct MIDINoteID: Hashable {
     let clip: UUID
     let note: UUID
 }
+
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
+enum TimelineClipReleaseStage: Equatable {
+    case preview(TimelineClipPlacement), release, finish
+}
+#endif
 
 struct MIDIPitchPreview: Encodable, Equatable {
     struct Note: Encodable, Equatable {

@@ -18,6 +18,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorPlayheadPreview: UInt64? = nil
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
+    var clipRelease: TimelineClipReleaseStage? = nil
     var editing: Editing? = nil
     var effects: EffectAction? = nil
 
@@ -404,10 +405,20 @@ struct SoundDeskWorkflowEvidence: View {
             throw CocoaError(.fileReadCorruptFile)
         }
         let movedFrame = frame + UInt64(initial.sampleRateHz)
-        _ = try await editClip(.init(tracks: [], clips: [.init(source: clip.id, id: clip.id, track: track.id,
-                                                             frame: movedFrame)]), "move-clip") {
+        let move = TimelineClipPlacement(tracks: [], clips: [
+            .init(source: clip.id, id: clip.id, track: track.id, frame: movedFrame)
+        ])
+        for (phase, name) in [(TimelineClipReleaseStage.preview(move), "preview"), (.release, "pending")] {
+            scenario = .init(workspace: .timeline, catalog: .sources, clipRelease: phase)
+            try await Task.sleep(for: .milliseconds(250))
+            try shot("timeline-clip-move-\(name).png")
+        }
+        scenario = .init(workspace: .timeline, catalog: .sources, clipRelease: .finish)
+        _ = try await awaitProject("move-clip") {
             clips($0).contains { $0.id == clip.id && $0.startFrame == movedFrame && $0.lengthFrames == clip.lengthFrames }
         }
+        try shot("timeline-clip-move-committed.png")
+        print("EDITING PASS move-clip")
         let cut = max(1, clip.lengthFrames / 4)
         _ = try await editClip(.init(tracks: [], clips: [], edge: .init(kind: .trim, primary: clip.id, clips: [clip.id],
                                                                      left: false, delta: -Int64(cut))), "trim-clip") {

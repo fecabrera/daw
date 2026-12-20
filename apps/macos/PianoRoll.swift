@@ -1130,8 +1130,8 @@ struct PianoRoll: View {
                 let flags = releaseModifiers
                 let edit = drag.edit(offset: offset.x, free: flags.contains(.shift), stretch: flags.contains(.option))
                 previewClipEdge(edit)
-                endClipGesture()
                 if edit.request.delta != 0 { clipControls.commit(.init(tracks: [], clips: [], edge: edit.request)) }
+                endClipGesture()
             }
     }
 

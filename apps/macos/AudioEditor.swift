@@ -650,10 +650,10 @@ struct AudioEditor: View {
                     let edit = drag.edit(offset: horizontalOffset, free: modifiers.contains(.shift),
                                          stretch: modifiers.contains(.option))
                     previewEdge(edit)
-                    endInteraction()
                     if edit.request.delta != 0 || edit.request.levelDelta != 0 {
                         clipControls.commit(.init(tracks: [], clips: [], edge: edit.request))
                     }
+                    endInteraction()
                 })
     }
 

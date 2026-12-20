@@ -76,7 +76,9 @@ def main():
             "daw.harmonic-lift", "multiband-compressor-nine-bands", "timeline-clip-options",
             "mixer-effect-stack", "timeline-midi-editor",
             "timeline-midi-editor-playhead-preview", "catalog-effects-drag", "catalog-chords-drag",
-            "catalog-sources-drag", "catalog-components-lift", "catalog-components-drag", "export",
+            "catalog-sources-drag", "catalog-components-lift", "catalog-components-drag",
+            "timeline-clip-move-preview", "timeline-clip-move-pending", "timeline-clip-move-committed",
+            "export",
         ):
             wait_for_stage(name)
             if name == "export":

@@ -145,6 +145,7 @@ extension View {
                       editEffect: (EffectEdit, UUID) -> Void,
                       effectEditsIdle: () -> Bool,
                       catalogDrop: (CatalogKind, (String) async throws -> Void) async throws -> Void,
+                      clipRelease: ((String) async throws -> Void) async throws -> Void,
                       projectActions: ProjectToolbarActions) async {
         let folder = URL.documentsDirectory
         func capture(_ name: String) async throws {
@@ -344,6 +345,7 @@ extension View {
             for kind in [CatalogKind.effects, .chords, .sources, .components] {
                 try await catalogDrop(kind, capture)
             }
+            try await clipRelease(capture)
             TouchFiles.export(file)
             try await capture("export")
         } catch {

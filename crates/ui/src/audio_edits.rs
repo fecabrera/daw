@@ -1,6 +1,12 @@
 //! Shared worker transaction for clip transforms and instrument sample preparation.
 use super::*;
 impl DawUi {
+    pub(super) fn timeline_clip_project(&self) -> &daw_core::Project {
+        self.placement_preview
+            .as_ref()
+            .unwrap_or(&self.session.project)
+    }
+
     pub(super) fn reject_pending_audio_transform(&mut self) -> bool {
         if self.media_ready() {
             return false;
@@ -50,6 +56,7 @@ impl DawUi {
             .map(|(track, layer)| (track, layer, self.instrument_ui.selected_layers.clone()));
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = cancel.clone();
+        let preview = placement.as_ref().map(|_| project.clone());
         self.run_job("Preparing audio", move || {
             session
                 .prepare_stretches_cancellable(&|| flag.load(std::sync::atomic::Ordering::Relaxed))
@@ -60,6 +67,7 @@ impl DawUi {
                 layer_selection,
             })
         });
+        self.placement_preview = preview;
         self.settings_cancel = Some(cancel);
         true
     }

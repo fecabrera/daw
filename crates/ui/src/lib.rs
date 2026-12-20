@@ -1121,6 +1121,7 @@ pub struct DawUi {
     audio_preparation_attempt: Option<(daw_core::Id, u64)>,
     repaint_until: Option<std::time::Instant>,
     job: Option<mpsc::Receiver<Result<Job, String>>>,
+    placement_preview: Option<daw_core::Project>,
     busy: String,
     settings_cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     notices: Vec<String>,
@@ -1318,6 +1319,7 @@ impl Default for DawUi {
             audio_preparation_attempt: None,
             repaint_until: None,
             job: None,
+            placement_preview: None,
             busy: String::new(),
             settings_cancel: None,
             notices: vec![],
@@ -1551,6 +1553,7 @@ impl DawUi {
         job: impl FnOnce() -> Result<Job, String> + Send + 'static,
     ) {
         let (tx, rx) = mpsc::channel();
+        self.placement_preview = None;
         self.job = Some(rx);
         self.busy = label.into();
         self.source_operation_message = None;
@@ -1912,6 +1915,7 @@ impl DawUi {
         });
         if let Some(message) = message {
             self.job = None;
+            self.placement_preview = None;
             self.busy.clear();
             self.settings_cancel = None;
             match message {
@@ -2976,6 +2980,7 @@ impl DawUi {
                             self.settings_cancel = None;
                             // Other preparation jobs reject late publication.
                             self.job = None;
+                            self.placement_preview = None;
                             self.busy.clear();
                         }
                     }
@@ -4342,8 +4347,7 @@ impl DawUi {
         }
 
         let return_count = self
-            .session
-            .project
+            .timeline_clip_project()
             .tracks
             .iter()
             .filter(|t| t.kind == daw_core::TrackKind::Return)
@@ -4571,9 +4575,9 @@ impl DawUi {
         if self.midi_editor.content_active {
             return self.midi_editor.content.end;
         }
-        self.session
-            .project
-            .seconds(self.session.project.end().max(self.recording_preview_end()))
+        let project = self.timeline_clip_project();
+        project
+            .seconds(project.end().max(self.recording_preview_end()))
             .max(60.0)
             + 30.0
     }
@@ -5428,17 +5432,18 @@ impl DawUi {
         if !returns {
             self.reconcile_timeline_beats();
         }
-        let tracks: Vec<_> = self
-            .session
-            .project
+        let project = if header_only {
+            &self.session.project
+        } else {
+            self.timeline_clip_project()
+        };
+        let tracks: Vec<_> = project
             .visible_tracks()
             .into_iter()
             .filter(|&i| {
-                header_only
-                    || (self.session.project.tracks[i].kind == daw_core::TrackKind::Return)
-                        == returns
+                header_only || (project.tracks[i].kind == daw_core::TrackKind::Return) == returns
             })
-            .map(|i| (i, self.session.project.tracks[i].id))
+            .map(|i| (i, project.tracks[i].id))
             .collect();
         ui.scope(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -5491,7 +5496,13 @@ impl DawUi {
                     continue;
                 }
                 // Only visible/interactive rows need an owned editing snapshot.
-                let track = self.session.project.tracks[index].clone();
+                let track = if header_only {
+                    &self.session.project
+                } else {
+                    self.timeline_clip_project()
+                }
+                .tracks[index]
+                    .clone();
                 rows::centered_with_id(ui, track.id, row_height, |ui| {
                     ui.add_space(inset);
                     let inner = ui.allocate_ui_with_layout(
@@ -6742,6 +6753,8 @@ impl DawUi {
                     .move_group_preview(&drag, pointer, musical_time::snap_bypassed(ui))
                     .unwrap_or_default();
                 self.finish_clip_move(&drag, previews);
+                // The lanes were already painted. Present the resolved placement in this frame.
+                ui.ctx().request_discard("Paint released clip placement");
                 return;
             }
             if drag.mode.resize_edge().is_some() {
@@ -13541,7 +13554,24 @@ mod tests {
             );
             assert!(app.session.project.tracks[1].clips.is_empty());
             assert!(!app.dirty);
-            frame(&mut app, &ctx, vec![button(end, false)]);
+            let shapes = frame_shapes(
+                &mut app,
+                &ctx,
+                vec![button(end, false)],
+                Vec2::new(1280.0, 800.0),
+            );
+            let source = app.clip_block(app.lane_bounds[&first], &original, original.start_frame);
+            let clip_body = |bounds| {
+                shapes.iter().any(|shape| {
+                    matches!(&shape.shape, egui::Shape::Rect(rect)
+                        if rect.rect == bounds && rect.fill != egui::Color32::TRANSPARENT)
+                })
+            };
+            assert!(
+                clip_body(block),
+                "the release frame must paint the destination"
+            );
+            assert!(!clip_body(source), "the release frame must hide the source");
             assert!(app.drag.is_none());
             assert!(app.session.project.tracks[0].clips.is_empty());
             let placed = &app.session.project.tracks[1].clips[0];
