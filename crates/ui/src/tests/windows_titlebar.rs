@@ -45,8 +45,8 @@ fn custom_header_layout_reserves_native_buttons_and_switches_views_without_proje
                 let layout = app.header_layout(&ctx);
                 assert!((layout.bounds.top() - app.caption_metrics.top_inset).abs() < 0.1);
                 let menu = layout.controls[0];
-                let timeline = text_rect(&shapes, "Timeline");
-                let mixer = text_rect(&shapes, "Mixer");
+                let timeline = app.view_button_bounds[0];
+                let mixer = app.view_button_bounds[2];
                 assert!(menu.right() < timeline.left());
                 assert!(timeline.right() < mixer.left());
                 assert!((menu.center().y - mixer.center().y).abs() < 0.1);
@@ -56,7 +56,7 @@ fn custom_header_layout_reserves_native_buttons_and_switches_views_without_proje
                     app.session.project.name.len(),
                     layout.controls
                 );
-                assert!(mixer.bottom() < app.time_bounds[0].top());
+                assert!(app.time_bounds[0].right() < timeline.left());
                 assert!(!layout.can_drag(menu.center()));
                 assert!(!layout.can_drag(mixer.center()));
                 for rect in layout.captions {
@@ -90,9 +90,8 @@ fn custom_header_layout_reserves_native_buttons_and_switches_views_without_proje
                 assert!(!app.header_layout(&ctx).can_drag(menu.center()));
                 app.settings_open = false;
                 app.settings.titlebar = settings::TitlebarStyle::Native;
-                let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-                text_rect(&shapes, "Timeline");
-                text_rect(&shapes, "Mixer");
+                frame_sized(&mut app, &ctx, vec![], size);
+                assert!(app.view_button_bounds.iter().all(|rect| rect.is_positive()));
                 assert!(!app.header_layout(&ctx).bounds.is_positive());
                 assert_eq!(format!("{:?}", app.session.project), project);
             }
@@ -114,10 +113,9 @@ fn burger_menu_contains_the_existing_menus_and_settings_action() {
         let menu = if titlebar == settings::TitlebarStyle::Custom {
             app.header_layout(&ctx).controls[0].center()
         } else {
-            let shapes = frame_shapes(&mut app, &ctx, vec![], size);
             Pos2::new(
-                f32::from(theme::TOOLBAR_PADDING) + 14.0,
-                text_rect(&shapes, "Timeline").center().y,
+                f32::from(theme::TOOLBAR_PADDING) + timeline_toolbar::BUTTON_SIZE * 0.5,
+                toolbars::HEIGHT * 0.5,
             )
         };
         click_at(&mut app, &ctx, menu, size);

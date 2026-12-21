@@ -13,11 +13,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Give the Windows and Linux application menu button the transport button styling and the same width as the side toolbar buttons in both titlebar modes.
 - Match the cross-platform titlebar, side toolbars, and status bar to the Effects Lane background with no dividers between the bars. Use the panel color for the transport readouts and zoom capsules in the Timeline and lower editors.
 - Use the panel background for both ruler bands in the cross-platform Timeline and lower editors.
 - Use the editor zoom capsule style for the cross-platform transport readouts and group the Timeline track height and horizontal zoom sliders in one matching capsule.
 - Extend the cross-platform right toolbar to the status bar in Timeline, Instrument, and Mixer. Both inspector buttons stay visible and dim in views where they are unavailable.
-- Put the cross-platform transport toolbar on the custom titlebar row, after the project title and a divider. Keep a separate toolbar in native titlebar mode.
+- Put the cross-platform transport toolbar on the custom titlebar row, after the project title and a divider. On Windows and Linux, native titlebar mode places the application menu and transport controls on one row, with a divider between them.
 - Move the cross-platform Timeline, Instrument, and Mixer switcher into the transport toolbar as one neutral segmented icon control after the time signature and tempo.
 - Use the editor slider style for the Timeline zoom controls and the MIDI Options Velocity control.
 - Match the cross-platform Timeline editor to the Swift layout with a panel header and full-width Audio, MIDI, and Beat toolbars. Audio shows clip commands and waveform height, MIDI shows Edit and Draw modes, and Beat groups step mode, clip length, and resolution. Fit and zoom stay on the right.

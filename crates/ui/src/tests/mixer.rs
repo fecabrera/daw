@@ -96,7 +96,31 @@ fn native_toolbar_burger_opens_menus_and_settings_without_project_changes() {
             f32::from(theme::TOOLBAR_PADDING) + 14.0,
             toolbars::HEIGHT * 0.5,
         );
-        click(&mut app, &ctx, burger);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        let play = app.transport_bounds[0];
+        let menu = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.rect.contains(burger)
+                        && rect.rect.size() == Vec2::splat(timeline_toolbar::BUTTON_SIZE)
+                        && rect.fill == theme::palette(&ctx).button_background =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .expect("Application menu button");
+        assert_eq!(menu.center().y, play.center().y);
+        assert!(shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::LineSegment { points, .. }
+                if points[0].x == points[1].x
+                    && menu.right() < points[0].x
+                    && points[0].x < play.left()
+                    && points[0].y < play.center().y
+                    && points[1].y > play.center().y)
+        }));
+        click(&mut app, &ctx, menu.center());
         assert!(egui::Popup::is_any_open(&ctx));
         for label in ["File", "Edit", "Clip", "Track", "View"] {
             label_point(&mut app, &ctx, label, None);

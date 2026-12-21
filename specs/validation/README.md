@@ -22,6 +22,30 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui application menu button
+
+Compared `toolbar-custom-titlebar.png` and `toolbar-native-titlebar.png` on
+Windows before and after reducing the application menu button width from 30 to
+24 points. The button matches the side toolbar width and uses the transport
+surface. The Dark theme comparison at 1× is
+`application-menu-width-comparison.png` in the local evidence directory.
+The native titlebar comparison shows the application menu, vertical divider,
+and transport controls on one row. See `native-titlebar-row-comparison.png`
+in the local evidence directory. The native toolbar test checks the shared row,
+divider, and menu opening in both Dark and Light themes.
+
+The Windows application menu and titlebar tests passed. They check the standard
+fill and corners and open the menu from the button padding. The egui screenshot
+scenario, formatting, and strict Clippy passed. With the combined row, the
+Timeline editor resize-cursor test passed. The debug workspace run found a
+transport test that expected Play at the left edge. After updating that test,
+all 1,215 enabled egui tests passed in the debug rerun and in the release
+workspace run. The release workspace run reported an engine oscillator test
+failure. The oscillator test passed when rerun on its own.
+
+Linux window verification still needs a platform run. The SwiftUI macOS app
+uses the system menu bar.
+
 ## egui toolbar backgrounds
 
 Compared Dark and Light captures before and after the change. The top toolbar,

@@ -64,7 +64,7 @@ of both apps.
 | --- | --- |
 | Workspace tests | Individual results for project and source handling, editing, MIDI, beats, transport, effects, instruments, settings, and audio processing. |
 | CLI | Project validation, source collection, compound audio, deterministic exports, and error paths. |
-| egui titlebars | Compare `toolbar-custom-titlebar.png` with `toolbar-native-titlebar.png`. The custom row places the transport controls after the project title and divider. Native titlebar mode keeps a separate transport toolbar. |
+| egui titlebars | Compare `toolbar-custom-titlebar.png` with `toolbar-native-titlebar.png`. The custom row places the transport controls after the project title and divider. On Windows and Linux, native titlebar mode places the application menu before the divider and transport controls on the same row. |
 | egui transport capsules | Compare the readouts and Timeline zoom in both titlebar captures and `toolbar-timeline-light.png` with the editor zoom in `timeline-midi-editor.png`. Fit and row-size controls remain outside the zoom capsule. |
 | egui toolbar colors | In `toolbar-custom-titlebar.png`, `toolbar-timeline-light.png`, and `timeline-midi-editor.png`, compare the titlebar, side toolbars, and status bar with the Effects Lane or editor shell. The bars meet without dividers. The readout and zoom capsules and both ruler bands use the panel color. |
 | egui Page Frame | Compare `page-frame-effects-lane.png` with `timeline-sources.png`, and `page-frame-midi-editor.png` with `timeline-midi-editor.png`. Check the default 8-point gaps and 10-point corners. Compare `page-frame-custom.png` for 16-point gaps and 20-point corners. The Appearance sliders use the same accent fill and rounded white thumbs as the editor zoom. |

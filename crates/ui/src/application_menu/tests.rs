@@ -101,7 +101,18 @@ fn application_menu_reuses_dropdown_rows_submenus_and_dividers() {
             ctx.all_styles_mut(|style| style.animation_time = 0.0);
             let project = app.session.project.clone();
             let initial = frame(&mut app, &ctx, vec![]);
-            let root = click(&mut app, &ctx, initial.button.center());
+            assert_eq!(
+                initial.button.size(),
+                Vec2::splat(timeline_toolbar::BUTTON_SIZE)
+            );
+            assert!(initial.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Rect(rect)
+                    if rect.rect == initial.button
+                        && rect.fill == crate::theme::palette(&ctx).button_background
+                        && rect.corner_radius == icons::TOGGLE_CORNER_RADIUS)
+            }));
+            let padding = Pos2::new(initial.button.right() - 2.0, initial.button.center().y);
+            let root = click(&mut app, &ctx, padding);
             for label in [
                 "File",
                 "Edit",

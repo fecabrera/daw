@@ -19,9 +19,10 @@ and `⌘⌫` for Command-Delete.
 
 Open a layer submenu to choose its modulation sources.
 
-On Windows and Linux, open the application menu for File, Edit, Clip, Track,
-Effects, Transport and View. Keyboard shortcuts appear beside the actions that
-support them. Unavailable actions appear dimmed.
+On Windows and Linux, use the three-line application menu button at the left
+of the toolbar for File, Edit, Clip, Track, Effects, Transport and View.
+Keyboard shortcuts appear beside the actions that support them. Unavailable
+actions appear dimmed.
 
 Use **Transport** for Play or Pause, Stop, Loop, Record, Metronome, Count-in and Panic. Loop, Record, Metronome and Count-in show a checkmark when active.
 

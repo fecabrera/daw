@@ -1,35 +1,22 @@
 //! In-window application menu for desktop hosts.
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
-use crate::toolbars;
-use crate::{DawUi, icons, menus, theme};
+use crate::{DawUi, icons, menus, timeline_toolbar, transport_controls};
 
 #[cfg(test)]
 mod tests;
 
 impl DawUi {
     pub(super) fn application_menu(&mut self, ui: &mut egui::Ui) -> egui::Response {
-        let menu = ui
-            .scope(|ui| {
-                let widgets = &mut ui.visuals_mut().widgets;
-                for visual in [
-                    &mut widgets.noninteractive,
-                    &mut widgets.inactive,
-                    &mut widgets.hovered,
-                    &mut widgets.active,
-                    &mut widgets.open,
-                ] {
-                    visual.bg_stroke = egui::Stroke::NONE;
-                }
-                icons::button(
-                    ui,
-                    icons::Lucide::Menu,
-                    "Application menu",
-                    true,
-                    theme::palette(ui.ctx()).text,
-                )
-            })
-            .inner;
+        let surface = transport_controls::standard_surface(ui);
+        let menu = icons::toggle_with_surface(
+            ui,
+            icons::Lucide::Menu,
+            "Application menu",
+            false,
+            egui::Vec2::splat(timeline_toolbar::BUTTON_SIZE),
+            surface.idle,
+            surface,
+        );
         egui::Popup::menu(&menu)
             .style(menus::popup_style(&menu.ctx))
             .show(|ui| {
@@ -44,12 +31,5 @@ impl DawUi {
                 });
             });
         menu
-    }
-
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
-    pub(super) fn application_menu_toolbar(&mut self, ui: &mut egui::Ui) {
-        toolbars::Toolbar::chrome_row(ui, toolbars::CONTROL_HEIGHT, |ui| {
-            self.application_menu(ui);
-        });
     }
 }

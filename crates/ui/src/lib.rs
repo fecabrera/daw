@@ -4050,7 +4050,6 @@ impl DawUi {
                 self.windows_header(ui);
                 return;
             }
-            self.application_menu_toolbar(ui);
         }
         #[cfg(target_os = "macos")]
         if self.settings.titlebar == settings::TitlebarStyle::Custom {
@@ -4087,18 +4086,26 @@ impl DawUi {
                 });
             });
         }
-        let (divider, _) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
-        let divider_y = divider.center().y;
-        let bounds = ui.clip_rect();
-        ui.painter().line_segment(
-            [
-                Pos2::new(bounds.left(), divider_y),
-                Pos2::new(bounds.right(), divider_y),
-            ],
-            Stroke::new(1.0_f32, theme::palette(ui.ctx()).border),
-        );
+        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+        {
+            let (divider, _) =
+                ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
+            let divider_y = divider.center().y;
+            let bounds = ui.clip_rect();
+            ui.painter().line_segment(
+                [
+                    Pos2::new(bounds.left(), divider_y),
+                    Pos2::new(bounds.right(), divider_y),
+                ],
+                Stroke::new(1.0_f32, theme::palette(ui.ctx()).border),
+            );
+        }
         toolbars::Toolbar::chrome_row(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+            #[cfg(any(target_os = "windows", target_os = "linux"))]
+            {
+                self.application_menu(ui);
+                ui.separator();
+            }
             self.transport_buttons(ui);
             self.transport_navigation(ui);
         });
