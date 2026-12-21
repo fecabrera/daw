@@ -316,90 +316,83 @@ impl DawUi {
     pub(super) fn view_controls(&mut self, ui: &mut egui::Ui) {
         let enabled = self.view_switch_enabled();
         let bright = !self.drag_feedback.active() && self.view_switch_available(false);
-        drag::guarded(ui, enabled, bright, |ui| {
-            // Menu bars change padding; use the same control style in every titlebar layout.
-            let style = ui.ctx().global_style();
-            ui.spacing_mut().button_padding = style.spacing.button_padding;
-            let (selected_fill, selected_text) = theme::accent_button_colors(ui.ctx());
-            let (_, bright_text) = theme::toggle_colors(ui.ctx(), true);
-            let bright_text = theme::palette(ui.ctx()).hover_text.unwrap_or(bright_text);
-            let (_, secondary_text) = theme::toggle_colors(ui.ctx(), false);
-            let widgets = &mut ui.visuals_mut().widgets;
-            for widget in [
-                &mut widgets.inactive,
-                &mut widgets.hovered,
-                &mut widgets.active,
-                &mut widgets.open,
-                &mut widgets.noninteractive,
-            ] {
-                widget.bg_stroke = Stroke::NONE;
-                widget.expansion = 0.0;
-                widget.fg_stroke.color = bright_text;
-            }
-            widgets.inactive.fg_stroke.color = secondary_text;
-            widgets.noninteractive.fg_stroke.color = secondary_text;
-            ui.visuals_mut().selection.stroke.color = selected_text;
-            for mode in ViewMode::ALL {
-                let label = mode.label();
-                let selected = self.view_mode == mode;
-                // Reserve the backgrounds before the Button paints its text.
-                let background = ui.painter().add(egui::Shape::Noop);
-                let hover = ui.painter().add(egui::Shape::Noop);
-                let response = ui
-                    .add(
-                        egui::Button::new(egui::RichText::new(label).font(crate::fonts::semibold(
-                            egui::TextStyle::Button.resolve(&style).size,
-                        )))
-                        .sense(egui::Sense::click_and_drag())
-                        .selected(selected)
-                        .frame(true)
-                        .fill(egui::Color32::TRANSPARENT)
-                        .stroke(Stroke::NONE)
-                        .corner_radius(icons::TOGGLE_CORNER_RADIUS)
-                        .min_size(Vec2::new(0.0, toolbars::CONTROL_HEIGHT)),
-                    )
-                    .on_hover_cursor(egui::CursorIcon::PointingHand)
-                    .on_hover_text(crate::toolbars::action_tooltip_text(
-                        ui.ctx(),
-                        &format!("Show {label}"),
-                        Some(mode.shortcut()),
-                    ));
-                if mode == ViewMode::Instrument
-                    && ui.input(|i| {
-                        i.pointer
-                            .latest_pos()
-                            .is_some_and(|p| response.rect.contains(p))
+        let active = self.view_mode;
+        let buttons = drag::guarded(ui, enabled, bright, |ui| {
+            let palette = theme::palette(ui.ctx());
+            let corners = icons::TOGGLE_CORNER_RADIUS;
+            let group = egui::Frame::new()
+                .fill(palette.button_background)
+                .corner_radius(corners)
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.x = rows::GROUP_DIVIDER_WIDTH;
+                    ViewMode::ALL.map(|view| {
+                        let label = view.label();
+                        let tooltip = toolbars::action_tooltip_text(
+                            ui.ctx(),
+                            &format!("Show {label}"),
+                            Some(view.shortcut()),
+                        );
+                        let mut surface = transport_controls::standard_surface(ui);
+                        surface.idle.0 = egui::Color32::TRANSPARENT;
+                        let icon = match view {
+                            ViewMode::Timeline => {
+                                surface.corners = egui::CornerRadius {
+                                    nw: corners.nw,
+                                    sw: corners.sw,
+                                    ..egui::CornerRadius::ZERO
+                                };
+                                icons::Lucide::ChartGantt
+                            }
+                            ViewMode::Instrument => {
+                                surface.corners = egui::CornerRadius::ZERO;
+                                icons::Lucide::KeyboardMusic
+                            }
+                            ViewMode::Mixer => {
+                                surface.corners = egui::CornerRadius {
+                                    ne: corners.ne,
+                                    se: corners.se,
+                                    ..egui::CornerRadius::ZERO
+                                };
+                                icons::Lucide::SlidersVertical
+                            }
+                            #[cfg(test)]
+                            ViewMode::Edit => {
+                                unreachable!("The overview fixture has no view button")
+                            }
+                        };
+                        icons::toggle_with_surface_tooltip(
+                            ui,
+                            icon,
+                            label,
+                            tooltip,
+                            active == view,
+                            transport_controls::BUTTON_SIZE,
+                            (palette.border, palette.text),
+                            surface,
+                        )
                     })
-                {
-                    self.sampler_drag_navigation(ui.ctx());
-                }
-                let radius = icons::TOGGLE_CORNER_RADIUS;
-                ui.painter().set(
-                    background,
-                    egui::Shape::rect_filled(
-                        response.rect,
-                        radius,
-                        if selected {
-                            selected_fill
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        },
-                    ),
-                );
-                if !selected
-                    && response.enabled()
-                    && (response.hovered() || response.is_pointer_button_down_on())
-                {
-                    ui.painter().set(
-                        hover,
-                        egui::Shape::rect_filled(response.rect, radius, theme::TOOLBAR_HOVER_FILL),
-                    );
-                }
-                if response.clicked() {
-                    self.set_view_mode(mode, ui.ctx());
-                }
+                });
+            for button in &group.inner[1..] {
+                rows::group_separator(ui, group.response.rect, button.rect.left());
             }
-        });
+            group.inner
+        })
+        .inner;
+
+        #[cfg(test)]
+        {
+            self.view_button_bounds = buttons.each_ref().map(|button| button.rect);
+        }
+        if ui.input(|i| {
+            i.pointer
+                .latest_pos()
+                .is_some_and(|p| buttons[1].rect.contains(p))
+        }) {
+            self.sampler_drag_navigation(ui.ctx());
+        }
+        if let Some(index) = buttons.iter().position(egui::Response::clicked) {
+            self.set_view_mode(ViewMode::ALL[index], ui.ctx());
+        }
     }
 
     pub(super) fn mixer_send_height(&self) -> f32 {

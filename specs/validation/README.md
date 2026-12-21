@@ -22,6 +22,21 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui transport view switcher
+
+Compared the egui `timeline-sources.png`, `instrument-sources.png`, and
+`mixer-sources.png` captures. The three icons share one rounded surface after the signature and tempo
+readout. A divider precedes the group, and a neutral fill marks the active
+segment.
+
+All 1,207 enabled egui UI tests passed. The toolbar test checks placement and
+click release at 900 and 1,280 points in both titlebar modes. The sampler
+tests verify that hovering Instrument with a dragged audio clip still opens
+the Instrument view and allows the drop.
+
+The full macOS workflow passed, including debug and release workspace tests,
+Clippy, CLI, and both desktop screenshot suites.
+
 ## Timeline and MIDI Options slider style
 
 Compared the before and after `timeline-midi-editor.png` captures in egui,

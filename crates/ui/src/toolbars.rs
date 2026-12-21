@@ -4,6 +4,7 @@ use egui::{Frame, InnerResponse, RichText, Ui, Vec2};
 pub const CONTROL_HEIGHT: f32 = 22.0;
 pub(super) const SLIDER_RAIL_HEIGHT: f32 = 4.0;
 pub(super) const SLIDER_THUMB_SIZE: Vec2 = Vec2::new(18.0, 14.0);
+pub(super) const ZOOM_RAIL_WIDTH: f32 = 56.0;
 pub const HEIGHT: f32 = CONTROL_HEIGHT + 2.0 * theme::TOOLBAR_PADDING as f32;
 
 /// Format macOS shortcut hints in native modifier order.
@@ -108,7 +109,7 @@ pub fn horizontal_zoom(
     zoom: &mut f32,
     limits: std::ops::RangeInclusive<f32>,
 ) -> egui::Response {
-    editor_zoom(ui, zoom, limits, 56.0, false, "Horizontal zoom")
+    editor_zoom(ui, zoom, limits, ZOOM_RAIL_WIDTH, false, "Horizontal zoom")
 }
 
 /// Zoom rail used by Timeline and the Audio, MIDI and Beat editor toolbars.
@@ -223,13 +224,13 @@ fn zoom_icon(ui: &mut Ui, vertical: bool, label: &'static str) -> egui::Response
 }
 
 /// Continuous Timeline track height with detents near whole sizes.
-pub(super) fn track_size(ui: &mut Ui, size: &mut f32) -> egui::Response {
+pub(super) fn track_size(ui: &mut Ui, size: &mut f32, width: f32) -> egui::Response {
     let pointer_input = ui.input(|i| {
         i.pointer.primary_down() || i.pointer.button_released(egui::PointerButton::Primary)
     });
     let response = compact_slider(
         ui,
-        56.0,
+        width,
         f64::from(daw_core::TrackHeight::MIN)..=f64::from(daw_core::TrackHeight::MAX),
         "Track height",
         Some(0.01),

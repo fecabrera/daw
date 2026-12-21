@@ -173,24 +173,18 @@ fn timeline_button_tooltip_reuses_the_macos_menu_hint_style() {
                 events,
                 ..Default::default()
             },
-            |ui| app.view_controls(ui),
+            |ui| {
+                ui.horizontal(|ui| app.view_controls(ui));
+            },
         );
         output.textures_delta.clear();
-        output.shapes
+        (output.shapes, app.view_button_bounds[0].center())
     };
-    let point = frame(vec![])
-        .iter()
-        .find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == "Timeline" => {
-                Some(text.visual_bounding_rect().center())
-            }
-            _ => None,
-        })
-        .expect("Timeline view button");
+    let (_, point) = frame(vec![]);
     for _ in 0..3 {
         frame(vec![egui::Event::PointerMoved(point)]);
     }
-    let shapes = frame(vec![]);
+    let (shapes, _) = frame(vec![]);
     let job = shapes
         .iter()
         .find_map(|shape| match &shape.shape {

@@ -1134,6 +1134,8 @@ pub struct DawUi {
     #[cfg(test)]
     tempo_bounds: Rect,
     #[cfg(test)]
+    view_button_bounds: [Rect; 3],
+    #[cfg(test)]
     musical_bounds: [Rect; 2],
     #[cfg(test)]
     time_bounds: [Rect; 3],
@@ -1331,6 +1333,8 @@ impl Default for DawUi {
             master_bounds: Rect::NOTHING,
             #[cfg(test)]
             tempo_bounds: Rect::NOTHING,
+            #[cfg(test)]
+            view_button_bounds: [Rect::NOTHING; 3],
             #[cfg(test)]
             musical_bounds: [Rect::NOTHING; 2],
             #[cfg(test)]
@@ -3997,7 +4001,6 @@ impl DawUi {
         ui.spacing_mut().item_spacing.y = 0.0;
         let custom_titlebar =
             cfg!(target_os = "macos") && self.settings.titlebar == settings::TitlebarStyle::Custom;
-        let inline_views = custom_titlebar || cfg!(any(target_os = "windows", target_os = "linux"));
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         let windows_custom = (cfg!(target_os = "windows")
             || titlebar::linux_custom_available(ui.ctx()))
@@ -4011,7 +4014,7 @@ impl DawUi {
         }
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         if !windows_custom {
-            self.menu_view_toolbar(ui);
+            self.application_menu_toolbar(ui);
         }
         if !cfg!(any(target_os = "windows", target_os = "linux"))
             && (!cfg!(target_os = "macos") || custom_titlebar || !self.native_menu)
@@ -4030,22 +4033,19 @@ impl DawUi {
                         ui.menu_button("Effects", |ui| self.effects_menu(ui));
                         ui.menu_button("Transport", |ui| self.transport_menu(ui));
                         ui.menu_button("View", |ui| self.view_menu(ui));
-                        #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-                        ui.separator();
+                        if !cfg!(target_os = "macos") || custom_titlebar {
+                            ui.separator();
+                        }
                     }
                     #[cfg(not(any(target_os = "windows", target_os = "linux")))]
                     if !cfg!(target_os = "macos") || custom_titlebar {
-                        let title = ui.label(&self.window_title);
+                        let title = ui
+                            .add(egui::Label::new(&self.window_title).truncate())
+                            .on_hover_text(&self.window_title);
                         #[cfg(target_os = "macos")]
                         Self::drag_window(title.interact(Sense::drag()));
                         #[cfg(not(target_os = "macos"))]
                         let _ = title;
-                    }
-                    if inline_views {
-                        if custom_titlebar || !self.native_menu {
-                            ui.separator();
-                        }
-                        self.view_controls(ui);
                     }
                     #[cfg(target_os = "macos")]
                     if custom_titlebar {
@@ -4057,9 +4057,6 @@ impl DawUi {
                     }
                 });
             });
-        }
-        if !inline_views {
-            toolbars::Toolbar::row(ui, |ui| self.view_controls(ui));
         }
         let (divider, _) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), 1.0), Sense::hover());
@@ -4141,6 +4138,8 @@ impl DawUi {
                 self.perform_transport_action(TransportAction::CountIn);
             }
             self.timing_readout(ui, self.is_playing());
+            ui.separator();
+            self.view_controls(ui);
             #[cfg(test)]
             {
                 self.mixer_returns_bounds = Rect::NOTHING;
@@ -4156,11 +4155,35 @@ impl DawUi {
                 matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument);
             if horizontal_enabled || show_track_size {
                 let mut zoom = self.view_zoom();
+                let clip = ui.clip_rect().with_min_x(ui.next_widget_position().x);
+                let rail_width = if show_track_size {
+                    let separator = ui
+                        .style()
+                        .separator_style(&Default::default(), Default::default());
+                    // Leave room for two zoom icons, two buttons, and the divider.
+                    let button_width = (icons::TOOLBAR_ICON_SIZE
+                        + 2.0 * ui.spacing().button_padding.x)
+                        .max(icons::TOOLBAR_BUTTON_SIZE);
+                    let fixed_width = 2.0 * (icons::TOOLBAR_ICON_SIZE + button_width)
+                        + 6.0 * ui.spacing().item_spacing.x
+                        + separator.spacing;
+                    ((ui.available_width() - fixed_width) * 0.5).min(toolbars::ZOOM_RAIL_WIDTH)
+                } else {
+                    toolbars::ZOOM_RAIL_WIDTH
+                };
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.set_clip_rect(clip);
                     let range = MIN_ZOOM.min(zoom)..=MAX_ZOOM.max(zoom);
                     let response = ui
                         .add_enabled_ui(horizontal_enabled, |ui| {
-                            toolbars::horizontal_zoom(ui, &mut zoom, range)
+                            toolbars::editor_zoom(
+                                ui,
+                                &mut zoom,
+                                range,
+                                rail_width,
+                                false,
+                                "Horizontal zoom",
+                            )
                         })
                         .inner;
                     #[cfg(test)]
@@ -4170,7 +4193,7 @@ impl DawUi {
                     #[cfg(not(test))]
                     let _ = response;
                     if show_track_size {
-                        self.track_size_slider(ui);
+                        self.track_size_slider(ui, rail_width);
                         ui.separator();
                     }
                     let available = horizontal_enabled
@@ -8788,8 +8811,12 @@ mod tests {
         frame(&mut app, &ctx, vec![]);
         let native_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         assert!(!has_title(&native_shapes, "Titlebar project - SoundDesk"));
-        // Native mode replaces the custom header with the view toolbar.
-        assert_eq!(app.time_bounds[0].top(), custom_time_top);
+        // Native mode removes the custom header and leaves the switcher with playback.
+        assert!(app.time_bounds[0].top() < custom_time_top);
+        assert_eq!(
+            app.view_button_bounds[0].center().y,
+            app.tempo_bounds.center().y
+        );
         assert!(!app.dirty);
         assert_eq!(format!("{:?}", app.session.project), project_before);
         app.session.project.name = "Renamed".into();
@@ -8819,24 +8846,13 @@ mod tests {
         let ctx = context();
         frame(&mut app, &ctx, vec![]);
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(900.0, 600.0));
-        let text_rect = |label: &str| {
-            shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == label => {
-                        Some(Rect::from_min_size(text.pos, text.galley.size()))
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("Missing text: {label}"))
-        };
         assert!(!shapes.iter().any(|shape| {
             matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == app.window_title)
         }));
-        let timeline = text_rect("Timeline");
-        let mixer = text_rect("Mixer");
-        assert!((timeline.center().y - mixer.center().y).abs() < 0.1);
-        assert!(timeline.bottom() < app.time_bounds[0].top());
+        assert_eq!(
+            app.view_button_bounds[0].center().y,
+            app.tempo_bounds.center().y
+        );
         assert_eq!(app.window_title, "Windows project * - SoundDesk");
         app.dirty = false;
         app.session.project.name = "Renamed".into();

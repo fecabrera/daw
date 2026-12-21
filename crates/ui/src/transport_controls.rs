@@ -186,6 +186,8 @@ impl DawUi {
     }
 }
 
+pub(super) const BUTTON_SIZE: Vec2 = Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE);
+
 pub(super) const PLAY_FILL: egui::Color32 = egui::Color32::from_rgb(51, 133, 85);
 pub(super) const STOP_FILL: egui::Color32 = RECORD_FILL;
 pub(super) const RECORD_FILL: egui::Color32 = theme::RECORD_COLOR;
@@ -285,7 +287,7 @@ pub(super) fn show(
     can_play: bool,
     can_loop: bool,
 ) -> Buttons {
-    let size = Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE);
+    let size = BUTTON_SIZE;
     let foreground = egui::Color32::WHITE;
     let play_label = if playing { "Pause" } else { "Play" };
     let play_tooltip = crate::toolbars::action_tooltip_text(
@@ -348,7 +350,7 @@ pub(super) fn show(
     }
 }
 
-fn standard_surface(ui: &Ui) -> icons::ToggleSurface {
+pub(super) fn standard_surface(ui: &Ui) -> icons::ToggleSurface {
     let colors = theme::palette(ui.ctx());
     icons::ToggleSurface {
         idle: (colors.button_background, colors.text),
@@ -369,7 +371,7 @@ pub(super) fn metronome(ui: &mut Ui, selected: bool, enabled: bool) -> Response 
             icons::Lucide::Metronome,
             "Metronome",
             selected,
-            Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE),
+            BUTTON_SIZE,
             (theme::LOOP_COLOR, egui::Color32::WHITE),
             surface,
         )
@@ -386,7 +388,7 @@ pub(super) fn record(ui: &mut Ui, selected: bool, enabled: bool) -> Response {
             icons::Lucide::Circle,
             "Record MIDI",
             selected,
-            Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE),
+            BUTTON_SIZE,
             (RECORD_FILL, egui::Color32::WHITE),
             surface,
         )
@@ -409,7 +411,7 @@ pub(super) fn count_in(ui: &mut Ui, selected: bool, enabled: bool) -> Response {
             name,
             name,
             selected,
-            Vec2::new(30.0, icons::TOOLBAR_BUTTON_SIZE),
+            BUTTON_SIZE,
             (theme::LOOP_COLOR, egui::Color32::WHITE),
             surface,
         )

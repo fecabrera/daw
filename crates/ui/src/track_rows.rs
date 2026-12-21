@@ -227,12 +227,12 @@ impl DawUi {
         }
     }
 
-    pub(super) fn track_size_slider(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn track_size_slider(&mut self, ui: &mut egui::Ui, width: f32) {
         let enabled = self.edit_shortcuts_available(ui.ctx()) && self.track_name_edit.is_none();
         let mut size = self.timeline_track_size;
         let bright = self.edit_shortcuts_bright(ui.ctx()) && self.track_name_edit.is_none();
         let response = drag::guarded(ui, enabled, bright, |ui| {
-            toolbars::track_size(ui, &mut size)
+            toolbars::track_size(ui, &mut size, width)
         })
         .inner;
         #[cfg(test)]

@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Move the cross-platform Timeline, Instrument, and Mixer switcher into the transport toolbar as one neutral segmented icon control after the time signature and tempo.
 - Use the editor slider style for the Timeline zoom controls and the MIDI Options Velocity control.
 - Match the cross-platform Timeline editor to the Swift layout with a panel header and full-width Audio, MIDI, and Beat toolbars. Audio shows clip commands and waveform height, MIDI shows Edit and Draw modes, and Beat groups step mode, clip length, and resolution. Fit and zoom stay on the right.
 - Match the macOS and iPadOS Audio Editor clips to the cross-platform app with track-colored titles, rounded borders, and stereo peak columns.

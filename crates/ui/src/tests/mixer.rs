@@ -1,9 +1,11 @@
 use super::*;
 
-#[cfg(any(target_os = "windows", target_os = "linux"))]
 #[test]
-fn menu_and_view_buttons_share_one_row_with_a_separator() {
-    for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
+fn transport_view_buttons_follow_the_timing_readout_and_switch_on_release() {
+    for titlebar in [
+        settings::TitlebarStyle::Custom,
+        settings::TitlebarStyle::Native,
+    ] {
         for mode in ViewMode::ALL {
             for width in [900.0, 1280.0] {
                 let mut app = DawUi::default();
@@ -11,7 +13,7 @@ fn menu_and_view_buttons_share_one_row_with_a_separator() {
                 app.set_settings(
                     &ctx,
                     settings::AppSettings {
-                        theme: color_theme,
+                        titlebar,
                         ..Default::default()
                     },
                 );
@@ -19,51 +21,43 @@ fn menu_and_view_buttons_share_one_row_with_a_separator() {
                 let size = Vec2::new(width, 800.0);
                 frame_sized(&mut app, &ctx, vec![], size);
                 let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-                let label_rect = |label: &str| {
+                let rects = app.view_button_bounds;
+                assert!(app.tempo_bounds.right() < rects[0].left());
+                for rect in rects {
+                    assert_eq!(rect.size(), transport_controls::BUTTON_SIZE);
+                    assert_eq!(rect.center().y, app.transport_bounds[0].center().y);
+                    assert!(rect.right() < width);
+                }
+                for pair in rects.windows(2) {
+                    assert_eq!(pair[1].left() - pair[0].right(), rows::GROUP_DIVIDER_WIDTH);
+                }
+                if app.fit_all_bounds.is_positive() && mode != ViewMode::Mixer {
+                    assert!(rects[2].right() <= app.fit_all_bounds.left());
+                }
+                if app.track_rows_bounds.is_positive() {
+                    assert!(rects[2].right() <= app.track_rows_bounds.left());
+                }
+                assert_eq!(
                     shapes
                         .iter()
-                        .find_map(|shape| match &shape.shape {
-                            egui::Shape::Text(text) if text.galley.text() == label => {
-                                Some(Rect::from_min_size(text.pos, text.galley.size()))
-                            }
-                            _ => None,
+                        .filter(|shape| {
+                            matches!(&shape.shape, egui::Shape::LineSegment { points, .. }
+                        if points[0].x == points[1].x
+                            && points[0].x > app.tempo_bounds.right()
+                            && points[0].x < rects[0].left()
+                            && points[0].y < rects[0].center().y
+                            && points[1].y > rects[0].center().y)
                         })
-                        .unwrap_or_else(|| panic!("Missing label: {label}"))
-                };
-                let rects = ViewMode::ALL.map(|mode| label_rect(mode.label()));
-                for pair in rects.windows(2) {
-                    assert!(pair[0].right() < pair[1].left());
-                    assert!((pair[0].center().y - pair[1].center().y).abs() < 0.1);
-                }
-                assert!(rects.last().unwrap().right() < width);
-                assert!(rects[0].bottom() < app.time_bounds[0].top());
-                assert!(!shapes.iter().any(|shape| {
-                    matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == app.window_title)
-                }));
-                assert!(!shapes.iter().any(|shape| {
-                    matches!(&shape.shape, egui::Shape::Text(text)
-                        if ["File", "Track", "View"].contains(&text.galley.text()))
-                }));
-                let timeline_index = 0;
-                let menus_right = f32::from(theme::TOOLBAR_PADDING) + 28.0;
-                let separators = shapes
-                    .iter()
-                    .filter(|shape| {
-                        matches!(&shape.shape, egui::Shape::LineSegment { points, .. }
-                        if (points[0].x - points[1].x).abs() < 0.1
-                            && points[0].x > menus_right
-                            && points[0].x < rects[timeline_index].left()
-                            && points[0].y < rects[timeline_index].center().y
-                            && points[1].y > rects[timeline_index].center().y)
-                    })
-                    .count();
-                assert_eq!(separators, 1);
-
-                let project = format!("{:?}", app.session.project);
+                        .count(),
+                    1
+                );
+                assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
+                    egui::Shape::Text(text) if ViewMode::ALL.iter().any(|mode| mode.label() == text.galley.text()))));
+                let project = app.session.project.clone();
                 let (target, index) = if mode == ViewMode::Timeline {
-                    (ViewMode::Mixer, rects.len() - 1)
+                    (ViewMode::Mixer, 2)
                 } else {
-                    (ViewMode::Timeline, timeline_index)
+                    (ViewMode::Timeline, 0)
                 };
                 let point = rects[index].center();
                 frame_sized(
@@ -75,7 +69,7 @@ fn menu_and_view_buttons_share_one_row_with_a_separator() {
                 assert_eq!(app.view_mode, mode);
                 frame_sized(&mut app, &ctx, vec![button(point, false)], size);
                 assert_eq!(app.view_mode, target);
-                assert_eq!(format!("{:?}", app.session.project), project);
+                assert_eq!(app.session.project, project);
                 assert!(!app.dirty);
             }
         }
@@ -97,8 +91,11 @@ fn native_toolbar_burger_opens_menus_and_settings_without_project_changes() {
             },
         );
         let project = format!("{:?}", app.session.project);
-        let timeline = label_point(&mut app, &ctx, "Timeline", None);
-        let burger = Pos2::new(f32::from(theme::TOOLBAR_PADDING) + 14.0, timeline.y);
+        frame(&mut app, &ctx, vec![]);
+        let burger = Pos2::new(
+            f32::from(theme::TOOLBAR_PADDING) + 14.0,
+            toolbars::HEIGHT * 0.5,
+        );
         click(&mut app, &ctx, burger);
         assert!(egui::Popup::is_any_open(&ctx));
         for label in ["File", "Edit", "Clip", "Track", "View"] {
@@ -370,7 +367,9 @@ fn switches_views_without_changing_the_project_or_timeline_position() {
     app.select_track(track, false);
     app.selected_clip = Some(app.session.project.tracks[0].clips[0].id);
     let project = format!("{:?}", app.session.project);
-    let point = label_point(&mut app, &ctx, "Mixer", None);
+    frame(&mut app, &ctx, vec![]);
+    frame(&mut app, &ctx, vec![]);
+    let point = app.view_button_bounds[2].center();
     click(&mut app, &ctx, point);
     assert!(app.view_mode == crate::mixer::ViewMode::Mixer);
     assert!(!app.dirty);
@@ -379,7 +378,7 @@ fn switches_views_without_changing_the_project_or_timeline_position() {
     assert!(app.file_drop_target.is_none());
     assert_eq!(format!("{:?}", app.session.project), project);
     assert!(app.track_selected(track));
-    let point = label_point(&mut app, &ctx, "Timeline", None);
+    let point = app.view_button_bounds[0].center();
     click(&mut app, &ctx, point);
     assert!(app.view_mode == crate::mixer::ViewMode::Timeline);
     assert_eq!((app.zoom, app.scroll), (123.0, 7.0));
@@ -978,201 +977,90 @@ fn mixer_name_editing_and_out_of_range_gain_survive_display() {
 }
 
 #[test]
-fn view_buttons_keep_the_same_style_across_titlebars_and_pointer_states() {
-    use settings::AccentColor::{
-        BlueGrey, DeepOrange, DeepPurple, Green, Pink, Red, SoundDeskLime,
-    };
-
+fn view_buttons_share_one_neutral_surface_across_themes() {
     for color_theme in settings::ColorTheme::ALL {
-        let lime_text = match color_theme {
-            settings::ColorTheme::Dark
-            | settings::ColorTheme::Midnight
-            | settings::ColorTheme::Graphite => egui::Color32::from_rgb(40, 43, 47),
-            settings::ColorTheme::Light | settings::ColorTheme::Silver => egui::Color32::BLACK,
-        };
-        for (accent, selected_text) in [
-            (SoundDeskLime, lime_text),
-            (Green, egui::Color32::WHITE),
-            (BlueGrey, egui::Color32::WHITE),
-            (Red, egui::Color32::WHITE),
-            (DeepOrange, egui::Color32::WHITE),
-            (Pink, egui::Color32::WHITE),
-            (DeepPurple, egui::Color32::WHITE),
+        for accent in [
+            settings::AccentColor::SoundDeskLime,
+            settings::AccentColor::Red,
         ] {
-            for mode in ViewMode::ALL {
-                let mut reference_size = None;
-                for titlebar in [
-                    settings::TitlebarStyle::Custom,
-                    settings::TitlebarStyle::Native,
-                ] {
-                    let mut app = DawUi::default();
-                    let ctx = context();
-                    app.set_settings(
-                        &ctx,
-                        settings::AppSettings {
-                            theme: color_theme,
-                            accent,
-                            titlebar,
-                            ..Default::default()
-                        },
-                    );
-                    app.view_mode = mode;
-                    if cfg!(target_os = "macos") {
-                        app.use_native_menu();
-                    }
-                    let selected_label = mode.label();
-                    let point = label_point(&mut app, &ctx, selected_label, None);
-                    let unselected_label = if selected_label == "Timeline" {
-                        "Mixer"
-                    } else {
-                        "Timeline"
-                    };
-                    let unselected_point = label_point(&mut app, &ctx, unselected_label, None);
-                    for (phase, (events, hovered)) in [
-                        (vec![egui::Event::PointerGone], None),
-                        (vec![egui::Event::PointerMoved(point)], Some(selected_label)),
-                        (vec![button(point, true)], Some(selected_label)),
-                        (vec![button(point, false)], Some(selected_label)),
-                        (
-                            vec![egui::Event::PointerMoved(unselected_point)],
-                            Some(unselected_label),
-                        ),
-                        (
-                            vec![egui::Event::PointerMoved(Pos2::new(1000.0, 500.0))],
-                            None,
-                        ),
-                    ]
-                    .into_iter()
-                    .enumerate()
-                    {
-                        let shapes = frame_shapes(&mut app, &ctx, events, Vec2::new(1280.0, 800.0));
-                        let fill = accent.color();
-                        for label in ViewMode::ALL.map(|mode| mode.label()) {
-                            let text = shapes
-                                .iter()
-                                .find_map(|shape| match &shape.shape {
-                                    egui::Shape::Text(text) if text.galley.text() == label => {
-                                        Some(text)
-                                    }
-                                    _ => None,
-                                })
-                                .unwrap();
-                            let expected = if label == selected_label {
-                                selected_text
-                            } else if hovered == Some(label) {
-                                match color_theme {
-                                    settings::ColorTheme::Dark | settings::ColorTheme::Midnight => {
-                                        egui::Color32::WHITE
-                                    }
-                                    settings::ColorTheme::Graphite => egui::Color32::from_gray(245),
-                                    settings::ColorTheme::Light | settings::ColorTheme::Silver => {
-                                        egui::Color32::BLACK
-                                    }
-                                }
-                            } else {
-                                theme::palette(&ctx).secondary
-                            };
-                            assert!(
-                                text.galley.job.sections.iter().all(|section| {
-                                    let color = text.override_text_color.unwrap_or_else(|| {
-                                        if section.format.color == egui::Color32::PLACEHOLDER {
-                                            text.fallback_color
-                                        } else {
-                                            section.format.color
-                                        }
-                                    });
-                                    color == expected
-                                }),
-                                "{label}: phase={phase}, hovered={hovered:?}, expected={expected:?}, fallback={:?}",
-                                text.fallback_color
-                            );
-                            let center = text.pos + text.galley.rect.center().to_vec2();
-                            let hover_backgrounds: Vec<_> = shapes.iter().enumerate().filter(|(_, shape)| matches!(&shape.shape,
-                                egui::Shape::Rect(rect) if rect.fill == theme::TOOLBAR_HOVER_FILL && rect.rect.contains(center)
-                            )).collect();
-                            assert_eq!(
-                                hover_backgrounds.len(),
-                                usize::from(hovered == Some(label) && label != selected_label),
-                                "{label}: hover phase {phase}"
-                            );
-                            if let Some((index, shape)) = hover_backgrounds.first() {
-                                let egui::Shape::Rect(rect) = &shape.shape else {
-                                    unreachable!()
-                                };
-                                assert_eq!(rect.stroke, egui::Stroke::NONE);
-                                assert_eq!(rect.corner_radius, egui::CornerRadius::same(5));
-                                let text_index = shapes
-                                    .iter()
-                                    .position(|shape| {
-                                        matches!(&shape.shape,
-                                            egui::Shape::Text(text) if text.galley.text() == label
-                                        )
-                                    })
-                                    .unwrap();
-                                assert!(
-                                    *index < text_index,
-                                    "Hover fill must stay behind the label"
-                                );
-                            }
-                            if label == selected_label {
-                                let center = text.pos + text.galley.rect.center().to_vec2();
-                                let background = shapes
-                                    .iter()
-                                    .find_map(|shape| match &shape.shape {
-                                        egui::Shape::Rect(rect)
-                                            if rect.fill == fill && rect.rect.contains(center) =>
-                                        {
-                                            Some(rect)
-                                        }
-                                        _ => None,
-                                    })
-                                    .expect("Selected view background");
-                                assert_eq!(background.stroke, egui::Stroke::NONE);
-                                assert_eq!(background.corner_radius, egui::CornerRadius::same(5));
-                                if let Some(size) = reference_size {
-                                    assert_eq!(background.rect.size(), size);
-                                } else {
-                                    reference_size = Some(background.rect.size());
-                                }
-                            } else {
-                                let center = text.pos + text.galley.rect.center().to_vec2();
-                                assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
-                                    egui::Shape::Rect(rect) if rect.fill == fill && rect.rect.contains(center)
-                                )), "Hover must not add the selected background");
-                            }
-                        }
-                        assert!(app.view_mode == mode);
-                        assert!(!app.dirty);
-                    }
+            let mut app = DawUi::default();
+            let ctx = context();
+            app.set_settings(
+                &ctx,
+                settings::AppSettings {
+                    theme: color_theme,
+                    accent,
+                    ..Default::default()
+                },
+            );
+            let size = Vec2::new(1280.0, 800.0);
+            frame(&mut app, &ctx, vec![]);
+            let palette = theme::palette(&ctx);
+            let [timeline, instrument, mixer] = app.view_button_bounds;
+            let group = timeline.union(mixer);
+            let has_surface = |shapes: &[egui::epaint::ClippedShape], bounds, color, corners| {
+                shapes.iter().any(|shape| {
+                    matches!(&shape.shape, egui::Shape::Rect(rect)
+                    if rect.rect == bounds && rect.fill == color
+                    && rect.corner_radius == corners)
+                })
+            };
+            let corners = icons::TOGGLE_CORNER_RADIUS;
+            let leading = egui::CornerRadius {
+                nw: corners.nw,
+                sw: corners.sw,
+                ..egui::CornerRadius::ZERO
+            };
+            let trailing = egui::CornerRadius {
+                ne: corners.ne,
+                se: corners.se,
+                ..egui::CornerRadius::ZERO
+            };
+            for events in [
+                vec![],
+                vec![egui::Event::PointerMoved(timeline.center())],
+                vec![button(timeline.center(), true)],
+                vec![button(timeline.center(), false)],
+            ] {
+                let shapes = frame_shapes(&mut app, &ctx, events, size);
+                assert!(has_surface(
+                    &shapes,
+                    group,
+                    palette.button_background,
+                    corners
+                ));
+                assert!(has_surface(&shapes, timeline, palette.border, leading));
+                assert!(!has_surface(
+                    &shapes,
+                    instrument,
+                    palette.button_background,
+                    egui::CornerRadius::ZERO
+                ));
+                assert!(!has_surface(&shapes, timeline, accent.color(), leading));
+                for button in [instrument, mixer] {
+                    let x = button.left() - rows::GROUP_DIVIDER_WIDTH * 0.5;
+                    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+                        egui::Shape::LineSegment { points, .. }
+                        if *points == [Pos2::new(x, group.top()), Pos2::new(x, group.bottom())])));
                 }
             }
+            let shapes = frame_shapes(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(mixer.center())],
+                size,
+            );
+            assert!(has_surface(
+                &shapes,
+                mixer,
+                theme::unit_header_fill(&ctx, false),
+                trailing,
+            ));
+            app.settings_open = true;
+            click(&mut app, &ctx, mixer.center());
+            assert_eq!(app.view_mode, ViewMode::Timeline);
+            assert!(!app.dirty);
         }
-    }
-}
-
-#[test]
-fn mode_toolbar_uses_platform_titlebar_placement_and_modal_guards() {
-    for titlebar in [
-        settings::TitlebarStyle::Custom,
-        settings::TitlebarStyle::Native,
-    ] {
-        let mut app = DawUi::default();
-        app.settings.titlebar = titlebar;
-        if cfg!(target_os = "macos") {
-            app.use_native_menu();
-        }
-        let ctx = context();
-        let point = label_point(&mut app, &ctx, "Mixer", None);
-        assert!(point.y < app.time_bounds[0].center().y);
-        if cfg!(target_os = "macos") && titlebar == settings::TitlebarStyle::Custom {
-            let title = app.window_title.clone();
-            let title_point = label_point(&mut app, &ctx, &title, None);
-            assert!((point.y - title_point.y).abs() < 1.0);
-            assert!(point.x > title_point.x);
-        }
-        app.settings_open = true;
-        click(&mut app, &ctx, point);
-        assert!(app.view_mode == crate::mixer::ViewMode::Timeline);
     }
 }
 
@@ -1735,7 +1623,7 @@ fn available_views_and_empty_states_support_the_shared_effects_workspace() {
                 .iter()
                 .filter(|label| **label == mode.label())
                 .count(),
-            2
+            1
         );
     }
     output.textures_delta.clear();

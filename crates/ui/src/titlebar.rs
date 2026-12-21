@@ -109,51 +109,8 @@ impl DawUi {
                     }
                     let menu = self.application_menu(ui);
                     controls.push(menu.rect);
-                    // Bound long names so the view controls and native buttons stay visible.
-                    let style = ui.ctx().global_style();
-                    let views_width: f32 = crate::ViewMode::ALL
-                        .iter()
-                        .map(|mode| {
-                            ui.painter()
-                                .layout_no_wrap(
-                                    mode.label().into(),
-                                    crate::fonts::semibold(
-                                        egui::TextStyle::Button.resolve(&style).size,
-                                    ),
-                                    theme::palette(ui.ctx()).text,
-                                )
-                                .size()
-                                .x
-                                + 2.0 * style.spacing.button_padding.x
-                        })
-                        .sum();
-                    let gap = ui.spacing().item_spacing.x;
-                    // Include gaps between view buttons, both sides of the separator,
-                    // and the separator's own width when reserving title space.
-                    let views_spacing = (crate::ViewMode::ALL.len() - 1) as f32 * gap;
-                    let title_width = ui
-                        .painter()
-                        .layout_no_wrap(
-                            self.window_title.clone(),
-                            egui::TextStyle::Body.resolve(ui.style()),
-                            theme::palette(ui.ctx()).text,
-                        )
-                        .size()
-                        .x
-                        .min(
-                            (ui.available_width() - views_width - views_spacing - 3.0 * gap)
-                                .max(0.0),
-                        );
-                    ui.allocate_ui_with_layout(
-                        Vec2::new(title_width, toolbars::CONTROL_HEIGHT),
-                        egui::Layout::left_to_right(egui::Align::Center),
-                        |ui| {
-                            ui.add(egui::Label::new(&self.window_title).truncate())
-                                .on_hover_text(&self.window_title);
-                        },
-                    );
-                    ui.add(egui::Separator::default().spacing(gap));
-                    controls.push(ui.scope(|ui| self.view_controls(ui)).response.rect);
+                    ui.add(egui::Label::new(&self.window_title).truncate())
+                        .on_hover_text(&self.window_title);
                 },
             );
         });
@@ -230,7 +187,12 @@ mod tests {
             if enabled {
                 assert!(layout.bounds.is_positive());
                 assert!(layout.controls[0].left() >= layout.bounds.left() + 80.0);
-                assert!(layout.controls[1].right() <= layout.captions[0].left());
+                assert!(
+                    layout
+                        .controls
+                        .iter()
+                        .all(|rect| rect.right() <= layout.captions[0].left())
+                );
                 assert!(!layout.can_drag(Pos2::new(
                     layout.bounds.left() + 10.0,
                     layout.bounds.center().y
@@ -246,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn long_titles_keep_view_controls_outside_native_captions() {
+    fn long_titles_keep_menu_controls_outside_native_captions() {
         for theme in [
             crate::settings::ColorTheme::Dark,
             crate::settings::ColorTheme::Light,
@@ -282,74 +244,16 @@ mod tests {
                 }
                 let layout = app.header_layout(&ctx);
                 assert!(
-                    layout.controls[1].right() <= layout.captions[0].left(),
+                    layout
+                        .controls
+                        .iter()
+                        .all(|rect| rect.right() <= layout.captions[0].left()),
                     "width={width}, controls={:?}, captions={:?}",
                     layout.controls,
                     layout.captions
                 );
             }
         }
-    }
-
-    #[test]
-    fn view_buttons_own_drags_instead_of_the_header() {
-        let ctx = egui::Context::default();
-        crate::theme::configure(&ctx);
-        crate::fonts::configure(&ctx);
-        let mut app = DawUi::default();
-        let header_id = egui::Id::new("draggable-header");
-        let mut run = |events: Vec<egui::Event>| {
-            let mut output = ctx.run_ui(
-                egui::RawInput {
-                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0))),
-                    events,
-                    ..Default::default()
-                },
-                |ui| {
-                    let header =
-                        Rect::from_min_size(ui.next_widget_position(), Vec2::new(1000.0, 38.0));
-                    ui.interact(header, header_id, egui::Sense::drag());
-                    app.view_controls(ui);
-                },
-            );
-            assert!(!output.viewport_output.values().any(|viewport| {
-                viewport
-                    .commands
-                    .contains(&egui::ViewportCommand::StartDrag)
-            }));
-            #[cfg(target_os = "macos")]
-            assert!(!crate::window_drag::take_window_drag_request(&ctx));
-            output.textures_delta.clear();
-            output.shapes
-        };
-        run(vec![]);
-        let shapes = run(vec![]);
-        for mode in crate::ViewMode::ALL {
-            let start = shapes
-                .iter()
-                .find_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if text.galley.text() == mode.label() => {
-                        Some(text.pos + text.galley.size() * 0.5)
-                    }
-                    _ => None,
-                })
-                .unwrap();
-            let button = |pos, pressed| egui::Event::PointerButton {
-                pos,
-                button: egui::PointerButton::Primary,
-                pressed,
-                modifiers: egui::Modifiers::NONE,
-            };
-            run(vec![egui::Event::PointerMoved(start)]);
-            run(vec![button(start, true)]);
-            let end = Pos2::new(900.0, start.y);
-            run(vec![egui::Event::PointerMoved(end)]);
-            let owner = ctx.dragged_id().expect("view button captures the drag");
-            assert_ne!(owner, header_id);
-            run(vec![button(end, false)]);
-        }
-        assert_eq!(app.view_mode, crate::ViewMode::default());
-        assert!(!app.dirty);
     }
 
     #[test]

@@ -32,13 +32,12 @@ surface styling lives in the shared theme.
 Control-panel header titles, including Tracks, Layers, Beat subtracks and
 catalog headers, use the shared semibold font at their existing Body text size.
 
-Timeline, Instrument, and Mixer view buttons use the shared semibold
-font at their existing Button text size. The selected button uses the fill
-and foreground from the [shared accent palette](application-settings.md#accent-color).
-Unselected buttons have transparent idle backgrounds and a neutral hover fill.
-Preserve their padding, selection, and navigation behavior. View buttons own
-click-and-drag gestures. A drag that starts on one must not move the native
-window or activate a view.
+In egui, Timeline, Instrument, and Mixer form one neutral segmented icon
+control after the signature and tempo readout. Use a divider before the group,
+the standard transport button geometry, a shared surface with rounded outside
+corners, and a theme border fill for the active segment.
+Keep the view names in tooltips and accessibility labels. Keep switching on
+click release and preserve the numbered shortcuts.
 In macOS custom-titlebar mode, disable AppKit's implicit window movement. The
 desktop adapter enables movement only for an explicit UI title/empty-header
 drag request, immediately before eframe handles `StartDrag`. Reset this native
@@ -75,7 +74,7 @@ Custom icon-button action dropdowns use `Dropdown::show_from_button`. Retain the
 - Unit selectors use `Dropdown::small_items()` for Small popup text (11 points), including modulation source/destination menus and their layer submenus. Nested unit menus use `menus::small_popup_style`; measure their labels with Small text. Other selectors and application/context menus retain regular Button text (13 points). Selected captions retain their existing size.
 - Apply 4-point inner padding around labels and submenu arrows, 4-point outer popup margins, and 4-point vertical gaps between items.
 - Give root and child popup contents a minimum width of 140 points. Longer labels expand the popup; keep labels on one line and each row's hit area and highlight at full content width. Hover must not wrap labels or resize rows.
-- Use 5-point rounded, borderless row highlights and theme secondary text for inactive rows. Hover, press and open submenus use `theme::TOOLBAR_HOVER_FILL`, the same translucent grey as the view buttons. Selected choices retain their accent-tinted fill. Use normal text color over the whole highlighted row, including text, padding and arrow. Disabled choices retain egui's disabled behavior.
+- Use 5-point rounded, borderless row highlights and theme secondary text for inactive rows. Hover, press and open submenus use the translucent grey `theme::TOOLBAR_HOVER_FILL`. Selected choices retain their accent-tinted fill. Use normal text color over the whole highlighted row, including text, padding and arrow. Disabled choices retain egui's disabled behavior.
 - Use the shared 16-point Lucide ChevronRight for submenu arrows, tinted with the row text color. Retain egui's submenu hover, focus and dismissal behavior.
 - Use `menus::separator`: the divider occupies only its 1-point line height. The shared 4-point item gap supplies the space above and below it; add no divider padding.
 

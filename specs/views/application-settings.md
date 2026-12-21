@@ -144,8 +144,8 @@ Material Lime under its existing preference value. When the saved accent is
 outside the current palette, show its name on label hover and leave the swatches
 unselected until the user picks one.
 
-Use the full accent color as the fill for selected view buttons, selected
-Instrument tabs, selected catalog rows, and dialog Accept buttons. Use white
+Use the full accent color as the fill for selected Instrument tabs, selected
+catalog rows, and dialog Accept buttons. Use white
 text and icons for Red, Deep Orange, Pink, Green, and Blue Grey in all themes.
 Use charcoal (`#282B2F`) on SoundDesk Lime in dark
 themes and black in light themes. For the other accents, use the foreground

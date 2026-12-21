@@ -1934,42 +1934,37 @@ fn unit_header_click_keeps_timeline_colors_while_a_drag_is_only_armed() {
                 };
                 let expected_category = category_paint(&baseline);
                 let ruler = app.arrangement.ruler_bounds;
+                let view_buttons = app.view_button_bounds[0].union(app.view_button_bounds[2]);
+                let track_buttons = Rect::from_min_max(
+                    Pos2::new(block.left() - 85.0, ruler.top()),
+                    Pos2::new(block.left(), ruler.bottom()),
+                );
                 let toolbar_paint = |shapes: &[egui::epaint::ClippedShape]| {
-                    fn collect(shape: &egui::Shape, buttons: Rect, paints: &mut Vec<String>) {
+                    fn collect(
+                        shape: &egui::Shape,
+                        in_buttons: &impl Fn(Pos2) -> bool,
+                        paints: &mut Vec<String>,
+                    ) {
                         match shape {
                             egui::Shape::Vec(shapes) => {
                                 for shape in shapes {
-                                    collect(shape, buttons, paints);
+                                    collect(shape, in_buttons, paints);
                                 }
                             }
-                            egui::Shape::Text(t)
-                                if ViewMode::ALL
-                                    .iter()
-                                    .any(|mode| mode.label() == t.galley.text()) =>
-                            {
-                                paints.push(format!("{t:?}"))
-                            }
-                            egui::Shape::Rect(rect) if buttons.contains(rect.rect.center()) => {
+                            egui::Shape::Rect(rect) if in_buttons(rect.rect.center()) => {
                                 paints.push(format!("{rect:?}"))
                             }
-                            egui::Shape::Mesh(mesh)
-                                if buttons.contains(mesh.calc_bounds().center()) =>
-                            {
+                            egui::Shape::Mesh(mesh) if in_buttons(mesh.calc_bounds().center()) => {
                                 paints.push(format!("{mesh:?}"))
                             }
                             _ => (),
                         }
                     }
                     let mut paints = Vec::new();
+                    let in_buttons =
+                        |point| view_buttons.contains(point) || track_buttons.contains(point);
                     for shape in shapes {
-                        collect(
-                            &shape.shape,
-                            Rect::from_min_max(
-                                Pos2::new(block.left() - 85.0, ruler.top()),
-                                Pos2::new(block.left(), ruler.bottom()),
-                            ),
-                            &mut paints,
-                        );
+                        collect(&shape.shape, &in_buttons, &mut paints);
                     }
                     paints
                 };
@@ -3894,7 +3889,7 @@ fn check_effects_menu(menubar: bool) {
             if cfg!(any(target_os = "windows", target_os = "linux")) {
                 let application_menu = Pos2::new(
                     f32::from(theme::TOOLBAR_PADDING) + icons::TOOLBAR_BUTTON_SIZE * 0.5,
-                    text(&shapes, "Timeline").y,
+                    toolbars::HEIGHT * 0.5,
                 );
                 click(app, &ctx, application_menu);
                 shapes = frame_shapes(app, &ctx, vec![], size);

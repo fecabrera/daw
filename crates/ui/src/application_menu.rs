@@ -1,4 +1,4 @@
-//! Application menus and view toolbar shared by Windows and Linux.
+//! Application menus shared by Windows and Linux.
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 use crate::toolbars;
@@ -47,11 +47,9 @@ impl DawUi {
     }
 
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    pub(super) fn menu_view_toolbar(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn application_menu_toolbar(&mut self, ui: &mut egui::Ui) {
         toolbars::Toolbar::row(ui, |ui| {
             self.application_menu(ui);
-            ui.separator();
-            self.view_controls(ui);
         });
     }
 }

@@ -490,16 +490,7 @@ fn sampler_audio_clip_drag_opens_instrument_and_assigns_on_drop_without_moving_t
     app.set_view_mode(ViewMode::Timeline, &ctx);
     app.select_track(audio_track, false);
     frame(&mut app, &ctx, vec![]);
-    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-    let instrument = shapes
-        .iter()
-        .find_map(|s| match &s.shape {
-            egui::Shape::Text(t) if t.galley.text() == "Instrument" => {
-                Some(t.pos + t.galley.size() * 0.5)
-            }
-            _ => None,
-        })
-        .expect("Instrument view button");
+    let instrument = app.view_button_bounds[1].center();
     let start = app
         .clip_block(app.lane_bounds[&audio_track], &source, 0)
         .min
@@ -693,16 +684,7 @@ fn beat_sampler_audio_clip_drag_opens_parent_and_assigns_without_moving_the_clip
         app.set_view_mode(ViewMode::Timeline, &ctx);
         app.select_track(audio_track, false);
         frame(&mut app, &ctx, vec![]);
-        let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        let instrument = shapes
-            .iter()
-            .find_map(|s| match &s.shape {
-                egui::Shape::Text(t) if t.galley.text() == "Instrument" => {
-                    Some(t.pos + t.galley.size() * 0.5)
-                }
-                _ => None,
-            })
-            .expect("Instrument view button");
+        let instrument = app.view_button_bounds[1].center();
         let start = app
             .clip_block(app.lane_bounds[&audio_track], &source, 0)
             .min

@@ -222,9 +222,9 @@ when pressed. The octave label color still applies to those keys.
 
 ### Main window titlebar
 
-On Windows, **Appearance > Titlebar > Custom** combines the menu, project title, and view buttons in the titlebar. A continuous divider separates this row from playback controls in restored and maximized windows. **Native** is the default titlebar style.
+On Windows, **Appearance > Titlebar > Custom** combines the menu and project title in the titlebar. A continuous divider separates this row from playback controls in restored and maximized windows. **Native** is the default titlebar style.
 
-On Linux, **Appearance > Titlebar > Custom** combines the menu, project title, and view controls with GTK window buttons. The window buttons match the SoundDesk theme and follow your desktop's button order. **Native** uses the regular titlebar above the app toolbar. New preferences select Custom. The app keeps saved choices. Both modes work with the standard launcher. See [Linux setup](../development/linux.md) for prerequisites and remaining platform limits.
+On Linux, **Appearance > Titlebar > Custom** combines the menu and project title with GTK window buttons. The window buttons match the SoundDesk theme and follow your desktop's button order. **Native** uses the regular titlebar above the app toolbar. New preferences select Custom. The app keeps saved choices. Both modes work with the standard launcher. See [Linux setup](../development/linux.md) for prerequisites and remaining platform limits.
 
 ## Audio devices
 
