@@ -6,6 +6,46 @@ pub(super) const SLIDER_RAIL_HEIGHT: f32 = 4.0;
 pub(super) const SLIDER_THUMB_SIZE: Vec2 = Vec2::new(18.0, 14.0);
 pub(super) const ZOOM_RAIL_WIDTH: f32 = 56.0;
 pub const HEIGHT: f32 = CONTROL_HEIGHT + 2.0 * theme::TOOLBAR_PADDING as f32;
+const ZOOM_INSET: f32 = 8.0;
+const ZOOM_SPACING: f32 = 4.0;
+const CAPSULE_HEIGHT: f32 = crate::icons::TOOLBAR_BUTTON_SIZE;
+
+pub(super) fn capsule(ui: &Ui) -> Frame {
+    Frame::new()
+        .fill(theme::palette(ui.ctx()).input)
+        .corner_radius(CAPSULE_HEIGHT * 0.5)
+}
+
+pub(super) fn zoom_capsule_width(rail_width: f32, vertical: bool) -> f32 {
+    let axis_width = rail_width + crate::icons::TOOLBAR_ICON_SIZE + ZOOM_SPACING;
+    2.0 * ZOOM_INSET
+        + axis_width
+        + if vertical {
+            axis_width + 2.0 * ZOOM_SPACING + 1.0
+        } else {
+            0.0
+        }
+}
+
+/// Pin both zoom axes to the right edge inside one surface.
+pub(super) fn zoom_capsule(ui: &mut Ui, rail_width: f32, vertical: bool) -> (Ui, egui::Rect) {
+    let width = zoom_capsule_width(rail_width, vertical);
+    let row = ui.max_rect();
+    let bounds = egui::Rect::from_center_size(
+        egui::pos2(row.right() - width * 0.5, row.center().y),
+        Vec2::new(width, CAPSULE_HEIGHT),
+    );
+    ui.painter().add(capsule(ui).paint(bounds));
+    let mut sliders = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("sliders")
+            .max_rect(bounds.shrink2(Vec2::new(ZOOM_INSET, 0.0)))
+            .layout(egui::Layout::right_to_left(egui::Align::Center)),
+    );
+    sliders.set_clip_rect(ui.clip_rect().intersect(bounds));
+    sliders.spacing_mut().item_spacing.x = ZOOM_SPACING;
+    (sliders, bounds)
+}
 
 /// Format macOS shortcut hints in native modifier order.
 pub fn format_menu_shortcut(ctx: &egui::Context, shortcut: &egui::KeyboardShortcut) -> String {

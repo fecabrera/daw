@@ -266,8 +266,8 @@ from a selected position or jumps when you click or drag the ruler. Fast
 starts fresh at the destination. Exact reconstructs the notes and effect
 tails you would hear in continuous playback.
 
-The toolbar groups the elapsed time and bars and beats readouts in one field.
-The time signature and Tempo share a separate field. Its background stays the
+The egui toolbar groups the elapsed time and bars and beats readouts in one
+capsule. The time signature and Tempo share a separate capsule. Its background stays the
 same during playback. Pause or stop to edit either value.
 
 Play, Stop and Loop are separate standard buttons. They use the standard hover highlight and keep their green, red and gold active colors.
@@ -313,6 +313,8 @@ region. Track, group and Master effect tails continue across the boundary.
 ### Zoom and scroll
 
 Use **Fit all clips**, immediately left of the playback toolbar’s zoom control, to show every clip across all tracks. It fits from the earliest clip start to the latest clip end, including gaps. The button is disabled when there are no clips. It changes only the view.
+
+The egui toolbar groups track height and horizontal zoom in one capsule beside Fit all clips.
 
 Horizontal scrolling moves the timeline while track controls stay fixed. Pinch zoom keeps the pointer's time in place where possible. Double-click a clip to open and fit it in the [Timeline editor](editor.md).
 

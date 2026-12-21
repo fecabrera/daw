@@ -160,30 +160,7 @@ impl DawUi {
         rail_width: f32,
     ) -> f32 {
         let vertical = matches!(kind, TrackKind::Midi | TrackKind::Audio);
-        let axis_width = rail_width + 20.0;
-        let width = if vertical {
-            2.0 * axis_width + 25.0
-        } else {
-            axis_width + 16.0
-        };
-        let zoom_bounds = Rect::from_center_size(
-            Pos2::new(
-                ui.max_rect().right() - width * 0.5,
-                ui.max_rect().center().y,
-            ),
-            Vec2::new(width, 24.0),
-        );
-        ui.painter()
-            .rect_filled(zoom_bounds, 12.0, theme::palette(ui.ctx()).input);
-        // Register the sliders right to left to pin the group to the window edge.
-        let mut sliders = ui.new_child(
-            egui::UiBuilder::new()
-                .id_salt("sliders")
-                .max_rect(zoom_bounds.shrink2(Vec2::new(8.0, 0.0)))
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        sliders.set_clip_rect(ui.clip_rect().intersect(zoom_bounds));
-        sliders.spacing_mut().item_spacing.x = 4.0;
+        let (mut sliders, zoom_bounds) = toolbars::zoom_capsule(ui, rail_width, vertical);
         let content = &mut self.midi_editor.content;
         let mut zoom = content.zoom;
         let response = drag::guarded(

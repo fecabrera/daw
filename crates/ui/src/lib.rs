@@ -4155,18 +4155,17 @@ impl DawUi {
         let gap = ui.spacing().item_spacing.x;
         let button = (icons::TOOLBAR_ICON_SIZE + 2.0 * ui.spacing().button_padding.x)
             .max(icons::TOOLBAR_BUTTON_SIZE);
-        let axis = rail_width + icons::TOOLBAR_ICON_SIZE + gap;
         match self.view_mode {
             ViewMode::Timeline | ViewMode::Instrument => {
                 let divider = ui
                     .style()
                     .separator_style(&Default::default(), Default::default())
                     .spacing;
-                2.0 * (axis + button) + 4.0 * gap + divider
+                toolbars::zoom_capsule_width(rail_width, true) + 2.0 * button + 3.0 * gap + divider
             }
             ViewMode::Mixer => 0.0,
             #[cfg(test)]
-            ViewMode::Edit => axis + button + gap,
+            ViewMode::Edit => toolbars::zoom_capsule_width(rail_width, false) + button + gap,
         }
     }
 
@@ -4223,8 +4222,10 @@ impl DawUi {
             };
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.set_clip_rect(clip);
+                let (mut sliders, zoom_bounds) =
+                    toolbars::zoom_capsule(ui, rail_width, show_track_size);
                 let range = MIN_ZOOM.min(zoom)..=MAX_ZOOM.max(zoom);
-                let response = ui
+                let response = sliders
                     .add_enabled_ui(horizontal_enabled, |ui| {
                         toolbars::editor_zoom(
                             ui,
@@ -4243,7 +4244,11 @@ impl DawUi {
                 #[cfg(not(test))]
                 let _ = response;
                 if show_track_size {
-                    self.track_size_slider(ui, rail_width);
+                    transport_controls::readout_separator(&mut sliders);
+                    self.track_size_slider(&mut sliders, rail_width);
+                }
+                ui.advance_cursor_after_rect(zoom_bounds);
+                if show_track_size {
                     ui.separator();
                 }
                 let available = horizontal_enabled
@@ -9695,16 +9700,19 @@ mod tests {
         assert_eq!(hour.shift(0, i64::MIN), 0);
     }
     #[test]
-    fn transport_readout_pairs_share_a_button_height_field_with_a_divider() {
+    fn transport_readouts_and_zoom_use_matching_capsules() {
         let mut app = DawUi::default();
         let ctx = context();
         frame(&mut app, &ctx, vec![]);
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let fill = ctx.global_style().visuals.text_edit_bg_color.unwrap();
+        let radius = egui::CornerRadius::same(12);
         let input_background = |point| {
             shapes.iter().find_map(|shape| match &shape.shape {
                 egui::Shape::Rect(surface)
-                    if surface.fill == fill && surface.rect.contains(point) =>
+                    if surface.fill == fill
+                        && surface.corner_radius == radius
+                        && surface.rect.contains(point) =>
                 {
                     Some(surface.rect)
                 }
@@ -9736,6 +9744,10 @@ mod tests {
             input_background(app.tempo_bounds.center())
         );
         assert!(input_background(app.selection_bounds[0].center()).is_none());
+        let zoom = input_background(app.midi_editor.zoom_bounds.center()).unwrap();
+        assert!(zoom.contains_rect(app.track_size_bounds));
+        assert_eq!(zoom.y_range(), play_button.y_range());
+        assert!(app.fit_all_bounds.right() < zoom.left());
     }
     #[test]
     fn timing_readout_keeps_its_background_during_playback() {

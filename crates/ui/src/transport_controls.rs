@@ -193,14 +193,11 @@ pub(super) const STOP_FILL: egui::Color32 = RECORD_FILL;
 pub(super) const RECORD_FILL: egui::Color32 = theme::RECORD_COLOR;
 
 pub(super) fn readout_group(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
-    egui::Frame::new()
-        .fill(theme::palette(ui.ctx()).input)
-        .corner_radius(5)
-        .show(ui, |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            ui.spacing_mut().interact_size.y = icons::TOOLBAR_BUTTON_SIZE;
-            content(ui);
-        });
+    crate::toolbars::capsule(ui).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.spacing_mut().interact_size.y = icons::TOOLBAR_BUTTON_SIZE;
+        content(ui);
+    });
 }
 
 pub(super) fn readout_separator(ui: &mut Ui) {

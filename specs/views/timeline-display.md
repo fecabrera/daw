@@ -407,8 +407,10 @@ for repeat and the lower half for trim. From size 1, height is
 accessibility. Pointer input snaps within 0.15 of each whole number. Apply snapping in the slider value setter before painting, so
 the handle stays at the integer throughout the snap zone. Keyboard input keeps
 its 0.01 steps without snapping, so it can leave an integer.
-Place the slider between Fit all clips and horizontal zoom. Place one standard
-divider between the two sliders and the row-size/Fit buttons. The expand/collapse
+Place the slider between Fit all clips and horizontal zoom. In egui, share the
+editor zoom capsule between the two sliders. Use the same capsule surface for
+both paired transport readouts. Keep the row-size and Fit buttons outside the
+zoom capsule, separated by a standard divider. The expand/collapse
 button sets size 2 below 2, or size 1 otherwise. Size controls remain disabled
 during dialogs, jobs, track/name editing and active edit gestures.
 

@@ -241,6 +241,18 @@ fn capture_workflow_evidence() {
         capture(&mut app, &ctx, &mut textures, &output, name);
     }
     app.settings.titlebar = titlebar_style;
+    let original_settings = app.settings();
+    let mut light_settings = original_settings.clone();
+    light_settings.theme = settings::ColorTheme::Light;
+    app.set_settings(&ctx, light_settings);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "toolbar-timeline-light",
+    );
+    app.set_settings(&ctx, original_settings);
 
     capture_arrangement_blocks(&ctx, &mut textures, &output);
 

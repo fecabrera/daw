@@ -22,6 +22,21 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui transport capsules
+
+Compared the previous transport with `toolbar-custom-titlebar.png` and
+`toolbar-native-titlebar.png` at the same display scale. Both readout pairs and
+the Timeline zoom group use the editor zoom capsule. Fit and track row size
+stay outside it. The `toolbar-timeline-light.png` capture checks the same
+surfaces in Light. In `timeline-midi-editor.png`, the pixel changes are confined
+to the transport row. The egui tests check the matching radius, shared slider
+background, and fit control placement. The titlebar tests cover access to the
+zoom controls in compact windows.
+
+The macOS workflow passed, including both desktop screenshot suites and all
+1,209 enabled egui tests in each of the debug and release profiles. Windows
+and Linux were not exercised locally.
+
 ## Full-height egui right toolbar
 
 Compared matching captures of `timeline-sources.png`, `instrument-sources.png`,
