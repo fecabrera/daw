@@ -1,4 +1,4 @@
-//! Application menus shared by Windows and Linux.
+//! In-window application menu for desktop hosts.
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 use crate::toolbars;

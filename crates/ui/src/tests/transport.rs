@@ -395,6 +395,7 @@ fn transport_controls_keep_pointer_keyboard_and_disabled_actions() {
 #[test]
 fn transport_loop_button_keeps_validity_dirty_state_and_workspace_geometry() {
     let (mut app, _) = fixture();
+    app.settings.titlebar = settings::TitlebarStyle::Native;
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
     frame(&mut app, &ctx, vec![]);

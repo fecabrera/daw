@@ -16,7 +16,7 @@ GTK startup and embedded icon registration share the normal launcher implementat
 `GtkWindowControls` supplies actual widgets at both ends of an overlay and
 follows GTK's decoration layout. Custom mode reserves their measured widths and
 height in the shared header. Empty control groups reserve no width, including
-their CSS padding, so the menu/title/view group uses the same left margin as
+their CSS padding, so the menu, title, and transport toolbar uses the same left margin as
 the Windows custom header. CSS scoped to these controls gives the buttons
 24-pixel targets with 7 pixels of vertical padding around each group in GTK
 logical pixels. The buttons use the current DAW palette for their icons,
@@ -24,8 +24,8 @@ hover fills, and pressed fills. GTK retains the button actions, icons,
 accessibility, and decoration layout. Custom mode keeps an empty titlebar
 widget for GTK's client frame and resize edges.
 Native mode clears the custom titlebar with `set_titlebar(None)` so GTK or the
-window manager supplies its regular titlebar, above the ordinary DAW menu/view
-toolbar. No explicit `GtkHeaderBar` is installed. The UI exposes the Linux titlebar selector only
+window manager supplies its regular titlebar, above the ordinary DAW menu and separate
+transport toolbar. No explicit `GtkHeaderBar` is installed. The UI exposes the Linux titlebar selector only
 after this host registers its capability. Fresh Linux settings default to Custom; saved mode choices are retained.
 
 The host applies DAW theme changes to GTK on the main thread outside snapshots.

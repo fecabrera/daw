@@ -398,7 +398,6 @@ fn committed_disk_after_lifecycle_change_keeps_active_state_and_reports_recovery
     );
 }
 fn open_project_menu(app: &mut DawUi, ctx: &egui::Context) -> Vec<egui::epaint::ClippedShape> {
-    #[cfg(any(target_os = "windows", target_os = "linux"))]
     app.set_settings(
         ctx,
         crate::settings::AppSettings {
@@ -410,8 +409,10 @@ fn open_project_menu(app: &mut DawUi, ctx: &egui::Context) -> Vec<egui::epaint::
     let shapes = frame(app, ctx, vec![]);
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     let shapes = {
-        let timeline = text_point(&shapes, "Timeline");
-        let burger = Pos2::new(f32::from(theme::TOOLBAR_PADDING) + 14.0, timeline.y);
+        let burger = Pos2::new(
+            f32::from(theme::TOOLBAR_PADDING) + 14.0,
+            crate::toolbars::HEIGHT * 0.5,
+        );
         click(app, ctx, burger);
         frame(app, ctx, vec![])
     };

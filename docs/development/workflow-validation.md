@@ -64,6 +64,7 @@ of both apps.
 | --- | --- |
 | Workspace tests | Individual results for project and source handling, editing, MIDI, beats, transport, effects, instruments, settings, and audio processing. |
 | CLI | Project validation, source collection, compound audio, deterministic exports, and error paths. |
+| egui titlebars | Compare `toolbar-custom-titlebar.png` with `toolbar-native-titlebar.png`. The custom row places the transport controls after the project title and divider. Native titlebar mode keeps a separate transport toolbar. |
 | egui views and catalogs | Each catalog in Timeline, Instrument, and Mixer with the same audio, MIDI, beat, instrument, and effect fixture. Compare the toolbar in `timeline-sources.png`, `instrument-sources.png`, and `mixer-sources.png` for the joined group of three neutral icons after the signature and tempo, with the active view highlighted. |
 | egui settings and editors | Each Settings page, all built-in themes, project settings, the MIDI editor, and the Beat Editor. The workflow changes views and theme on the same project. |
 | Timeline drop space | Compare `timeline-drop-space.png` in egui and Native Preview. With the lower editor open and the tracks scrolled to the end, one track-height of drop space remains above Master. |

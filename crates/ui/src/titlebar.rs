@@ -1,7 +1,7 @@
 //! Custom header presentation and geometry consumed by the desktop window adapter.
 
-use crate::{DawUi, theme, toolbars};
-use egui::{Pos2, Rect, Vec2};
+use crate::{DawUi, icons, menus, theme, toolbars, transport_controls};
+use egui::{Pos2, Rect, Sense, Vec2};
 
 /// Native caption bounds in egui points. Updated by the desktop adapter for DPI changes.
 #[derive(Clone, Copy, Debug)]
@@ -69,10 +69,121 @@ pub(crate) fn linux_custom_available(ctx: &egui::Context) -> bool {
 }
 
 impl DawUi {
+    /// Lay out the title and transport in the space between native caption controls.
+    pub(super) fn custom_title_and_transport(&mut self, ui: &mut egui::Ui) -> [Rect; 2] {
+        let height = icons::TOOLBAR_BUTTON_SIZE;
+        let available = ui.available_width();
+        let divider = ui
+            .style()
+            .separator_style(&Default::default(), Default::default())
+            .spacing;
+        let minimum_rail = toolbars::SLIDER_THUMB_SIZE.x + 1.0;
+        let title_budget = |ui: &egui::Ui| {
+            let minimum_navigation = self.navigation_width(ui, minimum_rail);
+            let gap = ui.spacing().item_spacing.x;
+            let title_and_transport = self.transport_buttons_width(ui) + divider + 2.0 * gap;
+            let navigation = if minimum_navigation == 0.0 {
+                0.0
+            } else if available >= title_and_transport + 48.0 + gap + minimum_navigation {
+                gap + minimum_navigation
+            } else {
+                gap + transport_controls::BUTTON_SIZE.x
+            };
+            available - title_and_transport - navigation
+        };
+        if title_budget(ui) < 48.0 {
+            ui.spacing_mut().item_spacing.x = 4.0;
+        }
+        let natural_title_width = ui
+            .painter()
+            .layout_no_wrap(
+                self.window_title.clone(),
+                egui::TextStyle::Body.resolve(ui.style()),
+                theme::palette(ui.ctx()).text,
+            )
+            .size()
+            .x;
+        let title_width = title_budget(ui).clamp(0.0, natural_title_width);
+        let title = ui
+            .add_sized(
+                [title_width, height],
+                egui::Label::new(&self.window_title).truncate(),
+            )
+            .on_hover_text(&self.window_title);
+        #[cfg(target_os = "macos")]
+        Self::drag_window(title.clone().interact(Sense::drag()));
+        let divider = ui.separator();
+        self.transport_buttons(ui);
+        let leading = Rect::from_min_max(
+            Pos2::new(divider.rect.left(), title.rect.top()),
+            Pos2::new(ui.next_widget_position().x, title.rect.bottom()),
+        );
+
+        let preferred = self.navigation_width(ui, toolbars::ZOOM_RAIL_WIDTH);
+        let overflow =
+            preferred > 0.0 && ui.available_width() < self.navigation_width(ui, minimum_rail);
+        let trailing_width = if overflow {
+            transport_controls::BUTTON_SIZE.x
+        } else {
+            preferred.min(ui.available_width())
+        };
+        let trailing = Rect::from_min_max(
+            Pos2::new(ui.max_rect().right() - trailing_width, leading.top()),
+            Pos2::new(ui.max_rect().right(), leading.bottom()),
+        );
+        if cfg!(target_os = "macos") {
+            let gap = ui.spacing().item_spacing.x;
+            let free = ui.available_width() - trailing_width - gap;
+            if free > 0.0 {
+                let (_, response) = ui.allocate_exact_size(Vec2::new(free, height), Sense::drag());
+                #[cfg(target_os = "macos")]
+                Self::drag_window(response);
+                #[cfg(not(target_os = "macos"))]
+                let _ = response;
+            }
+        }
+        if overflow {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let palette = theme::palette(ui.ctx());
+                let button = icons::toggle_with_surface(
+                    ui,
+                    icons::Lucide::Ellipsis,
+                    "Zoom and fit controls",
+                    false,
+                    transport_controls::BUTTON_SIZE,
+                    (palette.border, palette.text),
+                    transport_controls::standard_surface(ui),
+                );
+                #[cfg(test)]
+                {
+                    self.fit_all_bounds = Rect::NOTHING;
+                    self.track_size_bounds = Rect::NOTHING;
+                    self.track_rows_bounds = Rect::NOTHING;
+                }
+                egui::Popup::menu(&button)
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+                    .style(menus::popup_style(ui.ctx()))
+                    .show(|ui| {
+                        let width = self.navigation_width(ui, toolbars::ZOOM_RAIL_WIDTH);
+                        ui.allocate_ui_with_layout(
+                            Vec2::new(width, height),
+                            egui::Layout::left_to_right(egui::Align::Center),
+                            |ui| self.transport_navigation(ui),
+                        );
+                    });
+            });
+        } else {
+            self.transport_navigation(ui);
+        }
+        [leading, trailing]
+    }
+
+    #[cfg(any(target_os = "windows", target_os = "linux", test))]
     pub fn set_caption_metrics(&mut self, metrics: CaptionMetrics) {
         self.caption_metrics = metrics;
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux", test))]
     pub fn header_layout(&self, ctx: &egui::Context) -> HeaderLayout {
         let mut layout = self.header_layout.clone();
         // Popups and dialogs can cover the header. Their clicks must stay in egui.
@@ -84,6 +195,7 @@ impl DawUi {
         layout
     }
 
+    #[cfg(any(target_os = "windows", target_os = "linux", test))]
     pub(super) fn windows_header(&mut self, ui: &mut egui::Ui) {
         ui.add_space(self.caption_metrics.top_inset);
         let mut controls = Vec::new();
@@ -109,8 +221,7 @@ impl DawUi {
                     }
                     let menu = self.application_menu(ui);
                     controls.push(menu.rect);
-                    ui.add(egui::Label::new(&self.window_title).truncate())
-                        .on_hover_text(&self.window_title);
+                    controls.extend(self.custom_title_and_transport(ui));
                 },
             );
         });
@@ -252,8 +363,52 @@ mod tests {
                     layout.controls,
                     layout.captions
                 );
+                let transport = app.transport_bounds[0].center();
+                let mixer = app.view_button_bounds[2].center();
+                assert_eq!(transport.y, mixer.y);
+                assert!(layout.controls.iter().any(|rect| rect.contains(transport)));
+                assert!(layout.controls.iter().any(|rect| rect.contains(mixer)));
+                assert!(!layout.can_drag(transport));
+                assert!(!layout.can_drag(mixer));
+                assert!(app.view_button_bounds[2].right() <= layout.captions[0].left());
             }
         }
+    }
+
+    #[test]
+    fn compact_custom_titlebar_opens_zoom_and_fit_controls() {
+        let ctx = crate::tests::context();
+        let mut app = DawUi::default();
+        app.set_caption_metrics(CaptionMetrics {
+            leading_width: 65.0,
+            width: 138.0,
+            ..Default::default()
+        });
+        let mut frame = |events| {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(900.0, 600.0))),
+                    events,
+                    ..Default::default()
+                },
+                |ui| app.windows_header(ui),
+            );
+            output.textures_delta.clear();
+            (app.header_layout(&ctx), app.fit_all_bounds)
+        };
+        frame(vec![]);
+        let (layout, fit) = frame(vec![]);
+        assert_eq!(fit, Rect::NOTHING);
+        let overflow = layout.controls[2].center();
+        assert!(!layout.can_drag(overflow));
+        frame(vec![
+            egui::Event::PointerMoved(overflow),
+            crate::tests::button(overflow, true),
+        ]);
+        frame(vec![crate::tests::button(overflow, false)]);
+        let (_, fit) = frame(vec![]);
+        assert!(egui::Popup::is_any_open(&ctx));
+        assert!(fit.is_positive());
     }
 
     #[test]

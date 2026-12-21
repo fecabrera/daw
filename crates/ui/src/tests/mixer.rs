@@ -411,6 +411,7 @@ fn view_menu_checks_one_mode_and_switches_on_release_without_project_changes() {
             &ctx,
             settings::AppSettings {
                 theme: color_theme,
+                titlebar: settings::TitlebarStyle::Native,
                 ..Default::default()
             },
         );

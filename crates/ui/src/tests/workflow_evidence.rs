@@ -230,6 +230,18 @@ fn capture_workflow_evidence() {
     app.set_effects_lane_visible(true);
     let mut textures = HashMap::new();
 
+    #[cfg(target_os = "linux")]
+    titlebar::enable_linux_custom(&ctx);
+    let titlebar_style = app.settings.titlebar;
+    for (style, name) in [
+        (settings::TitlebarStyle::Custom, "toolbar-custom-titlebar"),
+        (settings::TitlebarStyle::Native, "toolbar-native-titlebar"),
+    ] {
+        app.settings.titlebar = style;
+        capture(&mut app, &ctx, &mut textures, &output, name);
+    }
+    app.settings.titlebar = titlebar_style;
+
     capture_arrangement_blocks(&ctx, &mut textures, &output);
 
     app.set_effects_lane_visible(false);
@@ -684,6 +696,7 @@ fn show_capture_app(app: &mut DawUi, ui: &mut egui::Ui) {
 fn capture_uses_macos_menu_host() {
     let ctx = context();
     let mut app = DawUi::default();
+    app.settings.titlebar = settings::TitlebarStyle::Native;
     let input = || egui::RawInput {
         screen_rect: Some(Rect::from_min_size(
             Pos2::ZERO,

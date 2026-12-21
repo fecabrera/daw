@@ -84,7 +84,7 @@ use std::{
 };
 
 mod amplitude_panel;
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 mod application_menu;
 mod audio_sidechain;
 mod audio_sidechain_graph;
@@ -172,7 +172,7 @@ mod settings_window;
 pub use settings_window::SettingsPicker;
 pub mod theme;
 mod theme_files;
-#[cfg(any(target_os = "windows", target_os = "linux", test))]
+#[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux", test))]
 pub mod titlebar;
 pub mod toolbars;
 mod unit_selection;
@@ -356,6 +356,42 @@ struct MonitorResponse {
     text: String,
 }
 
+fn transport_monitor_width(
+    ui: &egui::Ui,
+    text: &str,
+    minimum_digits: usize,
+    font: &egui::FontId,
+) -> (f32, f32) {
+    // Digits share a fixed advance; unit letters and punctuation keep theirs.
+    let digit_count = text.chars().filter(char::is_ascii_digit).count();
+    let digit_slots = digit_count.max(minimum_digits);
+    ui.fonts_mut(|fonts| {
+        let digit_width = "0123456789"
+            .chars()
+            .map(|c| fonts.glyph_width(font, c))
+            .fold(0.0_f32, f32::max)
+            .ceil();
+        let unit_width: f32 = text
+            .chars()
+            .filter(|character| !character.is_ascii_digit())
+            .map(|c| {
+                fonts
+                    .layout(
+                        c.to_string(),
+                        font.clone(),
+                        egui::Color32::PLACEHOLDER,
+                        f32::INFINITY,
+                    )
+                    .size()
+                    .x
+            })
+            .sum();
+        (
+            digit_width,
+            digit_slots as f32 * digit_width + unit_width + 2.0 * f32::from(theme::TOOLBAR_PADDING),
+        )
+    })
+}
 fn transport_monitor_control(
     ui: &mut egui::Ui,
     text: &str,
@@ -365,30 +401,9 @@ fn transport_monitor_control(
 ) -> MonitorResponse {
     let font = fonts::semibold(13.0);
     let colors = theme::palette(ui.ctx());
-    // Digits share a fixed advance; unit letters and punctuation keep theirs.
     let digit_count = text.chars().filter(char::is_ascii_digit).count();
     let digit_slots = digit_count.max(minimum_digits);
-    let (digit_width, field_width) = ui.fonts_mut(|fonts| {
-        let digit_width = "0123456789"
-            .chars()
-            .map(|c| fonts.glyph_width(&font, c))
-            .fold(0.0_f32, f32::max)
-            .ceil();
-        let unit_width: f32 = text
-            .chars()
-            .filter(|character| !character.is_ascii_digit())
-            .map(|c| {
-                fonts
-                    .layout(c.to_string(), font.clone(), colors.time_unit, f32::INFINITY)
-                    .size()
-                    .x
-            })
-            .sum();
-        (
-            digit_width,
-            digit_slots as f32 * digit_width + unit_width + 2.0 * f32::from(theme::TOOLBAR_PADDING),
-        )
-    });
+    let (digit_width, field_width) = transport_monitor_width(ui, text, minimum_digits, &font);
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(field_width, ui.spacing().interact_size.y), sense);
     response
@@ -3737,14 +3752,16 @@ impl DawUi {
         });
     }
 
-    fn tempo_control(&mut self, ui: &mut egui::Ui) {
-        let previous = self
-            .session
+    fn active_tempo(&self) -> f32 {
+        self.session
             .project
             .musical_clock()
             .map_or(self.session.project.tempo_bpm, |c| {
                 c.tempo_at(self.session.project.transport.playhead_frame)
-            });
+            })
+    }
+    fn tempo_control(&mut self, ui: &mut egui::Ui) {
+        let previous = self.active_tempo();
         if let Some(mut edit) = self.tempo_edit.take() {
             let mut output = egui::TextEdit::singleline(&mut edit.text)
                 .id(ui.make_persistent_id("tempo"))
@@ -3999,61 +4016,48 @@ impl DawUi {
     }
     fn toolbar(&mut self, ui: &mut egui::Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        let custom_titlebar =
-            cfg!(target_os = "macos") && self.settings.titlebar == settings::TitlebarStyle::Custom;
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        let windows_custom = (cfg!(target_os = "windows")
-            || titlebar::linux_custom_available(ui.ctx()))
-            && self.settings.titlebar == settings::TitlebarStyle::Custom;
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         {
             self.header_layout = titlebar::HeaderLayout::default();
-            if windows_custom {
+            let custom_host =
+                cfg!(target_os = "windows") || titlebar::linux_custom_available(ui.ctx());
+            if custom_host && self.settings.titlebar == settings::TitlebarStyle::Custom {
                 self.windows_header(ui);
+                return;
             }
-        }
-        #[cfg(any(target_os = "windows", target_os = "linux"))]
-        if !windows_custom {
             self.application_menu_toolbar(ui);
         }
-        if !cfg!(any(target_os = "windows", target_os = "linux"))
-            && (!cfg!(target_os = "macos") || custom_titlebar || !self.native_menu)
-        {
+        #[cfg(target_os = "macos")]
+        if self.settings.titlebar == settings::TitlebarStyle::Custom {
+            toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+                // Keep the native macOS window buttons clear of the toolbar.
+                ui.add_space(78.0);
+                if !self.native_menu {
+                    self.application_menu(ui);
+                }
+                self.custom_title_and_transport(ui);
+            });
+            return;
+        }
+        if !cfg!(any(target_os = "windows", target_os = "linux")) && !self.native_menu {
             toolbars::Toolbar::row(ui, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
-                    if custom_titlebar {
-                        // Keep the native macOS window buttons clear of controls.
-                        ui.add_space(78.0);
-                    }
-                    if !self.native_menu {
-                        ui.menu_button("File", |ui| self.file_menu(ui));
-                        ui.menu_button("Edit", |ui| self.edit_menu(ui));
-                        ui.menu_button("Clip", |ui| self.clip_menu(ui));
-                        ui.menu_button("Track", |ui| self.track_menu(ui));
-                        ui.menu_button("Effects", |ui| self.effects_menu(ui));
-                        ui.menu_button("Transport", |ui| self.transport_menu(ui));
-                        ui.menu_button("View", |ui| self.view_menu(ui));
-                        if !cfg!(target_os = "macos") || custom_titlebar {
-                            ui.separator();
-                        }
-                    }
-                    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-                    if !cfg!(target_os = "macos") || custom_titlebar {
-                        let title = ui
-                            .add(egui::Label::new(&self.window_title).truncate())
+                    ui.menu_button("File", |ui| self.file_menu(ui));
+                    ui.menu_button("Edit", |ui| self.edit_menu(ui));
+                    ui.menu_button("Clip", |ui| self.clip_menu(ui));
+                    ui.menu_button("Track", |ui| self.track_menu(ui));
+                    ui.menu_button("Effects", |ui| self.effects_menu(ui));
+                    ui.menu_button("Transport", |ui| self.transport_menu(ui));
+                    ui.menu_button("View", |ui| self.view_menu(ui));
+                    #[cfg(not(any(
+                        target_os = "macos",
+                        target_os = "windows",
+                        target_os = "linux"
+                    )))]
+                    {
+                        ui.separator();
+                        ui.add(egui::Label::new(&self.window_title).truncate())
                             .on_hover_text(&self.window_title);
-                        #[cfg(target_os = "macos")]
-                        Self::drag_window(title.interact(Sense::drag()));
-                        #[cfg(not(target_os = "macos"))]
-                        let _ = title;
-                    }
-                    #[cfg(target_os = "macos")]
-                    if custom_titlebar {
-                        let (_, response) = ui.allocate_exact_size(
-                            Vec2::new(ui.available_width().max(0.0), ui.spacing().interact_size.y),
-                            Sense::drag(),
-                        );
-                        Self::drag_window(response);
                     }
                 });
             });
@@ -4070,166 +4074,210 @@ impl DawUi {
             Stroke::new(1.0_f32, theme::palette(ui.ctx()).border),
         );
         toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
-            let playing = self.is_playing();
-            let buttons = transport_controls::show(
-                ui,
-                playing,
-                self.stop_action(),
-                self.transport_action_selected(TransportAction::Loop),
-                self.transport_action_enabled(TransportAction::Play),
-                self.transport_action_enabled(TransportAction::Loop),
-            );
-            #[cfg(test)]
-            {
-                self.transport_bounds =
-                    [buttons.play.rect, buttons.stop.rect, buttons.looping.rect];
-            }
-            if buttons.play.clicked() {
-                self.perform_transport_action(TransportAction::Play);
-            }
-            if buttons.stop.clicked() {
-                self.perform_transport_action(TransportAction::Stop);
-            }
-            if buttons.looping.clicked() {
-                self.perform_transport_action(TransportAction::Loop);
-            }
-            let record = transport_controls::record(
-                ui,
-                self.transport_action_selected(TransportAction::Record),
-                self.transport_action_enabled(TransportAction::Record),
-            );
-            #[cfg(test)]
-            {
-                self.record_bounds = record.rect;
-            }
-            if record.clicked() {
-                self.perform_transport_action(TransportAction::Record);
-            }
-            ui.add_enabled_ui(self.job.is_none() && !self.midi.busy(), |ui| {
-                transport_controls::readout_group(ui, |ui| {
-                    self.time_control(ui);
-                    transport_controls::readout_separator(ui);
-                    self.musical_control(ui);
-                });
+            self.transport_buttons(ui);
+            self.transport_navigation(ui);
+        });
+    }
+
+    fn transport_buttons(&mut self, ui: &mut egui::Ui) {
+        let playing = self.is_playing();
+        let buttons = transport_controls::show(
+            ui,
+            playing,
+            self.stop_action(),
+            self.transport_action_selected(TransportAction::Loop),
+            self.transport_action_enabled(TransportAction::Play),
+            self.transport_action_enabled(TransportAction::Loop),
+        );
+        #[cfg(test)]
+        {
+            self.transport_bounds = [buttons.play.rect, buttons.stop.rect, buttons.looping.rect];
+        }
+        if buttons.play.clicked() {
+            self.perform_transport_action(TransportAction::Play);
+        }
+        if buttons.stop.clicked() {
+            self.perform_transport_action(TransportAction::Stop);
+        }
+        if buttons.looping.clicked() {
+            self.perform_transport_action(TransportAction::Loop);
+        }
+        let record = transport_controls::record(
+            ui,
+            self.transport_action_selected(TransportAction::Record),
+            self.transport_action_enabled(TransportAction::Record),
+        );
+        #[cfg(test)]
+        {
+            self.record_bounds = record.rect;
+        }
+        if record.clicked() {
+            self.perform_transport_action(TransportAction::Record);
+        }
+        ui.add_enabled_ui(self.job.is_none() && !self.midi.busy(), |ui| {
+            transport_controls::readout_group(ui, |ui| {
+                self.time_control(ui);
+                transport_controls::readout_separator(ui);
+                self.musical_control(ui);
             });
-            ui.separator();
-            let metronome = transport_controls::metronome(
-                ui,
-                self.transport_action_selected(TransportAction::Metronome),
-                self.transport_action_enabled(TransportAction::Metronome),
-            );
+        });
+        ui.separator();
+        let metronome = transport_controls::metronome(
+            ui,
+            self.transport_action_selected(TransportAction::Metronome),
+            self.transport_action_enabled(TransportAction::Metronome),
+        );
+        #[cfg(test)]
+        {
+            self.metronome_bounds = metronome.rect;
+        }
+        if metronome.clicked() {
+            self.perform_transport_action(TransportAction::Metronome);
+        }
+        let count_in = transport_controls::count_in(
+            ui,
+            self.transport_action_selected(TransportAction::CountIn),
+            self.transport_action_enabled(TransportAction::CountIn),
+        );
+        #[cfg(test)]
+        {
+            self.count_in_bounds = count_in.rect;
+        }
+        if count_in.clicked() {
+            self.perform_transport_action(TransportAction::CountIn);
+        }
+        self.timing_readout(ui, self.is_playing());
+        ui.separator();
+        self.view_controls(ui);
+    }
+
+    fn navigation_width(&self, ui: &egui::Ui, rail_width: f32) -> f32 {
+        let gap = ui.spacing().item_spacing.x;
+        let button = (icons::TOOLBAR_ICON_SIZE + 2.0 * ui.spacing().button_padding.x)
+            .max(icons::TOOLBAR_BUTTON_SIZE);
+        let axis = rail_width + icons::TOOLBAR_ICON_SIZE + gap;
+        match self.view_mode {
+            ViewMode::Timeline | ViewMode::Instrument => {
+                let divider = ui
+                    .style()
+                    .separator_style(&Default::default(), Default::default())
+                    .spacing;
+                2.0 * (axis + button) + 4.0 * gap + divider
+            }
+            ViewMode::Mixer => 0.0,
             #[cfg(test)]
-            {
-                self.metronome_bounds = metronome.rect;
-            }
-            if metronome.clicked() {
-                self.perform_transport_action(TransportAction::Metronome);
-            }
-            let count_in = transport_controls::count_in(
-                ui,
-                self.transport_action_selected(TransportAction::CountIn),
-                self.transport_action_enabled(TransportAction::CountIn),
-            );
-            #[cfg(test)]
-            {
-                self.count_in_bounds = count_in.rect;
-            }
-            if count_in.clicked() {
-                self.perform_transport_action(TransportAction::CountIn);
-            }
-            self.timing_readout(ui, self.is_playing());
-            ui.separator();
-            self.view_controls(ui);
-            #[cfg(test)]
-            {
-                self.mixer_returns_bounds = Rect::NOTHING;
-                self.mixer_master_bounds = Rect::NOTHING;
-            }
-            #[cfg(test)]
-            {
-                self.track_rows_bounds = Rect::NOTHING;
-                self.track_size_bounds = Rect::NOTHING;
-            }
-            let horizontal_enabled = self.view_mode.has_clip_lanes();
-            let show_track_size =
-                matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument);
-            if horizontal_enabled || show_track_size {
-                let mut zoom = self.view_zoom();
-                let clip = ui.clip_rect().with_min_x(ui.next_widget_position().x);
-                let rail_width = if show_track_size {
-                    let separator = ui
-                        .style()
-                        .separator_style(&Default::default(), Default::default());
-                    // Leave room for two zoom icons, two buttons, and the divider.
-                    let button_width = (icons::TOOLBAR_ICON_SIZE
-                        + 2.0 * ui.spacing().button_padding.x)
-                        .max(icons::TOOLBAR_BUTTON_SIZE);
-                    let fixed_width = 2.0 * (icons::TOOLBAR_ICON_SIZE + button_width)
-                        + 6.0 * ui.spacing().item_spacing.x
-                        + separator.spacing;
-                    ((ui.available_width() - fixed_width) * 0.5).min(toolbars::ZOOM_RAIL_WIDTH)
-                } else {
-                    toolbars::ZOOM_RAIL_WIDTH
-                };
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.set_clip_rect(clip);
-                    let range = MIN_ZOOM.min(zoom)..=MAX_ZOOM.max(zoom);
-                    let response = ui
-                        .add_enabled_ui(horizontal_enabled, |ui| {
-                            toolbars::editor_zoom(
-                                ui,
-                                &mut zoom,
-                                range,
-                                rail_width,
-                                false,
-                                "Horizontal zoom",
-                            )
-                        })
-                        .inner;
-                    #[cfg(test)]
-                    {
-                        self.midi_editor.zoom_bounds = response.rect;
-                    }
-                    #[cfg(not(test))]
-                    let _ = response;
-                    if show_track_size {
-                        self.track_size_slider(ui, rail_width);
-                        ui.separator();
-                    }
-                    let available = horizontal_enabled
-                        && self.fit_all_range().is_some()
-                        && ui.input(|input| input.focused);
-                    let enabled = available
-                        && self.editing_enabled()
-                        && self.track_drag.is_none()
-                        && self.loop_drag.is_none()
-                        && self.marquee.is_none()
-                        && self.portion_drag.is_none();
-                    let bright = available
-                        && self.edit_environment_available()
-                        && !self.drag_feedback.active();
-                    let fit = drag::guarded(ui, enabled, bright, |ui| {
-                        icons::fit_width_button(ui, "Fit all clips")
+            ViewMode::Edit => axis + button + gap,
+        }
+    }
+
+    fn transport_buttons_width(&self, ui: &egui::Ui) -> f32 {
+        let frame = self.session.project.transport.playhead_frame;
+        let clock = transport_time_at_rate(frame, self.session.project.sample_rate_hz);
+        let position = self.position_text(frame);
+        let signature = self.time_signature_control.preview(self.active_signature());
+        let signature = format!("{}/{}", signature.numerator, signature.denominator);
+        let tempo = format!("{}bpm", self.active_tempo());
+        let font = fonts::semibold(13.0);
+        let tempo_width = self.tempo_edit.as_ref().map_or_else(
+            || transport_monitor_width(ui, &tempo, 3, &font).1,
+            |edit| edit.width,
+        );
+        let monitors = transport_monitor_width(ui, &clock, 0, &font).1
+            + transport_monitor_width(ui, &position, 0, &font).1
+            + transport_monitor_width(ui, &signature, 0, &font).1
+            + tempo_width;
+        let divider = ui
+            .style()
+            .separator_style(&Default::default(), Default::default())
+            .spacing;
+        let switches = ViewMode::ALL.len() as f32;
+        monitors
+            + (6.0 + switches) * transport_controls::BUTTON_SIZE.x
+            + 2.0
+            + (switches - 1.0) * rows::GROUP_DIVIDER_WIDTH
+            + 2.0 * divider
+            + 10.0 * ui.spacing().item_spacing.x
+    }
+
+    fn transport_navigation(&mut self, ui: &mut egui::Ui) {
+        #[cfg(test)]
+        {
+            self.mixer_returns_bounds = Rect::NOTHING;
+            self.mixer_master_bounds = Rect::NOTHING;
+        }
+        #[cfg(test)]
+        {
+            self.track_rows_bounds = Rect::NOTHING;
+            self.track_size_bounds = Rect::NOTHING;
+        }
+        let horizontal_enabled = self.view_mode.has_clip_lanes();
+        let show_track_size = matches!(self.view_mode, ViewMode::Timeline | ViewMode::Instrument);
+        if horizontal_enabled || show_track_size {
+            let mut zoom = self.view_zoom();
+            let clip = ui.clip_rect().with_min_x(ui.next_widget_position().x);
+            let rail_width = if show_track_size {
+                ((ui.available_width() - self.navigation_width(ui, 0.0)) * 0.5)
+                    .min(toolbars::ZOOM_RAIL_WIDTH)
+            } else {
+                toolbars::ZOOM_RAIL_WIDTH
+            };
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.set_clip_rect(clip);
+                let range = MIN_ZOOM.min(zoom)..=MAX_ZOOM.max(zoom);
+                let response = ui
+                    .add_enabled_ui(horizontal_enabled, |ui| {
+                        toolbars::editor_zoom(
+                            ui,
+                            &mut zoom,
+                            range,
+                            rail_width,
+                            false,
+                            "Horizontal zoom",
+                        )
                     })
                     .inner;
-                    #[cfg(test)]
-                    {
-                        self.fit_all_bounds = fit.rect;
-                    }
-                    if fit.clicked() {
-                        self.fit_all_requested = true;
-                    }
-                    if show_track_size {
-                        self.track_rows_button(ui);
-                    }
-                });
-                if self.view_mode.has_track_overview() {
-                    self.midi_editor.zoom = zoom;
-                } else if horizontal_enabled {
-                    self.set_view_zoom(zoom);
+                #[cfg(test)]
+                {
+                    self.midi_editor.zoom_bounds = response.rect;
                 }
+                #[cfg(not(test))]
+                let _ = response;
+                if show_track_size {
+                    self.track_size_slider(ui, rail_width);
+                    ui.separator();
+                }
+                let available = horizontal_enabled
+                    && self.fit_all_range().is_some()
+                    && ui.input(|input| input.focused);
+                let enabled = available
+                    && self.editing_enabled()
+                    && self.track_drag.is_none()
+                    && self.loop_drag.is_none()
+                    && self.marquee.is_none()
+                    && self.portion_drag.is_none();
+                let bright =
+                    available && self.edit_environment_available() && !self.drag_feedback.active();
+                let fit = drag::guarded(ui, enabled, bright, |ui| {
+                    icons::fit_width_button(ui, "Fit all clips")
+                })
+                .inner;
+                #[cfg(test)]
+                {
+                    self.fit_all_bounds = fit.rect;
+                }
+                if fit.clicked() {
+                    self.fit_all_requested = true;
+                }
+                if show_track_size {
+                    self.track_rows_button(ui);
+                }
+            });
+            if self.view_mode.has_track_overview() {
+                self.midi_editor.zoom = zoom;
+            } else if horizontal_enabled {
+                self.set_view_zoom(zoom);
             }
-        });
+        }
     }
     #[cfg(target_os = "macos")]
     fn drag_window(response: egui::Response) {
@@ -8799,20 +8847,32 @@ mod tests {
         frame(&mut app, &ctx, vec![]);
         let custom_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let custom_time_top = app.time_bounds[0].top();
-        let has_title = |shapes: &[egui::epaint::ClippedShape], title: &str| {
-            shapes.iter().any(|shape| {
-                matches!(&shape.shape,
-                egui::Shape::Text(text) if text.galley.text() == title)
+        let title_rect = |shapes: &[egui::epaint::ClippedShape], title: &str| {
+            shapes.iter().find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == title => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
             })
         };
-        assert!(has_title(&custom_shapes, "Titlebar project - SoundDesk"));
+        let title = title_rect(&custom_shapes, "Titlebar project - SoundDesk").unwrap();
+        let play = app.transport_bounds[0];
+        assert!(title.right() < play.left());
+        assert!((title.center().y - play.center().y).abs() < 1.0);
+        assert!(custom_shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points, .. }
+                if points[0].x == points[1].x && points[0].x > title.right()
+                    && points[0].x < play.left() && points[0].y < play.center().y
+                    && points[1].y > play.center().y
+        )));
         let project_before = format!("{:?}", app.session.project);
         app.settings.titlebar = settings::TitlebarStyle::Native;
         frame(&mut app, &ctx, vec![]);
         let native_shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        assert!(!has_title(&native_shapes, "Titlebar project - SoundDesk"));
-        // Native mode removes the custom header and leaves the switcher with playback.
-        assert!(app.time_bounds[0].top() < custom_time_top);
+        assert!(title_rect(&native_shapes, "Titlebar project - SoundDesk").is_none());
+        let transport_padding = (toolbars::HEIGHT - icons::TOOLBAR_BUTTON_SIZE) * 0.5;
+        assert_eq!(app.transport_bounds[0].top(), transport_padding + 1.0);
+        assert_eq!(app.transport_bounds[0].left(), transport_padding);
         assert_eq!(
             app.view_button_bounds[0].center().y,
             app.tempo_bounds.center().y
@@ -8833,7 +8893,7 @@ mod tests {
         app.settings.titlebar = settings::TitlebarStyle::Custom;
         frame(&mut app, &ctx, vec![]);
         let restored = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        assert!(has_title(&restored, "Renamed * - SoundDesk"));
+        assert!(title_rect(&restored, "Renamed * - SoundDesk").is_some());
         assert_eq!(app.time_bounds[0].top(), custom_time_top);
     }
 
@@ -12147,7 +12207,7 @@ mod tests {
             let mut pointer = app.lane_bounds[&track].min + Vec2::new(80.0, 30.0);
             match blocked {
                 0 => pointer.x = 30.0,
-                1 => pointer.y = 50.0,
+                1 => pointer.y = app.transport_bounds[0].center().y,
                 2 => pointer.y = app.scrollbar_bounds.bottom() + 10.0,
                 3 => app.error = Some("Blocked".into()),
                 4 => app.unsaved_prompt = true,
@@ -12298,7 +12358,7 @@ mod tests {
         for pointer in [
             Pos2::new(30.0, pointer.y),
             master.center(),
-            Pos2::new(pointer.x, 50.0),
+            Pos2::new(pointer.x, app.transport_bounds[0].center().y),
             Pos2::new(pointer.x, app.scrollbar_bounds.bottom() + 10.0),
         ] {
             frame_sized(

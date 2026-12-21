@@ -22,6 +22,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui custom titlebar transport
+
+Compared the previous custom titlebar with the egui
+`toolbar-custom-titlebar.png` and `toolbar-native-titlebar.png` captures. The
+custom row places the project title, divider, and transport controls on one
+line. Native titlebar mode keeps the transport rectangle at its established
+position.
+
+The header tests cover the transport controls beside simulated caption
+buttons, including a long project title and a 900-point window with zoom and
+fit controls in the ellipsis menu. The macOS tests cover title updates and
+switching between titlebar modes.
+
+Formatting, Clippy, CLI checks, both desktop screenshot suites, and the native
+project and playback checks passed on macOS. The debug and release workspace
+suites each passed all 1,208 enabled egui UI tests. An engine oscillator test
+failed on the first release run. It passed three isolated runs and a repeat of
+the full release suite. Windows and Linux window behavior still need platform
+checks.
+
 ## egui transport view switcher
 
 Compared the egui `timeline-sources.png`, `instrument-sources.png`, and
