@@ -1268,6 +1268,7 @@ fn right_settings_toolbar_spans_the_workspace_and_reclaims_canvas_space() {
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     ..Default::default()
                 },
             );

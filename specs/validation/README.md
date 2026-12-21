@@ -22,6 +22,35 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## egui toolbar backgrounds
+
+Compared Dark and Light captures before and after the change. The top toolbar,
+left and right toolbars, and status bar match the Effects Lane background and
+meet without dividers.
+The transport readouts and Timeline and MIDI Editor zoom capsules use the previous
+toolbar fill. The ruler and playhead bands use that same panel fill in the
+Timeline and all three lower editors. The egui tests check both titlebar modes
+and both theme palettes.
+
+## egui Page Frame
+
+Compared Page Frame off and on with the Effects Lane and MIDI Editor open.
+The captures show 8-point gaps between panels, 10-point corners, and outer
+panel edges flush against the toolbars and status bar. Lower pane headers
+start at their frame borders. The Appearance comparison shows Page Frame
+enabled by default, with Frame width and Page corners at 8 and 10 points.
+The settings use the shared egui slider, with the same accent fill and
+rounded thumb as the editor zoom. The settings match the Swift ranges and
+1-point steps. The custom capture shows 16-point gaps and 20-point corners.
+The egui tests verify the Appearance toggle, keyboard increments, saved
+preferences, range clamping, default and custom frame bounds, and reclaiming
+space when the catalog or lower pane closes.
+
+The full macOS workflow passed, including formatting, strict Clippy, workspace
+debug and release tests, Audio Unit registration, CLI workflows, egui captures,
+and Native Preview project, playback, and screenshot checks. Local verification
+covered macOS. Windows and Linux still need platform runs.
+
 ## Collection menu Clippy on Windows and Linux
 
 The Test and build run for `00a713b1` failed on Windows and Linux because the

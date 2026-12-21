@@ -159,6 +159,7 @@ fn mixer_headers_keep_track_colors_and_use_theme_text_across_selection_states() 
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     ..Default::default()
                 },
             );
@@ -242,7 +243,7 @@ fn mixer_headers_keep_track_colors_and_use_theme_text_across_selection_states() 
                 }
                 assert!(
                     shapes.iter().any(|shape| matches!(&shape.shape,
-                        egui::Shape::Rect(rect) if rect.fill == theme::palette(&ctx).panel
+                        egui::Shape::Rect(rect) if rect.fill == theme::palette(&ctx).background
                             && rect.rect.width() == 1280.0 && rect.rect.bottom() + 1.0 == strip.top()
                     )),
                     "Mixer must meet the toolbar without a gap"
@@ -529,6 +530,7 @@ fn menu_and_native_view_dispatch_share_guards_and_draft_cleanup() {
 #[test]
 fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
     let mut app = DawUi::default();
+    app.settings.page_frame = false;
     app.set_effects_lane_visible(false);
     let tracks: Vec<_> = (0..20)
         .map(|_| app.session.project.add_track().unwrap())
@@ -587,7 +589,7 @@ fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
             .iter()
             .find_map(|shape| match &shape.shape {
                 egui::Shape::Rect(rect)
-                    if rect.fill == theme::palette(&ctx).panel
+                    if rect.fill == theme::palette(&ctx).background
                         && rect.rect.width() == size.x
                         && rect.rect.bottom() == size.y =>
                 {
@@ -604,8 +606,8 @@ fn strips_scroll_in_project_order_with_master_pinned_during_resize() {
             .filter(|shape| {
                 matches!(&shape.shape,
                     egui::Shape::LineSegment { points, stroke }
-                        if points[0] == Pos2::new(0.0, status.top() - 0.5)
-                            && points[1] == Pos2::new(size.x, status.top() - 0.5)
+                        if points[0] == Pos2::new(timeline_toolbar::WIDTH, status.top() - 0.5)
+                            && points[1] == Pos2::new(size.x - timeline_toolbar::WIDTH, status.top() - 0.5)
                             && *stroke == egui::Stroke::new(1.0, theme::palette(&ctx).border)
                 )
             })
@@ -2128,6 +2130,7 @@ fn timeline_track_mixer_placeholder_matches_clip_settings_and_uses_one_toolbar_d
             &ctx,
             settings::AppSettings {
                 theme: color_theme,
+                page_frame: false,
                 ..Default::default()
             },
         );
@@ -2628,6 +2631,7 @@ fn mixer_escape_cancels_track_rename_before_deselection() {
 fn mixer_master_and_right_toolbar_share_one_divider() {
     for lane in [false, true] {
         let (mut app, _) = fixture();
+        app.settings.page_frame = false;
         let ctx = context();
         app.view_mode = ViewMode::Mixer;
         app.set_effects_lane_visible(lane);

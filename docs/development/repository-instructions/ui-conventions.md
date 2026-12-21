@@ -16,6 +16,15 @@ documentation or validation record.
 
 ## Shared controls and catalogs
 
+The egui titlebar, side toolbars, status bar, and frameless lower pane use the
+same workspace background. Leave shared toolbar edges free of dividers. Readout
+and zoom capsules and both ruler bands use the panel fill.
+
+Use `toolbars::compact_slider` for standard horizontal sliders in egui,
+including editor controls and settings. It provides the shared accent fill
+and rounded white thumb. Keep the vertical gain fader and its dB scale in
+`faders.rs`.
+
 ### Tooltips and dropdowns
 
 - Follow the [canonical tooltip presentation contract](../../../specs/views/tooltips.md) for all app and plugin-editor tooltips and Details reports.

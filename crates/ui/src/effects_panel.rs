@@ -433,8 +433,11 @@ impl DawUi {
             self.effects_bounds.multiband_compressor_units.clear();
             self.effects_bounds.exciter_units.clear();
         }
-        // Keep child fills below the workspace's shared top separator.
-        ui.add_space(1.0);
+        let framed = self.settings.page_frame;
+        if !framed {
+            // Keep child fills below the workspace's shared top separator.
+            ui.add_space(1.0);
+        }
         let bounds = Rect::from_min_max(ui.cursor().min, ui.max_rect().max);
         let minimum_content = match self.view_mode {
             ViewMode::Instrument => toolbars::HEIGHT,
@@ -443,9 +446,19 @@ impl DawUi {
             ViewMode::Edit => midi_editor::MIN_HEIGHT - ROW_HEIGHT + self.track_row_height(),
             ViewMode::Mixer => mixer::MIN_HEIGHT,
         };
-        let below_track = (bounds.height() - minimum_content).max(0.0);
         let lane_visible = self.effects_lane_visible();
         let editor_visible = self.timeline_editor_visible();
+        let gap = if framed {
+            f32::from(self.settings.page_frame_width)
+        } else {
+            0.0
+        };
+        let lower_gap = if lane_visible || editor_visible {
+            gap
+        } else {
+            0.0
+        };
+        let below_track = (bounds.height() - minimum_content - lower_gap).max(0.0);
         let (strip_height, editor_resize, can_resize_editor) = if editor_visible {
             let master_height = if self.timeline_master_visible {
                 MASTER_HEIGHT
@@ -453,9 +466,10 @@ impl DawUi {
                 0.0
             };
             let maximum = (below_track - master_height).max(0.0);
-            self.timeline_editor.layout(ui, bounds, maximum, allowed)
+            self.timeline_editor
+                .layout(ui, bounds, maximum, allowed, lower_gap)
         } else if lane_visible {
-            let height = lower_pane::CHROME_HEIGHT + panels::unit_height(compact);
+            let height = lower_pane::chrome_height(framed) + panels::unit_height(compact);
             (height.min(below_track), false, false)
         } else {
             (0.0, false, false)
@@ -464,7 +478,12 @@ impl DawUi {
             Pos2::new(bounds.left(), bounds.bottom() - strip_height),
             bounds.max,
         );
-        let upper = Rect::from_min_max(bounds.min, Pos2::new(bounds.right(), strip.top()));
+        let upper_bottom = if strip.is_positive() {
+            strip.top() - lower_gap
+        } else {
+            bounds.bottom()
+        };
+        let upper = Rect::from_min_max(bounds.min, Pos2::new(bounds.right(), upper_bottom));
         let clip_settings_visible =
             self.view_mode == ViewMode::Timeline && self.clip_settings_visible;
         let components_visible = self.components_visible();
@@ -482,6 +501,7 @@ impl DawUi {
             self.clear_clip_settings_edits();
         }
         let library = catalog_visible.then(|| panels::ControlPanel::begin(ui, upper));
+        let catalog_rect = Rect::from_min_size(bounds.min, Vec2::new(TRACK_WIDTH, upper.height()));
         #[cfg(test)]
         {
             self.effects_bounds.folders = [Rect::NOTHING; effects_catalog::CATEGORY_COUNT];
@@ -517,8 +537,6 @@ impl DawUi {
                     |ui| {
                         ui.set_width(TRACK_WIDTH);
                         ui.set_min_height(upper.height());
-                        let catalog_rect =
-                            Rect::from_min_size(bounds.min, Vec2::new(TRACK_WIDTH, upper.height()));
                         #[cfg(test)]
                         if tracks_visible {
                             self.project_tracks_panel(ui, library, catalog_rect, allowed);
@@ -688,6 +706,9 @@ impl DawUi {
                         }
                     },
                 );
+                if framed {
+                    ui.add_space(gap);
+                }
             }
             ui.allocate_ui_with_layout(
                 Vec2::new(ui.available_width(), upper.height()),
@@ -800,10 +821,11 @@ impl DawUi {
         if editor_visible {
             self.timeline_editor_pane(ui, strip, editor_resize);
             if can_resize_editor && self.timeline_editor_visible() {
-                self.timeline_editor.show_resize_handle(ui, strip);
+                self.timeline_editor
+                    .show_resize_handle(ui, strip, lower_gap);
             }
         } else if lane_visible {
-            let (header, content) = lower_pane::frame(ui, strip);
+            let (header, content) = lower_pane::frame(ui, strip, framed);
             self.lower_effects_header(ui, header, selected, &mut effects, &mut compact, allowed);
             let opening_focus = allowed
                 && strip.is_positive()
@@ -847,6 +869,17 @@ impl DawUi {
             && (effects != original_effects || compact != original_compact)
         {
             self.edit(target.edit(effects, compact));
+        }
+        if framed {
+            let corners = self.settings.page_frame_corners;
+            let main = if catalog_visible {
+                page_frame::finish(ui, catalog_rect, corners);
+                upper.with_min_x(catalog_rect.right() + gap)
+            } else {
+                upper
+            };
+            page_frame::finish(ui, main, corners);
+            page_frame::finish(ui, strip, corners);
         }
         #[cfg(test)]
         {

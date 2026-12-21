@@ -172,6 +172,9 @@ Press Escape to clear selected clips or a selected clip time range first. Tracks
 
 ### Toolbar panels
 
+In egui, **Page Frame** is on by default. It applies to the catalog, main workspace, and lower editor or Effects Lane in Timeline, Instrument, and Mixer. Their outer edges meet the toolbars and status bar.
+In **Settings > Appearance**, use **Frame width** to set the gap between visible panels from 2 to 20 points and **Page corners** to set their corner radius from 0 to 20 points. Both controls move in 1-point steps. The defaults are 8 points and 10 points. Turn off **Page Frame** to hide the frame.
+
 The left toolbar lists **Effects** and **Chords**. The right toolbar runs from the playback toolbar to the status bar, alongside the Timeline and lower pane.
 
 Use the **Return tracks** arrow and **Master track** boom box buttons in the

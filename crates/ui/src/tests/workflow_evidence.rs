@@ -209,6 +209,7 @@ fn capture_workflow_evidence() {
         session: daw_project::Session::open(&demo).unwrap(),
         ..Default::default()
     };
+    app.settings.page_frame = false;
     let midi = app.session.project.add_midi_track().unwrap();
     let midi_clip = app.session.project.add_midi_pattern(midi, 0).unwrap();
     let beat = app.session.project.add_beat_track().unwrap();
@@ -292,6 +293,23 @@ fn capture_workflow_evidence() {
                 &output,
                 &format!("{name}-{label}"),
             );
+            if view == ViewMode::Timeline && panel == ViewPanel::Sources {
+                app.settings.page_frame = true;
+                capture(
+                    &mut app,
+                    &ctx,
+                    &mut textures,
+                    &output,
+                    "page-frame-effects-lane",
+                );
+                app.settings.page_frame_width = 16;
+                app.settings.page_frame_corners = 20;
+                capture(&mut app, &ctx, &mut textures, &output, "page-frame-custom");
+                let defaults = settings::AppSettings::default();
+                app.settings.page_frame_width = defaults.page_frame_width;
+                app.settings.page_frame_corners = defaults.page_frame_corners;
+                app.settings.page_frame = false;
+            }
         }
     }
 
@@ -358,6 +376,7 @@ fn capture_workflow_evidence() {
         );
     }
 
+    app.settings.page_frame = true;
     app.open_settings();
     assert!(app.application_settings_open());
     assert!(!app.settings_enabled());
@@ -373,6 +392,7 @@ fn capture_workflow_evidence() {
         );
     }
     app.close_application_settings();
+    app.settings.page_frame = false;
     assert!(!app.application_settings_open());
     app.set_view_mode(ViewMode::Timeline, &ctx);
     app.set_timeline_editor_visible(false);
@@ -452,6 +472,16 @@ fn capture_workflow_evidence() {
         &output,
         "timeline-midi-editor",
     );
+    app.settings.page_frame = true;
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "page-frame-midi-editor",
+    );
+    app.settings.page_frame = false;
+    frame(&mut app, &ctx, vec![]);
     let vertical_rail = app.midi_editor.content.bounds.right_center() - Vec2::new(2.0, 0.0);
     capture_ui_at_size(
         &ctx,

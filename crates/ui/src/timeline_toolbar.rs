@@ -14,14 +14,20 @@ pub(super) fn right_bounds(workspace: Rect) -> Rect {
     )
 }
 
-pub(super) fn paint_right_rail(ui: &Ui, bounds: Rect) {
-    let palette = theme::palette(ui.ctx());
-    ui.painter().rect_filled(bounds, 0.0, palette.panel);
-    ui.painter().vline(
-        bounds.left() + 0.5,
-        bounds.y_range(),
-        Stroke::new(1.0, palette.border),
-    );
+fn paint_rail(ui: &Ui, bounds: Rect, divider: Option<f32>) {
+    ui.painter()
+        .rect_filled(bounds, 0.0, theme::workspace_chrome(ui.ctx()));
+    if let Some(x) = divider {
+        ui.painter().vline(
+            x,
+            bounds.y_range(),
+            Stroke::new(1.0, theme::palette(ui.ctx()).border),
+        );
+    }
+}
+
+pub(super) fn paint_right_rail(ui: &Ui, bounds: Rect, divider: bool) {
+    paint_rail(ui, bounds, divider.then_some(bounds.left() + 0.5));
 }
 
 pub(super) struct Buttons {
@@ -51,14 +57,9 @@ pub(super) fn show(
     lane_visible: bool,
     editor_visible: Option<bool>,
     guard: (bool, bool),
+    divider: bool,
 ) -> Buttons {
-    let palette = theme::palette(ui.ctx());
-    ui.painter().rect_filled(bounds, 0.0, palette.panel);
-    ui.painter().vline(
-        bounds.right() - 0.5,
-        bounds.y_range(),
-        Stroke::new(1.0, palette.border),
-    );
+    paint_rail(ui, bounds, divider.then_some(bounds.right() - 0.5));
     let padding = (WIDTH - BUTTON_SIZE) * 0.5;
     let top = bounds.min + Vec2::splat(padding);
     let step = BUTTON_SIZE + padding;

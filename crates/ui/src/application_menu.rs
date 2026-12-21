@@ -48,7 +48,7 @@ impl DawUi {
 
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     pub(super) fn application_menu_toolbar(&mut self, ui: &mut egui::Ui) {
-        toolbars::Toolbar::row(ui, |ui| {
+        toolbars::Toolbar::chrome_row(ui, toolbars::CONTROL_HEIGHT, |ui| {
             self.application_menu(ui);
         });
     }

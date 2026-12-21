@@ -41,7 +41,7 @@ pub struct Titlebar {
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct CaptionTheme {
     dark: bool,
-    panel: egui::Color32,
+    background: egui::Color32,
     text: egui::Color32,
 }
 impl Titlebar {
@@ -101,7 +101,11 @@ impl Titlebar {
         let palette = daw_ui::theme::palette(ctx);
         let caption = CaptionTheme {
             dark: ctx.theme() == egui::Theme::Dark,
-            panel: palette.panel,
+            background: if settings.titlebar == TitlebarStyle::Custom {
+                daw_ui::theme::workspace_chrome(ctx)
+            } else {
+                palette.panel
+            },
             text: palette.text,
         };
         let appearance = (
@@ -125,7 +129,7 @@ impl Titlebar {
                     size_of::<i32>() as u32,
                 );
                 for (attribute, color) in [
-                    (DWMWA_CAPTION_COLOR, caption.panel),
+                    (DWMWA_CAPTION_COLOR, caption.background),
                     (DWMWA_TEXT_COLOR, caption.text),
                 ] {
                     let color = u32::from(color.r())

@@ -150,7 +150,10 @@ impl TitlebarStyle {
     }
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) const PAGE_FRAME_WIDTH_RANGE: std::ops::RangeInclusive<u8> = 2..=20;
+pub(super) const PAGE_FRAME_CORNERS_RANGE: std::ops::RangeInclusive<u8> = 0..=20;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -173,12 +176,41 @@ pub struct AppSettings {
     )]
     pub custom_theme_id: Option<String>,
     pub titlebar: TitlebarStyle,
+    pub page_frame: bool,
+    pub page_frame_width: u8,
+    pub page_frame_corners: u8,
     pub playback_seek: daw_output::PlaybackSeek,
     pub seek_cache: CacheProfile,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mixer_fader_height_points: Option<u16>,
     /// How MIDI notes that cross the playhead are divided. Audio clips are unaffected.
     pub midi_note_split: daw_core::MidiNoteSplit,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        Self {
+            recent_projects: Vec::new(),
+            auto_update: false,
+            plugin_folders: Vec::new(),
+            midi: Default::default(),
+            audio: Default::default(),
+            audio_quality: Default::default(),
+            default_stretch_engine: Default::default(),
+            separation_models: Default::default(),
+            accent: Default::default(),
+            theme: Default::default(),
+            custom_theme_id: None,
+            titlebar: Default::default(),
+            page_frame: true,
+            page_frame_width: 8,
+            page_frame_corners: 10,
+            playback_seek: Default::default(),
+            seek_cache: Default::default(),
+            mixer_fader_height_points: None,
+            midi_note_split: Default::default(),
+        }
+    }
 }
 
 fn deserialize_theme<'de, D: serde::Deserializer<'de>>(
@@ -198,6 +230,14 @@ impl AppSettings {
         let Ok(mut settings) = serde_json::from_value::<Self>(value.clone()) else {
             return Self::default();
         };
+        settings.page_frame_width = settings.page_frame_width.clamp(
+            *PAGE_FRAME_WIDTH_RANGE.start(),
+            *PAGE_FRAME_WIDTH_RANGE.end(),
+        );
+        settings.page_frame_corners = settings.page_frame_corners.clamp(
+            *PAGE_FRAME_CORNERS_RANGE.start(),
+            *PAGE_FRAME_CORNERS_RANGE.end(),
+        );
         let mut recent_folders = std::collections::HashSet::new();
         settings.recent_projects.retain(|project| {
             Path::new(&project.folder).is_absolute()
@@ -625,6 +665,48 @@ fn appearance(
                 },
             );
         }
+    }
+    ui.checkbox(&mut settings.page_frame, "Page Frame");
+    for (label, value, range) in [
+        (
+            "Frame width",
+            &mut settings.page_frame_width,
+            PAGE_FRAME_WIDTH_RANGE,
+        ),
+        (
+            "Page corners",
+            &mut settings.page_frame_corners,
+            PAGE_FRAME_CORNERS_RANGE,
+        ),
+    ] {
+        crate::rows::field(
+            ui,
+            label_width,
+            |ui| {
+                ui.label(label);
+            },
+            |ui| {
+                let limits = f64::from(*range.start())..=f64::from(*range.end());
+                let response = crate::toolbars::compact_slider(
+                    ui,
+                    ui.spacing().slider_width,
+                    limits,
+                    label,
+                    Some(1.0),
+                    false,
+                    |next| {
+                        if let Some(next) = next {
+                            *value = next as u8;
+                        }
+                        f64::from(*value)
+                    },
+                );
+                if response.interact_pointer_pos().is_some() {
+                    response.request_focus();
+                }
+                ui.add(egui::DragValue::new(value).range(range).suffix(" pt"));
+            },
+        );
     }
     crate::rows::field(
         ui,
@@ -1675,6 +1757,85 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn page_frame_preferences_default_to_on_and_preserve_saved_values() {
+        let ctx = Context::default();
+        crate::theme::configure(&ctx);
+        let mut settings = AppSettings::from_json(Some("{}"));
+        assert!(AppSettings::from_json(None).page_frame);
+        assert!(settings.page_frame);
+        assert_eq!(
+            (settings.page_frame_width, settings.page_frame_corners),
+            (8, 10)
+        );
+        frame(&ctx, &mut settings, vec![]);
+        click(&ctx, &mut settings, "Appearance");
+        for (label, expected) in [("Frame width", (9, 10)), ("Page corners", (9, 11))] {
+            let (_, shapes) = frame(&ctx, &mut settings, vec![]);
+            let label_y = shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label => {
+                        Some(text.pos.y + text.galley.rect.center().y)
+                    }
+                    _ => None,
+                })
+                .expect("slider label");
+            let thumb = shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect)
+                        if rect.corner_radius == egui::CornerRadius::same(7)
+                            && (rect.rect.size() - crate::toolbars::SLIDER_THUMB_SIZE).length()
+                                < 0.1
+                            && (rect.rect.center().y - label_y).abs() < 5.0 =>
+                    {
+                        Some(rect.rect.center())
+                    }
+                    _ => None,
+                })
+                .expect("shared slider thumb");
+            click_at(&ctx, &mut settings, thumb);
+            for pressed in [true, false] {
+                frame(
+                    &ctx,
+                    &mut settings,
+                    vec![egui::Event::Key {
+                        key: egui::Key::ArrowRight,
+                        physical_key: None,
+                        pressed,
+                        repeat: false,
+                        modifiers: Default::default(),
+                    }],
+                );
+            }
+            assert_eq!(
+                (settings.page_frame_width, settings.page_frame_corners),
+                expected
+            );
+        }
+        click(&ctx, &mut settings, "Page Frame");
+        assert!(!settings.page_frame);
+        settings.page_frame_width = 17;
+        settings.page_frame_corners = 3;
+        assert_eq!(AppSettings::from_json(Some(&settings.to_json())), settings);
+        click(&ctx, &mut settings, "Page Frame");
+        assert!(settings.page_frame);
+        assert_eq!(
+            (settings.page_frame_width, settings.page_frame_corners),
+            (17, 3)
+        );
+
+        let clamped = AppSettings::from_json(Some(
+            r#"{"page_frame":false,"page_frame_width":1,"page_frame_corners":25}"#,
+        ));
+        assert!(!clamped.page_frame);
+        assert_eq!(
+            (clamped.page_frame_width, clamped.page_frame_corners),
+            (2, 20)
+        );
     }
 
     #[test]

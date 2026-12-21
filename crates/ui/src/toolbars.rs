@@ -12,7 +12,7 @@ const CAPSULE_HEIGHT: f32 = crate::icons::TOOLBAR_BUTTON_SIZE;
 
 pub(super) fn capsule(ui: &Ui) -> Frame {
     Frame::new()
-        .fill(theme::palette(ui.ctx()).input)
+        .fill(theme::palette(ui.ctx()).panel)
         .corner_radius(CAPSULE_HEIGHT * 0.5)
 }
 
@@ -107,17 +107,18 @@ pub struct Toolbar;
 
 impl Toolbar {
     pub fn show<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        Self::show_with_control_height(ui, CONTROL_HEIGHT, content)
+        Self::show_with_control_height(ui, CONTROL_HEIGHT, theme::palette(ui.ctx()).panel, content)
     }
 
-    fn show_with_control_height<R>(
+    pub(super) fn show_with_control_height<R>(
         ui: &mut Ui,
         height: f32,
+        fill: egui::Color32,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
         let padding = ((HEIGHT - height) * 0.5).max(0.0) as i8;
         Frame::new()
-            .fill(theme::palette(ui.ctx()).panel)
+            .fill(fill)
             .inner_margin(padding)
             .show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
@@ -137,7 +138,17 @@ impl Toolbar {
         height: f32,
         content: impl FnOnce(&mut Ui) -> R,
     ) -> InnerResponse<R> {
-        Self::show_with_control_height(ui, height, |ui| {
+        Self::show_with_control_height(ui, height, theme::palette(ui.ctx()).panel, |ui| {
+            crate::rows::centered(ui, height, content).inner
+        })
+    }
+
+    pub(super) fn chrome_row<R>(
+        ui: &mut Ui,
+        height: f32,
+        content: impl FnOnce(&mut Ui) -> R,
+    ) -> InnerResponse<R> {
+        Self::show_with_control_height(ui, height, theme::workspace_chrome(ui.ctx()), |ui| {
             crate::rows::centered(ui, height, content).inner
         })
     }

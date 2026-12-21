@@ -2918,6 +2918,7 @@ fn unit_headers_stay_neutral_and_toolbar_dividers_keep_their_geometry() {
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     accent,
                     ..Default::default()
                 },
@@ -2985,7 +2986,7 @@ fn unit_headers_stay_neutral_and_toolbar_dividers_keep_their_geometry() {
                 .iter()
                 .filter_map(|s| match &s.shape {
                     egui::Shape::Rect(r)
-                        if r.fill == theme::palette(&ctx).panel
+                        if r.fill == theme::palette(&ctx).background
                             && r.rect.width() > 1000.0
                             && r.rect.bottom() <= instrument.top() =>
                     {

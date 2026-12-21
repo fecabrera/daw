@@ -208,23 +208,25 @@ impl DawUi {
                 ui.max_rect().bottom(),
             ),
         )));
-        let response = toolbars::Toolbar::show(ui, |ui| {
-            ui.set_min_height(height - 2.0 * f32::from(theme::TOOLBAR_PADDING));
-            // Reserve the regions owned by the host window controls.
-            let width = (ui.available_width() - self.caption_metrics.width).max(0.0);
-            ui.allocate_ui_with_layout(
-                Vec2::new(width, ui.min_rect().height()),
-                egui::Layout::left_to_right(egui::Align::Center),
-                |ui| {
-                    if self.caption_metrics.leading_width > 0.0 {
-                        ui.add_space(self.caption_metrics.leading_width);
-                    }
-                    let menu = self.application_menu(ui);
-                    controls.push(menu.rect);
-                    controls.extend(self.custom_title_and_transport(ui));
-                },
-            );
-        });
+        let fill = theme::workspace_chrome(ui.ctx());
+        let response =
+            toolbars::Toolbar::show_with_control_height(ui, toolbars::CONTROL_HEIGHT, fill, |ui| {
+                ui.set_min_height(height - 2.0 * f32::from(theme::TOOLBAR_PADDING));
+                // Reserve the regions owned by the host window controls.
+                let width = (ui.available_width() - self.caption_metrics.width).max(0.0);
+                ui.allocate_ui_with_layout(
+                    Vec2::new(width, ui.min_rect().height()),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| {
+                        if self.caption_metrics.leading_width > 0.0 {
+                            ui.add_space(self.caption_metrics.leading_width);
+                        }
+                        let menu = self.application_menu(ui);
+                        controls.push(menu.rect);
+                        controls.extend(self.custom_title_and_transport(ui));
+                    },
+                );
+            });
         let bounds = response.response.rect;
         controls.push(Rect::from_min_max(
             bounds.min,

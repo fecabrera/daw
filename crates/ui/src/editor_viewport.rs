@@ -330,14 +330,13 @@ impl DawUi {
             row.min + Vec2::new(label_width, 0.0),
             row.max - Vec2::new(scrollbar, 0.0),
         );
+        let palette = theme::palette(ui.ctx());
+        ui.painter_at(row).rect_filled(row, 0.0, palette.panel);
         if beat {
             // Source bars are independent of project seeking and loop selection.
             let labels =
                 Rect::from_min_max(rect.min, Pos2::new(rect.right(), rect.bottom() - 20.0));
             let painter = ui.painter_at(rect);
-            let colors = theme::palette(ui.ctx());
-            painter.rect_filled(rect, 0.0, colors.background);
-            painter.rect_filled(labels, 0.0, colors.panel);
             self.musical_timeline()
                 .paint_ruler_ticks(&painter, rect, labels, [0, 0], false, false);
             ui.interact(rect, ui.id().with("beat-source-ruler"), Sense::hover())
@@ -345,7 +344,6 @@ impl DawUi {
         } else {
             self.time_ruler_at(ui, rect, ui.id().with("editor-content-ruler"));
         }
-        let palette = theme::palette(ui.ctx());
         ui.painter().hline(
             row.x_range(),
             row.bottom() - 0.5,

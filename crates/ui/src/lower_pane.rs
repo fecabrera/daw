@@ -5,23 +5,29 @@ use egui::{Align, Layout, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
 pub(super) const GAP: f32 = 6.0;
 const HEADER_HEIGHT: f32 = 34.0;
 const HORIZONTAL_INSET: f32 = 12.0;
-pub(super) const CHROME_HEIGHT: f32 = GAP + HEADER_HEIGHT + 1.0;
+const fn top_padding(framed: bool) -> f32 {
+    if framed { 0.0 } else { GAP }
+}
 
-pub(super) fn frame(ui: &Ui, strip: Rect) -> (Rect, Rect) {
+pub(super) const fn chrome_height(framed: bool) -> f32 {
+    top_padding(framed) + HEADER_HEIGHT + 1.0
+}
+
+pub(super) fn frame(ui: &Ui, strip: Rect, framed: bool) -> (Rect, Rect) {
     let palette = theme::palette(ui.ctx());
     let painter = ui.painter_at(strip);
-    painter.rect_filled(strip, 0.0, palette.background);
-    painter.hline(
-        strip.x_range(),
-        strip.top() + GAP * 0.5,
-        Stroke::new(1.0, palette.border),
-    );
+    painter.rect_filled(strip, 0.0, theme::workspace_chrome(ui.ctx()));
+    if !framed {
+        painter.hline(
+            strip.x_range(),
+            strip.top() + GAP * 0.5,
+            Stroke::new(1.0, palette.border),
+        );
+    }
+    let top = strip.top() + top_padding(framed);
     let header = Rect::from_min_max(
-        Pos2::new(strip.left(), (strip.top() + GAP).min(strip.bottom())),
-        Pos2::new(
-            strip.right(),
-            (strip.top() + GAP + HEADER_HEIGHT).min(strip.bottom()),
-        ),
+        Pos2::new(strip.left(), top.min(strip.bottom())),
+        Pos2::new(strip.right(), (top + HEADER_HEIGHT).min(strip.bottom())),
     );
     painter.hline(
         header.x_range(),

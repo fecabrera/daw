@@ -29,6 +29,7 @@ fn label(output: &egui::FullOutput, label: &str) -> Pos2 {
 #[test]
 fn right_toolbar_reaches_status_and_keeps_inspector_buttons_aligned_across_views() {
     let (mut app, track) = fixture();
+    app.settings.page_frame = false;
     let ctx = context();
     app.select_track(track, false);
     let size = Vec2::new(1280.0, 800.0);
@@ -75,6 +76,143 @@ fn right_toolbar_reaches_status_and_keeps_inspector_buttons_aligned_across_views
             assert_eq!(app.effects_bounds.clip_settings_toolbar, rail);
         }
     }
+}
+
+#[test]
+fn outer_toolbars_and_status_share_the_effects_lane_background() {
+    let size = Vec2::new(1280.0, 800.0);
+    for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
+        let ctx = context();
+        let mut app = DawUi::default();
+        app.set_settings(
+            &ctx,
+            settings::AppSettings {
+                theme,
+                ..app.settings()
+            },
+        );
+        app.set_effects_lane_visible(true);
+        for titlebar in [
+            settings::TitlebarStyle::Native,
+            settings::TitlebarStyle::Custom,
+        ] {
+            app.settings.titlebar = titlebar;
+            frame(&mut app, &ctx, vec![]);
+            let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+            let strip = app.effects_bounds.strip;
+            let left = app.effects_bounds.toolbar;
+            let right = app.effects_bounds.clip_settings_toolbar;
+            let background = theme::palette(&ctx).background;
+            let fills: Vec<_> = shapes
+                .iter()
+                .filter_map(|shape| match &shape.shape {
+                    egui::Shape::Rect(rect) if rect.fill == background => Some(rect.rect),
+                    _ => None,
+                })
+                .collect();
+            for bounds in [left, right, strip] {
+                assert!(fills.contains(&bounds), "{theme:?} {titlebar:?} {bounds:?}");
+            }
+            assert!(
+                fills
+                    .iter()
+                    .any(|rect| rect.width() == size.x && rect.bottom() == left.top())
+            );
+            assert!(
+                fills
+                    .iter()
+                    .any(|rect| rect.width() == size.x && rect.bottom() == size.y)
+            );
+        }
+    }
+}
+
+#[test]
+fn page_frame_spaces_and_rounds_each_visible_workspace_panel() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    app.select_track(track, false);
+    app.timeline_catalog_visible = true;
+    app.set_effects_lane_visible(true);
+    let size = Vec2::new(1280.0, 800.0);
+    let project = app.session.project.clone();
+    app.settings.page_frame = false;
+    let old_shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let frames = |shapes: &[egui::epaint::ClippedShape], corners| -> Vec<Rect> {
+        shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::Rect(rect)
+                    if rect.corner_radius == egui::CornerRadius::same(corners)
+                        && rect.stroke == Stroke::new(1.0, theme::palette(&ctx).border)
+                        && rect.fill == egui::Color32::TRANSPARENT =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+    let defaults = settings::AppSettings::default();
+    let corners = defaults.page_frame_corners;
+    let gap = f32::from(defaults.page_frame_width);
+    assert!(frames(&old_shapes, corners).is_empty());
+    app.settings.page_frame = true;
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let [sidebar, main, lower] = frames(&shapes, corners)
+        .try_into()
+        .expect("three framed panels");
+    let rail = app.effects_bounds.toolbar;
+    let right = app.effects_bounds.clip_settings_toolbar;
+    assert!(!shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::LineSegment { points, .. }
+            if (points[0].y == points[1].y
+                && (points[0].y == rail.top() + 0.5 || points[0].y == rail.bottom() + 0.5))
+                || (points[0].x == points[1].x
+                    && (points[0].x == rail.right() - 0.5 || points[0].x == right.left() + 0.5))
+    )));
+    assert_eq!(sidebar, app.effects_bounds.library);
+    assert_eq!(lower, app.effects_bounds.strip);
+    assert_eq!(sidebar.left(), rail.right());
+    assert_eq!(sidebar.top(), rail.top());
+    assert_eq!(main.top(), rail.top());
+    assert_eq!(main.right(), right.left());
+    assert_eq!(lower.left(), rail.right());
+    assert_eq!(lower.right(), right.left());
+    assert_eq!(main.left() - sidebar.right(), gap);
+    assert_eq!(lower.top() - main.bottom(), gap);
+    assert_eq!(app.effects_bounds.lane_toolbar.top(), lower.top());
+    assert_eq!(main.right(), app.timeline_bounds.right());
+    assert_eq!(main.bottom(), app.timeline_bounds.bottom());
+    assert!(
+        !app.timeline_bounds
+            .contains(Pos2::new(main.center().x, main.bottom() + 4.0))
+    );
+    assert_eq!(lower.bottom(), app.effects_bounds.toolbar.bottom());
+    app.set_timeline_editor_visible(true);
+    app.settings.page_frame_width = 17;
+    app.settings.page_frame_corners = 13;
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let [sidebar, main, editor] = frames(&shapes, 13)
+        .try_into()
+        .expect("three framed panels with editor");
+    assert_eq!(editor.left(), app.timeline_editor.header_bounds.left());
+    assert_eq!(editor.right(), app.timeline_editor.header_bounds.right());
+    assert_eq!(main.left() - sidebar.right(), 17.0);
+    assert_eq!(editor.top() - main.bottom(), 17.0);
+    assert_eq!(app.timeline_editor.header_bounds.top(), editor.top());
+    assert_eq!(app.timeline_editor.divider_bounds.top(), main.bottom());
+    assert_eq!(app.timeline_editor.divider_bounds.bottom(), editor.top());
+    app.timeline_catalog_visible = false;
+    app.set_timeline_editor_visible(false);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let [main] = frames(&shapes, 13)
+        .try_into()
+        .expect("only the main workspace is visible");
+    assert_eq!(main.left(), sidebar.left());
+    assert_eq!(main.bottom(), editor.bottom());
+    assert_eq!(app.session.project, project);
+    assert!(!app.dirty);
 }
 
 #[test]
@@ -1050,6 +1188,7 @@ fn source_drag_to(app: &mut DawUi, ctx: &egui::Context, row: Pos2, target: Pos2)
 #[test]
 fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     let (mut app, audio) = fixture();
+    app.settings.page_frame = false;
     let ctx = context();
     let clip = app.session.project.tracks[0].clips[0].id;
     app.select_clip(clip, audio, false);
@@ -1080,7 +1219,7 @@ fn timeline_editor_shares_the_lower_lane_and_resizes_from_its_top_edge() {
     let divider = app.timeline_editor.divider_bounds;
     assert_eq!(
         app.midi_editor.panel_bounds.top(),
-        divider.top() + lower_pane::CHROME_HEIGHT + editor_toolbar::HEIGHT
+        divider.top() + lower_pane::chrome_height(false) + editor_toolbar::HEIGHT
     );
     let header = app.timeline_editor.header_bounds;
     assert_eq!(header.top(), divider.bottom());
@@ -1293,8 +1432,7 @@ fn midi_editor_resize_handle_shows_the_cursor_at_the_visible_edge() {
     app.open_clip_editor(clip, track, &ctx);
     frame(&mut app, &ctx, vec![]);
     let divider = app.timeline_editor.divider_bounds;
-    let toolbar = app.midi_editor.note_actions_bounds;
-    let start = Pos2::new(toolbar.center().x, divider.top() - 2.5);
+    let start = divider.center();
     let cursor = |app: &mut DawUi, events| {
         let mut output = ctx.run_ui(
             egui::RawInput {

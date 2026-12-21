@@ -320,8 +320,8 @@ fn instrument_catalog_is_exclusive_and_reuses_the_control_panel_in_both_themes()
         assert_eq!(app.effects_bounds.library, Rect::NOTHING);
         assert!(catalog.is_positive());
         assert_eq!(
-            app.midi_editor.instrument_header_bounds.left(),
-            catalog.right()
+            app.midi_editor.instrument_header_bounds.left() - catalog.right(),
+            f32::from(app.settings.page_frame_width)
         );
         let point = app.effects_bounds.library_toggle.center();
         click(&mut app, &ctx, point, false);

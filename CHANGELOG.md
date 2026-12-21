@@ -7,8 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Add Page Frame to the cross-platform app. It is enabled by default and separates the catalog, main workspace, and lower pane. Appearance settings let you adjust the spacing and corner radius or turn off the frame.
+
 ### Changed
 
+- Match the cross-platform titlebar, side toolbars, and status bar to the Effects Lane background with no dividers between the bars. Use the panel color for the transport readouts and zoom capsules in the Timeline and lower editors.
+- Use the panel background for both ruler bands in the cross-platform Timeline and lower editors.
 - Use the editor zoom capsule style for the cross-platform transport readouts and group the Timeline track height and horizontal zoom sliders in one matching capsule.
 - Extend the cross-platform right toolbar to the status bar in Timeline, Instrument, and Mixer. Both inspector buttons stay visible and dim in views where they are unavailable.
 - Put the cross-platform transport toolbar on the custom titlebar row, after the project title and a divider. Keep a separate toolbar in native titlebar mode.

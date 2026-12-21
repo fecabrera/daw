@@ -146,13 +146,18 @@ impl EditorPane {
     }
 
     /// Register the handle after both panes so the seam owns pointer input.
-    pub(super) fn show_resize_handle(&self, ui: &egui::Ui, strip: Rect) {
+    pub(super) fn show_resize_handle(&self, ui: &egui::Ui, strip: Rect, gap: f32) {
+        let (above, padding) = if gap > 0.0 {
+            (gap, 0.0)
+        } else {
+            (
+                EDITOR_RESIZE_ABOVE_EDGE,
+                lower_pane::GAP.min(strip.height()),
+            )
+        };
         let hit = Rect::from_min_max(
-            strip.min - Vec2::new(0.0, EDITOR_RESIZE_ABOVE_EDGE),
-            Pos2::new(
-                strip.right(),
-                strip.top() + lower_pane::GAP.min(strip.height()),
-            ),
+            strip.min - Vec2::new(0.0, above),
+            Pos2::new(strip.right(), strip.top() + padding),
         );
         let response = ui.interact(hit, Self::divider_id(ui), Sense::drag());
         if response.hovered() || self.resizing() {
@@ -166,18 +171,24 @@ impl EditorPane {
         bounds: Rect,
         maximum: f32,
         enabled: bool,
+        gap: f32,
     ) -> (f32, bool, bool) {
         // Saved heights address the editor viewport. Reserve the new shell
         // outside it so projects keep the same amount of editing space.
-        let chrome = lower_pane::CHROME_HEIGHT.min(maximum);
+        let chrome = lower_pane::chrome_height(gap > 0.0).min(maximum);
         let maximum = maximum - chrome;
         let minimum = midi_editor::LOWER_MIN_HEIGHT.min(maximum);
         let height = self.height.clamp(minimum, maximum);
         #[cfg(test)]
         let divider = |height: f32| {
+            let seam = if gap > 0.0 {
+                gap
+            } else {
+                lower_pane::GAP.min(height + chrome)
+            };
             Rect::from_min_size(
-                Pos2::new(bounds.left(), bounds.bottom() - height - chrome),
-                Vec2::new(bounds.width(), lower_pane::GAP.min(height + chrome)),
+                Pos2::new(bounds.left(), bounds.bottom() - height - chrome - gap),
+                Vec2::new(bounds.width(), seam),
             )
         };
         let (focused, escape) =
@@ -296,7 +307,7 @@ impl DawUi {
         if !bounds.is_positive() {
             return;
         }
-        let (header, bounds) = lower_pane::frame(ui, bounds);
+        let (header, bounds) = lower_pane::frame(ui, bounds, self.settings.page_frame);
         let (track, assets) = self.track_overview_content(ui);
         if self.timeline_editor_header(ui, header, track.as_ref()) {
             self.toggle_view_panel(ViewPanel::EditorPane, ui.ctx());

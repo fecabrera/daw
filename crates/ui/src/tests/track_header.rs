@@ -780,6 +780,7 @@ fn tracks_and_layers_share_the_control_panel_surface_header_and_final_border() {
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     ..Default::default()
                 },
             );

@@ -201,7 +201,7 @@ impl DawUi {
     pub(super) fn right_workspace_toolbar(&mut self, ui: &mut egui::Ui, bounds: Rect) {
         use icons::Lucide;
 
-        timeline_toolbar::paint_right_rail(ui, bounds);
+        timeline_toolbar::paint_right_rail(ui, bounds, !self.settings.page_frame);
         let inset = (timeline_toolbar::WIDTH - timeline_toolbar::BUTTON_SIZE) * 0.5;
         let step = timeline_toolbar::BUTTON_SIZE + inset;
         let mut rail = ui.new_child(

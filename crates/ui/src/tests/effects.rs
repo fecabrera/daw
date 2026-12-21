@@ -1432,6 +1432,7 @@ fn eq_knobs_edit_saved_parameters_and_multiple_instances_have_distinct_identity(
 fn eq_footer_pairs_match_oscillator_spacing_in_both_modes_and_share_the_status_separator() {
     for compact in [false, true] {
         let (mut app, track) = fixture();
+        app.settings.page_frame = false;
         let ctx = context();
         app.session.project.tracks[0]
             .effects
@@ -3762,6 +3763,7 @@ fn timeline_places_catalog_left_of_tracks_and_lane_below_grid_in_both_themes() {
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     ..Default::default()
                 },
             );
@@ -4326,6 +4328,7 @@ fn timeline_library_toolbar_spans_workspace_and_toggles_catalog_without_project_
                 &ctx,
                 settings::AppSettings {
                     theme: color_theme,
+                    page_frame: false,
                     ..Default::default()
                 },
             );
@@ -4575,6 +4578,7 @@ fn timeline_lane_toggle_reclaims_height_and_preserves_effects_across_view_change
                 let scrollbar = app.scrollbar_bounds;
                 let timeline = app.timeline_bounds;
                 let master = app.master_bounds;
+                let reclaimed = lane.height() + f32::from(app.settings.page_frame_width);
                 let original = serde_json::to_string(&app.session.project).unwrap();
                 app.dirty = false;
                 let unit = unit_title_point(app.effects_bounds.units[0].header);
@@ -4594,11 +4598,9 @@ fn timeline_lane_toggle_reclaims_height_and_preserves_effects_across_view_change
                 assert_eq!(app.effects_bounds.toolbar, rail);
                 assert_eq!(app.effects_bounds.lane_toggle, toggle);
                 assert_eq!(app.timeline_bounds.left(), timeline.left());
-                assert!(
-                    (app.timeline_bounds.height() - timeline.height() - lane.height()).abs() < 0.1
-                );
-                assert!((app.scrollbar_bounds.top() - scrollbar.top() - lane.height()).abs() < 0.1);
-                assert!((app.master_bounds.bottom() - master.bottom() - lane.height()).abs() < 0.1);
+                assert!((app.timeline_bounds.height() - timeline.height() - reclaimed).abs() < 0.1);
+                assert!((app.scrollbar_bounds.top() - scrollbar.top() - reclaimed).abs() < 0.1);
+                assert!((app.master_bounds.bottom() - master.bottom() - reclaimed).abs() < 0.1);
                 assert_eq!(app.scrollbar_bounds.bottom(), rail.bottom());
                 assert_eq!(app.effects_bounds.library.is_positive(), catalog);
                 if catalog {
@@ -4689,6 +4691,7 @@ fn timeline_tracks_share_one_left_divider_with_catalog_or_toolbar() {
                         &ctx,
                         settings::AppSettings {
                             theme: color_theme,
+                            page_frame: false,
                             ..Default::default()
                         },
                     );
@@ -4752,6 +4755,7 @@ fn timeline_effects_keep_toolbar_divider_and_borderless_unit_surfaces() {
                     &ctx,
                     settings::AppSettings {
                         theme: color_theme,
+                        page_frame: false,
                         ..Default::default()
                     },
                 );
@@ -4955,9 +4959,10 @@ fn instrument_has_independent_catalog_and_shared_effects_lane_visibility() {
         assert_eq!(app.effects_bounds.lane_toggle.size(), Vec2::splat(24.0));
         assert_eq!(rail.right(), catalog.left());
         assert_eq!(catalog.width(), TRACK_WIDTH);
-        assert_eq!(catalog.right(), header.left());
+        let gap = f32::from(app.settings.page_frame_width);
+        assert_eq!(header.left() - catalog.right(), gap);
         assert_eq!(lane.left(), rail.right());
-        assert_eq!(lane.top(), catalog.bottom());
+        assert_eq!(lane.top() - catalog.bottom(), gap);
         assert_eq!(lane.bottom(), rail.bottom());
         assert_eq!(app.effects_bounds.drive_units.len(), 1);
         assert!(app.timeline_bounds == Rect::NOTHING && !app.lane_bounds.is_empty());
@@ -5043,7 +5048,7 @@ fn lower_effects_header_stays_pinned_and_edits_saved_compact_state() {
             let add = app.effects_bounds.lane_add;
             let close = app.effects_bounds.lane_close;
             assert_eq!(header.x_range(), app.effects_bounds.strip.x_range());
-            assert_eq!(header.top() - app.effects_bounds.strip.top(), 6.0);
+            assert_eq!(header.top(), app.effects_bounds.strip.top());
             assert_eq!(header.height(), 34.0);
             assert_eq!(
                 app.effects_bounds.lane_viewport.top(),
@@ -7578,7 +7583,7 @@ fn editor_effect_delete_preserves_selected_midi_notes_and_clip_data() {
 }
 
 #[test]
-fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_every_view() {
+fn workspace_top_separator_spans_the_content_between_toolbars() {
     for mode in ViewMode::ALL {
         for color_theme in settings::ColorTheme::ALL {
             for scale in [1.0, 1.5] {
@@ -7591,6 +7596,7 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                     &ctx,
                     settings::AppSettings {
                         theme: color_theme,
+                        page_frame: false,
                         ..Default::default()
                     },
                 );
@@ -7601,9 +7607,9 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                 app.set_effects_lane_visible(true);
                 let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                 let rail = app.effects_bounds.toolbar;
-                let right = app.effects_bounds.clip_settings_toolbar.right();
+                let right = app.effects_bounds.clip_settings_toolbar.left();
                 let y = rail.top() + 0.5;
-                let expected = [Pos2::new(rail.left(), y), Pos2::new(right, y)];
+                let expected = [Pos2::new(rail.right(), y), Pos2::new(right, y)];
                 let lines: Vec<_> = shapes
                     .iter()
                     .enumerate()
@@ -7621,21 +7627,15 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                     egui::Shape::LineSegment { points, stroke }
                         if (points[0].y - points[1].y).abs() < 0.1
                             && (points[0].y - rail.top()).abs() < 1.5
-                            && (points[0].x - rail.left()).abs() < 1.0
-                            && (points[1].x - right).abs() < 1.0
+                            && (points[0].x < rail.right() || points[1].x > right)
                             && stroke.width > 0.0 && stroke.color.a() > 0)
                     })
                     .count();
-                assert_eq!(
-                    adjacent, 1,
-                    "{mode:?}: no adjacent playback-panel separator"
-                );
+                assert_eq!(adjacent, 0, "{mode:?}: no line between toolbars");
                 let index = lines[0].0;
                 for x in [
-                    rail.center().x,
                     app.effects_bounds.library.center().x,
                     app.effects_bounds.strip.right() - 20.0,
-                    app.effects_bounds.clip_settings_toolbar.center().x,
                 ] {
                     assert!(
                         !shapes[index + 1..]

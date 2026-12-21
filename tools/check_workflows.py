@@ -403,7 +403,10 @@ def main():
                                                       "timeline-beat-editor.png", "toolbar-custom-titlebar.png",
                                                       "toolbar-native-titlebar.png", "toolbar-timeline-light.png",
                                                       "timeline-sources.png",
-                                                      "instrument-sources.png", "mixer-sources.png")
+                                                      "instrument-sources.png", "mixer-sources.png",
+                                                      "page-frame-effects-lane.png", "page-frame-midi-editor.png",
+                                                      "page-frame-custom.png",
+                                                      "settings-appearance.png")
                           + tuple(f"timeline-clip-duplicate-{stage}.png"
                                   for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":

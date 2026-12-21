@@ -70,6 +70,15 @@ the selected accent over the shared material at the selected opacity, from
 0 to 100 percent. Default to 18 percent. Toggle the frame with
 Option+Command+F and honor the selected full-screen behavior.
 
+Enable egui Page Frame by default and store the toggle, width, and corners in
+application preferences. Match the native Appearance sliders in 1-point
+steps. Frame width ranges from 2 to 20 points and defaults to 8. Page corners
+range from 0 to 20 points and default to 10. Apply the width between the
+visible catalog, main workspace, and lower pane. Keep the right inspector
+inside the main frame and align outer panel edges to the toolbars and status
+bar. Start the lower pane header at its upper border. A hidden panel reserves
+no gap.
+
 ## SwiftUI Timeline Preview audio settings
 
 Discover devices using the shared output catalog. Persist input and output

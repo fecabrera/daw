@@ -158,6 +158,7 @@ mod arrangement;
 mod audio_settings;
 mod desktop_window;
 mod musical_time;
+mod page_frame;
 pub mod panels;
 pub use desktop_window::{DesktopPicker, DesktopWindow};
 mod project_name_dialog;
@@ -2984,7 +2985,7 @@ impl DawUi {
                 {
                     egui::Color32::TRANSPARENT
                 } else {
-                    theme::palette(ui.ctx()).panel
+                    theme::workspace_chrome(ui.ctx())
                 },
             ))
             // The shared workspace owns this edge in every view.
@@ -2993,7 +2994,17 @@ impl DawUi {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 ui.add_enabled_ui(self.transport_toolbar_available(), |ui| self.toolbar(ui));
             });
-        egui::Panel::bottom("status").show(ui, |ui| {
+        let status = egui::Panel::bottom("status")
+            .show_separator_line(false)
+            .frame(
+                egui::Frame::side_top_panel(ui.style())
+                    .fill(theme::workspace_chrome(ui.ctx()))
+                    .outer_margin(egui::Margin {
+                        top: i8::from(!self.settings.page_frame),
+                        ..egui::Margin::ZERO
+                    }),
+            );
+        let status = status.show(ui, |ui| {
             rows::centered(ui, toolbars::CONTROL_HEIGHT, |ui| {
                 if self.job.is_some() {
                     ui.spinner();
@@ -3121,6 +3132,20 @@ impl DawUi {
                     |ui| self.workspace(ui),
                 );
             });
+        if !self.settings.page_frame {
+            let status = status.response.rect;
+            ui.painter().rect_filled(
+                Rect::from_min_size(status.min, Vec2::new(status.width(), 1.0)),
+                0.0,
+                theme::workspace_chrome(ui.ctx()),
+            );
+            ui.painter().hline(
+                (status.left() + timeline_toolbar::WIDTH)
+                    ..=self.workspace_right_rail(status).left(),
+                status.top() + 0.5,
+                Stroke::new(1.0, theme::palette(ui.ctx()).border),
+            );
+        }
         self.sync_live_note_pitches(&ctx, self.is_playing());
         self.cancel_released_effect_drag(ui);
         strip_reorder::end_frame(&ctx);
@@ -4029,7 +4054,7 @@ impl DawUi {
         }
         #[cfg(target_os = "macos")]
         if self.settings.titlebar == settings::TitlebarStyle::Custom {
-            toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+            toolbars::Toolbar::chrome_row(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
                 // Keep the native macOS window buttons clear of the toolbar.
                 ui.add_space(78.0);
                 if !self.native_menu {
@@ -4040,7 +4065,7 @@ impl DawUi {
             return;
         }
         if !cfg!(any(target_os = "windows", target_os = "linux")) && !self.native_menu {
-            toolbars::Toolbar::row(ui, |ui| {
+            toolbars::Toolbar::chrome_row(ui, toolbars::CONTROL_HEIGHT, |ui| {
                 egui::MenuBar::new().ui(ui, |ui| {
                     ui.menu_button("File", |ui| self.file_menu(ui));
                     ui.menu_button("Edit", |ui| self.edit_menu(ui));
@@ -4073,7 +4098,7 @@ impl DawUi {
             ],
             Stroke::new(1.0_f32, theme::palette(ui.ctx()).border),
         );
-        toolbars::Toolbar::row_with_control_height(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
+        toolbars::Toolbar::chrome_row(ui, icons::TOOLBAR_BUTTON_SIZE, |ui| {
             self.transport_buttons(ui);
             self.transport_navigation(ui);
         });
@@ -4290,6 +4315,14 @@ impl DawUi {
             window_drag::request_window_drag(&response.ctx);
         }
     }
+    fn workspace_right_rail(&self, bounds: Rect) -> Rect {
+        #[cfg(test)]
+        if self.view_mode == ViewMode::Edit {
+            return Rect::from_min_max(bounds.right_top(), bounds.right_bottom());
+        }
+        timeline_toolbar::right_bounds(bounds)
+    }
+
     fn workspace(&mut self, ui: &mut egui::Ui) {
         let bounds = ui.max_rect();
         let rail = Rect::from_min_max(
@@ -4315,6 +4348,7 @@ impl DawUi {
             self.effects_lane_visible(),
             (self.view_mode == ViewMode::Timeline).then_some(self.timeline_editor_visible()),
             (enabled, self.effects_keep_brightness(ui.ctx())),
+            !self.settings.page_frame,
         );
         for (panel, clicked) in [
             #[cfg(test)]
@@ -4362,15 +4396,14 @@ impl DawUi {
             self.timeline_editor.toggle_bounds =
                 toggles.editor.as_ref().map_or(Rect::NOTHING, |r| r.rect);
         }
-        let right_rail = timeline_toolbar::right_bounds(bounds);
-        #[cfg(test)]
-        let right_rail = if self.view_mode == ViewMode::Edit {
-            Rect::from_min_max(bounds.right_top(), bounds.right_bottom())
-        } else {
-            right_rail
-        };
+        let right_rail = self.workspace_right_rail(bounds);
         if right_rail.is_positive() {
-            self.right_workspace_toolbar(ui, right_rail.with_min_y(right_rail.top() + 1.0));
+            let top = if self.settings.page_frame {
+                right_rail.top()
+            } else {
+                right_rail.top() + 1.0
+            };
+            self.right_workspace_toolbar(ui, right_rail.with_min_y(top));
         }
         let content = Rect::from_min_max(rail.right_top(), right_rail.left_bottom());
         let mut workspace = ui.new_child(
@@ -4385,12 +4418,13 @@ impl DawUi {
         if self.beat_sample_editor_context().is_some() {
             self.finish_clip_drag(ui);
         }
-        // Paint last so toolbar/catalog fills cannot cover the shared top edge.
-        ui.painter().hline(
-            bounds.x_range(),
-            bounds.top() + 0.5,
-            Stroke::new(1.0, theme::palette(ui.ctx()).border),
-        );
+        if !self.settings.page_frame {
+            ui.painter().hline(
+                content.x_range(),
+                bounds.top() + 0.5,
+                Stroke::new(1.0, theme::palette(ui.ctx()).border),
+            );
+        }
     }
 
     fn timeline_content(
@@ -5080,8 +5114,15 @@ impl DawUi {
     fn ruler(&mut self, ui: &mut egui::Ui, control_panel: &panels::ControlPanel) {
         rows::centered(ui, RULER_HEIGHT, |ui| {
             self.timeline_track_buttons(ui, control_panel, true);
+            let gap_left = ui.next_widget_position().x;
             ui.add_space(TRACK_LANE_GAP);
-            self.arrangement.ruler_bounds = self.time_ruler(ui);
+            let ruler = self.time_ruler(ui);
+            ui.painter().rect_filled(
+                ruler.with_min_x(gap_left).with_max_x(ruler.left()),
+                0.0,
+                theme::palette(ui.ctx()).panel,
+            );
+            self.arrangement.ruler_bounds = ruler;
         });
     }
     fn timeline_track_buttons(
@@ -5121,6 +5162,8 @@ impl DawUi {
             Vec2::new(ui.available_width(), RULER_HEIGHT),
             Sense::hover(),
         );
+        ui.painter_at(rect)
+            .rect_filled(rect, 0.0, theme::palette(ui.ctx()).panel);
         self.time_ruler_at(ui, rect, response.id);
         rect
     }
@@ -5145,8 +5188,6 @@ impl DawUi {
             .on_hover_text("Position playhead");
         self.ruler_interaction(ui, rect, &selection_response, &playhead_response);
         let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, theme::palette(ui.ctx()).background);
-        painter.rect_filled(labels, 0.0, theme::palette(ui.ctx()).panel);
         let l = self.displayed_loop();
         let (x1, x2) = self.loop_pixels(rect);
         if l.end_frame > l.start_frame {
@@ -9705,7 +9746,7 @@ mod tests {
         let ctx = context();
         frame(&mut app, &ctx, vec![]);
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-        let fill = ctx.global_style().visuals.text_edit_bg_color.unwrap();
+        let fill = theme::palette(&ctx).panel;
         let radius = egui::CornerRadius::same(12);
         let input_background = |point| {
             shapes.iter().find_map(|shape| match &shape.shape {
@@ -9758,7 +9799,7 @@ mod tests {
                 ui.horizontal(|ui| app.timing_readout(ui, playing));
             });
             output.textures_delta.clear();
-            let fill = theme::palette(&ctx).input;
+            let fill = theme::palette(&ctx).panel;
             assert!(
                 output.shapes.iter().any(|shape| {
                     matches!(&shape.shape, egui::Shape::Rect(surface)

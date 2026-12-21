@@ -151,12 +151,23 @@ fn timeline_double_click_opens_and_fits_audio_midi_and_beat() {
                 .intersect(lane);
             let point = Pos2::new(block.center().x, block.top() + 9.0);
             super::midi::double_click_unit_header(&mut app, &ctx, point);
-            frame(&mut app, &ctx, vec![]);
+            let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
             assert_eq!(app.view_mode, ViewMode::Timeline);
             assert!(app.timeline_editor_visible());
             assert!(!app.effects_lane_visible());
             assert_eq!(app.selected_clip, Some(clip));
             let content = &app.midi_editor.content;
+            for ruler in [app.arrangement.ruler_bounds, content.ruler] {
+                assert!(
+                    shapes.iter().any(|shape| matches!(&shape.shape,
+                        egui::Shape::Rect(surface)
+                            if surface.fill == theme::palette(&ctx).panel
+                                && surface.rect.y_range() == ruler.y_range()
+                                && surface.rect.contains_rect(ruler)
+                    )),
+                    "{kind:?} ruler and playhead bands share the panel color"
+                );
+            }
             assert!(content.fitted);
             assert_eq!(content.scroll, content.start);
             assert!(

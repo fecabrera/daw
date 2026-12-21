@@ -3,6 +3,11 @@ use egui::{Color32, Context};
 mod material;
 pub(super) use material::GREY_200;
 
+/// Shared surface for the outer toolbars, status bar, and frameless lower pane.
+pub fn workspace_chrome(ctx: &Context) -> Color32 {
+    palette(ctx).background
+}
+
 /// Fill and foreground for controls that use the full accent color.
 pub(super) fn accent_button_colors(ctx: &Context) -> (Color32, Color32) {
     use crate::settings::AccentColor::{BlueGrey, DeepOrange, Green, Pink, Red, SoundDeskLime};
