@@ -126,11 +126,10 @@ Reserve the standard Timeline toolbar width at the right of Mixer, outside strip
 scrolling and hit bounds. Paint the standard panel fill and left divider. Place
 Return and Master visibility toggles at the bottom, with Returns above Master.
 Reuse the View-panel dispatcher, existing visibility state, icons, selected fill,
-tooltips, accessibility and guards. When the effects lane is open, keep both visibility buttons at the bottom of
-the upper rail, immediately above the effects lane's right toolbar. When closed,
-the upper rail fills the workspace height and the buttons remain at its bottom.
-The effects collapse control stays in the lower rail. The upper right toolbar
-owns the single divider against Master; Master must not add an adjacent border.
+tooltips, accessibility and guards. Both visibility buttons stay next to the
+status bar with the Effects Lane open or closed. Show Clip Settings and Track
+Mixer disabled at the top. The effects collapse control stays in the Effects
+Lane header. The right toolbar owns the single divider against Master.
 Remove both toggles from the playback toolbar.
 
 ## Prepared instrument channel policy

@@ -75,7 +75,7 @@ Drag a track's name or icon to reorder it. Drop in the middle of a group to add 
 Scroll the track column when the list does not fit. Timeline and Instrument
 share the vertical scroll position. Master stays at the bottom.
 
-Use **Track Mixer** at the top of the right toolbar or in **View** to show the selected track and its output bus. It starts closed and remembers its visibility separately from Timeline.
+Use **Track Mixer** below the disabled **Clip Settings** button in the right toolbar, or in **View**, to show the selected track and its output bus. It starts closed and remembers its visibility separately from Timeline.
 
 Use the vertical slider or the compact-row button in the transport toolbar to
 change track height. Timeline and Instrument share this setting. The

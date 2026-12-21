@@ -122,9 +122,12 @@ appearance and Windows/Linux window behavior require platform checks.
 
 ## Timeline Track Mixer
 
-The right Timeline rail has Clip Settings followed by Track Mixer (sliders icon).
-Both use the shared View-panel dispatcher and gesture/job/dialog guards. These
-inspectors are mutually exclusive; opening Track Mixer cancels unconfirmed clip
+The right toolbar reaches the status bar in Timeline, Instrument, and Mixer.
+It shows Clip Settings followed by Track Mixer in fixed positions in all three
+views. Clip Settings is enabled in Timeline. Track Mixer is enabled in Timeline
+and Instrument. Dim unavailable buttons. Both use the shared View-panel
+dispatcher and gesture, job, and dialog guards. The Timeline inspectors are
+mutually exclusive. Opening Track Mixer cancels unconfirmed clip
 settings. Left catalogs remain independent. Track Mixer starts hidden and retains
 its choice across view switches in the app session. Instrument has a separate
 visibility choice for the same panel.
@@ -162,9 +165,8 @@ automated egui frames. Native layout, scrolling and meter motion need UI checks.
 Timeline reuses Mixer's Return (`CornerDownLeft`) and Master (`BoomBox`) toolbar
 buttons in the existing right toolbar. Stack Returns above Master at the bottom,
 using the standard toolbar width, button size and inset. Retain Clip settings and
-Track mixer at the top. When the effects lane is open, keep the visibility
-buttons at the bottom of the upper rail, above the lower lane's right toolbar.
-When closed, place them at the bottom of the full-height upper toolbar. Both buttons use the shared View-panel dispatcher,
+Track Mixer at the top. Place the visibility buttons next to the status bar
+with the editor or Effects Lane open or closed. Both buttons use the shared View-panel dispatcher,
 selection style, tooltips, accessibility names and editing guards.
 
 Store separate Timeline and Mixer visibility choices in UI state. Default each
@@ -176,7 +178,7 @@ Keep selection, project history, audio routing and processing unchanged.
 ## Instrument right toolbar
 
 Reserve a standard-width right toolbar outside the Instrument canvas and drop
-targets. Keep Track Mixer at the top. Its state starts closed and stays
+targets. Keep Track Mixer below the disabled Clip Settings button. Its state starts closed and stays
 independent of Timeline. Constrain the panel to leave room for lane labels and
 the lane-specific collapse buttons.
 

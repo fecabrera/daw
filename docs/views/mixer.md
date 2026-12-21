@@ -123,9 +123,7 @@ Master stays at the right while tracks scroll, unless you hide it with its toolb
 In the native macOS app, the **Return Tracks** and **Master Track**
 toggles share one glass control at the top right of the Mixer window.
 
-In egui, the Return and Master toggles stay at the bottom of the upper right toolbar.
-Opening the effects lane places them just above its toolbar. Closing the lane
-returns them to the bottom of the full-height toolbar.
+In egui, the Return and Master toggles stay next to the status bar with the Effects Lane open or closed. Clip Settings and Track Mixer stay visible and disabled at the top of the right toolbar.
 
 ## Effects toolbar
 

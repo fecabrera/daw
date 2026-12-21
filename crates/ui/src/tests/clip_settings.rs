@@ -417,14 +417,15 @@ fn right_clip_settings_coexists_with_catalogs_and_edits_the_selected_clip() {
     let components = app.instrument_catalog_bounds.toggle;
     let clip_toggle = app.effects_bounds.clip_settings_toggle;
     assert_eq!(components.top() - library.bottom(), 7.0);
-    assert_eq!(clip_toggle, Rect::NOTHING);
+    assert!(clip_toggle.is_positive());
+    assert!(!app.view_panel_enabled(ViewPanel::ClipSettings, &ctx));
     assert!(app.instrument_catalog_visible);
     assert!(!app.clip_settings_visible);
     assert_eq!(app.effects_bounds.clip_settings, Rect::NOTHING);
 }
 
 #[test]
-fn clip_settings_rail_is_timeline_only_and_switching_views_discards_the_open_draft() {
+fn switching_out_of_timeline_discards_the_open_clip_settings_draft() {
     for mode in [ViewMode::Instrument, ViewMode::Edit, ViewMode::Mixer] {
         let (mut app, track) = fixture();
         let ctx = context();
@@ -446,8 +447,8 @@ fn clip_settings_rail_is_timeline_only_and_switching_views_discards_the_open_dra
                 .iter()
                 .any(|text| text == "Clip settings")
         );
-        if mode == ViewMode::Instrument {
-            assert_eq!(app.effects_bounds.clip_settings_toggle, Rect::NOTHING);
+        assert!(!app.view_panel_enabled(ViewPanel::ClipSettings, &ctx));
+        if mode != ViewMode::Edit {
             assert_eq!(app.effects_bounds.clip_settings, Rect::NOTHING);
         }
         app.set_view_mode(ViewMode::Timeline, &ctx);
@@ -1258,7 +1259,7 @@ fn editor_clip_options_cancel_drafts_and_audio_previews_on_track_or_view_switche
 }
 
 #[test]
-fn right_settings_toolbar_spans_only_the_timeline_and_reclaims_canvas_space() {
+fn right_settings_toolbar_spans_the_workspace_and_reclaims_canvas_space() {
     for color_theme in settings::ColorTheme::ALL {
         for scale in [1.0, 1.5] {
             let (mut app, track) = fixture();
@@ -1281,8 +1282,8 @@ fn right_settings_toolbar_spans_only_the_timeline_and_reclaims_canvas_space() {
             let rail = app.effects_bounds.clip_settings_toolbar;
             assert_eq!(rail.width(), timeline_toolbar::WIDTH);
             assert_eq!(rail.top(), app.effects_bounds.toolbar.top() + 1.0);
-            assert_eq!(rail.bottom(), app.effects_bounds.strip.top());
-            assert_eq!(rail.right(), app.effects_bounds.strip.right());
+            assert_eq!(rail.bottom(), app.effects_bounds.toolbar.bottom());
+            assert_eq!(rail.left(), app.effects_bounds.strip.right());
             assert_eq!(canvas.right(), rail.left());
             assert_eq!(app.scrollbar_bounds.right(), canvas.right());
             assert!(rail.contains_rect(app.effects_bounds.clip_settings_toggle));
@@ -1302,7 +1303,8 @@ fn right_settings_toolbar_spans_only_the_timeline_and_reclaims_canvas_space() {
             let inspector = app.effects_bounds.clip_settings;
             assert_eq!(inspector.width(), TRACK_WIDTH);
             assert_eq!(inspector.right(), rail.left());
-            assert_eq!(inspector.y_range(), rail.y_range());
+            assert_eq!(inspector.top(), rail.top());
+            assert_eq!(inspector.bottom(), app.effects_bounds.strip.top());
             assert_eq!(app.timeline_bounds.right(), inspector.left());
             assert_eq!(app.timeline_bounds.left(), canvas.left());
             assert_eq!(app.scrollbar_bounds.right(), inspector.left());
@@ -1311,7 +1313,7 @@ fn right_settings_toolbar_spans_only_the_timeline_and_reclaims_canvas_space() {
                 frame_sized(&mut app, &ctx, vec![], size);
                 assert_eq!(
                     app.effects_bounds.clip_settings_toolbar.bottom(),
-                    app.effects_bounds.strip.top()
+                    app.effects_bounds.toolbar.bottom()
                 );
                 assert_eq!(
                     app.effects_bounds.clip_settings.right(),
@@ -1343,8 +1345,14 @@ fn right_settings_toolbar_spans_only_the_timeline_and_reclaims_canvas_space() {
             for mode in [ViewMode::Edit, ViewMode::Mixer, ViewMode::Instrument] {
                 app.set_view_mode(mode, &ctx);
                 frame(&mut app, &ctx, vec![]);
-                assert!(!app.effects_bounds.clip_settings_toolbar.is_positive());
-                assert!(!app.effects_bounds.clip_settings_toggle.is_positive());
+                assert_eq!(
+                    app.effects_bounds.clip_settings_toolbar.is_positive(),
+                    mode != ViewMode::Edit
+                );
+                assert_eq!(
+                    app.effects_bounds.clip_settings_toggle.is_positive(),
+                    mode != ViewMode::Edit
+                );
             }
         }
     }

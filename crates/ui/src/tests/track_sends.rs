@@ -1011,7 +1011,7 @@ fn timeline_return_master_toggles_hide_rows_without_changing_mixer_or_project() 
 }
 
 #[test]
-fn visibility_toggles_stay_at_upper_toolbar_bottom_in_both_views() {
+fn visibility_toggles_stay_at_workspace_bottom_in_both_views() {
     for view in [ViewMode::Timeline, ViewMode::Mixer] {
         for lane in [false, true] {
             let (mut app, _) = fixture();
@@ -1026,18 +1026,14 @@ fn visibility_toggles_stay_at_upper_toolbar_bottom_in_both_views() {
             assert_eq!(returns.left(), master.left());
             assert!(returns.bottom() < master.top());
             assert!(returns.top() > app.transport_bounds[0].bottom() + 100.0);
-            let bottom = if lane {
-                app.effects_bounds.strip.top()
-            } else {
-                773.0
-            };
+            let bottom = app.effects_bounds.toolbar.bottom();
             let inset = (timeline_toolbar::WIDTH - icons::TOOLBAR_BUTTON_SIZE) * 0.5;
             assert!(
                 (master.bottom() - (bottom - inset)).abs() < 1.0,
                 "{view:?}, effects={lane}: {master:?}"
             );
             if lane {
-                assert!(master.bottom() < app.effects_bounds.lane_compact.top());
+                assert!(app.effects_bounds.lane_compact.right() < master.left());
             }
             if view == ViewMode::Mixer {
                 assert!(app.master_bounds.right() <= master.left());

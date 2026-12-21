@@ -408,23 +408,7 @@ impl DawUi {
     }
 
     pub(super) fn mixer(&mut self, ui: &mut egui::Ui) {
-        let bounds = ui.max_rect();
-        let rail = Rect::from_min_max(
-            Pos2::new(
-                (bounds.right() - timeline_toolbar::WIDTH).max(bounds.left()),
-                bounds.top(),
-            ),
-            bounds.max,
-        );
-        let palette = theme::palette(ui.ctx());
-        ui.painter().rect_filled(rail, 0.0, palette.panel);
-        ui.painter().vline(
-            rail.left() + 0.5,
-            rail.y_range(),
-            Stroke::new(1.0, palette.border),
-        );
-        self.return_master_buttons(ui, rail);
-        let content = Rect::from_min_max(bounds.min, rail.left_bottom());
+        let content = ui.max_rect();
         let mut body = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt("mixer-content-workspace")

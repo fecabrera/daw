@@ -172,7 +172,7 @@ Press Escape to clear selected clips or a selected clip time range first. Tracks
 
 ### Toolbar panels
 
-The left toolbar lists **Effects** and **Chords**. **Clip settings** uses the toolbar at the right of the timeline area, from the playback toolbar down to the effects lane.
+The left toolbar lists **Effects** and **Chords**. The right toolbar runs from the playback toolbar to the status bar, alongside the Timeline and lower pane.
 
 Use the **Return tracks** arrow and **Master track** boom box buttons in the
 right toolbar to show or hide the pinned Return rows and Master. The buttons sit
@@ -181,9 +181,7 @@ Mixer remember separate choices for the app session. You can also use **View >
 Returns** and **View > Master**. Hidden tracks keep processing audio, and their
 selection stays unchanged.
 
-The Return and Master toggles stay at the bottom of the upper right toolbar.
-Opening the effects lane places them just above its toolbar. Closing the lane
-returns them to the bottom of the full-height toolbar.
+The Return and Master toggles stay next to the status bar with the lower pane open or closed.
 
 In the native macOS preview, the title bar groups **Clip Options**, **Track
 Mixer**, **Returns**, and **Master** before **Fit Arrangement** and zoom.
@@ -554,7 +552,7 @@ the saved durations. Loop seams retain their automatic anti-click fades.
 
 ## Clip settings
 
-In Timeline, use the headphone-file button in the right toolbar to open Clip settings beside it. The panel can stay open with any catalog on the left. The Components catalog is visible with its controls disabled in Timeline. Closing the inspector gives its space back to the timeline. The inspector rail stops above the lower pane when it is open. Leaving Timeline closes this panel and discards any unconfirmed text. Close the right inspector to use the same audio controls under **Clip options** in the [Timeline editor](editor.md).
+In Timeline, use the headphone-file button in the right toolbar to open Clip settings beside it. The panel can stay open with any catalog on the left. The Components catalog is visible with its controls disabled in Timeline. Closing the inspector gives its space back to the timeline. The inspector panel ends above the lower pane. The toolbar continues to the status bar. Leaving Timeline closes this panel and discards any unconfirmed text. Close the right inspector to use the same audio controls under **Clip options** in the [Timeline editor](editor.md).
 
 ### Set channels and polarity
 

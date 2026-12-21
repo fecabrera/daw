@@ -27,6 +27,57 @@ fn label(output: &egui::FullOutput, label: &str) -> Pos2 {
 }
 
 #[test]
+fn right_toolbar_reaches_status_and_keeps_inspector_buttons_aligned_across_views() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    app.select_track(track, false);
+    let size = Vec2::new(1280.0, 800.0);
+    let mut positions = None;
+    for (view, clip_enabled, mixer_enabled) in [
+        (ViewMode::Timeline, true, true),
+        (ViewMode::Instrument, false, true),
+        (ViewMode::Mixer, false, false),
+    ] {
+        app.set_view_mode(view, &ctx);
+        app.set_effects_lane_visible(true);
+        let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+        let rail = app.effects_bounds.clip_settings_toolbar;
+        let strip = app.effects_bounds.strip;
+        assert!(strip.is_positive());
+        assert_eq!(rail.left(), strip.right());
+        assert_eq!(rail.right(), size.x);
+        assert_eq!(rail.bottom(), app.effects_bounds.toolbar.bottom());
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points, stroke }
+                if points == &[rail.left_top() + Vec2::X * 0.5, rail.left_bottom() + Vec2::X * 0.5]
+                    && *stroke == Stroke::new(1.0, theme::palette(&ctx).border)
+        )));
+        let buttons = [
+            app.effects_bounds.clip_settings_toggle,
+            app.effects_bounds.track_mixer_toggle,
+        ];
+        assert_eq!(*positions.get_or_insert(buttons), buttons);
+        for (panel, rect, available) in [
+            (ViewPanel::ClipSettings, buttons[0], clip_enabled),
+            (ViewPanel::TrackMixer, buttons[1], mixer_enabled),
+        ] {
+            assert!(rail.contains_rect(rect));
+            assert_eq!(app.view_panel_enabled(panel, &ctx), available);
+            assert!(!app.view_panel_selected(panel));
+            super::instrument_catalog::click(&mut app, &ctx, rect.center(), false);
+            assert_eq!(app.view_panel_selected(panel), available);
+        }
+        if view == ViewMode::Timeline {
+            app.set_timeline_editor_visible(true);
+            frame(&mut app, &ctx, vec![]);
+            let header = app.timeline_editor.header_bounds;
+            assert_eq!(header.right(), rail.left());
+            assert_eq!(app.effects_bounds.clip_settings_toolbar, rail);
+        }
+    }
+}
+
+#[test]
 fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     use crate::instrument_workspace::InstrumentSubview;
     use daw_core::InstrumentComponent;

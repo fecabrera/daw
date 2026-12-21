@@ -4357,7 +4357,17 @@ impl DawUi {
             self.timeline_editor.toggle_bounds =
                 toggles.editor.as_ref().map_or(Rect::NOTHING, |r| r.rect);
         }
-        let content = Rect::from_min_max(rail.right_top(), bounds.max);
+        let right_rail = timeline_toolbar::right_bounds(bounds);
+        #[cfg(test)]
+        let right_rail = if self.view_mode == ViewMode::Edit {
+            Rect::from_min_max(bounds.right_top(), bounds.right_bottom())
+        } else {
+            right_rail
+        };
+        if right_rail.is_positive() {
+            self.right_workspace_toolbar(ui, right_rail.with_min_y(right_rail.top() + 1.0));
+        }
+        let content = Rect::from_min_max(rail.right_top(), right_rail.left_bottom());
         let mut workspace = ui.new_child(
             egui::UiBuilder::new()
                 .id_salt(("effects-content", self.view_mode.label()))

@@ -152,43 +152,6 @@ pub(super) fn show(
     }
 }
 
-/// Timeline-local rail. Its caller reserves this width outside canvas interactions.
-pub(super) fn right_panels(
-    ui: &mut Ui,
-    bounds: Rect,
-    selected: bool,
-    mixer_selected: bool,
-    guard: (bool, bool),
-) -> (egui::Response, egui::Response) {
-    paint_right_rail(ui, bounds);
-    let inset = (WIDTH - BUTTON_SIZE) * 0.5;
-    let mut rail = ui.new_child(
-        egui::UiBuilder::new()
-            .id_salt("timeline-right-toolbar")
-            .max_rect(bounds),
-    );
-    rail.set_clip_rect(bounds.intersect(ui.clip_rect()));
-    let clip = toggle_at(
-        &mut rail,
-        bounds.min + Vec2::splat(inset),
-        "clip-settings",
-        icons::Lucide::FileHeadphone,
-        "Show clip settings",
-        selected,
-        guard,
-    );
-    let mixer = toggle_at(
-        &mut rail,
-        bounds.min + Vec2::new(inset, inset + BUTTON_SIZE + inset),
-        "track-mixer",
-        icons::Lucide::SlidersVertical,
-        "Show track mixer",
-        mixer_selected,
-        guard,
-    );
-    (clip, mixer)
-}
-
 pub(super) fn toggle_at(
     ui: &mut Ui,
     position: egui::Pos2,

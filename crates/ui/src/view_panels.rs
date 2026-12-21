@@ -198,8 +198,63 @@ impl DawUi {
 }
 
 impl DawUi {
+    pub(super) fn right_workspace_toolbar(&mut self, ui: &mut egui::Ui, bounds: Rect) {
+        use icons::Lucide;
+
+        timeline_toolbar::paint_right_rail(ui, bounds);
+        let inset = (timeline_toolbar::WIDTH - timeline_toolbar::BUTTON_SIZE) * 0.5;
+        let step = timeline_toolbar::BUTTON_SIZE + inset;
+        let mut rail = ui.new_child(
+            egui::UiBuilder::new()
+                .id_salt("workspace-right-toolbar")
+                .max_rect(bounds),
+        );
+        rail.set_clip_rect(bounds.intersect(ui.clip_rect()));
+        let inspectors = [
+            (
+                ViewPanel::ClipSettings,
+                Lucide::FileHeadphone,
+                "Show clip settings",
+            ),
+            (
+                ViewPanel::TrackMixer,
+                Lucide::SlidersVertical,
+                "Show track mixer",
+            ),
+        ];
+        for (row, (panel, icon, name)) in inspectors.into_iter().enumerate() {
+            let response = timeline_toolbar::toggle_at(
+                &mut rail,
+                bounds.min + Vec2::new(inset, inset + row as f32 * step),
+                panel.label(),
+                icon,
+                name,
+                self.view_panel_selected(panel),
+                (
+                    self.view_panel_enabled(panel, ui.ctx()),
+                    self.view_panel_bright(panel, ui.ctx()),
+                ),
+            );
+            #[cfg(test)]
+            match panel {
+                ViewPanel::ClipSettings => {
+                    self.effects_bounds.clip_settings_toolbar = bounds;
+                    self.effects_bounds.clip_settings_toggle = response.rect;
+                }
+                ViewPanel::TrackMixer => self.effects_bounds.track_mixer_toggle = response.rect,
+                _ => unreachable!(),
+            }
+            if response.clicked() {
+                self.toggle_view_panel(panel, ui.ctx());
+            }
+        }
+        if ViewPanel::Master.available_in(self.view_mode) {
+            self.return_master_buttons(&mut rail, bounds);
+        }
+    }
+
     /// Stack Returns above Master at the bottom of the reserved right rail.
-    pub(super) fn return_master_buttons(&mut self, ui: &mut egui::Ui, bounds: Rect) {
+    fn return_master_buttons(&mut self, ui: &mut egui::Ui, bounds: Rect) {
         let inset = (timeline_toolbar::WIDTH - icons::TOOLBAR_BUTTON_SIZE) * 0.5;
         let buttons = Rect::from_min_max(
             Pos2::new(

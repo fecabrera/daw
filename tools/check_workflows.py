@@ -401,7 +401,8 @@ def main():
                           required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png",
                                                       "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
                                                       "timeline-beat-editor.png", "toolbar-custom-titlebar.png",
-                                                      "toolbar-native-titlebar.png")
+                                                      "toolbar-native-titlebar.png", "timeline-sources.png",
+                                                      "instrument-sources.png", "mixer-sources.png")
                           + tuple(f"timeline-clip-duplicate-{stage}.png"
                                   for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":

@@ -401,41 +401,20 @@ impl DawUi {
         ui: &mut egui::Ui,
     ) -> Option<(effects_panel::EffectTarget, Rect)> {
         let bounds = ui.max_rect();
-        let rail = timeline_toolbar::right_bounds(bounds);
         let allowed = self.effects_editing_enabled(ui) && !self.unit_drag_active();
-        let (toggle, mixer_toggle) = timeline_toolbar::right_panels(
-            ui,
-            rail,
-            self.clip_settings_visible,
-            self.track_mixer_visible,
-            (allowed, self.effects_keep_brightness(ui.ctx())),
-        );
-        self.return_master_buttons(ui, rail);
-        if toggle.clicked() {
-            self.toggle_view_panel(ViewPanel::ClipSettings, ui.ctx());
-        }
-        if mixer_toggle.clicked() {
-            self.toggle_view_panel(ViewPanel::TrackMixer, ui.ctx());
-        }
-        #[cfg(test)]
-        {
-            self.effects_bounds.track_mixer_toggle = mixer_toggle.rect;
-            self.effects_bounds.clip_settings_toolbar = rail;
-            self.effects_bounds.clip_settings_toggle = toggle.rect;
-        }
         let settings_width = if self.clip_settings_visible || self.track_mixer_visible {
             let width = if self.track_mixer_visible {
                 2.0 * mixer::STRIP_WIDTH
             } else {
                 TRACK_WIDTH
             };
-            width.min((rail.left() - bounds.left() - TIMELINE_HEADER_SPAN - 1.0).max(0.0))
+            width.min((bounds.width() - TIMELINE_HEADER_SPAN - 1.0).max(0.0))
         } else {
             0.0
         };
         let settings = Rect::from_min_max(
-            Pos2::new(rail.left() - settings_width, bounds.top()),
-            rail.left_bottom(),
+            Pos2::new(bounds.right() - settings_width, bounds.top()),
+            bounds.max,
         );
         let canvas = Rect::from_min_max(bounds.min, settings.left_bottom());
         let mut content = ui.new_child(

@@ -7366,7 +7366,11 @@ fn editor_and_mixer_keep_separate_catalogs_and_share_effects_lane_visibility() {
             assert!(!app.effects_catalog_visible() && app.effects_lane_visible());
             assert!(app.effects_bounds.toolbar.is_positive());
             assert_eq!(app.effects_bounds.toolbar.width(), timeline_toolbar::WIDTH);
-            assert!(!app.effects_bounds.clip_settings_toggle.is_positive());
+            assert_eq!(
+                app.effects_bounds.clip_settings_toggle.is_positive(),
+                mode == ViewMode::Mixer
+            );
+            assert!(!app.view_panel_enabled(ViewPanel::ClipSettings, &ctx));
             assert_eq!(
                 app.instrument_catalog_bounds.toggle.is_positive(),
                 mode == ViewMode::Mixer
@@ -7597,11 +7601,9 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                 app.set_effects_lane_visible(true);
                 let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
                 let rail = app.effects_bounds.toolbar;
+                let right = app.effects_bounds.clip_settings_toolbar.right();
                 let y = rail.top() + 0.5;
-                let expected = [
-                    Pos2::new(rail.left(), y),
-                    Pos2::new(app.effects_bounds.strip.right(), y),
-                ];
+                let expected = [Pos2::new(rail.left(), y), Pos2::new(right, y)];
                 let lines: Vec<_> = shapes
                     .iter()
                     .enumerate()
@@ -7620,7 +7622,7 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                         if (points[0].y - points[1].y).abs() < 0.1
                             && (points[0].y - rail.top()).abs() < 1.5
                             && (points[0].x - rail.left()).abs() < 1.0
-                            && (points[1].x - app.effects_bounds.strip.right()).abs() < 1.0
+                            && (points[1].x - right).abs() < 1.0
                             && stroke.width > 0.0 && stroke.color.a() > 0)
                     })
                     .count();
@@ -7633,6 +7635,7 @@ fn workspace_top_separator_remains_visible_across_rail_catalog_and_content_in_ev
                     rail.center().x,
                     app.effects_bounds.library.center().x,
                     app.effects_bounds.strip.right() - 20.0,
+                    app.effects_bounds.clip_settings_toolbar.center().x,
                 ] {
                     assert!(
                         !shapes[index + 1..]

@@ -2171,7 +2171,7 @@ fn timeline_track_mixer_placeholder_matches_clip_settings_and_uses_one_toolbar_d
                             if (points[0].x - points[1].x).abs() < 0.01
                                 && (points[0].x - panel.right()).abs() <= 1.0
                                 && (points[0].y - panel.top()).abs() < 0.1
-                                && (points[1].y - panel.bottom()).abs() < 0.1
+                                && points[1].y >= panel.bottom() - 0.1
                                 && stroke.width == 1.0
                     )
                 })

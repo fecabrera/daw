@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Extend the cross-platform right toolbar to the status bar in Timeline, Instrument, and Mixer. Both inspector buttons stay visible and dim in views where they are unavailable.
 - Put the cross-platform transport toolbar on the custom titlebar row, after the project title and a divider. Keep a separate toolbar in native titlebar mode.
 - Move the cross-platform Timeline, Instrument, and Mixer switcher into the transport toolbar as one neutral segmented icon control after the time signature and tempo.
 - Use the editor slider style for the Timeline zoom controls and the MIDI Options Velocity control.
