@@ -1832,15 +1832,16 @@ struct PianoRoll: View {
                 if trackingVelocity {
                     guard let adjustment = velocityAdjustment, adjustment.edit == current else { return }
                     let range = current?.range ?? 1...127
-                    velocityAdjustment?.value = min(range.upperBound, max(range.lowerBound, Int(next)))
+                    velocityAdjustment?.value = min(range.upperBound, max(range.lowerBound, Int(next.rounded())))
                 } else {
-                    applyVelocity(Int(next), to: current)
+                    applyVelocity(Int(next.rounded()), to: current)
                 }
             }
         )
         return EditorOptionRow(title: "Velocity", border: border, labelWidth: nil) {
             HStack(spacing: 6) {
-                Slider(value: value, in: 1...127, step: 1) { Text(label) } onEditingChanged: { dragging in
+                ZoomSlider(value: value, range: 1...127, label: label, accent: accent,
+                           increment: 1, onEditingChanged: { dragging in
                     if dragging {
                         trackingVelocity = true
                         if noteEditsAvailable {
@@ -1855,9 +1856,7 @@ struct PianoRoll: View {
                             applyVelocity(adjustment.value, to: adjustment.edit)
                         }
                     }
-                }
-                .labelsHidden()
-                .accessibilityLabel(label)
+                })
                 TransportReadout(label: "\(label) value", value: displayed, dragEnabled: false,
                     editor: .init(text: { String($0) }, parse: { BeatValue.velocity.parse($0).map(Int.init) },
                                   invalidMessage: "Enter a velocity from 1 to 127."),

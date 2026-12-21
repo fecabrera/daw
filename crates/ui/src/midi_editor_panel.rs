@@ -294,25 +294,36 @@ impl DawUi {
                     },
                     |ui| {
                         ui.scope(|ui| {
-                            let font = egui::TextStyle::Small.resolve(ui.style());
-                            ui.style_mut()
-                                .text_styles
-                                .insert(egui::TextStyle::Body, font);
                             ui.style_mut().drag_value_text_style = egui::TextStyle::Small;
-                            ui.spacing_mut().interact_size = Vec2::new(32.0, 14.0);
-                            ui.spacing_mut().slider_rail_height = toolbars::SLIDER_RAIL_HEIGHT;
-                            // Reserve the value input and its standard gap so the
-                            // complete control stays inside the panel's right inset.
-                            ui.spacing_mut().slider_width = (ui.available_width()
+                            ui.spacing_mut().interact_size = Vec2::new(32.0, 17.5);
+                            let width = (ui.available_width()
                                 - ui.spacing().interact_size.x
                                 - ui.spacing().item_spacing.x)
                                 .max(1.0);
-                            ui.add(
-                                egui::Slider::new(&mut velocity, 1..=127)
-                                    .trailing_fill(false)
-                                    .handle_shape(egui::style::HandleShape::Circle),
-                            )
-                            .on_hover_text(format!("Velocity: {velocity}"))
+                            let slider = toolbars::compact_slider(
+                                ui,
+                                width,
+                                1.0..=127.0,
+                                "Velocity",
+                                Some(1.0),
+                                false,
+                                |next| {
+                                    if let Some(next) = next {
+                                        velocity = next as u8;
+                                    }
+                                    f64::from(velocity)
+                                },
+                            );
+                            let field =
+                                ui.add(egui::DragValue::new(&mut velocity).range(1..=127).speed(
+                                    126.0
+                                        / f64::from(
+                                            (width - toolbars::SLIDER_THUMB_SIZE.x).max(1.0),
+                                        ),
+                                ));
+                            slider
+                                .union(field)
+                                .on_hover_text(format!("Velocity: {velocity}"))
                         })
                         .inner
                     },

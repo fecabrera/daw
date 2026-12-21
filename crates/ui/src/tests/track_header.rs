@@ -1125,7 +1125,7 @@ fn timeline_size_slider_selects_five_sizes_without_editing_the_project() {
             let slider = app.track_size_bounds;
             assert!(app.fit_all_bounds.right() < slider.left());
             assert!(slider.right() < app.midi_editor.zoom_bounds.left());
-            let radius = slider.height() / 2.5;
+            let radius = toolbars::SLIDER_THUMB_SIZE.x * 0.5;
             let x = match fraction {
                 0.0 => slider.left() + 1.0,
                 1.0 => slider.right() - 1.0,
@@ -1242,7 +1242,7 @@ fn fractional_track_heights_keep_floor_layout_and_stick_to_whole_sizes() {
     app.timeline_track_size = 1.5;
     frame(&mut app, &ctx, vec![]);
     let slider = app.track_size_bounds;
-    let radius = slider.height() / 2.5;
+    let radius = toolbars::SLIDER_THUMB_SIZE.x * 0.5;
     let center = Pos2::new(
         slider.left() + radius + (slider.width() - 2.0 * radius) / 2.0,
         slider.center().y,
@@ -1286,10 +1286,12 @@ fn track_height_handle_stays_at_integer_through_the_snap_zone() {
             shapes
                 .iter()
                 .find_map(|shape| match &shape.shape {
-                    egui::Shape::Circle(circle)
-                        if slider.contains(circle.center) && circle.radius > 3.0 =>
+                    egui::Shape::Rect(rect)
+                        if slider.contains_rect(rect.rect)
+                            && rect.rect.size() == toolbars::SLIDER_THUMB_SIZE
+                            && rect.fill == egui::Color32::WHITE =>
                     {
-                        Some(circle.center)
+                        Some(rect.rect.center())
                     }
                     _ => None,
                 })
@@ -1302,8 +1304,9 @@ fn track_height_handle_stays_at_integer_through_the_snap_zone() {
             vec![egui::Event::PointerMoved(fixed), button(fixed, true)],
             window,
         );
-        for offset in [0.5, 1.0, 1.5, -1.5, -1.0, -0.5, 0.0] {
-            let point = fixed + Vec2::new(offset, 0.0);
+        let points_per_unit = (slider.width() - toolbars::SLIDER_THUMB_SIZE.x) / 4.0;
+        for offset in [0.05, 0.1, 0.14, -0.14, -0.1, -0.05, 0.0] {
+            let point = fixed + Vec2::new(offset * points_per_unit, 0.0);
             let shapes = frame_shapes(
                 &mut app,
                 &ctx,

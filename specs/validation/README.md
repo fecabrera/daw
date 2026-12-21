@@ -22,6 +22,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline and MIDI Options slider style
+
+Compared the before and after `timeline-midi-editor.png` captures in egui,
+native macOS, and the iPad simulator. The captures show the same rounded
+thumb and filled rail on the Timeline zoom, editor zoom, and MIDI Options
+Velocity controls. The Velocity value field stays in the same row.
+
+All 1,208 enabled egui UI tests passed. The track height test checks that the
+new thumb stays at the detent during a drag. The Velocity test checks the
+rendered thumb, selection edits, and one Undo step for the drag.
+
+The full macOS workflow passed with `--ipad`, including the workspace debug
+and release tests, Clippy, CLI, and native playback checks.
+
 ## MIDI Editor scrollbars
 
 The egui MIDI Editor viewport tests verify that the Velocity lane reaches the

@@ -9195,6 +9195,9 @@ fn midi_velocity_slider_updates_selected_patterns_and_undoes_one_drag() {
     assert!(shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Rect(rect) if rect.rect.height() == toolbars::SLIDER_RAIL_HEIGHT
             && slider.contains_rect(rect.rect))));
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.rect.size() == toolbars::SLIDER_THUMB_SIZE
+            && rect.fill == egui::Color32::WHITE && slider.contains_rect(rect.rect))));
     let start = Pos2::new(slider.left() + 2.0, slider.center().y);
     let end = Pos2::new(slider.right() - 40.0, slider.center().y);
     frame(

@@ -681,9 +681,11 @@ struct ZoomSlider: View {
     let accent: Color
     var increment: Double? = nil
     var pointerValue: ((Double) -> Double)? = nil
+    var onEditingChanged: ((Bool) -> Void)? = nil
     @FocusState private var focused: Bool
     @GestureState private var dragging = false
     @State private var snapFeedback = TimelineSnapFeedback<Double>()
+    @State private var editing = false
 
     private let thumbWidth = 18.0
     private let thumbHeight = 14.0
@@ -710,12 +712,22 @@ struct ZoomSlider: View {
             .gesture(DragGesture(minimumDistance: 0)
                 .updating($dragging) { _, active, _ in active = true }
                 .onChanged { drag in
+                    if !editing, let onEditingChanged {
+                        editing = true
+                        onEditingChanged(true)
+                    }
                     focused = true
                     setPointerValue(at: drag.location.x, travel: travel)
                 }
-                .onEnded { drag in setPointerValue(at: drag.location.x, travel: travel) })
+                .onEnded { drag in
+                    setPointerValue(at: drag.location.x, travel: travel)
+                    finishEditing()
+                })
             .onChange(of: dragging) { _, active in
-                if !active { snapFeedback.reset() }
+                if !active {
+                    snapFeedback.reset()
+                    finishEditing()
+                }
             }
         }
         .frame(height: 24)
@@ -731,6 +743,12 @@ struct ZoomSlider: View {
 
     private func setValue(_ proposed: Double) {
         value = min(range.upperBound, max(range.lowerBound, proposed))
+    }
+
+    private func finishEditing() {
+        guard editing else { return }
+        editing = false
+        onEditingChanged?(false)
     }
 
     private func setPointerValue(at x: CGFloat, travel: CGFloat) {
