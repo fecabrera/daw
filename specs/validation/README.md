@@ -22,6 +22,16 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Collection menu Clippy on Windows and Linux
+
+The Test and build run for `00a713b1` failed on Windows and Linux because the
+collection menu test captured a frame and then shadowed it on those platforms.
+The test now opens the platform menu before capturing the shared File menu
+frame. Strict Clippy on the isolated function, with UI stand-ins, reproduced
+the original error for both target triples and passed with the fix for Windows,
+Linux, and macOS. The exact CI Clippy command and the full macOS workflow also
+passed locally. Windows and Linux CI still need to run on the fixed commit.
+
 ## egui transport capsules
 
 Compared the previous transport with `toolbar-custom-titlebar.png` and
