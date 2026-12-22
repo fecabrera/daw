@@ -8,6 +8,13 @@ import SwiftUI
 struct PinnedHorizontalRail: View {
     static let height = OverlayScrollers.railHeight
 
+#if os(iOS)
+    static func ownsTouch(in view: UIView?) -> Bool {
+        guard let view else { return false }
+        return view is PinnedHorizontalScroller.Scroller || ownsTouch(in: view.superview)
+    }
+#endif
+
     let offset: CGFloat
     let viewport: CGFloat
     let contentWidth: CGFloat
@@ -31,6 +38,7 @@ struct PinnedHorizontalRail: View {
                                                      editorLabel: editorLabel, scroll: scroll, track: { tracking = $0 })
                         .opacity(visible ? 1 : 0)
                         .allowsHitTesting(visible)
+                        .accessibilityHidden(!visible)
                 }
             }
             .onHover { hovered = $0 }
@@ -265,16 +273,83 @@ struct OverlayScrollers: NSViewRepresentable {
 }
 
 #else
-private struct PinnedHorizontalScroller: View {
+private struct PinnedHorizontalScroller: UIViewRepresentable {
     let offset: CGFloat
     let viewport: CGFloat
     let contentWidth: CGFloat
     let editorLabel: String
     let scroll: (CGFloat) -> Void
     let track: (Bool) -> Void
-    var body: some View {
-        Slider(value: Binding(get: { offset }, set: { scroll($0) }), in: 0...max(1, contentWidth - viewport), onEditingChanged: track)
-            .accessibilityLabel("\(editorLabel) horizontal scrollbar")
+
+    func makeUIView(context: Context) -> Scroller {
+        Scroller(control: self)
+    }
+
+    func updateUIView(_ scroller: Scroller, context: Context) {
+        scroller.control = self
+        scroller.setNeedsLayout()
+    }
+
+    final class Scroller: UIView {
+        var control: PinnedHorizontalScroller
+        private let thumb = UIView()
+        private var dragAnchor: CGFloat?
+        private var extent: CGFloat { max(0, control.contentWidth - control.viewport) }
+        private var fraction: CGFloat { extent > 0 ? min(1, max(0, control.offset / extent)) : 0 }
+
+        init(control: PinnedHorizontalScroller) {
+            self.control = control
+            super.init(frame: .zero)
+            thumb.backgroundColor = .label.withAlphaComponent(0.45)
+            thumb.layer.cornerRadius = 2
+            thumb.isUserInteractionEnabled = false
+            addSubview(thumb)
+            isAccessibilityElement = true
+            accessibilityTraits = .adjustable
+            accessibilityIdentifier = "pinned-editor-horizontal-scrollbar"
+            accessibilityLabel = "\(control.editorLabel) horizontal scrollbar"
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            let width = bounds.width
+            let proportion = control.contentWidth > 0 ? min(1, control.viewport / control.contentWidth) : 1
+            let thumbWidth = min(width, max(18, width * proportion))
+            thumb.frame = CGRect(x: (width - thumbWidth) * fraction, y: bounds.maxY - 7, width: thumbWidth, height: 4)
+            accessibilityValue = Double(fraction).formatted(.percent.precision(.fractionLength(0)))
+        }
+
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let x = touches.first?.location(in: self).x else { return }
+            control.track(true)
+            if x >= thumb.frame.minX && x <= thumb.frame.maxX {
+                dragAnchor = x - thumb.frame.minX
+            } else {
+                page(by: x < thumb.frame.minX ? -1 : 1)
+            }
+        }
+
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            let travel = bounds.width - thumb.bounds.width
+            guard let x = touches.first?.location(in: self).x, let dragAnchor, travel > 0 else { return }
+            control.scroll(min(1, max(0, (x - dragAnchor) / travel)) * extent)
+        }
+
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { endTracking() }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { endTracking() }
+        override func accessibilityIncrement() { page(by: 1) }
+        override func accessibilityDecrement() { page(by: -1) }
+
+        private func endTracking() {
+            dragAnchor = nil
+            control.track(false)
+        }
+
+        private func page(by direction: CGFloat) {
+            control.scroll(min(extent, max(0, control.offset + direction * control.viewport)))
+        }
     }
 }
 struct OverlayScrollers: View {

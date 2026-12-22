@@ -22,6 +22,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## iPad lower editor scrollbars
+
+The MIDI and Beat editors use one pinned horizontal scrollbar with a thumb
+sized to the visible fraction of the content. The iPad simulator workflow
+checks the thumb after scrolling both editors. It also checks that touches on
+the MIDI scrollbar reach the rail without starting piano-roll navigation.
+Both scrollbar checks failed with the original slider and passed with the
+replacement.
+
+Compare `timeline-midi-editor-panned.png` and `beat-viewport-before.png` in
+the baseline and fixed captures. The slim thumb replaces the slider at the
+bottom of both editors. `piano-viewport-reopened.png` shows the same
+piano-roll layout with the scrollbar hidden. Physical-device touch
+verification remains open.
+
+The iPad simulator workflow and the egui and native macOS screenshot
+workflows passed. Formatting, strict Clippy, workspace debug tests,
+workspace release tests, CLI smoke, and native Audio Unit registration
+passed.
+
 ## Editor views saved in projects
 
 The egui workflow saved Audio, MIDI, and Beat viewports in the project

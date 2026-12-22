@@ -118,7 +118,8 @@ struct TouchViewportNavigation: UIViewRepresentable {
 
         func acceptsTouch(at point: CGPoint, selecting: Bool = false) -> Bool {
             guard !SoundDeskInput.modal, !SoundDeskInput.sheet, navigation?.enabled() == true,
-                  let window, let navigation else { return false }
+                  let window, let navigation,
+                  !PinnedHorizontalRail.ownsTouch(in: window.hitTest(point, with: nil)) else { return false }
             let local = convert(point, from: window)
             let left = selecting ? max(navigation.leading, navigation.selectionLeading) : navigation.leading
             guard bounds.contains(local), local.y >= bounds.minY + navigation.top,
@@ -277,11 +278,17 @@ extension View {
         navigation.pan(.zero, .began)
         navigation.pan(swipe, .changed)
         navigation.pan(swipe, .ended)
-        try await capture("timeline-midi-editor-panned")
+        try await Task.sleep(for: .milliseconds(200))
+        let scrollbar = try checkHorizontalScrollbar(in: window, editor: "MIDI Editor")
         guard let panned = read(), panned.offset.x > zoomed.offset.x, panned.offset.y > zoomed.offset.y,
               panned.zoom == zoomed.zoom else {
             throw AudioPreferences.Error(message: "The MIDI editor did not pan along both axes.")
         }
+        let railPoint = scrollbar.convert(CGPoint(x: scrollbar.bounds.midX, y: scrollbar.bounds.midY), to: window)
+        guard !input.acceptsTouch(at: railPoint), !input.acceptsTouch(at: railPoint, selecting: true) else {
+            throw AudioPreferences.Error(message: "Piano-roll navigation intercepted a touch on its scrollbar.")
+        }
+        try await Self.capture("timeline-midi-editor-panned", settle: .zero)
         for (away, back, name) in [
             (MIDIViewportStage.close, MIDIViewportStage.reopen, "piano-viewport-reopened"),
             (.audio, .midi, "piano-viewport-returned")
@@ -299,6 +306,25 @@ extension View {
                 throw AudioPreferences.Error(message: "The piano roll did not restore its time and pitch position.")
             }
         }
+    }
+
+    @discardableResult
+    private static func checkHorizontalScrollbar(in window: UIWindow, editor: String) throws -> UIView {
+        func find(_ view: UIView) -> UIView? {
+            if view.accessibilityIdentifier == "pinned-editor-horizontal-scrollbar",
+               view.accessibilityLabel == "\(editor) horizontal scrollbar" { return view }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        guard let scrollbar = find(window), let thumb = scrollbar.subviews.first,
+              thumb.bounds.width >= 18, thumb.bounds.width < scrollbar.bounds.width,
+              thumb.bounds.height <= 6, thumb.frame.minX > 0 else {
+            throw AudioPreferences.Error(message: "Use the proportional scrollbar in PinnedHorizontalRail for the iPad " + editor + ".")
+        }
+        let point = thumb.convert(CGPoint(x: thumb.bounds.midX, y: thumb.bounds.midY), to: window)
+        guard PinnedHorizontalRail.ownsTouch(in: window.hitTest(point, with: nil)) else {
+            throw AudioPreferences.Error(message: "The iPad " + editor + " scrollbar did not receive a touch on its thumb.")
+        }
+        return scrollbar
     }
 
     private static func checkTimelineNavigation(_ capture: (String) async throws -> Void) async throws {
@@ -363,8 +389,12 @@ extension View {
     }
 
     static func capture(_ name: String) async throws {
+        try await capture(name, settle: .seconds(1))
+    }
+
+    private static func capture(_ name: String, settle: Duration) async throws {
         let folder = URL.documentsDirectory
-        try await Task.sleep(for: .seconds(1))
+        try await Task.sleep(for: settle)
         try Data(name.utf8).write(to: folder.appending(path: "stage"), options: .atomic)
         for _ in 0..<300 {
             if FileManager.default.fileExists(atPath: folder.appending(path: name + ".done").path) { return }
@@ -592,7 +622,15 @@ extension View {
                 try await Task.sleep(for: .milliseconds(350))
                 guard let initial = readEditorViewport(editor) else { throw CocoaError(.fileReadUnknown) }
                 try await editorViewportStage(.move(editor))
-                try await capture(editor + "-viewport-before")
+                if editor == "beat" {
+                    try await Task.sleep(for: .milliseconds(200))
+                    guard let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first
+                    else { throw CocoaError(.fileReadUnknown) }
+                    try checkHorizontalScrollbar(in: window, editor: "Beat Editor")
+                    try await capture("beat-viewport-before", settle: .zero)
+                } else {
+                    try await capture(editor + "-viewport-before")
+                }
                 guard let before = readEditorViewport(editor),
                       before.horizontal > initial.horizontal, before.vertical > initial.vertical, before.zoom > initial.zoom else {
                     throw AudioPreferences.Error(message: "Could not pan and zoom the " + editor + " editor.")
