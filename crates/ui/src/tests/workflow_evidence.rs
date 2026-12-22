@@ -712,10 +712,27 @@ fn capture_workflow_evidence() {
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");
     app.cancel_project_prompt();
     let mut prefs = app.settings();
-    prefs.record_project_open(&demo, &app.session.project.name);
+    prefs.record_recent_project(&demo, &app.session.project.name);
     app.set_settings(&ctx, prefs);
     app.show_recent_projects();
     capture(&mut app, &ctx, &mut textures, &output, "open-recent");
+    let folder = super::SaveLocation::new();
+    let mut new_project = DawUi::default();
+    new_project.set_settings(&ctx, app.settings());
+    new_project.save(false);
+    assert!(new_project.project_name_dialog.is_some());
+    new_project.save_named("First Save".into(), Some(folder.0.clone()));
+    super::wait_for_save(&mut new_project);
+    assert!(new_project.error.is_none(), "{:?}", new_project.error);
+    assert_eq!(new_project.recent_projects()[0].name, "First Save");
+    new_project.show_recent_projects();
+    capture(
+        &mut new_project,
+        &ctx,
+        &mut textures,
+        &output,
+        "open-recent-after-save",
+    );
 
     let mut settings = daw_unit_core::AudioSidechain::new(daw_core::Id::from_u128(1));
     settings.invert = true;

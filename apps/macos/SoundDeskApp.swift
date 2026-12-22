@@ -79,16 +79,20 @@ struct SoundDeskApp: App {
 
 #if os(iOS)
         var bookmark: Data?
+        var bookmarkForParent: Bool?
 
-        var accessURL: URL {
+        var resolved: (project: URL, parent: URL?) {
             var stale = false
             guard let bookmark,
                   let resolved = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI],
-                                          relativeTo: nil, bookmarkDataIsStale: &stale) else { return url }
-            return resolved
+                                          relativeTo: nil, bookmarkDataIsStale: &stale) else { return (url, nil) }
+            if bookmarkForParent == true {
+                return (resolved.appending(path: url.lastPathComponent, directoryHint: .isDirectory), resolved)
+            }
+            return (resolved, nil)
         }
 #else
-        var accessURL: URL { url }
+        var resolved: (project: URL, parent: URL?) { (url, nil) }
 #endif
         var id: URL { Self.manifest(at: url) }
 
@@ -97,7 +101,7 @@ struct SoundDeskApp: App {
         }
     }
 
-    private enum FileTransition: Equatable { case new, open, openRecent(URL), close, showRecovery, quit, installUpdate }
+    private enum FileTransition: Equatable { case new, open, openRecent(URL, parent: URL? = nil), close, showRecovery, quit, installUpdate }
     private enum FileDialog: String, Identifiable {
         case projectSettings, saveName, export
         var id: Self { self }
@@ -221,7 +225,10 @@ struct SoundDeskApp: App {
         }
         Menu("Open recent") {
             ForEach(recentProjects) { project in
-                Button(project.name) { request(.openRecent(project.accessURL)) }
+                Button(project.name) {
+                    let target = project.resolved
+                    request(.openRecent(target.project, parent: target.parent))
+                }
                     .help(project.url.path)
             }
         }.disabled(otherFileActivity || recentProjects.isEmpty)
@@ -321,6 +328,10 @@ struct SoundDeskApp: App {
                                 Button("App settings") { showingSettings = true }.disabled(fileBusy)
                             }),
                             dismissDialog: cancelFileDialog,
+                            saveProject: { parent, name in
+                                guard let playback = self.project?.playback else { throw CocoaError(.fileWriteUnknown) }
+                                try await saveProject(in: parent, name: name, playback: playback)
+                            },
                             setAppSettingsVisible: { showingSettings = $0 },
                             selectAppSettingsPage: { appSettingsPage = $0 },
                             canReplace: !otherFileActivity, canSave: canSaveProject))
@@ -372,6 +383,10 @@ struct SoundDeskApp: App {
                     await open(nil)
 #else
 #if targetEnvironment(simulator)
+                    if CommandLine.arguments.contains("--workflow-open-recent") {
+                        await verifySavedRecentProject()
+                        return
+                    }
                     let fixture = CommandLine.arguments.contains("--workflow-demo")
                     let folder = CommandLine.arguments.contains("--workflow-editor-reopen") ? "Reopened Demo" : "WorkflowDemo"
                     await open(fixture ? URL.documentsDirectory.appending(path: folder, directoryHint: .isDirectory) : nil)
@@ -788,7 +803,7 @@ struct SoundDeskApp: App {
         switch action {
         case .new, .close: Task { await open(nil) }
         case .open: openingProject = true
-        case .openRecent(let url): Task { await open(url) }
+        case .openRecent(let url, let parent): Task { await open(url, parent: parent) }
         case .showRecovery:
             recoveryError = nil
             recoveryDialog = true
@@ -972,8 +987,7 @@ struct SoundDeskApp: App {
         documentActivity = "Saving project…"
         documentExclusive = true
         do {
-            let reply = try await playback.saveAs(parent: parent, name: name, display: displaySnapshot.display)
-            applyDocumentReply(reply)
+            try await saveProject(in: parent, name: name, playback: playback)
             documentActivity = nil
             documentExclusive = false
             finishSave(true)
@@ -982,6 +996,14 @@ struct SoundDeskApp: App {
             documentExclusive = false
             loadError = error.localizedDescription
             finishSave(false)
+        }
+    }
+
+    private func saveProject(in parent: URL, name: String, playback: SoundDeskPlayback) async throws {
+        let reply = try await playback.saveAs(parent: parent, name: name, display: displaySnapshot.display)
+        applyDocumentReply(reply)
+        if reply.saved == true, let folder = reply.folder, let name = reply.project?.name {
+            recordRecentProject(at: URL(filePath: folder, directoryHint: .isDirectory), name: name, parent: parent)
         }
     }
 
@@ -1083,13 +1105,27 @@ struct SoundDeskApp: App {
         if let notice = reply.message, !notice.isEmpty, afterSave == nil { documentNotice = notice }
     }
 
-    private func open(_ url: URL?) async {
+    private func recordRecentProject(at url: URL, name: String, parent: URL? = nil) {
+        var recent = RecentProject(url: url, name: name)
+#if os(iOS)
+        // Save As receives access to the chosen parent, which contains the new project folder.
+        recent.bookmark = try? (parent ?? url).bookmarkData(options: .minimalBookmark)
+        if parent != nil { recent.bookmarkForParent = true }
+#endif
+        var projects = recentProjects.filter { $0.id != recent.id }
+        projects.insert(recent, at: 0)
+        if let encoded = try? JSONEncoder().encode(Array(projects.prefix(5))) {
+            savedRecentProjects = encoded
+        }
+    }
+
+    private func open(_ url: URL?, parent: URL? = nil) async {
         guard !loading, !changingDevices, !changingMIDI else { return }
         loading = true
         defer { loading = false }
         do {
             let manifest = url.map { RecentProject.manifest(at: $0) }
-            let playback = try SoundDeskPlayback(manifest: manifest, accessURL: url,
+            let playback = try SoundDeskPlayback(manifest: manifest, accessURL: parent ?? url,
                                                 devices: deviceSelection, demoQuality: url == nil ? qualityDefaults : nil,
                                                 midi: midiPreferences, transport: transportPreferences)
             let timeline = try await playback.loadDocument()
@@ -1100,21 +1136,31 @@ struct SoundDeskApp: App {
             project = LoadedProject(timeline: timeline, playback: playback,
                                     location: manifest?.deletingLastPathComponent())
             loadID = UUID()
-            if let url, let manifest {
-                var projects = recentProjects.filter { $0.id != manifest }
-                var recent = RecentProject(url: url, name: timeline.name)
-#if os(iOS)
-                recent.bookmark = try? url.bookmarkData(options: .minimalBookmark)
-#endif
-                projects.insert(recent, at: 0)
-                if let encoded = try? JSONEncoder().encode(Array(projects.prefix(5))) {
-                    savedRecentProjects = encoded
-                }
-            }
+            if let url { recordRecentProject(at: url, name: timeline.name, parent: parent) }
         } catch {
             loadError = error.localizedDescription
         }
     }
+
+#if os(iOS) && targetEnvironment(simulator)
+    private func verifySavedRecentProject() async {
+        let folder = URL.documentsDirectory
+        do {
+            guard let recent = recentProjects.first, recent.name == "Saved Demo" else {
+                throw AudioPreferences.Error(message: "Open recent must retain the saved project after relaunch.")
+            }
+            let target = recent.resolved
+            await open(target.project, parent: target.parent)
+            guard liveProject?.name == recent.name,
+                  project?.location?.standardizedFileURL == target.project.standardizedFileURL else {
+                throw AudioPreferences.Error(message: "Could not reopen the saved project from Open recent.")
+            }
+            try Data().write(to: folder.appending(path: "recent-reopen-verified"), options: .atomic)
+        } catch {
+            try? Data(String(describing: error).utf8).write(to: folder.appending(path: "failure"))
+        }
+    }
+#endif
 }
 
 enum TrackCommand: String {

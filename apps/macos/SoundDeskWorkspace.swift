@@ -1913,9 +1913,7 @@ struct SoundDeskWorkspace: View {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
                         if page == "timeline" { trackSize = project.display?.trackHeight?.value ?? 2 }
                     }
-                }, fixtureSaved: { reply in
-                    if let project = reply.project { recoveredProject(project, reply.folder) }
-                }, showMIDIVelocityLane: {
+                }, saveProject: projectActions.saveProject, showMIDIVelocityLane: {
                     switchWorkspace(.timeline)
                     guard let track = previewTracks.first(where: { $0.kind == "midi" && $0.clips.isEmpty }),
                           submitClipPlacement(MIDIVelocityFixture.addPattern(track: track.id)) else {

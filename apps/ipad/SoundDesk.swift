@@ -406,7 +406,7 @@ extension View {
     static func check(_ playback: SoundDeskPlayback, project: SoundDeskProject,
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
-                      fixtureSaved: (SoundDeskDocumentReply) -> Void,
+                      saveProject: (URL, String) async throws -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
                       pianoViewportStage: (MIDIViewportStage) -> Void,
                       editorViewportStage: (EditorViewportStage) async throws -> Void,
@@ -506,7 +506,14 @@ extension View {
             let options = ExportOptions(sampleRateHz: project.sampleRateHz,
                                                 bounds: .init(startFrame: 0, endFrame: project.lastFrame))
             _ = try await playback.document(.init(operation: .export, path: file.path, overwrite: false, options: options))
-            fixtureSaved(try await playback.saveAs(parent: folder, name: "Saved Demo"))
+            try await saveProject(folder, "Saved Demo")
+            let entries = UserDefaults.standard.data(forKey: "recentProjects")
+                .flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [[String: Any]]
+            guard entries?.first?["name"] as? String == "Saved Demo",
+                  let url = entries?.first?["url"] as? String,
+                  URL(string: url)?.lastPathComponent == "Saved Demo" else {
+                throw AudioPreferences.Error(message: "The newly saved project must appear first in Open recent.")
+            }
             switchPage("instrument")
             try await capture("instrument")
             switchPage("mixer-inputs")
@@ -718,6 +725,7 @@ struct ProjectToolbarActions {
     let fileMenu: AnyView
     let moreFileActions: AnyView
     let dismissDialog: () -> Void
+    let saveProject: (URL, String) async throws -> Void
     let setAppSettingsVisible: (Bool) -> Void
     let selectAppSettingsPage: (AppSettingsPage) -> Void
     let canReplace: Bool

@@ -105,6 +105,17 @@ def main():
             raise ValueError("Simulator mix differs from the desktop CLI export")
         print("Matching demo WAV SHA-256", expected.hex())
         sim("terminate", device, bundle)
+        sim("launch", device, bundle, "--workflow-open-recent")
+        for _ in range(120):
+            if (docs / "failure").exists():
+                raise RuntimeError((docs / "failure").read_text())
+            if (docs / "recent-reopen-verified").exists():
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("Open recent verification did not finish")
+        print("Reopened the saved project from Open recent after relaunch", flush=True)
+        sim("terminate", device, bundle)
         # Reopen a copy at a new path so the app must read the project display.
         shutil.copytree(docs / "Saved Demo", docs / "Reopened Demo")
         sim("launch", device, bundle, "--workflow-demo", "--workflow-editor-reopen")

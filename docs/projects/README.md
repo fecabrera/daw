@@ -19,7 +19,7 @@ Saving through a project-folder alias retains external source locations. Externa
 
 ### Reopen a recent project
 
-Choose **File > Open recent**, then select a project. The menu lists up to five projects, with the most recently opened first. Each app remembers its own list across restarts. If a project has moved, use **File > Open…** to choose its new location.
+Choose **File > Open recent**, then select a project. The list holds up to five projects. Opening a project, saving it for the first time, or creating a copy with **Save As** puts that project at the top. Each app remembers its own list across restarts. If a project has moved, use **File > Open…** to choose its new location.
 
 On macOS, Control-click the running app’s Dock icon and select a project from
 **Open recent**. On Windows, choose **Open recent** from the SoundDesk taskbar

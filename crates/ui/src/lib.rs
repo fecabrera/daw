@@ -2031,7 +2031,7 @@ impl DawUi {
                     let session = document.into_editor_session();
                     if let Some(folder) = session.folder.as_deref() {
                         self.settings
-                            .record_project_open(folder, &session.project.name);
+                            .record_recent_project(folder, &session.project.name);
                     }
                     self.install_loaded_session(session, false);
                     self.background_media.pending_stretch_upgrade_notice = notice;
@@ -2039,6 +2039,7 @@ impl DawUi {
                     self.queue_background_media();
                 }
                 Ok(Job::Saved(saved)) => {
+                    let new_location = saved.session.folder != self.session.folder;
                     if let Err(error) = self.apply_saved_sources(&saved) {
                         self.fail(error);
                         return;
@@ -2047,6 +2048,10 @@ impl DawUi {
                     // File relocation preserves live transport, prepared audio,
                     // selections and control state. Save As also accepts its name.
                     self.session.project.name = saved.session.project.name.clone();
+                    if new_location && let Some(folder) = self.session.folder.as_deref() {
+                        self.settings
+                            .record_recent_project(folder, &self.session.project.name);
+                    }
                     self.saved_navigation_revision = self.navigation_revision;
                     // Relocation is not an edit. Retarget retained sources before
                     // recording any real name change, so path-only saves keep Redo.
@@ -11453,6 +11458,37 @@ mod tests {
             "Background job did not finish within 30 seconds: {}",
             app.busy
         );
+    }
+
+    #[test]
+    fn saving_a_project_to_a_new_folder_updates_open_recent() {
+        let location = SaveLocation::new();
+        let mut app = DawUi::default();
+        std::fs::create_dir(location.0.join("Occupied")).unwrap();
+
+        app.save_named("Occupied".into(), Some(location.0.clone()));
+        wait_for_save(&mut app);
+        assert!(app.error.take().is_some());
+        assert!(app.recent_projects().is_empty());
+
+        app.save_named("First Save".into(), Some(location.0.clone()));
+        wait_for_save(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        assert_eq!(app.recent_projects()[0].name, "First Save");
+
+        app.save_named("Saved Copy".into(), Some(location.0.clone()));
+        wait_for_save(&mut app);
+        assert!(app.error.is_none(), "{:?}", app.error);
+        let saved = settings::AppSettings::from_json(Some(&app.settings.to_json()));
+        assert_eq!(saved.recent_projects.len(), 2);
+        for (entry, name) in saved
+            .recent_projects
+            .iter()
+            .zip(["Saved Copy", "First Save"])
+        {
+            assert_eq!(entry.name, name);
+            assert_eq!(entry.folder, location.0.join(name).into_os_string());
+        }
     }
 
     #[test]

@@ -1343,6 +1343,21 @@ passed with the documented native Audio Unit registration exclusion.
 - The debug and release workspace suites passed with `--skip native_audio_component_registration_and_host_calls`. The 22 excluded Audio Unit registration tests passed outside the sandbox in both profiles. The sandbox blocked the macOS component registrar in the unfiltered workspace runs.
 - Manual submenu interaction and restart checks in both apps, and desktop checks on Windows and Linux, remain open.
 
+### First Save and Save As
+
+The egui regression checks that a failed save leaves Open recent empty and
+that first Save and Save As put the new folder at the top of the persisted
+list. The `open-recent.png` and `open-recent-after-save.png` captures show
+the list before and after the first save.
+
+The iPad simulator saved a copy, checked that it appeared first, relaunched
+SoundDesk, and reopened the copy from Open recent. The simulator used its
+local Documents folder.
+
+The egui and native macOS screenshot workflows passed. Formatting, strict
+Clippy, workspace debug tests, workspace release tests, and the separate
+native Audio Unit registration test passed.
+
 ### Launcher actions and Instrument toolbar icon
 
 - Compared the supplied macOS Dock screenshot with AppKit fixture captures of

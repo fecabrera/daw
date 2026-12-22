@@ -363,7 +363,7 @@ impl AppSettings {
         }
     }
 
-    pub(crate) fn record_project_open(&mut self, folder: &Path, name: &str) {
+    pub(crate) fn record_recent_project(&mut self, folder: &Path, name: &str) {
         self.recent_projects
             .retain(|project| project.folder != folder.as_os_str());
         self.recent_projects.insert(

@@ -41,6 +41,11 @@ Compare `audio-viewport-before.png` and `beat-viewport-before.png` with their
 evidence. The rulers, waveforms, and step rows should line up after reopening
 the same editor or switching away and back.
 
+Compare `open-recent.png` and `open-recent-after-save.png` in the egui
+workflow. The project saved through the first-save flow appears above the
+previous project. The iPad workflow also checks the saved entry and opens it
+from Open recent after an app relaunch.
+
 The Audio, MIDI, and Beat `-viewport-project-reopened.png` captures check the
 same views after rebuilding the workspace from a saved project. The iPad
 check restarts the simulator app and opens a copy at a new path. Native macOS
