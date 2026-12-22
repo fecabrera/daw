@@ -22,6 +22,30 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Windows and macOS CI compilation reuse
+
+The Linux workspace test step took 17 minutes 24 seconds in hosted run
+51053606829. Windows took 45 minutes 43 seconds and macOS took 33 minutes
+34 seconds. All three already used Nextest, the same Cargo test profile
+throughout each job and a shared CLI build.
+
+Windows and macOS Test and Build jobs now use a pinned Rust compiler cache.
+The disk diagnostics run on all three platforms. Both macOS packaging
+steps keep the same Cargo SDK and the Native Preview builder selects full
+Xcode for Swift.
+
+The workflow linter and workflow-runner tests passed. A small local Rust
+release build on macOS hit the compiler cache on its second build in a fresh
+target directory. Native effect monitoring passed with the Command Line
+Tools selected in the parent shell. Hosted cache hits and job time changes
+remain unmeasured.
+
+The local screenshot runner passed for egui. The native app stopped in the
+component-drag setup because it could not find a visible Oscillator source
+or destination. A retry reproduced the failure. The hosted failure in
+51053606829 occurred later, while checking the restored Beat Editor scroll
+position.
+
 ## Native instrument component drops
 
 The AppKit workflow drags an Oscillator to a layer tab and into two

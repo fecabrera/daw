@@ -17,6 +17,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Hosted jobs start cold and can reuse compiler outputs with incremental compilation off.
+  CARGO_INCREMENTAL: '0'
   RUST_BACKTRACE: '1'
 
 jobs:
@@ -26,8 +28,7 @@ jobs:
     # macOS runs native playback checks and captures both desktop apps.
     timeout-minutes: ${{ startsWith(inputs.platform, 'macOS ') && 120 || 90 }}
     env:
-      # Hosted test runners start cold. Preserve the test profile's runtime checks.
-      CARGO_INCREMENTAL: '0'
+      # Preserve the test profile's runtime checks and keep symbols small.
       CARGO_PROFILE_TEST_DEBUG: ${{ startsWith(inputs.platform, 'Windows ') && '0' || 'line-tables-only' }}
     defaults:
       run:
@@ -47,6 +48,12 @@ jobs:
       - name: Set up native build
         id: setup
         uses: ./.github/actions/setup-build
+
+      - name: Set up Rust compiler cache
+        id: rust_cache
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust-cache
 
       - name: Verify app version metadata
         run: bash tools/capture_ci_log.sh work/ci-logs/app-version.log python tools/app_version.py check
@@ -93,8 +100,7 @@ jobs:
           fi
           printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
 
-      - name: Log Linux disk usage after setup
-        if: runner.os == 'Linux'
+      - name: Log test disk usage after setup
         run: bash tools/capture_ci_log.sh work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "After setup"
 
       - name: Check formatting
@@ -136,8 +142,7 @@ jobs:
           DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
         run: bash tools/capture_ci_log.sh work/ci-logs/native-effect-monitoring.log sh apps/macos/build.sh --check-effect-monitor
 
-      - name: Log Linux disk usage after workspace tests
-        if: runner.os == 'Linux'
+      - name: Log disk usage after workspace tests
         run: bash tools/capture_ci_log.sh --append work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "After workspace tests and doctests"
 
       - name: Check Linux GTK window modes
@@ -169,8 +174,7 @@ jobs:
           rustup target add x86_64-apple-darwin
           bash tools/capture_ci_log.sh work/ci-logs/intel-check.log cargo check --locked --workspace --all-targets --profile test --target x86_64-apple-darwin
 
-      - name: Log Linux disk usage before CLI smoke checks
-        if: runner.os == 'Linux'
+      - name: Log disk usage before CLI smoke checks
         run: bash tools/capture_ci_log.sh --append work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "Before headless CLI"
 
       - name: Check the headless CLI
@@ -196,9 +200,14 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Log final Linux disk usage
-        if: always() && runner.os == 'Linux' && steps.nextest_setup.outcome == 'success'
+      - name: Log final test disk usage
+        if: always() && steps.setup.outcome == 'success'
         run: bash tools/capture_ci_log.sh --append work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "Before log upload"
+
+      - name: Record Rust compiler cache statistics
+        if: always() && steps.rust_cache.outcome == 'success'
+        continue-on-error: true
+        run: bash tools/capture_ci_log.sh work/ci-logs/rust-cache.log sccache --show-stats
 
       - name: Upload test logs
         id: logs
@@ -241,6 +250,15 @@ jobs:
       - name: Set up native build
         id: setup
         uses: ./.github/actions/setup-build
+
+      - name: Set up Rust compiler cache
+        id: rust_cache
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust-cache
+
+      - name: Log build disk usage after setup
+        run: bash tools/capture_ci_log.sh work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "After setup"
 
       - name: Verify app version metadata
         run: bash tools/capture_ci_log.sh work/ci-logs/app-version.log python tools/app_version.py check
@@ -317,9 +335,7 @@ jobs:
       - name: Build and package Native Preview
         id: macos_native_package
         if: runner.os == 'macOS' && runner.arch == 'ARM64'
-        env:
-          # SwiftUI macros require full Xcode.
-          DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+        # The native builder uses full Xcode for Swift and keeps Cargo on the job's SDK.
         run: |
           bash tools/capture_ci_log.sh work/ci-logs/native-preview-package.log \
             sh tools/package_macos_dmg.sh release --native
@@ -380,6 +396,15 @@ jobs:
           archive: false
           if-no-files-found: error
           retention-days: 14
+
+      - name: Log final build disk usage
+        if: always() && steps.setup.outcome == 'success'
+        run: bash tools/capture_ci_log.sh --append work/ci-logs/disk-usage.log bash tools/log_ci_disk_usage.sh "Before log upload"
+
+      - name: Record Rust compiler cache statistics
+        if: always() && steps.rust_cache.outcome == 'success'
+        continue-on-error: true
+        run: bash tools/capture_ci_log.sh work/ci-logs/rust-cache.log sccache --show-stats
 
       - name: Upload build logs
         id: logs

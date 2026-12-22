@@ -44,9 +44,10 @@ cargo test --workspace --release
 
 ### CI and package checks
 
-- Use full Xcode for Native Preview smoke checks and packaging so Swift can
-  load the SwiftUI macros. Set `DEVELOPER_DIR` on those steps. The macOS Audio
-  Unit setup selects the approved Command Line Tools SDK for the other checks.
+- Use full Xcode for Swift compilation so Native Preview can load SwiftUI
+  macros. The native build script selects full Xcode for Swift while Cargo
+  retains the job's Command Line Tools SDK. Keep that Cargo SDK consistent
+  across both macOS packaging steps.
 
 - CI calls `.github/workflows/platform.yml` independently for Windows, macOS, and Linux, with fail-fast disabled. Each invocation has separate `test` and `build` jobs; build depends only on that invocation's tests and includes release builds, packaging, and artifact uploads. Do not gate all builds on the aggregate test matrix. Both jobs use `.github/actions/setup-build` for native dependencies, the pinned Rust toolchain, Python, and Cargo caching. Tests run locked workspace checks and CLI smoke checks. Keep the portable Windows executable with its project license and dependency notices, and retain the same notices in macOS DMG, Linux tarball, AppImage, and Flatpak artifacts. Use the native scripts in `tools` rather than duplicating packaging commands in the workflow.
 - Keep CI command output visible in the console and in log artifacts. Preserve command failures when using `tee`, upload logs on failure, and write job summaries through `tools/summarize_ci.py`. Windows setup selects the MSVC linker by absolute path to avoid Git Bash's `link.exe`. UI background-job tests use a bounded 30-second wall-clock deadline for slower hosted workers.

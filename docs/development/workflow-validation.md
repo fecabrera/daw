@@ -71,11 +71,18 @@ The platform Test jobs use the Cargo test profile for Clippy, workspace tests,
 and their CLI, plug-in, and GTK binaries. Windows skips Rust debug symbols.
 macOS and Linux keep line tables. Package jobs use the release profile.
 
+The Windows and macOS Test and Build jobs use sccache to reuse Rust compiler
+outputs on warm runs. The cache is optional and pull requests use it in
+read-only mode. The job logs include compiler cache statistics and disk usage.
+Test and Build jobs on all three platforms disable incremental compilation.
+
 The macOS evidence build uses the workspace SDK selection for Cargo and full
 Xcode for Swift. It builds the Swift screenshot bundle with optimizations
 disabled and runs the playback smoke check before recording native screenshots.
 Native evidence uses the release Rust audio library. The test-profile library
 crashed in CoreAudio device enumeration during local playback validation.
+Both macOS packages use the same job SDK for Cargo. The Native Preview
+packager selects full Xcode for Swift in its build script.
 The macOS test job has a 120-minute limit to allow for cold builds and captures
 of both apps.
 
