@@ -8,6 +8,14 @@ struct PianoRoll: View {
     typealias Changes = TimelineClipPlacement.MIDIChanges
     private typealias NoteID = MIDINoteID
 
+    @Observable final class Viewport {
+        var zoom = 0.0
+        var zoomSpan: Double?
+        var noteHeight = 0.5
+        var offset = CGPoint.zero
+        var unit: Double?
+    }
+
     let track: SoundDeskProject.Track
     let activeClip: Clip?
     let patterns: [UUID: Pattern]
@@ -29,8 +37,7 @@ struct PianoRoll: View {
     let editable: Bool
     let optionHeld: Bool
     let commandHeld: Bool
-    let fitRequest: Int
-    let reveal: EditorReveal?
+    @Bindable var savedViewport: Viewport
     let edit: ([Changes]) -> Void
     let createGap: (TimelineClipPlacement.MIDIGap) -> Bool
     let previewDraw: (UUID, Note) -> [Note]?
@@ -61,9 +68,15 @@ struct PianoRoll: View {
     @Environment(\.self) private var environment
     @State private var trackingVelocity = false
     @State private var draw = false
-    @State private var zoom = 0.0
-    @State private var zoomSpan: Double?
-    @State private var noteHeight = 0.5
+    private var zoom: Double {
+        get { savedViewport.zoom }
+        nonmutating set { savedViewport.zoom = newValue }
+    }
+    private var zoomSpan: Double? { savedViewport.zoomSpan }
+    private var noteHeight: Double {
+        get { savedViewport.noteHeight }
+        nonmutating set { savedViewport.noteHeight = newValue }
+    }
     @State private var auditionEnabled = false
     @State private var auditionPitch: UInt8?
     @State private var auditioningPressedNote = false
@@ -71,7 +84,8 @@ struct PianoRoll: View {
     @Environment(\.appearsActive) private var appearsActive
     private var options: SoundDeskProject.Track.MIDIInput { track.midiOptions ?? .init() }
 
-    @State private var offset = CGPoint.zero
+    private var offset: CGPoint { savedViewport.offset }
+    @State private var viewportAttached = false
     @State private var horizontalRailHovered = false
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
@@ -278,7 +292,7 @@ struct PianoRoll: View {
                     .background { OverlayScrollers().accessibilityHidden(true) }
             }
             .scrollIndicators(.hidden, axes: .horizontal)
-            .modifier(EditorNavigation(position: $scroll, zoom: $zoom,
+            .modifier(EditorNavigation(position: $scroll, zoom: $savedViewport.zoom,
                 range: zoomRange, pinnedWidth: keyWidth,
                 pianoRollHeader: top,
                 touchNavigationEnabled: {
@@ -295,17 +309,25 @@ struct PianoRoll: View {
                 },
                 secondaryClick: { selectNoteForContextMenu(at: $0, unit: unit) }))
             .modifier(TimelineClipHoverPointer { point in noteHoverPointer(at: point, unit: unit) })
-            .onScrollGeometryChange(for: CGPoint.self) { $0.visibleRect.origin } action: { _, value in
+            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                guard viewportAttached else { return }
+                let value = geometry.visibleRect.origin
                 let previousX = offset.x
-                offset = .init(x: max(0, value.x), y: max(0, value.y))
+                savedViewport.offset = .init(x: max(0, value.x), y: max(0, value.y))
+                savedViewport.unit = unit
                 if previousX != offset.x {
                     updateClipPlacement()
                     updateClipMarquee()
                 }
             }
-            .onChange(of: fitRequest, initial: true) { old, new in
-                if old != new || reveal == nil {
+            .onAppear {
+                viewportAttached = true
+                if zoomSpan == nil {
+                    savedViewport.zoomSpan = trackLength
                     fit(width: width, base: base, y: centeredPitchOffset(height: viewport.size.height))
+                } else {
+                    let x = savedViewport.unit.map { offset.x / $0 * unit } ?? offset.x
+                    scroll.scrollTo(x: x, y: offset.y)
                 }
             }
             .onChange(of: noteHeight) { previous, current in
@@ -318,11 +340,13 @@ struct PianoRoll: View {
                     scroll.scrollTo(x: offset.x, y: y)
                 }
             }
-            .onChange(of: reveal, initial: true) { _, request in
-                if let request, let clip = track.clips.first(where: { $0.id == request.clip }) {
-                    scroll.scrollTo(x: x(Double(clip.startFrame), unit), y: offset.y)
-                }
+#if WORKFLOW_EVIDENCE
+            .onChange(of: workflowScenario?.movePianoViewport) { _, move in
+                guard move == true else { return }
+                zoom += 1
+                scroll.scrollTo(x: offset.x + 90, y: offset.y + 36)
             }
+#endif
         }
     }
 
@@ -489,7 +513,6 @@ struct PianoRoll: View {
                 updateDrawPreview(bypass: flags.contains(.shift))
             }, cancelGesture: cancelEditorGesture) { _, _ in false }
         }
-        .onAppear { if zoomSpan == nil { zoomSpan = trackLength } }
         .onChange(of: track.id) { _, _ in
             _ = cancelGridGesture()
             _ = cancelNoteGesture()
@@ -532,6 +555,7 @@ struct PianoRoll: View {
         }
         .onKeyPress(.escape, action: releaseAuditionOnEscape)
         .onDisappear {
+            viewportAttached = false
             noteClipboardFocused = false
             trackingVelocity = false
             stopAudition()
@@ -629,8 +653,8 @@ struct PianoRoll: View {
             Spacer(minLength: 4)
             FitZoomControls(
                 fitLabel: "Fit Clip", fitEnabled: activeClip != nil, accent: accent,
-                vertical: .init(value: $noteHeight, range: 0.5...2, label: "Note height", increment: 0.05),
-                horizontal: .init(value: $zoom, range: zoomRange, label: "Piano roll zoom"),
+                vertical: .init(value: $savedViewport.noteHeight, range: 0.5...2, label: "Note height", increment: 0.05),
+                horizontal: .init(value: $savedViewport.zoom, range: zoomRange, label: "Piano roll zoom"),
                 compact: compact
             ) { fit(width: width, base: base) }
         }
@@ -683,8 +707,8 @@ struct PianoRoll: View {
         editScale(next)
     }
 
-    private func fit(width: Double, base: Double, y: CGFloat? = nil, clip selected: Clip? = nil) {
-        guard let clip = selected ?? activeClip else {
+    private func fit(width: Double, base: Double, y: CGFloat? = nil) {
+        guard let clip = activeClip else {
             zoom = 0
             scroll.scrollTo(x: 0, y: y ?? offset.y)
             return
@@ -940,7 +964,7 @@ struct PianoRoll: View {
                     .allowsHitTesting(false).accessibilityHidden(true)
             }
             ForEach(original) { entry in
-                clipTitleTarget(entry, unit: unit, viewport: width)
+                clipTitleTarget(entry, unit: unit)
                     .offset(x: x(Double(entry.clip.startFrame), unit) - offset.x)
                 if editable {
                     clipEdgeTargets(entry, unit: unit, height: headerHeight, kind: .repeat)
@@ -988,19 +1012,13 @@ struct PianoRoll: View {
         max(0, (entry.time.firstSpan.upperBound - Double(entry.clip.startFrame)) * unit)
     }
 
-    private func clipTitleTarget(_ entry: Entry, unit: Double, viewport: CGFloat) -> some View {
+    private func clipTitleTarget(_ entry: Entry, unit: Double) -> some View {
         let selected = clipControls.selection.ids.contains(entry.id)
         let cursor: SoundDeskCursor = clipDrag.movingClip == nil ? .openHand : optionHeld ? .dragCopy : .closedHand
         return Color.clear.frame(width: firstCycleWidth(entry, unit: unit), height: headerHeight)
             .contentShape(Rectangle())
             .pointerStyle(editable ? TimelineClipEdgePointer.style(cursor) : nil)
             .onTapGesture { selectClipTitle(entry.clip) }
-            .simultaneousGesture(TapGesture(count: 2).onEnded {
-                guard editable else { return }
-                focusClipStrip()
-                clipControls.select(.init(ids: [entry.id], primary: entry.id))
-                fit(width: viewport, base: viewport / (zoomSpan ?? trackLength), clip: entry.clip)
-            })
             .gesture(clipTitleGesture(entry.clip, unit: unit))
             .contextMenu {
                 TimelineClipMenuItems(context: true,

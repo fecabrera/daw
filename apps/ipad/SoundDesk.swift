@@ -230,6 +230,8 @@ extension View {
 
 #if targetEnvironment(simulator)
 @MainActor enum TouchWorkflow {
+    enum MIDIViewportStage { case close, reopen, audio, midi }
+
     private static func touchSurface(_ scope: TouchViewportNavigation.Scope) -> TouchViewportNavigation.Surface? {
         func surface(in view: UIView) -> TouchViewportNavigation.Surface? {
             if let input = view as? TouchViewportNavigation.Surface, input.navigation?.scope == scope { return input }
@@ -239,7 +241,8 @@ extension View {
         return window.flatMap { surface(in: $0) }
     }
 
-    private static func checkPianoRollNavigation(_ capture: (String) async throws -> Void) async throws {
+    private static func checkPianoRollNavigation(_ capture: (String) async throws -> Void,
+                                                 show: (MIDIViewportStage) -> Void) async throws {
         guard let input = touchSurface(.pianoRoll), let window = input.window, let navigation = input.navigation,
               let read = navigation.workflowViewport, let before = read() else {
             throw AudioPreferences.Error(message: "The MIDI editor touch viewport was unavailable.")
@@ -277,6 +280,23 @@ extension View {
         guard let panned = read(), panned.offset.x > zoomed.offset.x, panned.offset.y > zoomed.offset.y,
               panned.zoom == zoomed.zoom else {
             throw AudioPreferences.Error(message: "The MIDI editor did not pan along both axes.")
+        }
+        for (away, back, name) in [
+            (MIDIViewportStage.close, MIDIViewportStage.reopen, "piano-viewport-reopened"),
+            (.audio, .midi, "piano-viewport-returned")
+        ] {
+            show(away)
+            try await Task.sleep(for: .milliseconds(200))
+            guard touchSurface(.pianoRoll) == nil else {
+                throw AudioPreferences.Error(message: "The piano roll stayed visible while leaving the editor.")
+            }
+            show(back)
+            try await capture(name)
+            let restored = touchSurface(.pianoRoll)?.navigation?.workflowViewport?()
+            guard let restored, abs(restored.offset.x - panned.offset.x) < 1,
+                  abs(restored.offset.y - panned.offset.y) < 1, restored.zoom == panned.zoom else {
+                throw AudioPreferences.Error(message: "The piano roll did not restore its time and pitch position.")
+            }
         }
     }
 
@@ -345,6 +365,7 @@ extension View {
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
+                      pianoViewportStage: (MIDIViewportStage) -> Void,
                       previewEditorPlayhead: (UInt64?) -> Void,
                       groupGutter: (TimelineGroupGutterStage) throws -> Void,
                       checkMixerDivider: () -> Bool,
@@ -551,7 +572,7 @@ extension View {
             previewEditorPlayhead(12_000)
             try await capture("timeline-midi-editor-playhead-preview")
             previewEditorPlayhead(nil)
-            try await checkPianoRollNavigation(capture)
+            try await checkPianoRollNavigation(capture, show: pianoViewportStage)
             for kind in [CatalogKind.effects, .chords, .sources, .components] {
                 try await catalogDrop(kind, capture)
             }

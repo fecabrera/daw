@@ -22,6 +22,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Piano-roll viewport retention
+
+The egui, native macOS, and iPad Simulator workflows captured the piano roll
+after navigating, after closing and reopening the editor, and after
+returning from another editor. The ruler, notes, and pitch rows align at the
+same positions in all three captures. The egui regression also switches
+MIDI tracks and verifies that Fit Clip still changes the time view without
+moving the pitch view.
+
+Formatting, strict Clippy, workspace debug and release tests, and the desktop
+and iPad screenshot checks passed. The macOS grid crops matched pixel for
+pixel after the native screenshot receipt check passed on rerun.
+
 ## iPad Timeline and MIDI touch gestures
 
 The iPad Simulator workflow captured both panes before navigation, during

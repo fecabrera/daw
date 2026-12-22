@@ -19,6 +19,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var clipOptions = false
     var editorPlayheadPreview: UInt64? = nil
     var midiHorizontalRailHovered = false
+    var movePianoViewport = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
     var clipRelease: TimelineClipReleaseStage? = nil
@@ -216,6 +217,18 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(250))
             try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))
             print("SCREENSHOT timeline-midi-editor-playhead-preview.png")
+            scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id, movePianoViewport: true)
+            try await Task.sleep(for: .milliseconds(350))
+            try save(window, to: output.appending(path: "piano-viewport-before.png"))
+            print("SCREENSHOT piano-viewport-before.png")
+            for (options, name) in [(true, "piano-viewport-reopened"), (false, "piano-viewport-returned")] {
+                scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id, clipOptions: options)
+                try await Task.sleep(for: .milliseconds(350))
+                scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
+                try await Task.sleep(for: .milliseconds(350))
+                try save(window, to: output.appending(path: name + ".png"))
+                print("SCREENSHOT " + name + ".png")
+            }
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
             try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),

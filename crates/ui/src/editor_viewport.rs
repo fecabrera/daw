@@ -145,22 +145,32 @@ impl EditorViewport {
         width: f32,
         sample_rate_hz: u32,
         track_end: u64,
+        preserve_position: bool,
     ) {
-        self.end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
+        let track_end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
+        self.end = if preserve_position && !self.fitted {
+            track_end.max(self.scroll + f64::from(width.max(1.0)) / f64::from(self.zoom))
+        } else {
+            track_end
+        };
         let track_zoom = (f64::from(width.max(1.0)) / self.end) as f32;
         let Some(clip) = clip else {
             // Keep the current view and allow navigation across the whole track.
             self.clip = None;
             self.fitted = false;
             self.retain_on_selection = false;
-            self.minimum_zoom = track_zoom;
+            self.minimum_zoom = if preserve_position {
+                track_zoom.min(self.zoom)
+            } else {
+                track_zoom
+            };
             self.maximum_zoom = self.maximum_zoom.max(self.zoom).max(track_zoom);
             self.clamp_to_content(width);
             return;
         };
         let start = clip.start_frame as f64 / f64::from(sample_rate_hz);
         let duration = clip.length_frames as f64 / f64::from(sample_rate_hz);
-        if self.clip != Some(clip.id) {
+        if !preserve_position && self.clip != Some(clip.id) {
             self.fitted = !self.retain_on_selection;
         }
         self.retain_on_selection = false;
@@ -171,6 +181,9 @@ impl EditorViewport {
         if self.fitted {
             self.zoom = self.fit_zoom;
             self.scroll = self.start;
+            self.fitted = !preserve_position;
+        } else if preserve_position {
+            self.minimum_zoom = self.minimum_zoom.min(self.zoom);
         }
         // Content selection can switch between clips of very different lengths.
         // Keep an existing close-up even when it exceeds the new clip's fit range.
@@ -274,6 +287,7 @@ impl DawUi {
         canvas_width: f32,
         track: &daw_core::Track,
     ) {
+        self.midi_editor.use_content(track.kind);
         let selected = self.beat_editor_clip_id();
         let clip = track.clips.iter().find(|clip| Some(clip.id) == selected);
         let scrollbar = if matches!(
@@ -311,6 +325,7 @@ impl DawUi {
                 width,
                 self.session.project.sample_rate_hz,
                 track.clips.iter().map(Clip::end).max().unwrap_or(0),
+                track.kind == daw_core::TrackKind::Midi,
             );
         }
     }

@@ -4,8 +4,7 @@
 
 ### Open the lower pane
 
-Double-click an audio, MIDI, or beat clip in Timeline to open the editor pane
-and fit the clip.
+Double-click an audio, MIDI, or beat clip in Timeline to open the editor pane.
 Use [Timeline Editor](timeline.md#lower-editor) on the left toolbar to show or
 hide the pane. The pane header names the editor and shows the active clip or
 track. Drag the divider above the header to resize the pane. Use **Close
@@ -47,9 +46,9 @@ followed by **Edit** and the audition toggle. Fit and zoom are on the right.
 
 ## Editor zoom and scroll
 
-The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. Use **Fit clip**, the horizontal zoom control, or the bottom scrollbar to adjust the lower editor. Pinch or scroll horizontally over the pane you want to change. The selected clip initially fills the lower editor width. Fit clip restores that view; while fitted, resizing the window keeps the clip fitted.
+The Timeline arrangement and lower editor have independent horizontal viewports. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. Use **Fit clip**, the horizontal zoom control, or the bottom scrollbar to adjust the lower editor. Pinch or scroll horizontally over the pane you want to change. Fit clip fills the lower editor width with the selected clip.
 
-Zoom out in either audio or MIDI content to see other clips on that track. MIDI note selection and group edits across clips keep the working viewport. Single-click a clip in the arrangement to select it and scroll the lower pane to its start while keeping the current zoom. Double-click it to open the pane and fit the clip. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Release the pointer to apply the range during playback. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. Drag in the lower band to preview the playhead. Release to seek, or press Escape to discard the preview. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
+Zoom out in either audio or MIDI content to see other clips on that track. Single-click an audio clip in the arrangement to scroll the lower pane to its start while keeping the current zoom. Double-click an audio clip to open the pane and fit it. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Release the pointer to apply the range during playback. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. Drag in the lower band to preview the playhead. Release to seek, or press Escape to discard the preview. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
 
 You can pinch, scroll, and use the horizontal zoom slider in the piano roll
 with only the MIDI track selected. **Fit clip** requires a selected clip.
@@ -58,8 +57,7 @@ On iPad, swipe one finger to pan the piano roll in either direction. Pinch
 with two fingers to zoom time around their midpoint. Hold a finger in the
 note grid for 0.2 seconds, then drag to select notes inside the box.
 
-In the native macOS app, a single click that switches between MIDI tracks
-keeps the open piano roll’s scroll position and zoom on both axes.
+The piano roll keeps its time and pitch position and zoom when you select another clip or track, close and reopen the editor, or switch to another editor. Use **Fit clip** to move the time view to the selected MIDI clip.
 
 ## Create and edit a pattern
 
@@ -72,7 +70,7 @@ keeps the open piano roll’s scroll position and zoom on both axes.
 3. Hold Command on macOS or Ctrl on Windows/Linux and drag in empty piano-roll space to draw a note. If you start outside an existing clip, the editor previews a clip that grows with the note. Release to create both together. A click draws a grid-sized note. Press Escape to cancel.
 4. Drag a note body to move it or an edge to change its length. Double-click a note to delete it.
 
-You can also double-click an empty MIDI lane in the arrangement to create a one-beat pattern. Double-click that clip to open and fit it in the editor.
+You can also double-click an empty MIDI lane in the arrangement to create a one-beat pattern. Double-click that clip to open it in the editor.
 
 Double-click an empty part of the lower editor’s pattern header strip to create
 a one-beat MIDI clip there as well. The new clip is selected and the current view

@@ -308,6 +308,7 @@ struct SoundDeskWorkspace: View {
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
     @State private var editorFitRequest = 0
+    @State private var pianoViewport = PianoRoll.Viewport()
     @State private var lowerEditorReveal: EditorReveal?
     @State private var lowerEditorTrack: UUID?
     @State private var lowerEditorGestureActive = false
@@ -1840,6 +1841,7 @@ struct SoundDeskWorkspace: View {
 #if targetEnvironment(simulator)
         .task {
             if CommandLine.arguments.contains("--workflow-demo"), let projectActions {
+                var midiEditorTarget: ClipMenuTarget?
                 await TouchWorkflow.check(playback, project: project, transport: performTransport,
                                           history: requestHistory,
                                           gain: { value in
@@ -1899,6 +1901,21 @@ struct SoundDeskWorkspace: View {
                         throw CocoaError(.fileReadCorruptFile)
                     }
                     showLowerEditor(for: updated, track: .init(track: track.id))
+                    midiEditorTarget = .init(clip: updated, track: .init(track: track.id))
+                }, pianoViewportStage: { stage in
+                    switch stage {
+                    case .close: savedLowerPane = LowerPane.none.rawValue
+                    case .reopen: savedLowerPane = LowerPane.editor.rawValue
+                    case .audio:
+                        if let track = previewTracks.first(where: { $0.kind == "audio" && !$0.clips.isEmpty }),
+                           let clip = track.clips.first {
+                            showLowerEditor(for: clip, track: .init(track: track.id))
+                        }
+                    case .midi:
+                        if let midiEditorTarget {
+                            showLowerEditor(for: midiEditorTarget.clip, track: midiEditorTarget.track)
+                        }
+                    }
                 }, previewEditorPlayhead: { frame in
                     editorPlayheadDrag = .init()
                     if let frame { editorPlayheadDrag.update(frame) }
@@ -3364,7 +3381,7 @@ struct SoundDeskWorkspace: View {
         )
         return LowerEditorPane(
             track: track, clip: focused, asset: asset, selectedAudio: selectedAudio,
-            midiPatterns: midiPatterns, accent: accent, background: laneBackground,
+            midiPatterns: midiPatterns, pianoViewport: pianoViewport, accent: accent, background: laneBackground,
             border: trackBorder, headerBackground: trackBackground, palette: palette, playhead: { playhead },
             playing: playing && !buffering && rulerPointer == nil,
             clock: displayClock, sampleRate: currentProject.sampleRateHz,

@@ -539,7 +539,37 @@ fn capture_workflow_evidence() {
             button(target, false),
         ],
     );
-    app.select_clip(beat_clip, beat, false);
+    app.midi_editor.content.zoom *= 2.0;
+    app.midi_editor.content.scroll += 0.25;
+    app.midi_editor.pitch_zoom = 0.75;
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "piano-viewport-before",
+    );
+    let piano_position = |app: &DawUi| {
+        (
+            app.midi_editor.content.scroll,
+            app.midi_editor.content.zoom,
+            app.midi_editor.piano_scroll_offset(),
+        )
+    };
+    let position = piano_position(&app);
+    app.set_timeline_editor_visible(false);
+    frame(&mut app, &ctx, vec![]);
+    app.set_timeline_editor_visible(true);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "piano-viewport-reopened",
+    );
+    assert_eq!(piano_position(&app), position);
+
+    app.open_clip_editor(beat_clip, beat, &ctx);
     capture(
         &mut app,
         &ctx,
@@ -547,6 +577,16 @@ fn capture_workflow_evidence() {
         &output,
         "timeline-beat-editor",
     );
+    app.open_clip_editor(midi_clip, midi, &ctx);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "piano-viewport-returned",
+    );
+    assert_eq!(piano_position(&app), position);
+    app.select_clip(beat_clip, beat, false);
     app.open_project_settings();
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");
     app.cancel_project_prompt();

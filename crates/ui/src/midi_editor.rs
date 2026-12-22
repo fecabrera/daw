@@ -15,7 +15,6 @@ struct NoteCanvas {
 
 #[derive(Clone, Copy)]
 struct PianoScroll {
-    track: Id,
     row_height: f32,
     center_row: f32,
     offset: f32,
@@ -116,6 +115,9 @@ struct NoteSelection {
 }
 pub(super) struct MidiEditor {
     pub(super) content: crate::editor_viewport::EditorViewport,
+    other_content: crate::editor_viewport::EditorViewport,
+    piano_content_active: Option<bool>,
+    piano_scroll: Option<PianoScroll>,
     pub(super) pitch_zoom: f32,
     pub(super) waveform_zoom: f32,
     pub(super) draw_mode: bool,
@@ -222,10 +224,43 @@ pub(super) struct MidiEditor {
     #[cfg(test)]
     pub(crate) envelope_stage_bounds: [Rect; 4],
 }
+
+impl MidiEditor {
+    pub(super) fn use_content(&mut self, kind: TrackKind) {
+        let piano = kind == TrackKind::Midi;
+        if self
+            .piano_content_active
+            .is_some_and(|active| active != piano)
+        {
+            std::mem::swap(&mut self.content, &mut self.other_content);
+        }
+        self.piano_content_active = Some(piano);
+    }
+
+    pub(super) fn reset_piano_viewport(&mut self) {
+        let piano = if self.piano_content_active == Some(false) {
+            &mut self.other_content
+        } else {
+            &mut self.content
+        };
+        *piano = Default::default();
+        self.pitch_zoom = 0.5;
+        self.piano_scroll = None;
+    }
+
+    #[cfg(test)]
+    pub(super) fn piano_scroll_offset(&self) -> f32 {
+        self.piano_scroll.unwrap().offset
+    }
+}
+
 impl Default for MidiEditor {
     fn default() -> Self {
         Self {
             content: Default::default(),
+            other_content: Default::default(),
+            piano_content_active: None,
+            piano_scroll: None,
             pitch_zoom: 0.5,
             waveform_zoom: 1.0,
             draw_mode: false,
@@ -469,7 +504,12 @@ impl DawUi {
         }
         self.select_clip(clip, track, false);
         self.request_timeline_editor_focus();
-        self.fit_editor_clip();
+        if let Some(kind) = self.editor_track().map(|track| track.kind) {
+            self.midi_editor.use_content(kind);
+            if kind != TrackKind::Midi {
+                self.fit_editor_clip();
+            }
+        }
         ctx.request_repaint();
     }
 
@@ -739,11 +779,8 @@ impl DawUi {
         let height = 128.0 * row_height;
         let available_height = ui.available_height();
         let grid_height = 9.0 * row_height;
-        let mut scroll = egui::ScrollArea::vertical().id_salt(("piano-roll", track.id));
-        let scroll_key = ui.id().with("piano-roll-scroll");
-        let previous = ui
-            .data(|data| data.get_temp::<PianoScroll>(scroll_key))
-            .filter(|scroll| scroll.track == track.id);
+        let scroll = egui::ScrollArea::vertical().id_salt("piano-roll");
+        let previous = self.midi_editor.piano_scroll;
         let horizontal_offset = self.view_scroll();
         let now = ui.input(|i| i.time);
         let horizontal_reveal_until = previous.map_or(now, |previous| {
@@ -781,8 +818,10 @@ impl DawUi {
         let scroll_style = ui.spacing().scroll;
         let mut velocity_cells = Vec::new();
         let offset = match previous {
-            Some(previous) => (previous.row_height != row_height)
-                .then_some(previous.center_row * row_height - viewport_height / 2.0),
+            Some(previous) if previous.row_height != row_height => {
+                previous.center_row * row_height - viewport_height / 2.0
+            }
+            Some(previous) => previous.offset,
             None => {
                 let preferred = (55.0 * row_height + (available_height - viewport_height) / 2.0)
                     .max(68.0 * row_height + 8.0 - viewport_height);
@@ -805,15 +844,13 @@ impl DawUi {
                         f32::from(bottom) * row_height + 8.0 - viewport_height,
                     ))
                 });
-                Some(bounds.map_or(preferred, |(top, bottom)| {
+                bounds.map_or(preferred, |(top, bottom)| {
                     preferred.clamp(bottom.min(top), top.max(bottom))
-                }))
+                })
             }
-        };
-        if let Some(offset) = offset {
-            scroll = scroll
-                .vertical_scroll_offset(offset.clamp(0.0, (height - viewport_height).max(0.0)));
         }
+        .clamp(0.0, (height - viewport_height).max(0.0));
+        let scroll = scroll.vertical_scroll_offset(offset);
         let viewport = Rect::from_min_size(
             ui.next_widget_position(),
             Vec2::new(ui.available_width(), viewport_height),
@@ -920,10 +957,7 @@ impl DawUi {
             });
         ui.spacing_mut().scroll = scroll_style;
         let scroll_offset = scrolled.state.offset.y;
-        if wheel
-            || (offset.is_none()
-                && previous.is_some_and(|previous| previous.offset != scroll_offset))
-        {
+        if wheel || (scroll_offset - offset).abs() > 0.01 {
             reveal_until = now + 1.0;
             ui.ctx().request_repaint();
         }
@@ -933,20 +967,14 @@ impl DawUi {
                     .request_repaint_after(Duration::from_secs_f64(until - now));
             }
         }
-        ui.data_mut(|data| {
-            data.insert_temp(
-                scroll_key,
-                PianoScroll {
-                    track: track.id,
-                    row_height,
-                    center_row: (scroll_offset + scrolled.inner_rect.height() / 2.0) / row_height,
-                    offset: scroll_offset,
-                    reveal_until,
-                    horizontal_offset,
-                    horizontal_reveal_until,
-                    horizontal_visible,
-                },
-            )
+        self.midi_editor.piano_scroll = Some(PianoScroll {
+            row_height,
+            center_row: (scroll_offset + scrolled.inner_rect.height() / 2.0) / row_height,
+            offset: scroll_offset,
+            reveal_until,
+            horizontal_offset,
+            horizontal_reveal_until,
+            horizontal_visible,
         });
         // Paint one shell after both panes, independent of the vertically scrolled canvas.
         let outline = Rect::from_min_max(

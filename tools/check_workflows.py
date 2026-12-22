@@ -397,6 +397,8 @@ def main():
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
             "timeline-drop-space.png", "timeline-midi-horizontal-scrollbar-hover.png",
         )
+        piano_return = ("piano-viewport-reopened.png", "piano-viewport-returned.png")
+        piano_viewport = ("piano-viewport-before.png",) + piano_return
         evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
                           required=editing_images + ("timeline-clip-move-before.png", "timeline-loop-active.png",
                                                       "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
@@ -407,7 +409,7 @@ def main():
                                                       "page-frame-effects-lane.png", "page-frame-midi-editor.png",
                                                       "page-frame-custom.png",
                                                       "settings-appearance.png")
-                          + tuple(f"timeline-clip-duplicate-{stage}.png"
+                          + piano_viewport + tuple(f"timeline-clip-duplicate-{stage}.png"
                                   for stage in ("before", "preview", "committed")), editing=True)
         if sys.platform == "darwin":
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
@@ -419,7 +421,7 @@ def main():
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
-                              + ("timeline-midi-editor.png", "subtrack-rename-before.png",
+                              + piano_viewport + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", pending_clip_move), editing=True)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
@@ -433,7 +435,7 @@ def main():
                                          "timeline-touch-pinched.png", "timeline-touch-panned.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
-                                         "catalog-components-drag.png", pending_clip_move) + clip_move)
+                                         "catalog-components-drag.png", pending_clip_move) + clip_move + piano_return)
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 

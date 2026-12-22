@@ -101,7 +101,12 @@ impl DawUi {
             #[cfg(test)]
             if self.view_mode.has_track_overview() {
                 self.open_overview_fixture(click_clip.id, track_id, ui.ctx());
-                self.fit_editor_clip();
+                if let Some(kind) = self.editor_track().map(|track| track.kind) {
+                    self.midi_editor.use_content(kind);
+                    if kind != daw_core::TrackKind::Midi {
+                        self.fit_editor_clip();
+                    }
+                }
                 ui.ctx().request_repaint();
                 return;
             }
@@ -112,7 +117,12 @@ impl DawUi {
                 track_id,
                 ui.input(|input| input.modifiers.shift || input.modifiers.command),
             );
-            if self.lower_editor_visible() && !self.midi_editor.content_active {
+            if self.lower_editor_visible()
+                && !self.midi_editor.content_active
+                && let Some(kind) = self.editor_track().map(|track| track.kind)
+                && kind != daw_core::TrackKind::Midi
+            {
+                self.midi_editor.use_content(kind);
                 self.retain_content_view();
                 self.midi_editor.content.scroll =
                     click_clip.start_frame as f64 / f64::from(self.session.project.sample_rate_hz);

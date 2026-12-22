@@ -56,6 +56,7 @@ struct LowerEditorPane: View {
     let asset: Asset?
     let selectedAudio: [Clip]
     let midiPatterns: [UUID: Asset.MIDI]
+    let pianoViewport: PianoRoll.Viewport
     let accent: Color
     let background: Color
     let border: Color
@@ -154,7 +155,7 @@ struct LowerEditorPane: View {
                                       loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
                                       loopTint: loopTint, frameLimit: frameLimit, seek: seek, playheadDrag: $playheadDrag,
                                       editable: editable, optionHeld: optionHeld, commandHeld: commandHeld,
-                                      fitRequest: fitRequest, reveal: reveal, edit: editMIDI, createGap: createMIDIGap,
+                                      savedViewport: pianoViewport, edit: editMIDI, createGap: createMIDIGap,
                                       previewDraw: previewMIDIDraw, pendingNote: pendingMIDINote,
                                       transportPlaying: transportPlaying, previewNotePitch: previewNotePitch,
                                       moveNotes: moveMIDINotes,

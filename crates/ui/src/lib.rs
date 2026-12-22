@@ -1654,6 +1654,7 @@ impl DawUi {
                 self.history = None;
                 self.saved_navigation_revision = self.navigation_revision;
                 self.midi_editor.cancel();
+                self.midi_editor.reset_piano_viewport();
                 self.instrument_ui = Default::default();
                 self.instrument_subview = Default::default();
                 self.beat_ui = Default::default();
@@ -2156,6 +2157,7 @@ impl DawUi {
             self.scroll = 0.0;
             self.playhead_follow = Default::default();
             self.midi_editor.cancel();
+            self.midi_editor.reset_piano_viewport();
             self.instrument_ui = Default::default();
             self.instrument_subview = Default::default();
             self.beat_ui = Default::default();
