@@ -2125,8 +2125,11 @@ impl DawUi {
     }
     fn remember_editor_viewports(&mut self) {
         if let Some(folder) = &self.session.folder {
-            self.settings
-                .remember_editor_viewports(folder, self.midi_editor.saved_viewports());
+            self.settings.remember_editor_viewports(
+                folder,
+                self.midi_editor.saved_viewports(),
+                self.session.project.display.editor_viewports,
+            );
         }
     }
 
@@ -2183,14 +2186,11 @@ impl DawUi {
         self.session = session;
         if !dirty {
             self.restore_project_display();
-            if let Some(saved) = self
-                .session
-                .folder
-                .as_deref()
-                .and_then(|folder| self.settings.editor_viewports(folder))
-            {
-                self.midi_editor.restore_viewports(saved);
-            }
+            let baseline = self.session.project.display.editor_viewports;
+            let saved = self.session.folder.as_deref().map_or(baseline, |folder| {
+                self.settings.editor_viewports(folder, baseline)
+            });
+            self.midi_editor.restore_viewports(saved);
         }
         self.prune_clip_selection();
         self.selected_track = if self.master_selected || self.beat_subtrack_parent().is_some() {

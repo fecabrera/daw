@@ -380,6 +380,7 @@ extension View {
                       showMIDIVelocityLane: () async throws -> Void,
                       pianoViewportStage: (MIDIViewportStage) -> Void,
                       editorViewportStage: (EditorViewportStage) async throws -> Void,
+                      saveEditorViews: () async throws -> Void,
                       readEditorViewport: (String) -> (horizontal: Double, vertical: Double, zoom: Double)?,
                       previewEditorPlayhead: (UInt64?) -> Void,
                       groupGutter: (TimelineGroupGutterStage) throws -> Void,
@@ -586,8 +587,6 @@ extension View {
             try await capture("timeline-touch-before")
             try await checkTimelineNavigation(capture)
             try await editorViewportStage(.prepareBeat)
-            let savedEditors = try await playback.document(.init(operation: .save))
-            if let error = savedEditors.error { throw AudioPreferences.Error(message: error) }
             for (editor, other) in [("audio", "beat"), ("beat", "audio")] {
                 try await editorViewportStage(.show(editor))
                 try await Task.sleep(for: .milliseconds(350))
@@ -611,6 +610,7 @@ extension View {
                     }
                 }
             }
+            try await saveEditorViews()
             TouchFiles.export(file)
             try await capture("export")
         } catch {

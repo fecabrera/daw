@@ -16,6 +16,7 @@ struct AudioEditor: View {
         var waveformZoom = 0.0
         var offset: CGFloat = 0
         var scale: Double?
+        var pendingView: ProjectEditorViewport?
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
         var workflowMove = 0
 #endif
@@ -190,7 +191,8 @@ struct AudioEditor: View {
 
     private func waveformViewport(_ viewport: CGFloat) -> some View {
         GeometryReader { geometry in
-            let scale = viewport / (zoomSpan ?? trackLength) * exp2(zoom) * Double(sampleRate)
+            let unzoomed = viewport / (zoomSpan ?? trackLength) * Double(sampleRate)
+            let scale = savedViewport.pendingView?.zoom ?? unzoomed * exp2(zoom)
             let visible = horizontalOffset..<(horizontalOffset + viewport)
             let shown = clipDrag.preview?.clips ?? track.clips
             let end = max(frameLimit, trackEnd, clipDrag.preview?.clips.map(\.endFrame).max() ?? 0)
@@ -311,12 +313,21 @@ struct AudioEditor: View {
             .task(id: input) { await updateAnalysis(input) }
             .onAppear {
                 viewportAttached = true
-                if zoomSpan == nil {
+                if let view = savedViewport.pendingView {
+                    savedViewport.zoomSpan = trackLength
+                    savedViewport.zoom = log2(view.zoom / unzoomed)
+                    savedViewport.scale = scale
+                    savedViewport.pendingView = nil
+                    scroll.scrollTo(x: restoredOffset)
+                } else if zoomSpan == nil {
                     savedViewport.zoomSpan = trackLength
                     fit(viewport)
                 } else {
                     scroll.scrollTo(x: restoredOffset)
                 }
+            }
+            .onChange(of: scale) { _, scale in
+                if viewportAttached { savedViewport.scale = scale }
             }
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
             .onChange(of: savedViewport.workflowMove) { _, _ in

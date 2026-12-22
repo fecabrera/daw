@@ -106,8 +106,7 @@ struct SoundDeskWorkflowEvidence: View {
                                      }
                                  }
                              })
-                    .environment(\.editorViewportFolder,
-                                 fixtureID == "demo" || fixtureID == "project-reopened" ? editorViewportFolder : nil)
+                    .environment(\.editorViewportFolder, fixtureID == "demo" ? editorViewportFolder : nil)
                     .id(fixtureID)
                     // The editing checks can run while CI has another window in front.
                     .environment(\.appearsActive, true)
@@ -257,38 +256,22 @@ struct SoundDeskWorkflowEvidence: View {
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT " + name + ".png")
             }
-            let expected = EditorViewportPreferences.load(for: editorFolder)
-            guard let audioView = expected.audio, let midiView = expected.midi, let beatView = expected.beat else {
+            guard let displayToSave = display.display, let expected = displayToSave.editorViewports else {
                 throw CocoaError(.fileReadCorruptFile)
             }
-            scenario = nil
-            self.project = nil
-            self.playback = nil
-            try await Task.sleep(for: .milliseconds(250))
-            let reopened = try SoundDeskPlayback(
-                manifest: editorFolder.appending(path: "project.json"), accessURL: nil, recoveryRoot: recovery
-            )
-            self.project = try await reopened.loadDocument()
-            self.playback = reopened
-            fixtureID = "project-reopened"
-            // Select clips only after the new workspace has installed the reopened tracks.
-            try await Task.sleep(for: .milliseconds(500))
-            for (editor, id, before) in [
-                ("audio", audioClip.id, audioView), ("midi", clip.id, midiView), ("beat", beatClip.id, beatView)
-            ] {
-                scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
-                try await Task.sleep(for: .milliseconds(500))
-                let current = display.editorViewports
-                let after = editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
-                guard display.workflowEditorKind == editor, let after,
-                      abs(before.x - after.x) < 1, abs(before.y - after.y) < 1,
-                      before.zoom == after.zoom, before.verticalZoom == after.verticalZoom else {
-                    throw AudioPreferences.Error(message: "Project reopen did not restore the " + editor + " editor.")
-                }
-                let file = editor + "-viewport-project-reopened.png"
-                try save(window, to: output.appending(path: file))
-                print("SCREENSHOT " + file)
+            let portable = try await playback.saveAs(parent: recovery, name: "Portable Editor Views", display: displayToSave)
+            guard let portableFolder = portable.folder,
+                  let fixtureRoot = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"] else {
+                throw CocoaError(.fileWriteUnknown)
             }
+            let portableManifest = URL(filePath: portableFolder).appending(path: "project.json")
+            let fixtures = URL(filePath: fixtureRoot, directoryHint: .isDirectory)
+            try Data(contentsOf: portableManifest).write(to: fixtures.appending(path: "editor-viewports-swift.json"), options: .atomic)
+            try await capturePortableViewports(window, output: output, recovery: recovery,
+                                               manifest: portableManifest, expected: expected, suffix: "project-reopened")
+            try await capturePortableViewports(window, output: output, recovery: recovery,
+                                               manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
+                                               expected: nil, suffix: "from-egui")
             scenario = nil
             self.project = try await playback.loadDocument()
             self.playback = playback
@@ -314,6 +297,38 @@ struct SoundDeskWorkflowEvidence: View {
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
+        }
+    }
+
+    @MainActor
+    private func capturePortableViewports(_ window: NSWindow, output: URL, recovery: URL,
+                                          manifest: URL, expected: ProjectEditorViewports?, suffix: String) async throws {
+        scenario = nil
+        project = nil
+        playback = nil
+        try await Task.sleep(for: .milliseconds(250))
+        let reopened = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        let loaded = try await reopened.loadDocument()
+        guard let baseline = expected ?? loaded.display?.editorViewports else { throw CocoaError(.fileReadCorruptFile) }
+        project = loaded
+        playback = reopened
+        fixtureID = suffix
+        // Wait for the new workspace to install its tracks before selecting a clip.
+        try await Task.sleep(for: .milliseconds(500))
+        for (editor, before) in [("audio", baseline.audio), ("midi", baseline.midi), ("beat", baseline.beat)] {
+            guard let before, let clip = loaded.tracks.first(where: { $0.kind == editor && !$0.clips.isEmpty })?.clips.first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
+            try await Task.sleep(for: .milliseconds(500))
+            let current = display.display?.editorViewports ?? .init()
+            let after = editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
+            guard display.workflowEditorKind == editor, let after, before.matches(after) else {
+                throw AudioPreferences.Error(message: "Project did not restore the " + editor + " editor (" + suffix + ").")
+            }
+            let file = editor + "-viewport-" + suffix + ".png"
+            try save(window, to: output.appending(path: file))
+            print("SCREENSHOT " + file)
         }
     }
 

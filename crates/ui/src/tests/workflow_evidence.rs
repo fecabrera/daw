@@ -679,6 +679,11 @@ fn capture_workflow_evidence() {
         );
         assert_eq!(position(&app), before);
     }
+    let fixture_root = PathBuf::from(std::env::var_os("DAW_WORKFLOW_UNIT_FIXTURES").unwrap());
+    app.display_save_snapshot()
+        .unwrap()
+        .save(&fixture_root.join("editor-viewports-egui"))
+        .unwrap();
     let saved = app.midi_editor.saved_viewports();
     let project = app.session.clone();
     let mut reopened = DawUi::default();

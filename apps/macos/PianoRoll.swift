@@ -14,6 +14,7 @@ struct PianoRoll: View {
         var noteHeight = 0.5
         var offset = CGPoint.zero
         var unit: Double?
+        var pendingView: ProjectEditorViewport?
     }
 
     let track: SoundDeskProject.Track
@@ -239,7 +240,7 @@ struct PianoRoll: View {
             let panelWidth = timelineEditorOptionsWidth(in: geometry.size.width)
             let width = max(1, geometry.size.width - panelWidth - 1 - keyWidth)
             let base = width / (zoomSpan ?? trackLength)
-            let unit = base * exp2(zoom)
+            let unit = savedViewport.pendingView.map { $0.zoom / Double(sampleRate) } ?? base * exp2(zoom)
             VStack(spacing: 0) {
                 toolbar(width: width, base: base, compact: geometry.size.width < 830)
                 Rectangle().fill(border).frame(height: 1)
@@ -312,8 +313,9 @@ struct PianoRoll: View {
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
                 guard viewportAttached else { return }
                 let value = geometry.visibleRect.origin
+                let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
                 let previousX = offset.x
-                savedViewport.offset = .init(x: max(0, value.x), y: max(0, value.y))
+                savedViewport.offset = .init(x: min(limit, max(0, value.x)), y: max(0, value.y))
                 savedViewport.unit = unit
                 if previousX != offset.x {
                     updateClipPlacement()
@@ -322,13 +324,22 @@ struct PianoRoll: View {
             }
             .onAppear {
                 viewportAttached = true
-                if zoomSpan == nil {
+                if savedViewport.pendingView != nil {
+                    savedViewport.zoomSpan = trackLength
+                    savedViewport.zoom = log2(unit / base)
+                    savedViewport.unit = unit
+                    savedViewport.pendingView = nil
+                    scroll.scrollTo(x: offset.x, y: offset.y)
+                } else if zoomSpan == nil {
                     savedViewport.zoomSpan = trackLength
                     fit(width: width, base: base, y: centeredPitchOffset(height: viewport.size.height))
                 } else {
                     let x = savedViewport.unit.map { offset.x / $0 * unit } ?? offset.x
                     scroll.scrollTo(x: x, y: offset.y)
                 }
+            }
+            .onChange(of: unit) { _, unit in
+                if viewportAttached { savedViewport.unit = unit }
             }
             .onChange(of: noteHeight) { previous, current in
                 let halfHeight = max(0, viewport.size.height - top) / 2
@@ -733,7 +744,7 @@ struct PianoRoll: View {
 
     private func pianoContentWidth(unit: Double, viewport: Double) -> Double {
         let end = max(trackLength, Double(clipDrag.preview?.clips.map(\.endFrame).max() ?? 0))
-        return max(viewport, end * unit)
+        return max(viewport + offset.x, end * unit)
     }
 
     private func roll(unit: Double, viewport: CGSize) -> some View {

@@ -392,6 +392,7 @@ struct SoundDeskProject: Decodable, Sendable {
         var verticalScrollPoints: Double?
         var arrangementExpanded: Bool?
         var timelineEditorHeightPoints: Double?
+        var editorViewports: ProjectEditorViewports?
     }
 
     struct Marker: Decodable, Sendable {
@@ -587,47 +588,86 @@ struct SoundDeskProject: Decodable, Sendable {
 }
 
 
-/// Navigation preferences are scoped to a local project folder and never edit its manifest.
-struct EditorViewportPreferences: Codable, Equatable {
-    struct Viewport: Codable, Equatable {
-        var zoom: Double
-        var span: Double
-        var x: Double
-        var y: Double
-        var scale: Double?
-        var verticalZoom: Double?
+/// Matches the Rust project display. Beat uses seconds on its local reference clock.
+struct ProjectEditorViewports: Codable, Equatable, Sendable {
+    var audio: ProjectEditorViewport?
+    var midi: ProjectEditorViewport?
+    var beat: ProjectEditorViewport?
+}
 
-        var valid: Bool {
-            zoom.isFinite && span.isFinite && span > 0 &&
-                x.isFinite && x >= 0 && y.isFinite && y >= 0 &&
-                (scale.map { $0.isFinite && $0 > 0 } ?? true) &&
-                (verticalZoom?.isFinite ?? true)
-        }
+struct ProjectEditorViewport: Codable, Equatable, Sendable {
+    var zoom: Double
+    var scroll: Double
+    var verticalZoom: Double
+    var verticalScroll: Double?
+
+    var valid: Bool {
+        zoom.isFinite && zoom > 0 && scroll.isFinite && scroll >= 0 &&
+            verticalZoom.isFinite && verticalZoom > 0 &&
+            (verticalScroll.map { $0.isFinite && $0 >= 0 } ?? true)
     }
 
-    var audio: Viewport?
-    var midi: Viewport?
-    var beat: Viewport?
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+    func matches(_ other: Self) -> Bool {
+        abs(zoom - other.zoom) < zoom * 0.00001 &&
+            abs(scroll - other.scroll) * zoom < 1 &&
+            abs(verticalZoom - other.verticalZoom) < 0.00001 &&
+            abs((verticalScroll ?? 0) - (other.verticalScroll ?? 0)) < 1
+    }
+#endif
+}
+
+struct EditorViewportPreferences: Codable {
+    let views: ProjectEditorViewports
+    let baseline: ProjectEditorViewports
+
+    private struct Legacy: Decodable {
+        struct Viewport: Decodable {
+            let x: Double
+            let y: Double
+            let scale: Double?
+            let verticalZoom: Double?
+
+            func converted(timeUnitsPerSecond: Double, verticalZoom: Double, scrollsVertically: Bool) -> ProjectEditorViewport? {
+                guard let scale, scale.isFinite, scale > 0 else { return nil }
+                let zoom = scale * timeUnitsPerSecond
+                return .init(zoom: zoom, scroll: x / zoom, verticalZoom: verticalZoom, verticalScroll: scrollsVertically ? y : nil)
+            }
+        }
+        let audio: Viewport?
+        let midi: Viewport?
+        let beat: Viewport?
+    }
 
     private static func key(_ folder: URL) -> String {
         "editorViewports." + folder.standardizedFileURL.path
     }
 
-    static func load(for folder: URL, defaults: UserDefaults = .standard) -> Self {
-        guard let data = defaults.data(forKey: key(folder)),
-              let saved = try? JSONDecoder().decode(Self.self, from: data) else { return .init() }
-        return saved
+    static func load(for folder: URL, baseline: ProjectEditorViewports,
+                     sampleRate: Double, beatTicksPerSecond: Double) -> ProjectEditorViewports {
+        guard let data = UserDefaults.standard.data(forKey: key(folder)) else { return baseline }
+        if let saved = try? JSONDecoder().decode(Self.self, from: data) {
+            return saved.baseline == baseline ? saved.views : baseline
+        }
+        guard baseline == .init(), let saved = try? JSONDecoder().decode(Legacy.self, from: data) else { return baseline }
+        return .init(
+            audio: saved.audio?.converted(timeUnitsPerSecond: 1, verticalZoom: exp2(saved.audio?.verticalZoom ?? 0), scrollsVertically: false),
+            midi: saved.midi?.converted(timeUnitsPerSecond: sampleRate, verticalZoom: saved.midi?.verticalZoom ?? 0.5, scrollsVertically: true),
+            beat: saved.beat?.converted(timeUnitsPerSecond: beatTicksPerSecond, verticalZoom: 1, scrollsVertically: true)
+        )
     }
 
-    func save(for folder: URL, defaults: UserDefaults = .standard) {
-        guard audio != nil || midi != nil || beat != nil,
-              let data = try? JSONEncoder().encode(self) else { return }
-        defaults.set(data, forKey: Self.key(folder))
+    func save(for folder: URL) {
+        if views == baseline {
+            UserDefaults.standard.removeObject(forKey: Self.key(folder))
+        } else if let data = try? JSONEncoder().encode(self) {
+            UserDefaults.standard.set(data, forKey: Self.key(folder))
+        }
     }
 
 #if WORKFLOW_EVIDENCE
-    static func clear(for folder: URL, defaults: UserDefaults = .standard) {
-        defaults.removeObject(forKey: key(folder))
+    static func clear(for folder: URL) {
+        UserDefaults.standard.removeObject(forKey: key(folder))
     }
 #endif
 }

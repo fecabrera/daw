@@ -465,6 +465,15 @@ Fit all can produce positive zoom outside manual slider limits; retain it.
 The saved vertical offset applies to the shared track list in Timeline and
 Instrument.
 
+Store Audio, MIDI, and Beat editor views in `display.editor_viewports`.
+Horizontal zoom is logical points per second and scroll is the time at the
+left edge. Audio and MIDI use project seconds. Beat uses seconds on the
+pattern's local reference clock. Vertical scroll is in logical points, and
+vertical zoom is the waveform amplitude or MIDI key-height multiplier.
+A missing editor view uses the initial fit. Save writes the views as display
+metadata. Local navigation preferences apply only while the project's saved
+editor views match the baseline from that local session.
+
 Store the preferred lower editor height in `timeline_editor_height_points`,
 in logical points. The default is 300 points for new projects and old
 manifests without the field. Require a finite, positive value. Capture the

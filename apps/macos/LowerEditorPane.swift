@@ -330,6 +330,7 @@ final class BeatScrollViewport {
     var zoom = 0.0
     var zoomLength: Double?
     var scale: Double?
+    var pendingView: ProjectEditorViewport?
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
     var workflowMove = 0
 #endif
@@ -416,6 +417,9 @@ private struct BeatGrid: View {
         return BeatEditorGrid(clip: clip, clock: clock, stepTicks: stepTicks,
                               count: Int(pattern.bars) * 3840 / stepTicks)
     }
+    private var zoomRange: ClosedRange<Double> {
+        min(0, scrollViewport.zoom)...max(5, scrollViewport.zoom)
+    }
     private var draggingLength: Bool { lengthOrigin != nil }
     private var canEditSteps: Bool { editable && pendingBeatSteps == nil && !draggingLength }
 
@@ -448,14 +452,16 @@ private struct BeatGrid: View {
                 Divider().frame(height: 20)
                 FitZoomControls(
                     fitLabel: "Fit Clip", fitEnabled: true, accent: accent,
-                    horizontal: .init(value: $scrollViewport.zoom, range: 0...5, label: "Beat editor zoom")
+                    horizontal: .init(value: $scrollViewport.zoom, range: zoomRange, label: "Beat editor zoom")
                 ) { fit() }
             }
             GeometryReader { geometry in
                 let viewport = max(1, geometry.size.width - fixedColumnsWidth)
                 let bodyHeight = max(0, geometry.size.height - headerHeight - PinnedHorizontalRail.height)
                 let grid = grid
-                let tickScale = viewport / max(1, scrollViewport.zoomLength ?? grid.length) * exp2(scrollViewport.zoom)
+                let unzoomed = viewport / max(1, scrollViewport.zoomLength ?? grid.length)
+                let ticksPerSecond = clock.referenceTick(frame: Double(sampleRate))
+                let tickScale = scrollViewport.pendingView.map { $0.zoom / ticksPerSecond } ?? unzoomed * exp2(scrollViewport.zoom)
                 let restoredX = scrollViewport.scale.map { scrollViewport.x / $0 * tickScale } ?? scrollViewport.x
                 let contentWidth = max(viewport + restoredX, grid.length * tickScale)
                 let rows = track.beat?.subtracks ?? []
@@ -510,7 +516,7 @@ private struct BeatGrid: View {
                             }
                             .frame(width: viewport)
                             .scrollIndicators(.hidden)
-                            .modifier(EditorNavigation(position: $scroll, zoom: $scrollViewport.zoom, range: 0...5,
+                            .modifier(EditorNavigation(position: $scroll, zoom: $scrollViewport.zoom, range: zoomRange,
                                 rulerHeight: headerHeight, livePlayhead: {
                                     let frame = playhead()
                                     return .init(frame: frame, x: grid.tick(at: Double(frame)) * tickScale,
@@ -576,8 +582,16 @@ private struct BeatGrid: View {
                 .onAppear {
                     viewportAttached = true
                     if scrollViewport.zoomLength == nil { scrollViewport.zoomLength = grid.length }
+                    if scrollViewport.pendingView != nil {
+                        scrollViewport.zoom = log2(tickScale / unzoomed)
+                        scrollViewport.scroll(to: restoredX, scale: tickScale)
+                        scrollViewport.pendingView = nil
+                    }
                     scroll.scrollTo(x: restoredX)
                     verticalScroll.scrollTo(y: scrollViewport.y)
+                }
+                .onChange(of: tickScale) { _, scale in
+                    if viewportAttached { scrollViewport.scale = scale }
                 }
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
                 .onChange(of: scrollViewport.workflowMove) { _, _ in

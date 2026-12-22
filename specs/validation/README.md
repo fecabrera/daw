@@ -22,6 +22,24 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Editor views saved in projects
+
+The egui workflow saved Audio, MIDI, and Beat viewports in the project
+display. Native macOS opened that fixture and checked each editor's time
+position, time zoom, and vertical settings before taking the handoff
+screenshots. The reverse check loaded the manifest saved by Swift into egui
+and verified the restored view values. iPad Simulator restored all three
+views after restarting and opening a copy at a new path.
+
+The egui regression checked that a newly saved project view supersedes an
+older local one and that navigation without Save leaves the manifest intact.
+Core tests checked the display round trip, older manifests, and invalid
+geometry.
+
+The screenshot workflow passed on egui, native macOS, and iPad Simulator.
+Formatting, strict Clippy, and workspace debug and release tests passed.
+The macOS Audio Unit registration test passed separately.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

@@ -254,14 +254,14 @@ impl MidiEditor {
         self.waveform_zoom = 1.0;
     }
 
-    pub(super) fn saved_viewports(&self) -> settings::EditorViewports {
+    pub(super) fn saved_viewports(&self) -> daw_core::EditorViewports {
         let save = |index, vertical_zoom, vertical_scroll| {
             let content = if self.content_kind == Some(index) {
                 &self.content
             } else {
                 &self.saved_content[index]
             };
-            (!content.fitted || content.clip.is_some()).then_some(settings::EditorViewport {
+            (!content.fitted || content.clip.is_some()).then_some(daw_core::EditorViewport {
                 zoom: content.zoom,
                 scroll: content.scroll,
                 vertical_zoom,
@@ -273,7 +273,7 @@ impl MidiEditor {
         } else {
             &self.saved_content[2]
         };
-        settings::EditorViewports {
+        daw_core::EditorViewports {
             audio: save(0, self.waveform_zoom, None),
             midi: save(
                 1,
@@ -284,7 +284,7 @@ impl MidiEditor {
         }
     }
 
-    pub(super) fn restore_viewports(&mut self, saved: settings::EditorViewports) {
+    pub(super) fn restore_viewports(&mut self, saved: daw_core::EditorViewports) {
         self.reset_editor_viewports();
         for (index, saved) in [saved.audio, saved.midi, saved.beat]
             .into_iter()

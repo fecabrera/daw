@@ -105,6 +105,8 @@ def main():
             raise ValueError("Simulator mix differs from the desktop CLI export")
         print("Matching demo WAV SHA-256", expected.hex())
         sim("terminate", device, bundle)
+        # Reopen a copy at a new path so the app must read the project display.
+        shutil.copytree(docs / "Saved Demo", docs / "Reopened Demo")
         sim("launch", device, bundle, "--workflow-demo", "--workflow-editor-reopen")
         for editor in ("audio", "midi", "beat"):
             name = f"{editor}-viewport-project-reopened"

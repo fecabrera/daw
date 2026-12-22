@@ -65,6 +65,45 @@ impl<'de> Deserialize<'de> for TrackHeight {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditorViewports {
+    pub audio: Option<EditorViewport>,
+    pub midi: Option<EditorViewport>,
+    pub beat: Option<EditorViewport>,
+}
+
+impl EditorViewports {
+    pub fn is_empty(&self) -> bool {
+        self.audio.is_none() && self.midi.is_none() && self.beat.is_none()
+    }
+}
+
+/// Logical points per second and the time at the left edge. Beat time uses
+/// the pattern's local reference clock. Vertical scroll uses logical points.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct EditorViewport {
+    pub zoom: f32,
+    pub scroll: f64,
+    /// Waveform amplitude or MIDI key-height multiplier. Beat uses 1.
+    pub vertical_zoom: f32,
+    pub vertical_scroll: Option<f32>,
+}
+
+impl EditorViewport {
+    pub fn valid(self) -> bool {
+        self.zoom.is_finite()
+            && self.zoom > 0.0
+            && self.scroll.is_finite()
+            && self.scroll >= 0.0
+            && self.vertical_zoom.is_finite()
+            && self.vertical_zoom > 0.0
+            && self
+                .vertical_scroll
+                .is_none_or(|scroll| scroll.is_finite() && scroll >= 0.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProjectDisplay {
@@ -74,6 +113,8 @@ pub struct ProjectDisplay {
     pub vertical_scroll_points: f32,
     pub arrangement_expanded: bool,
     pub timeline_editor_height_points: f32,
+    #[serde(skip_serializing_if = "EditorViewports::is_empty")]
+    pub editor_viewports: EditorViewports,
 }
 impl Default for ProjectDisplay {
     fn default() -> Self {
@@ -84,6 +125,7 @@ impl Default for ProjectDisplay {
             vertical_scroll_points: 0.0,
             arrangement_expanded: false,
             timeline_editor_height_points: 300.0,
+            editor_viewports: EditorViewports::default(),
         }
     }
 }
@@ -99,6 +141,14 @@ impl ProjectDisplay {
             || self.vertical_scroll_points < 0.0
             || !self.timeline_editor_height_points.is_finite()
             || self.timeline_editor_height_points <= 0.0
+            || [
+                self.editor_viewports.audio,
+                self.editor_viewports.midi,
+                self.editor_viewports.beat,
+            ]
+            .into_iter()
+            .flatten()
+            .any(|view| !view.valid())
         {
             return Err(crate::Error("Invalid project display geometry".into()));
         }
@@ -119,6 +169,26 @@ mod tests {
                 vertical_scroll_points: 300.0,
                 arrangement_expanded: true,
                 timeline_editor_height_points: 420.5,
+                editor_viewports: EditorViewports {
+                    audio: Some(EditorViewport {
+                        zoom: 450.5,
+                        scroll: 3.25,
+                        vertical_zoom: 2.0,
+                        vertical_scroll: None,
+                    }),
+                    midi: Some(EditorViewport {
+                        zoom: 640.0,
+                        scroll: 5.5,
+                        vertical_zoom: 1.25,
+                        vertical_scroll: Some(220.0),
+                    }),
+                    beat: Some(EditorViewport {
+                        zoom: 800.0,
+                        scroll: 0.25,
+                        vertical_zoom: 1.0,
+                        vertical_scroll: Some(96.0),
+                    }),
+                },
             },
             ..Default::default()
         };
@@ -132,12 +202,14 @@ mod tests {
         let display = encoded["display"].as_object_mut().unwrap();
         display.remove("arrangement_expanded");
         display.remove("timeline_editor_height_points");
+        display.remove("editor_viewports");
         let restored = serde_json::from_value::<crate::Project>(encoded.clone()).unwrap();
         assert_eq!(
             restored.display,
             ProjectDisplay {
                 arrangement_expanded: false,
                 timeline_editor_height_points: 300.0,
+                editor_viewports: EditorViewports::default(),
                 ..project.display
             }
         );
@@ -179,6 +251,25 @@ mod tests {
         }
         assert!(serde_json::from_str::<TrackHeight>("\"unknown\"").is_err());
     }
+    #[test]
+    fn invalid_editor_geometry_is_rejected() {
+        for (zoom, scroll, vertical_zoom, vertical_scroll) in [
+            (0.0, 1.0, 1.0, None),
+            (1.0, -1.0, 1.0, None),
+            (1.0, 0.0, f32::NAN, None),
+            (1.0, 0.0, 1.0, Some(f32::INFINITY)),
+        ] {
+            let mut project = crate::Project::default();
+            project.display.editor_viewports.midi = Some(EditorViewport {
+                zoom,
+                scroll,
+                vertical_zoom,
+                vertical_scroll,
+            });
+            assert!(project.validate().is_err());
+        }
+    }
+
     #[test]
     fn invalid_display_geometry_is_rejected() {
         for value in [f32::NAN, f32::INFINITY, 0.0, -1.0] {

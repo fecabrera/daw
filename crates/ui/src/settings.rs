@@ -13,38 +13,12 @@ pub struct RecentProject {
     pub folder: OsString,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub struct EditorViewports {
-    pub(super) audio: Option<EditorViewport>,
-    pub(super) midi: Option<EditorViewport>,
-    pub(super) beat: Option<EditorViewport>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub(super) struct EditorViewport {
-    pub zoom: f32,
-    pub scroll: f64,
-    pub vertical_zoom: f32,
-    pub vertical_scroll: Option<f32>,
-}
-
-impl EditorViewport {
-    pub fn valid(self) -> bool {
-        self.zoom.is_finite()
-            && self.zoom > 0.0
-            && self.scroll.is_finite()
-            && self.scroll >= 0.0
-            && self.vertical_zoom.is_finite()
-            && self
-                .vertical_scroll
-                .is_none_or(|scroll| scroll.is_finite() && scroll >= 0.0)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ProjectEditorViewports {
     folder: OsString,
-    viewports: EditorViewports,
+    viewports: daw_core::EditorViewports,
+    #[serde(default, skip_serializing_if = "daw_core::EditorViewports::is_empty")]
+    baseline: daw_core::EditorViewports,
 }
 
 /// SoundDesk's accent and the saved Material Design color families.
@@ -345,30 +319,47 @@ impl AppSettings {
         serde_json::to_string(&self).expect("Settings contain only serializable preferences")
     }
 
-    pub(super) fn editor_viewports(&self, folder: &Path) -> Option<EditorViewports> {
+    pub(super) fn editor_viewports(
+        &self,
+        folder: &Path,
+        baseline: daw_core::EditorViewports,
+    ) -> daw_core::EditorViewports {
         self.editor_views
             .iter()
-            .find(|entry| entry.folder == folder.as_os_str())
-            .map(|entry| entry.viewports)
+            .find(|entry| entry.folder == folder.as_os_str() && entry.baseline == baseline)
+            .map_or(baseline, |entry| entry.viewports)
     }
 
-    pub(super) fn remember_editor_viewports(&mut self, folder: &Path, viewports: EditorViewports) {
-        if viewports == EditorViewports::default()
-            || self.editor_viewports(folder) == Some(viewports)
-        {
-            return;
-        }
-        let saved = std::sync::Arc::make_mut(&mut self.editor_views);
-        if let Some(entry) = saved
-            .iter_mut()
-            .find(|entry| entry.folder == folder.as_os_str())
-        {
-            entry.viewports = viewports;
-        } else {
-            saved.push(ProjectEditorViewports {
-                folder: folder.as_os_str().to_owned(),
-                viewports,
-            });
+    pub(super) fn remember_editor_viewports(
+        &mut self,
+        folder: &Path,
+        viewports: daw_core::EditorViewports,
+        baseline: daw_core::EditorViewports,
+    ) {
+        let index = self
+            .editor_views
+            .iter()
+            .position(|entry| entry.folder == folder.as_os_str());
+        match index {
+            Some(index) if viewports == baseline => {
+                std::sync::Arc::make_mut(&mut self.editor_views).remove(index);
+            }
+            Some(index) => {
+                let entry = &self.editor_views[index];
+                if entry.viewports != viewports || entry.baseline != baseline {
+                    let entry = &mut std::sync::Arc::make_mut(&mut self.editor_views)[index];
+                    entry.viewports = viewports;
+                    entry.baseline = baseline;
+                }
+            }
+            None if viewports != baseline => {
+                std::sync::Arc::make_mut(&mut self.editor_views).push(ProjectEditorViewports {
+                    folder: folder.as_os_str().to_owned(),
+                    viewports,
+                    baseline,
+                });
+            }
+            None => {}
         }
     }
 

@@ -423,10 +423,15 @@ def main():
             grouped_tracks = tuple(f"{view}-tracks-grouped.png" for view in ("timeline", "mixer", "instrument"))
             timeline_gutters = tuple(f"timeline-group-gutter-{stage}.png"
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
+            egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
-                              + piano_viewport + editor_viewports + reopened_viewports + ("timeline-midi-editor.png", "subtrack-rename-before.png",
+                              + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", pending_clip_move), editing=True)
+            evidence.run("swift-editor-handoff", "egui opens editor views from the Swift project", [
+                "cargo", "test", "--locked", "-p", "daw-ui", "--lib",
+                "swift_project_restores_editor_viewports_in_egui", "--", "--ignored",
+            ], env={**capture_env, "DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST": str(fixture_root / "editor-viewports-swift.json")})
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

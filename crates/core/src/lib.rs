@@ -4,7 +4,7 @@ pub use bounce::{
     RenderedFeed, RenderedReturnFeed,
 };
 mod display;
-pub use display::{ProjectDisplay, TrackHeight};
+pub use display::{EditorViewport, EditorViewports, ProjectDisplay, TrackHeight};
 mod clip_channels;
 mod compound_audio;
 mod compound_routing;

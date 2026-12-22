@@ -455,6 +455,8 @@ fn project_reopen_restores_all_editor_views_without_saving_navigation() {
         frame(&mut app, &ctx, vec![]);
     }
     let saved = app.midi_editor.saved_viewports();
+    let written = app.display_save_snapshot().unwrap().save(&other.0).unwrap();
+    assert_eq!(written.session.project.display.editor_viewports, saved);
     assert!(!app.dirty);
     app.pending = Some(Action::CloseProject);
     app.perform_pending();
@@ -466,7 +468,7 @@ fn project_reopen_restores_all_editor_views_without_saving_navigation() {
     let mut reopened = DawUi::default();
     reopened.set_settings(&ctx, prefs);
     reopened.install_loaded_session(Session::open(&other.0).unwrap(), false);
-    assert_eq!(reopened.midi_editor.saved_viewports(), Default::default());
+    assert_eq!(reopened.midi_editor.saved_viewports(), saved);
     reopened.install_loaded_session(Session::open(&location.0).unwrap(), false);
     assert_eq!(reopened.midi_editor.saved_viewports(), saved);
     for (track, clip) in [(audio, audio_clip), (midi, midi_clip), (beat, beat_clip)] {
@@ -475,4 +477,62 @@ fn project_reopen_restores_all_editor_views_without_saving_navigation() {
         assert_eq!(reopened.midi_editor.saved_viewports(), saved);
     }
     assert!(!reopened.dirty);
+    // A subsequently saved project view takes precedence over the prior local view.
+    let mut external = Session::open(&location.0).unwrap();
+    let mut changed_views = saved;
+    changed_views.audio.as_mut().unwrap().scroll = 5.5;
+    external.project.display.editor_viewports = changed_views;
+    external.save(&location.0).unwrap();
+    reopened.install_loaded_session(Session::open(&location.0).unwrap(), false);
+    assert_eq!(reopened.midi_editor.saved_viewports(), changed_views);
+}
+
+#[test]
+#[ignore = "run after the native workflow writes a project manifest"]
+fn swift_project_restores_editor_viewports_in_egui() {
+    let manifest = PathBuf::from(std::env::var_os("DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST").unwrap());
+    let project: daw_core::Project =
+        serde_json::from_slice(&std::fs::read(manifest).unwrap()).unwrap();
+    let views = project.display.editor_viewports;
+    let mut app = DawUi::default();
+    let mut session = Session::default();
+    session.project = project;
+    app.install_loaded_session(session, false);
+    let ctx = context();
+    for (kind, expected) in [
+        (daw_core::TrackKind::Audio, views.audio.unwrap()),
+        (daw_core::TrackKind::Midi, views.midi.unwrap()),
+        (daw_core::TrackKind::Beat, views.beat.unwrap()),
+    ] {
+        let track = app
+            .session
+            .project
+            .tracks
+            .iter()
+            .find(|track| track.kind == kind && !track.clips.is_empty())
+            .unwrap();
+        app.open_clip_editor(track.clips[0].id, track.id, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        let view = &app.midi_editor.content;
+        assert_eq!(view.zoom, expected.zoom);
+        assert!((view.scroll - expected.scroll).abs() * f64::from(view.zoom) < 0.01);
+        match kind {
+            daw_core::TrackKind::Audio => {
+                assert_eq!(app.midi_editor.waveform_zoom, expected.vertical_zoom)
+            }
+            daw_core::TrackKind::Midi => {
+                assert_eq!(app.midi_editor.pitch_zoom, expected.vertical_zoom);
+                assert!(
+                    (app.midi_editor.piano_scroll_offset() - expected.vertical_scroll.unwrap())
+                        .abs()
+                        < 1.0
+                );
+            }
+            daw_core::TrackKind::Beat => {
+                assert_eq!(view.vertical_scroll, expected.vertical_scroll.unwrap())
+            }
+            _ => unreachable!(),
+        }
+    }
+    assert!(!app.dirty);
 }

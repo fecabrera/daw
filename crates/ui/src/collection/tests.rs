@@ -782,6 +782,7 @@ fn collection_saves_live_display_for_copy_and_zero_copy_without_history_edits() 
                     vertical_scroll_points: vertical,
                     arrangement_expanded: false,
                     timeline_editor_height_points: editor_height,
+                    editor_viewports: Default::default(),
                 }
             );
             assert_eq!(app.session.project.display, saved.display);

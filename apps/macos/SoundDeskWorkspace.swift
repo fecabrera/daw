@@ -316,6 +316,7 @@ struct SoundDeskWorkspace: View {
     @State private var beatViewport = BeatScrollViewport()
     @Environment(\.editorViewportFolder) private var editorViewportFolder
     @State private var editorViewportsReady = false
+    @State private var editorViewportBaseline = ProjectEditorViewports()
     @State private var lowerEditorTrack: UUID?
     @State private var lowerEditorGestureActive = false
     @State private var lowerEditorClipPreview = false
@@ -1822,17 +1823,19 @@ struct SoundDeskWorkspace: View {
         }
         .onChange(of: editorViewportFolder, initial: true) { _, folder in
             if editorViewportsReady {
-                if let folder { editorViewports.save(for: folder) }
+                rememberEditorViewports()
             } else {
-                if let folder { restoreEditorViewports(EditorViewportPreferences.load(for: folder)) }
-                displaySnapshot.editorViewports = editorViewports
+                editorViewportBaseline = project.display?.editorViewports ?? .init()
+                let saved = folder.map {
+                    EditorViewportPreferences.load(for: $0, baseline: editorViewportBaseline,
+                                                   sampleRate: Double(currentProject.sampleRateHz), beatTicksPerSecond: beatTicksPerSecond)
+                } ?? editorViewportBaseline
+                restoreEditorViewports(saved)
                 editorViewportsReady = true
             }
         }
-        .onChange(of: editorViewports) { _, viewports in
-            guard editorViewportsReady else { return }
-            displaySnapshot.editorViewports = viewports
-            if let editorViewportFolder { viewports.save(for: editorViewportFolder) }
+        .onChange(of: editorViewports) { _, _ in
+            if editorViewportsReady { rememberEditorViewports() }
         }
 #if WORKFLOW_EVIDENCE
         .onChange(of: lowerPane == .editor ? editorTrack?.kind : nil, initial: true) { _, kind in
@@ -1991,6 +1994,9 @@ struct SoundDeskWorkspace: View {
                         if editor == "beat" { beatViewport.workflowMove += 1 }
                         else { audioViewport.workflowMove += 1 }
                     }
+                }, saveEditorViews: {
+                    let result = try await playback.document(.init(operation: .save, display: savedDisplay))
+                    guard result.saved == true else { throw CocoaError(.fileWriteUnknown) }
                 }, readEditorViewport: { editor in
                     guard lowerPane == .editor, editorTrack?.kind == editor else { return nil }
                     if editor == "beat" { return (beatViewport.x, beatViewport.y, beatViewport.zoom) }
@@ -2017,6 +2023,10 @@ struct SoundDeskWorkspace: View {
         .task { await monitorPlayback() }
         .task(id: documentUpdate?.id) {
             guard let reply = documentUpdate?.reply, let revision = reply.project else { return }
+            if reply.saved == true {
+                editorViewportBaseline = revision.display?.editorViewports ?? .init()
+                rememberEditorViewports()
+            }
             if reply.processingChanged == true {
                 finishHistory(.init(project: revision, error: nil, processingChanged: true))
                 sourceWaveforms = await playback.takeWaveforms()
@@ -4144,19 +4154,17 @@ struct SoundDeskWorkspace: View {
 #if os(iOS) && targetEnvironment(simulator)
     private func captureReopenedEditors() async {
         do {
-            guard let editorViewportFolder else { throw CocoaError(.fileReadUnknown) }
-            let expected = EditorViewportPreferences.load(for: editorViewportFolder)
+            guard let expected = project.display?.editorViewports else { throw CocoaError(.fileReadUnknown) }
             switchWorkspace(.timeline)
             for (editor, before) in [("audio", expected.audio), ("midi", expected.midi), ("beat", expected.beat)] {
-                guard let before, before.x > 0,
+                guard let before, before.scroll > 0,
                       let track = project.tracks.first(where: { $0.kind == editor && !$0.clips.isEmpty }),
                       let clip = track.clips.first else { throw CocoaError(.fileReadCorruptFile) }
                 showLowerEditor(for: clip, track: .init(track: track.id))
                 try await TouchWorkflow.capture(editor + "-viewport-project-reopened")
                 let after = editor == "audio" ? editorViewports.audio
                     : editor == "midi" ? editorViewports.midi : editorViewports.beat
-                guard let after, abs(before.x - after.x) < 1, abs(before.y - after.y) < 1,
-                      before.zoom == after.zoom, before.verticalZoom == after.verticalZoom else {
+                guard let after, before.matches(after) else {
                     throw AudioPreferences.Error(message: "Project reopen did not restore the " + editor + " editor.")
                 }
             }
@@ -4167,43 +4175,48 @@ struct SoundDeskWorkspace: View {
     }
 #endif
 
-    private var editorViewports: EditorViewportPreferences {
-        let audio = audioViewport.zoomSpan.map {
-            EditorViewportPreferences.Viewport(zoom: audioViewport.zoom, span: $0, x: audioViewport.offset,
-                                               y: 0, scale: audioViewport.scale, verticalZoom: audioViewport.waveformZoom)
+    private var beatTicksPerSecond: Double {
+        displayClock.referenceTick(frame: Double(currentProject.sampleRateHz))
+    }
+
+    private var editorViewports: ProjectEditorViewports {
+        let audio = audioViewport.pendingView ?? audioViewport.scale.map {
+            ProjectEditorViewport(zoom: $0, scroll: audioViewport.offset / $0,
+                                  verticalZoom: exp2(audioViewport.waveformZoom), verticalScroll: nil)
         }
-        let midi = pianoViewport.zoomSpan.map {
-            EditorViewportPreferences.Viewport(zoom: pianoViewport.zoom, span: $0, x: pianoViewport.offset.x,
-                                               y: pianoViewport.offset.y, scale: pianoViewport.unit,
-                                               verticalZoom: pianoViewport.noteHeight)
+        let midi = pianoViewport.pendingView ?? pianoViewport.unit.map {
+            ProjectEditorViewport(zoom: $0 * Double(currentProject.sampleRateHz), scroll: pianoViewport.offset.x / $0 / Double(currentProject.sampleRateHz),
+                                  verticalZoom: pianoViewport.noteHeight, verticalScroll: pianoViewport.offset.y)
         }
-        let beat = beatViewport.zoomLength.map {
-            EditorViewportPreferences.Viewport(zoom: beatViewport.zoom, span: $0, x: beatViewport.x,
-                                               y: beatViewport.y, scale: beatViewport.scale, verticalZoom: nil)
+        let beat = beatViewport.pendingView ?? beatViewport.scale.map {
+            ProjectEditorViewport(zoom: $0 * beatTicksPerSecond, scroll: beatViewport.x / $0 / beatTicksPerSecond,
+                                  verticalZoom: 1, verticalScroll: beatViewport.y)
         }
         return .init(audio: audio, midi: midi, beat: beat)
     }
 
-    private func restoreEditorViewports(_ saved: EditorViewportPreferences) {
+    private func restoreEditorViewports(_ saved: ProjectEditorViewports) {
         if let audio = saved.audio, audio.valid {
-            audioViewport.zoom = audio.zoom
-            audioViewport.zoomSpan = audio.span
-            audioViewport.offset = audio.x
-            audioViewport.scale = audio.scale
-            audioViewport.waveformZoom = min(3, max(0, audio.verticalZoom ?? 0))
+            audioViewport.pendingView = audio
+            audioViewport.offset = audio.scroll * audio.zoom
+            audioViewport.waveformZoom = min(3, max(0, log2(audio.verticalZoom)))
         }
         if let midi = saved.midi, midi.valid {
-            pianoViewport.zoom = midi.zoom
-            pianoViewport.zoomSpan = midi.span
-            pianoViewport.offset = CGPoint(x: midi.x, y: midi.y)
-            pianoViewport.unit = midi.scale
-            pianoViewport.noteHeight = min(2, max(0.5, midi.verticalZoom ?? 0.5))
+            pianoViewport.pendingView = midi
+            pianoViewport.offset = CGPoint(x: midi.scroll * midi.zoom, y: midi.verticalScroll ?? 0)
+            pianoViewport.noteHeight = min(2, max(0.5, midi.verticalZoom))
         }
         if let beat = saved.beat, beat.valid {
-            beatViewport.zoom = min(5, max(0, beat.zoom))
-            beatViewport.zoomLength = beat.span
-            beatViewport.scroll(to: beat.x, scale: beat.scale)
-            beatViewport.y = beat.y
+            beatViewport.pendingView = beat
+            beatViewport.scroll(to: beat.scroll * beat.zoom, scale: nil)
+            beatViewport.y = beat.verticalScroll ?? 0
+        }
+    }
+
+    private func rememberEditorViewports() {
+        if let editorViewportFolder {
+            EditorViewportPreferences(views: editorViewports, baseline: editorViewportBaseline)
+                .save(for: editorViewportFolder)
         }
     }
 
@@ -4212,7 +4225,8 @@ struct SoundDeskWorkspace: View {
         return .init(trackHeight: .init(trackSize), horizontalZoom: zoom,
                      horizontalScrollSeconds: Double(horizontalOffset) / zoom, verticalScrollPoints: vertical,
                      arrangementExpanded: arrangementExpanded,
-                     timelineEditorHeightPoints: savedEditorHeight > 0 ? savedEditorHeight : 300)
+                     timelineEditorHeightPoints: savedEditorHeight > 0 ? savedEditorHeight : 300,
+                     editorViewports: editorViewports)
     }
 
     private func restoreDisplay(_ display: SoundDeskProject.Display?) {

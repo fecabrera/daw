@@ -16,6 +16,7 @@ impl DawUi {
             vertical_scroll_points: self.track_scroll_offset,
             arrangement_expanded: !self.arrangement.collapsed,
             timeline_editor_height_points: self.timeline_editor.saved_height(),
+            editor_viewports: self.midi_editor.saved_viewports(),
         }
     }
 

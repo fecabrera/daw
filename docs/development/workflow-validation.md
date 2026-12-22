@@ -42,9 +42,10 @@ evidence. The rulers, waveforms, and step rows should line up after reopening
 the same editor or switching away and back.
 
 The Audio, MIDI, and Beat `-viewport-project-reopened.png` captures check the
-same views after rebuilding the workspace from a saved project and its local
-preferences. The iPad check restarts the simulator app before reopening the
-project.
+same views after rebuilding the workspace from a saved project. The iPad
+check restarts the simulator app and opens a copy at a new path. Native macOS
+captures `-viewport-from-egui.png` from a project saved by egui. The egui
+handoff test opens the manifest saved by the native workflow.
 
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the
