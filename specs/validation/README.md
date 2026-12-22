@@ -38,6 +38,11 @@ Both test runs excluded the separate native Audio Unit registration test.
 The pointer focus regression passed in the egui debug and release UI
 suites and in the macOS screenshot workflow.
 
+The macOS workflow now sends Right, Left, then Right in each view as soon as
+it observes the preceding selection. It observed the nine selection changes
+within 17–58 ms per press on the validation host. The project smoke check covers reveal
+offsets for visible, clipped, and taller-than-viewport track headers.
+
 ## Keyboard navigation in unit lanes
 
 The egui test suite checks arrow navigation in Effects, Layers, LFOs, and

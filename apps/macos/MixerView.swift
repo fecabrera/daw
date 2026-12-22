@@ -190,6 +190,12 @@ final class MixerDropArea {
     var banks: [Bank: CGRect] = [:]
     var channels: [Target: (bank: Bank, frame: CGRect)] = [:]
 
+    func showsChannel(_ id: SoundDeskProject.Row.ID) -> Bool {
+        guard let channel = channels[.track(id)], let bank = banks[channel.bank] else { return false }
+        let visibleWidth = min(bank.maxX, channel.frame.maxX) - max(bank.minX, channel.frame.minX)
+        return visibleWidth >= min(bank.width, channel.frame.width)
+    }
+
     func target(at point: CGPoint) -> Target? {
         guard viewport.contains(point) else { return nil }
         return channels.first {

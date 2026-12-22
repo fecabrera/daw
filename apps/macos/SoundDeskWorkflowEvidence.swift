@@ -530,10 +530,18 @@ struct SoundDeskWorkflowEvidence: View {
             scenario?.editing = .expectTrack(topRows[0].id)
             try await Task.sleep(for: .milliseconds(250))
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
-            try sendRightArrow(to: window, throughApp: workspace == .timeline)
-            try await Task.sleep(for: .milliseconds(250))
-            scenario?.editing = .expectTrack(topRows[1].id)
-            try await Task.sleep(for: .milliseconds(250))
+            for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
+                let sent = ContinuousClock.now
+                try sendArrow(to: window, forward: forward, throughApp: workspace == .timeline)
+                let deadline = sent + .seconds(2)
+                while display.workflowSelectedTracks != [row.id] && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                guard display.workflowSelectedTracks == [row.id] else {
+                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue).")
+                }
+                print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
+            }
             try shot("\(workspace.rawValue)-tracks-keyboard-after.png")
             let kind = workspace == .instrument ? "midi" : "audio"
             let added = try await run(.add(kind), "add \(kind)") {
@@ -693,7 +701,7 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .select([effects[1].id])
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-keyboard-before.png")
-        try sendRightArrow(to: window)
+        try sendArrow(to: window, forward: true)
         try await Task.sleep(for: .milliseconds(300))
         scenario?.effects = .expectSelection(effects[0].id)
         try await Task.sleep(for: .milliseconds(300))
@@ -723,11 +731,11 @@ struct SoundDeskWorkflowEvidence: View {
         }
     }
 
-    private func sendRightArrow(to window: NSWindow, throughApp: Bool = false) throws {
-        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+    private func sendArrow(to window: NSWindow, forward: Bool, throughApp: Bool = false) throws {
+        let arrow = String(UnicodeScalar(forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)!)
         guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: rightArrow, charactersIgnoringModifiers: rightArrow, isARepeat: false, keyCode: 124) else {
+            characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: forward ? 124 : 123) else {
             throw CocoaError(.featureUnsupported)
         }
         if throughApp { NSApp.postEvent(key, atStart: false) }

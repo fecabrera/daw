@@ -189,6 +189,7 @@ final class DisplaySnapshot {
     var workflowComponentDrop: Result<Void, Error>?
     var workflowComponentCapture: (window: NSWindow, save: (String) throws -> Void)?
     var workflowTrackClick: CGPoint?
+    var workflowSelectedTracks: Set<SoundDeskProject.Row.ID> = []
 #endif
 }
 

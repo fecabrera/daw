@@ -1,5 +1,17 @@
 import SwiftUI
 
+func trackHeaderRevealOffset(row: Int, rowHeight: CGFloat, offset: CGFloat, viewportHeight: CGFloat) -> CGFloat? {
+    guard viewportHeight > 0 else { return nil }
+    let top = CGFloat(row) * rowHeight
+    if top < offset { return top }
+    if top + rowHeight > offset + viewportHeight {
+        // Align an oversized row at the top rather than chasing its bottom.
+        let reveal = viewportHeight < rowHeight ? top : top + rowHeight - viewportHeight
+        return reveal == offset ? nil : reveal
+    }
+    return nil
+}
+
 struct ReturnBankLayout {
     let rowCount: Int
     let rowHeight: CGFloat

@@ -51,6 +51,10 @@ struct ProjectSmoke {
         precondition(returns.row(at: 378, scrollOffset: 70) == 1)
         precondition(returns.row(at: 556, scrollOffset: 70) == 4)
         precondition(returns.row(at: 557, scrollOffset: 70) == nil)
+        precondition(trackHeaderRevealOffset(row: 2, rowHeight: 50, offset: 70, viewportHeight: 180) == nil)
+        precondition(trackHeaderRevealOffset(row: 1, rowHeight: 50, offset: 70, viewportHeight: 180) == 50)
+        precondition(trackHeaderRevealOffset(row: 4, rowHeight: 50, offset: 10, viewportHeight: 180) == 70)
+        precondition(trackHeaderRevealOffset(row: 2, rowHeight: 50, offset: 100, viewportHeight: 20) == nil)
         let emptyReturns = ReturnBankLayout(rowCount: 0, rowHeight: 50, workspaceHeight: 600, headerHeight: 40,
                                                     masterHeight: 0, preferredHeight: 180)
         precondition(emptyReturns.height == 0 && emptyReturns.top == 600)
