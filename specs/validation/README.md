@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Swift component drop previews
+
+The macOS catalog workflow captured a compatible Oscillator drag before
+the change and failed the unit ghost check. With the shared ghost enabled,
+the workflow captured the Oscillator, LFO and Envelope in their matching
+lanes and checked that each release installed one component. An LFO drag
+over a regular layer showed no ghost and made no edit.
+
+The macOS and egui screenshot workflows passed. The iPad simulator
+captured the component ghost in its Layer lane and verified placement.
+The egui catalog interaction tests also passed.
+
 ## Windows and macOS CI compilation reuse
 
 The Linux workspace test step took 17 minutes 24 seconds in hosted run

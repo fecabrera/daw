@@ -303,8 +303,7 @@ struct EffectsLane: View {
                 let ghost = HStack(spacing: 0) {
                     ForEach(incoming) { effect in
                         effectCard(effect, index: insertion.index, ghost: true)
-                            .shadow(color: .black.opacity(0.24), radius: 5)
-                            .opacity(0.55)
+                            .unitDragGhost()
                             .padding(.trailing, TimelineLaneMetrics.horizontalInset)
                     }
                 }
@@ -1595,15 +1594,35 @@ enum UnitStyle {
     static let power = Color(red: 197.0 / 255, green: 78.0 / 255, blue: 88.0 / 255)
 }
 
+private extension EnvironmentValues {
+    @Entry var isUnitDragGhost = false
+}
+
 extension View {
     func unitShell(background: Color, border: Color, selection: Color? = nil) -> some View {
         let shell = RoundedRectangle(cornerRadius: EffectsLane.Shell.cornerRadius)
         return frame(height: UnitStyle.unitHeight)
             .background(background.mix(with: border, by: 0.5))
             .clipShape(shell)
-            .overlay {
-                if let selection { shell.strokeBorder(selection, lineWidth: 2).allowsHitTesting(false) }
+            .unitSelectionOutline(selection)
+    }
+
+    func unitSelectionOutline(_ selection: Color?) -> some View {
+        overlay {
+            if let selection {
+                RoundedRectangle(cornerRadius: EffectsLane.Shell.cornerRadius)
+                    .strokeBorder(selection, lineWidth: 2)
+                    .allowsHitTesting(false)
             }
+        }
+    }
+
+    func unitDragGhost() -> some View {
+        shadow(color: .black.opacity(0.24), radius: 5)
+            .opacity(0.55)
+            .environment(\.isUnitDragGhost, true)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     func stripSurface(width: CGFloat, background: Color) -> some View {
@@ -1631,10 +1650,11 @@ struct StripLabel: View {
 struct UnitRailLabel: View {
     let title: String
     var emphasized = false
+    @Environment(\.isUnitDragGhost) private var ghost
 
     var body: some View {
         GeometryReader { geometry in
-            StripLabel(title: title, active: emphasized)
+            StripLabel(title: title, active: emphasized || ghost)
                 .minimumScaleFactor(0.35)
                 .frame(width: max(0, geometry.size.height - 2))
                 .rotationEffect(.degrees(-90))

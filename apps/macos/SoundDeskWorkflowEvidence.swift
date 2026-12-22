@@ -175,10 +175,15 @@ struct SoundDeskWorkflowEvidence: View {
             }
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
+            display.workflowComponentCapture = (window, { name in
+                try save(window, to: output.appending(path: name + ".png"))
+                print("SCREENSHOT \(name).png")
+            })
             scenario = .init(workspace: .instrument, catalog: .components, componentCatalogDrop: midi.id)
-            for _ in 0..<240 where display.workflowComponentDrop == nil {
+            for _ in 0..<480 where display.workflowComponentDrop == nil {
                 try await Task.sleep(for: .milliseconds(50))
             }
+            display.workflowComponentCapture = nil
             guard let drop = display.workflowComponentDrop else {
                 throw AudioPreferences.Error(message: "Instrument component drag workflow timed out.")
             }

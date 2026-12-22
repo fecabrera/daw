@@ -30,6 +30,10 @@ When you close the lane in Timeline, clip shortcuts are available immediately.
 
 In Instrument, effects share the regular layer or Output lane with control components. Click a lane before adding effects from the catalog, or drag catalog effects to an insertion line between control components, including before Macro. Audio sources stay pinned first. Effect selection, removal, reordering, and drag duplication work within that chain. Output has its own inline effect chain. Click the bottom effects lane to target track effects.
 
+In the Swift apps, open a Layer, LFOs, or Envelopes lane and drag a compatible
+item from the Components catalog over the lane. A translucent unit preview
+with an accent border shows where the drop is accepted.
+
 ## Select and remove
 
 Click a unit to select it. Shift-click adds or removes units from the selection within the same lane. Click empty lane space to focus the lane and clear the selection. You do not need to select a unit first. With that lane focused, Command+A on macOS or Ctrl+A on Windows/Linux selects all installed units in that lane, including units outside the visible area. This works in regular layers, Output, and track or Master effects lanes. Delete or Backspace removes selected units. Right-click a header for its removal menu.

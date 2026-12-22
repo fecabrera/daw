@@ -187,6 +187,7 @@ final class DisplaySnapshot {
     var workflowEditorKind: String?
     var workflowBeatOffsetY: CGFloat?
     var workflowComponentDrop: Result<Void, Error>?
+    var workflowComponentCapture: (window: NSWindow, save: (String) throws -> Void)?
 #endif
 }
 

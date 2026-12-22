@@ -141,6 +141,12 @@ layer pages have the same bounds. Catalog drag preview and commit check the
 exact lane under the pointer against the native bridge's shared registration
 rules. The drop cannot reroute a component to a different lane.
 
+On macOS and iPadOS, a compatible catalog drag shows the unit's controls
+inside the Layer, LFOs or Envelopes lane using the Effects Lane ghost
+appearance. The ghost follows the pointer, ignores input and disappears
+when the pointer leaves the lane or the drag ends. A tab or incompatible
+lane shows no unit ghost.
+
 ## Instrument catalog folders
 
 The component catalog groups registered entries in this order:

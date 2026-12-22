@@ -16,6 +16,7 @@ struct InstrumentStripBank<Strip: View>: View {
 
     @State private var drag: EffectStripDragPreview?
     @State private var order: [UUID] = []
+    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         let layout = EffectStripDragLayout(widths: Array(repeating: width, count: ids.count), gap: 4)
@@ -25,7 +26,7 @@ struct InstrumentStripBank<Strip: View>: View {
                     .effectStripOffset(order == ids ? drag : nil, index: index, layout: layout, animate: true)
             }
         }
-        .effectStripMonitor(enabled: editable, strips: ids, layout: layout, allowsCopy: copy != nil,
+        .effectStripMonitor(enabled: editable && enabled, strips: ids, layout: layout, allowsCopy: copy != nil,
                                     allowsCrossAxisDrag: redirect != nil, redirect: redirect) { preview in
             if preview != nil { order = ids }
             drag = preview

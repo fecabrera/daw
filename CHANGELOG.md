@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Show the effects-style unit preview when dragging compatible catalog components into a Layer, LFOs, or Envelopes lane in the Swift apps.
 - Match the Swift unit selection border in the cross-platform app. Selected effects, sources, and modulators have a rounded accent outline.
 - Give the Windows and Linux application menu button the transport button styling and the same width as the side toolbar buttons in both titlebar modes.
 - Match the cross-platform titlebar, side toolbars, and status bar to the Effects Lane background with no dividers between the bars. Use the panel color for the transport readouts and zoom capsules in the Timeline and lower editors.

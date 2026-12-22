@@ -1027,19 +1027,21 @@ struct InstrumentView<LayerEffects: View>: View {
             if let catalogGhost, catalogGhost.owner == owner {
                 GeometryReader { proxy in
                     let inset = TimelineLaneMetrics.horizontalInset
-                    let fingerX = catalogGhost.location().x - proxy.frame(in: .global).minX
-                    let x = min(max(inset, fingerX - Shell.leadingWidth / 2),
-                                max(inset, proxy.size.width - EffectLayout.stripWidth))
-                    HStack(spacing: inset) {
-                        ForEach(catalogGhost.entries) { entry in
-                            if let preview = entry.componentPreview {
-                                componentGhost(preview)
+                    SoundDeskLiveView {
+                        let pointerX = catalogGhost.location().x - proxy.frame(in: .global).minX
+                        let x = min(max(inset, pointerX - Shell.leadingWidth / 2),
+                                    max(inset, proxy.size.width - EffectLayout.stripWidth))
+                        HStack(spacing: inset) {
+                            ForEach(catalogGhost.entries) { entry in
+                                if let preview = entry.componentPreview {
+                                    componentGhost(preview)
+                                }
                             }
                         }
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(height: TimelineLaneMetrics.unitHeight)
+                        .offset(x: x, y: TimelineLaneMetrics.headerHeight + 1 + TimelineLaneMetrics.verticalInset)
                     }
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(height: TimelineLaneMetrics.unitHeight)
-                    .offset(x: x, y: TimelineLaneMetrics.headerHeight + 1 + TimelineLaneMetrics.verticalInset)
                 }
                 .clipped()
                 .disabled(true)
@@ -1066,9 +1068,8 @@ struct InstrumentView<LayerEffects: View>: View {
         return ForEach(visibleComponents(values), id: \.dragID) { unit in
             if let owner {
                 componentBody(unit, owner: owner, values: values, layer: preview.layer)
-                    .overlay { RoundedRectangle(cornerRadius: Shell.cornerRadius).strokeBorder(accent) }
-                    .shadow(color: .black.opacity(0.24), radius: 5)
-                    .opacity(0.55)
+                    .unitSelectionOutline(accent)
+                    .unitDragGhost()
             }
         }
     }
