@@ -62,6 +62,12 @@ it observes the preceding selection. It observed the nine selection changes
 within 17–58 ms per press on the validation host. The project smoke check covers reveal
 offsets for visible, clipped, and taller-than-viewport track headers.
 
+A local replay stopped before selecting Keys with the queued Timeline arrow
+event. The workflow now waits for a key window and sends the Timeline
+header click and arrow events through the AppKit application dispatcher.
+The replay observed all nine selection changes in Timeline, Mixer, and
+Instrument.
+
 ## Keyboard navigation in unit lanes
 
 The egui test suite checks arrow navigation in Effects, Layers, LFOs, and

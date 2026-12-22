@@ -513,6 +513,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
             scenario = .init(workspace: workspace, catalog: .effects)
             try await Task.sleep(for: .milliseconds(300))
+            try await requireKeyWindow(window)
             if workspace == .timeline {
                 display.workflowTrackClick = nil
                 scenario?.editing = .revealTimelineTracks
@@ -538,7 +539,8 @@ struct SoundDeskWorkflowEvidence: View {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 guard display.workflowSelectedTracks == [row.id] else {
-                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue).")
+                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue). "
+                        + "Key window: \(window.isKeyWindow). First responder: \(String(describing: window.firstResponder)).")
                 }
                 print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
             }
@@ -716,6 +718,18 @@ struct SoundDeskWorkflowEvidence: View {
         print("EDITING PASS effects-delete")
     }
 
+    private func requireKeyWindow(_ window: NSWindow) async throws {
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while !window.isKeyWindow && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        guard window.isKeyWindow else {
+            throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events.")
+        }
+    }
+
     private func clickTrackHeader(at point: CGPoint, in window: NSWindow) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
@@ -727,7 +741,7 @@ struct SoundDeskWorkflowEvidence: View {
                 eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
                 throw CocoaError(.featureUnsupported)
             }
-            NSApp.postEvent(event, atStart: false)
+            NSApp.sendEvent(event)
         }
     }
 
@@ -738,7 +752,7 @@ struct SoundDeskWorkflowEvidence: View {
             characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: forward ? 124 : 123) else {
             throw CocoaError(.featureUnsupported)
         }
-        if throughApp { NSApp.postEvent(key, atStart: false) }
+        if throughApp { NSApp.sendEvent(key) }
         else { window.sendEvent(key) }
     }
 
