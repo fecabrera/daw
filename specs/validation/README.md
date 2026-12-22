@@ -195,6 +195,13 @@ locally. The egui fixture and reverse handoff tests, iPad simulator
 workflow, strict Clippy, workspace debug and release suites, and native
 Audio Unit registration check also passed.
 
+Test and Build run `51123084559` reached the same failure on a project
+saved by Swift. The document retained the 17-point offset and the visible
+offset was zero. The macOS scroll attachment now waits for the document
+and clip geometry to support the requested offset. The native replay
+observed 17 points after reopening the Swift project and 72 points after
+opening the egui project.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

@@ -139,6 +139,8 @@ struct OverlayScrollers: NSViewRepresentable {
         private weak var scrollView: NSScrollView?
         private var tracking: NSTrackingArea?
         private var styleTask: Task<Void, Never>?
+        private var verticalTask: Task<Void, Never>?
+        private weak var observedDocument: NSView?
         private var hoverTask: Task<Void, Never>?
         private var restoreTask: Task<Void, Never>?
         private weak var dimmedScroller: NSScroller?
@@ -154,6 +156,7 @@ struct OverlayScrollers: NSViewRepresentable {
         override func layout() {
             super.layout()
             if scrollView?.scrollerStyle != .overlay { scheduleStyle() }
+            else { verticalGeometryChanged() }
         }
 
         func scheduleStyle() {
@@ -174,15 +177,29 @@ struct OverlayScrollers: NSViewRepresentable {
             if firstAttachment { attach(to: scroll) }
             if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
             if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
-            if firstAttachment, let offset = restoreVerticalOffset?() {
-                // Restore against the retiled AppKit bounds. A SwiftUI position request
-                // can be consumed before the new clip view geometry is published.
-                scroll.layoutSubtreeIfNeeded()
+            verticalGeometryChanged()
+        }
+
+        @objc private func observedVerticalGeometryChange(_ notification: Notification) {
+            verticalGeometryChanged()
+        }
+
+        private func verticalGeometryChanged() {
+            guard verticalTask == nil, scrollView != nil, restoreVerticalOffset != nil else { return }
+            verticalTask = Task { @MainActor [weak self] in
+                guard !Task.isCancelled, let self else { return }
+                defer { self.verticalTask = nil }
+                guard let scroll = self.scrollView, let offset = self.restoreVerticalOffset?() else { return }
                 let clip = scroll.contentView
                 var bounds = clip.bounds
                 let document = clip.documentRect
+                // The first layout can still have a shorter document than SwiftUI requested.
+                // Keep the restore pending until the clip view can show the saved position.
+                guard document.height - bounds.height + 0.5 >= offset else { return }
                 bounds.origin.y = clip.isFlipped ? document.minY + offset : document.maxY - bounds.height - offset
-                clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+                let origin = clip.constrainBoundsRect(bounds).origin
+                guard abs(origin.y - clip.bounds.minY) >= 0.5 else { return }
+                clip.scroll(to: origin)
                 scroll.reflectScrolledClipView(clip)
             }
         }
@@ -195,6 +212,19 @@ struct OverlayScrollers: NSViewRepresentable {
             scroll.addTrackingArea(area)
             scrollView = scroll
             tracking = area
+            if restoreVerticalOffset != nil {
+                let notifications = NotificationCenter.default
+                let clip = scroll.contentView
+                clip.postsBoundsChangedNotifications = true
+                notifications.addObserver(self, selector: #selector(observedVerticalGeometryChange(_:)),
+                                          name: NSView.boundsDidChangeNotification, object: clip)
+                if let document = scroll.documentView {
+                    observedDocument = document
+                    document.postsFrameChangedNotifications = true
+                    notifications.addObserver(self, selector: #selector(observedVerticalGeometryChange(_:)),
+                                              name: NSView.frameDidChangeNotification, object: document)
+                }
+            }
         }
 
         override func mouseEntered(with event: SoundDeskEvent) { updateHover(event) }
@@ -279,6 +309,15 @@ struct OverlayScrollers: NSViewRepresentable {
         func detach() {
             styleTask?.cancel()
             styleTask = nil
+            verticalTask?.cancel()
+            verticalTask = nil
+            if let clip = scrollView?.contentView {
+                NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: clip)
+            }
+            if let observedDocument {
+                NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: observedDocument)
+            }
+            observedDocument = nil
             if let tracking { scrollView?.removeTrackingArea(tracking) }
             tracking = nil
             scrollView = nil

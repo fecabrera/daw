@@ -673,10 +673,16 @@ private struct BeatGrid: View {
     }
 
     private func beginVerticalRestore() -> CGFloat? {
-        guard case .waitingForLayout = verticalAttachment else { return nil }
-        let y = scrollViewport.y
-        verticalAttachment = y == 0 ? .attached : .restoring(y)
-        return y
+        switch verticalAttachment {
+        case .waitingForLayout:
+            let y = scrollViewport.y
+            verticalAttachment = y == 0 ? .attached : .restoring(y)
+            return y > 0 ? y : nil
+        case .restoring(let target):
+            return target
+        case .attached:
+            return nil
+        }
     }
 
     private func observeVerticalOffset(_ y: CGFloat) {
