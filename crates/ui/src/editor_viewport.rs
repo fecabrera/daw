@@ -96,7 +96,7 @@ pub(super) struct EditorViewport {
     pub fit_zoom: f32,
     pub fitted: bool,
     pub left: f32,
-    pub retain_on_selection: bool,
+    pub vertical_scroll: f32,
     #[cfg(test)]
     pub bounds: Rect,
     #[cfg(test)]
@@ -123,7 +123,7 @@ impl Default for EditorViewport {
             fit_zoom: 240.0,
             fitted: true,
             left: 0.0,
-            retain_on_selection: false,
+            vertical_scroll: 0.0,
             #[cfg(test)]
             bounds: Rect::NOTHING,
             #[cfg(test)]
@@ -145,72 +145,50 @@ impl EditorViewport {
         width: f32,
         sample_rate_hz: u32,
         track_end: u64,
-        preserve_position: bool,
     ) {
-        let track_end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
-        self.end = if preserve_position && !self.fitted {
-            track_end.max(self.scroll + f64::from(width.max(1.0)) / f64::from(self.zoom))
-        } else {
-            track_end
-        };
+        self.end = (track_end as f64 / f64::from(sample_rate_hz)).max(60.0) + 30.0;
         let track_zoom = (f64::from(width.max(1.0)) / self.end) as f32;
+        self.clip = clip.map(|clip| clip.id);
         let Some(clip) = clip else {
-            // Keep the current view and allow navigation across the whole track.
-            self.clip = None;
             self.fitted = false;
-            self.retain_on_selection = false;
-            self.minimum_zoom = if preserve_position {
-                track_zoom.min(self.zoom)
-            } else {
-                track_zoom
-            };
+            self.minimum_zoom = track_zoom.min(self.zoom);
             self.maximum_zoom = self.maximum_zoom.max(self.zoom).max(track_zoom);
-            self.clamp_to_content(width);
+            self.retain_visible_range(width);
             return;
         };
-        let start = clip.start_frame as f64 / f64::from(sample_rate_hz);
+        self.start = clip.start_frame as f64 / f64::from(sample_rate_hz);
         let duration = clip.length_frames as f64 / f64::from(sample_rate_hz);
-        if !preserve_position && self.clip != Some(clip.id) {
-            self.fitted = !self.retain_on_selection;
-        }
-        self.retain_on_selection = false;
-        self.clip = Some(clip.id);
-        self.start = start;
         self.fit_zoom = (f64::from(width.max(1.0)) / duration) as f32;
-        self.minimum_zoom = self.fit_zoom.min(track_zoom);
-        if self.fitted {
-            self.zoom = self.fit_zoom;
-            self.scroll = self.start;
-            self.fitted = !preserve_position;
-        } else if preserve_position {
-            self.minimum_zoom = self.minimum_zoom.min(self.zoom);
-        }
-        // Content selection can switch between clips of very different lengths.
-        // Keep an existing close-up even when it exceeds the new clip's fit range.
-        self.maximum_zoom = (self.fit_zoom * 128.0).max(self.zoom);
-        self.clamp_to_content(width);
+        self.finish_preparation(width, self.fit_zoom.min(track_zoom));
     }
 
     /// A beat pattern uses its own source clock, never the arrangement extent.
     fn prepare_pattern(&mut self, pattern: Option<(Id, u64)>, width: f32, rate: u32) {
         let Some((id, frames)) = pattern else {
-            *self = Self::default();
+            self.clip = None;
             return;
         };
-        if self.clip != Some(id) {
-            self.fitted = true;
-        }
         self.clip = Some(id);
-        self.retain_on_selection = false;
         self.start = 0.0;
         self.end = frames.max(1) as f64 / f64::from(rate);
         self.fit_zoom = (f64::from(width.max(1.0)) / self.end) as f32;
-        self.minimum_zoom = self.fit_zoom;
-        self.maximum_zoom = (self.fit_zoom * 128.0).max(self.zoom);
-        if self.fitted {
+        self.finish_preparation(width, self.fit_zoom);
+    }
+
+    fn finish_preparation(&mut self, width: f32, minimum_zoom: f32) {
+        if std::mem::take(&mut self.fitted) {
             self.zoom = self.fit_zoom;
-            self.scroll = 0.0;
+            self.scroll = self.start;
         }
+        self.minimum_zoom = minimum_zoom.min(self.zoom);
+        self.maximum_zoom = (self.fit_zoom * 128.0).max(self.zoom);
+        self.retain_visible_range(width);
+    }
+
+    fn retain_visible_range(&mut self, width: f32) {
+        self.end = self
+            .end
+            .max(self.scroll + f64::from(width.max(1.0)) / f64::from(self.zoom));
         self.clamp_to_content(width);
     }
 
@@ -325,7 +303,6 @@ impl DawUi {
                 width,
                 self.session.project.sample_rate_hz,
                 track.clips.iter().map(Clip::end).max().unwrap_or(0),
-                track.kind == daw_core::TrackKind::Midi,
             );
         }
     }
@@ -379,7 +356,6 @@ impl DawUi {
         }
         self.midi_editor.active_clip = self.selected_clip;
         self.midi_editor.content.fitted = false;
-        self.midi_editor.content.retain_on_selection = true;
     }
 
     // Core owns overwrite/trim/loop/stretch resolution. This adapter only supplies

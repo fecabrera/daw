@@ -2264,6 +2264,8 @@ fn beat_body_edges_extend_in_timeline_and_editor_with_release_only_commit_and_es
                     assert_eq!(app.session.project, extended);
                     if view == ViewMode::Edit && edge == daw_core::ClipEdge::Right {
                         frame(&mut app, &ctx, vec![]);
+                        let fit = app.midi_editor.content.fit_bounds.center();
+                        click(&mut app, &ctx, fit);
                         let point =
                             app.beat_ui.steps[&(row, 4 * daw_core::MIDI_TICKS_PER_BEAT)].center();
                         click(&mut app, &ctx, point);
@@ -4549,6 +4551,8 @@ fn trimmed_beat_grid_shows_only_visible_steps_and_preserves_hidden_hits() {
         clip.start_frame = 192000;
         app.session.project.validate().unwrap();
         frame(&mut app, &ctx, vec![]);
+        let fit = app.midi_editor.content.fit_bounds.center();
+        click(&mut app, &ctx, fit);
         assert_eq!(app.beat_ui.clip_steps.len(), 8);
         assert!(!app.beat_ui.clip_steps.contains_key(&(clip_id, row, 0)));
         assert!(!app.beat_ui.clip_steps.contains_key(&(clip_id, row, 3360)));

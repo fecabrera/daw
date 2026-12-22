@@ -20,6 +20,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorPlayheadPreview: UInt64? = nil
     var midiHorizontalRailHovered = false
     var movePianoViewport = false
+    var moveEditorViewport = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
     var clipRelease: TimelineClipReleaseStage? = nil
@@ -202,6 +203,24 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(850))
             try save(window, to: output.appending(path: "timeline-drop-space.png"))
             print("SCREENSHOT timeline-drop-space.png")
+            for (editor, id, other) in [("audio", audioClip.id, beatClip.id), ("beat", beatClip.id, audioClip.id)] {
+                scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
+                try await Task.sleep(for: .milliseconds(350))
+                scenario?.moveEditorViewport = true
+                try await Task.sleep(for: .milliseconds(350))
+                let before = editor + "-viewport-before.png"
+                try save(window, to: output.appending(path: before))
+                print("SCREENSHOT " + before)
+                for (away, hidden, stage) in [(id, true, "reopened"), (other, false, "returned")] {
+                    scenario = .init(workspace: .timeline, catalog: .sources, editorClip: away, clipOptions: hidden)
+                    try await Task.sleep(for: .milliseconds(350))
+                    scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
+                    try await Task.sleep(for: .milliseconds(350))
+                    let file = editor + "-viewport-" + stage + ".png"
+                    try save(window, to: output.appending(path: file))
+                    print("SCREENSHOT " + file)
+                }
+            }
             try await captureRepeatedAudio(window, output: output, manifest: manifest, recovery: recovery, clip: audioClip)
             try await Task.sleep(for: .milliseconds(300))
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)

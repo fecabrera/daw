@@ -22,6 +22,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Audio and Beat editor viewport retention
+
+The egui, native macOS, and iPad Simulator workflows show each editor after
+navigation, after closing and reopening, and after switching editors and back.
+The editor canvas crops matched pixel for pixel on all three. The iPad
+workflow checks horizontal scroll and zoom, Audio waveform height, and Beat
+subtrack scroll. The egui regression also switches to a shorter beat pattern
+and verifies that Fit Clip resets the time view while preserving subtrack
+scroll.
+
+Formatting and strict workspace Clippy passed. Workspace tests passed in both
+debug and release. The macOS Audio Unit registration test passed separately.
+
 ## Piano-roll viewport retention
 
 The egui, native macOS, and iPad Simulator workflows captured the piano roll

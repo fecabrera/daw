@@ -315,7 +315,7 @@ Drag a title in the Audio Editor to move the selected clips along their tracks.
 Hold Option to copy the group. Drag from empty space to select clips with a
 rectangle. Hold Shift to toggle the clips the rectangle touches. Escape
 restores the previous selection if the rectangle is still active.
-Double-click a title to fit that clip. Click empty space to seek.
+Click empty space to seek. Each lower editor keeps its scroll and zoom when you reopen it or return from another editor.
 The lower editors dim repeated clip cycles and let you scroll through them.
 Fit Clip shows the first cycle of a looped clip. The repeated steps reflect
 changes to the source pattern. During playback, the lower editors follow the

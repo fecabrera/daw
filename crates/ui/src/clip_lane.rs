@@ -89,24 +89,18 @@ impl DawUi {
             .filter(|_| response.clicked() || response.double_clicked())
             .and_then(|pos| self.crossfade_click_owner(track_id, clip, block, pos, ui.ctx()));
         let click_clip = click_owner.as_ref().unwrap_or(clip);
-        let fit_clip = response.double_clicked()
+        let open_editor = response.double_clicked()
             && (!self.midi_editor.content_active
                 || response
                     .interact_pointer_pos()
                     .is_some_and(|pos| pos.y < block.top() + 22.0));
-        if fit_clip {
+        if open_editor {
             if self.midi_editor.content_active {
                 self.midi_editor.clear_note_selection();
             }
             #[cfg(test)]
             if self.view_mode.has_track_overview() {
                 self.open_overview_fixture(click_clip.id, track_id, ui.ctx());
-                if let Some(kind) = self.editor_track().map(|track| track.kind) {
-                    self.midi_editor.use_content(kind);
-                    if kind != daw_core::TrackKind::Midi {
-                        self.fit_editor_clip();
-                    }
-                }
                 ui.ctx().request_repaint();
                 return;
             }
@@ -117,19 +111,9 @@ impl DawUi {
                 track_id,
                 ui.input(|input| input.modifiers.shift || input.modifiers.command),
             );
-            if self.lower_editor_visible()
-                && !self.midi_editor.content_active
-                && let Some(kind) = self.editor_track().map(|track| track.kind)
-                && kind != daw_core::TrackKind::Midi
-            {
-                self.midi_editor.use_content(kind);
-                self.retain_content_view();
-                self.midi_editor.content.scroll =
-                    click_clip.start_frame as f64 / f64::from(self.session.project.sample_rate_hz);
-            }
         }
         if self.midi_editor.content_active
-            && !fit_clip
+            && !open_editor
             && (response.clicked() || response.context_menu_opened())
         {
             self.retain_content_view();

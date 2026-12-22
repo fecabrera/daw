@@ -10,6 +10,17 @@ struct AudioEditor: View {
     typealias EditorEdit = TimelineClipPlacement.EditorEdit
     typealias Edge = TimelineClipPlacement.Edge
 
+    @Observable final class Viewport {
+        var zoom = 0.0
+        var zoomSpan: Double?
+        var waveformZoom = 0.0
+        var offset: CGFloat = 0
+        var scale: Double?
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+        var workflowMove = 0
+#endif
+    }
+
     let track: SoundDeskProject.Track
     let clip: Clip?
     let asset: SoundDeskProject.Asset?
@@ -26,8 +37,7 @@ struct AudioEditor: View {
     let editable: Bool
     let showsClipOptions: Bool
     let optionHeld: Bool
-    let fitRequest: Int
-    let reveal: EditorReveal?
+    @Bindable var savedViewport: Viewport
     let clipControls: EditorClipControls
     let clipEditMenu: EditorEditMenu
     @Binding var loopRange: ClosedRange<UInt64>
@@ -47,15 +57,16 @@ struct AudioEditor: View {
     let fadeWaveforms: (Clip, TimelineFadeGeometry, CGRect, [Clip], GraphicsContext) -> Void
     let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
 
-    @State private var zoom = 0.0
-    @State private var zoomSpan: Double?
-    @State private var waveformZoom = 0.0
+    private var zoom: Double { savedViewport.zoom }
+    private var zoomSpan: Double? { savedViewport.zoomSpan }
+    private var waveformZoom: Double { savedViewport.waveformZoom }
+    private var horizontalOffset: CGFloat { savedViewport.offset }
     @State private var showTransients = false
     @State private var transientDetails = false
     @State private var transientReply: SoundDeskPlayback.TransientReply?
     @State private var sourceTempos: [UUID: String] = [:]
     @State private var fadeLimits: [UInt64] = []
-    @State private var horizontalOffset: CGFloat = 0
+    @State private var viewportAttached = false
     @State private var scroll = ScrollPosition(x: 0)
     @Environment(\.appearsActive) private var appearsActive
 #if WORKFLOW_EVIDENCE
@@ -110,7 +121,6 @@ struct AudioEditor: View {
                 }
             }
         }
-        .onAppear { if zoomSpan == nil { zoomSpan = trackLength } }
         .onChange(of: appearsActive) { _, active in if !active { _ = cancelInteraction() } }
         .onChange(of: editable) { _, active in if !active { _ = cancelInteraction() } }
         .onChange(of: clipControls.cancellation) { _, _ in _ = cancelInteraction() }
@@ -122,7 +132,10 @@ struct AudioEditor: View {
                 gestureCancelled = false
             }
         }
-        .onDisappear { _ = cancelInteraction() }
+        .onDisappear {
+            viewportAttached = false
+            _ = cancelInteraction()
+        }
         .onChange(of: clip?.id) { _, _ in fadeLimits = [] }
         .sheet(isPresented: $transientDetails) {
             VStack(alignment: .leading, spacing: 12) {
@@ -168,8 +181,8 @@ struct AudioEditor: View {
             Spacer(minLength: 4)
             FitZoomControls(
                 fitLabel: "Fit Clip", fitEnabled: clip != nil, accent: accent,
-                vertical: .init(value: $waveformZoom, range: 0...3, label: "Waveform height"),
-                horizontal: .init(value: $zoom, range: zoomRange, label: "Audio editor zoom"),
+                vertical: .init(value: $savedViewport.waveformZoom, range: 0...3, label: "Waveform height"),
+                horizontal: .init(value: $savedViewport.zoom, range: zoomRange, label: "Audio editor zoom"),
                 compact: compact, fit: { fit(viewport) }
             )
         }
@@ -181,7 +194,9 @@ struct AudioEditor: View {
             let visible = horizontalOffset..<(horizontalOffset + viewport)
             let shown = clipDrag.preview?.clips ?? track.clips
             let end = max(frameLimit, trackEnd, clipDrag.preview?.clips.map(\.endFrame).max() ?? 0)
-            let width = max(viewport, x(end, scale))
+            let restoredOffset = savedViewport.scale.map { horizontalOffset / $0 * scale } ?? horizontalOffset
+            // A shorter track still needs enough space to show the saved position.
+            let width = max(viewport + restoredOffset, x(end, scale))
             let layouts = TimelineCrossfadeLayout.resolve(shown, pointsPerFrame: scale / Double(sampleRate))
             let clips = shown.filter {
                 x($0.startFrame, scale) < visible.upperBound && x($0.endFrame, scale) > visible.lowerBound
@@ -223,9 +238,9 @@ struct AudioEditor: View {
                         ForEach(originalClips) { clip in
                             clipHitArea(clip, start: x(clip.startFrame, scale),
                                         width: Double(min(clip.firstCycleFrames, clip.lengthFrames)) / Double(sampleRate) * scale,
-                                        height: height, viewport: viewport, scale: scale)
+                                        height: height, scale: scale)
                         }
-                        crossfadeHits(scale: scale, height: height, visible: visible, viewport: viewport)
+                        crossfadeHits(scale: scale, height: height, visible: visible)
                         ForEach(originalClips) { clip in
                             if editable {
                                 clipEdges(clip, scale: scale, height: height)
@@ -257,14 +272,19 @@ struct AudioEditor: View {
                     .background { OverlayScrollers().accessibilityHidden(true) }
                 }
                 .coordinateSpace(.named(Self.viewportCoordinates))
-                .modifier(EditorNavigation(position: $scroll, zoom: $zoom, range: zoomRange,
+                .modifier(EditorNavigation(position: $scroll, zoom: $savedViewport.zoom, range: zoomRange,
                     rulerHeight: rulerHeight + 1,
-                    verticalZoom: { waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
+                    verticalZoom: { savedViewport.waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
                     playhead: .init(frame: playhead, x: x(playhead, scale), playing: playing && !clipControls.active && playheadDrag.preview == nil,
                                     looping: loopEnabled)))
-                .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
-                    if horizontalOffset != max(0, x) {
-                        horizontalOffset = max(0, x)
+                .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                    guard viewportAttached else { return }
+                    let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
+                    let offset = min(limit, max(0, geometry.visibleRect.minX))
+                    let moved = horizontalOffset != offset
+                    savedViewport.offset = offset
+                    savedViewport.scale = scale
+                    if moved {
                         updatePlacement()
                         updateMarquee()
                     }
@@ -289,14 +309,22 @@ struct AudioEditor: View {
             }
             .clipped()
             .task(id: input) { await updateAnalysis(input) }
-            .onChange(of: fitRequest, initial: true) { old, new in
-                if old != new || reveal == nil { fit(viewport) }
-            }
-            .onChange(of: reveal, initial: true) { _, request in
-                if let request, let clip = track.clips.first(where: { $0.id == request.clip }) {
-                    scroll.scrollTo(x: x(clip.startFrame, scale))
+            .onAppear {
+                viewportAttached = true
+                if zoomSpan == nil {
+                    savedViewport.zoomSpan = trackLength
+                    fit(viewport)
+                } else {
+                    scroll.scrollTo(x: restoredOffset)
                 }
             }
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+            .onChange(of: savedViewport.workflowMove) { _, _ in
+                savedViewport.zoom += 1
+                savedViewport.waveformZoom = 1
+                scroll.scrollTo(x: horizontalOffset + 90)
+            }
+#endif
         }
     }
 
@@ -312,7 +340,7 @@ struct AudioEditor: View {
         let target = firstCycle
 #endif
         let length = Double(max(1, target))
-        zoom = log2((zoomSpan ?? trackLength) / length)
+        savedViewport.zoom = log2((zoomSpan ?? trackLength) / length)
         scroll.scrollTo(x: Double(clip.startFrame) * viewport / length)
     }
 
@@ -472,7 +500,7 @@ struct AudioEditor: View {
     }
 
     private func clipHitArea(_ clip: Clip, start: CGFloat, width: CGFloat, height: CGFloat,
-                             viewport: CGFloat, scale: Double) -> some View {
+                             scale: Double) -> some View {
         Color.clear.frame(width: width, height: height).contentShape(Rectangle())
         .onTapGesture { select(clip) }
         .accessibilityLabel(clip.name)
@@ -484,7 +512,6 @@ struct AudioEditor: View {
                     .contentShape(Rectangle())
                     .pointerStyle(TimelineClipEdgePointer.style(clipDrag.movingClip == nil ? .openHand : optionHeld ? .dragCopy : .closedHand))
                     .onTapGesture { select(clip) }
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { fitClip(clip, viewport: viewport) })
                     .gesture(moveGesture(clip, scale: scale))
                     .accessibilityHidden(true)
             }
@@ -584,7 +611,7 @@ struct AudioEditor: View {
         .accessibilityHidden(true)
     }
 
-    private func crossfadeHits(scale: Double, height: CGFloat, visible: Range<CGFloat>, viewport: CGFloat) -> some View {
+    private func crossfadeHits(scale: Double, height: CGFloat, visible: Range<CGFloat>) -> some View {
         let owners = track.clips.filter { $0.fades?.fadeIn.crossfade == true || $0.fades?.fadeOut.crossfade == true }
         return ForEach(owners) { clip in
             let start = x(clip.startFrame, scale)
@@ -595,7 +622,7 @@ struct AudioEditor: View {
                     (start + min($0.zero, $0.full) < visible.upperBound && start + max($0.zero, $0.full) > visible.lowerBound))
             }, id: \.left) { edge in
                 clipHitArea(clip, start: start + min(edge.zero, edge.full),
-                            width: edge.duration, height: height, viewport: viewport, scale: scale)
+                            width: edge.duration, height: height, scale: scale)
                     .onHover { active in
                         if active { hoveredClip = clip.id }
                         else if hoveredClip == clip.id { hoveredClip = nil }

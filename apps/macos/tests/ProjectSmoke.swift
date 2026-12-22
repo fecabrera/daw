@@ -29,7 +29,6 @@ struct ProjectSmoke {
         checkLoopBandPointer()
         checkEditorPlayheadDrag()
         checkTrackRenameOwnership()
-        try checkMIDITrackReveal()
         checkMIDINoteCursors()
         checkPageFramePadding()
         checkPianoKeys()
@@ -726,22 +725,6 @@ struct ProjectSmoke {
         precondition(release(at: 20) == .toggle)
         precondition(pointer.release(CGSize(width: 0, height: 5), hit: .body) == .editRange)
         precondition(release(at: 110) == .seek)
-    }
-
-    private static func checkMIDITrackReveal() throws {
-        func track(_ kind: String) throws -> SoundDeskProject.Track {
-            try JSONDecoder().decode(SoundDeskProject.Track.self, from: Data("""
-                {"id":"\(UUID())","name":"Track","kind":"\(kind)","clips":[]}
-                """.utf8))
-        }
-        let first = try track("midi")
-        let second = try track("midi")
-        let audio = try track("audio")
-        let clip = UUID()
-        precondition(EditorReveal(clip: clip, previousTrack: first, track: second) == nil)
-        precondition(EditorReveal(clip: clip, previousTrack: first, track: first)?.clip == clip)
-        precondition(EditorReveal(clip: clip, previousTrack: first, track: audio)?.clip == clip)
-        precondition(EditorReveal(clip: clip, previousTrack: audio, track: second)?.clip == clip)
     }
 
     @MainActor private static func checkMIDINoteCursors() {

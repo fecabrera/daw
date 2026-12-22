@@ -110,7 +110,7 @@ fn editor_and_timeline_scrollbars_use_standard_theme_handles_without_clipping() 
 }
 
 #[test]
-fn timeline_double_click_fits_new_editors_and_retains_the_existing_piano_view() {
+fn timeline_double_click_fits_each_editor_on_first_use() {
     for kind in [
         daw_core::TrackKind::Audio,
         daw_core::TrackKind::Midi,
@@ -168,10 +168,9 @@ fn timeline_double_click_fits_new_editors_and_retains_the_existing_piano_view() 
                     "{kind:?} ruler and playhead bands share the panel color"
                 );
             }
-            let midi = kind == daw_core::TrackKind::Midi;
-            assert_eq!(content.fitted, !midi);
+            assert!(!content.fitted);
             assert_eq!(content.scroll, content.start);
-            let zoom_multiplier = if midi && attempt > 0 { 2.0 } else { 1.0 };
+            let zoom_multiplier = if attempt > 0 { 2.0 } else { 1.0 };
             assert!(
                 (f64::from(content.zoom) * duration
                     - f64::from(content.ruler.width()) * zoom_multiplier)
@@ -188,7 +187,7 @@ fn timeline_double_click_fits_new_editors_and_retains_the_existing_piano_view() 
 }
 
 #[test]
-fn lower_clip_header_double_click_fits_audio_and_keeps_the_piano_roll_in_place() {
+fn lower_clip_header_double_click_keeps_the_editor_in_place() {
     for midi in [false, true] {
         for theme in settings::ColorTheme::ALL {
             let (mut app, ctx, _, first, second) = fixture(midi);
@@ -229,16 +228,11 @@ fn lower_clip_header_double_click_fits_audio_and_keeps_the_piano_roll_in_place()
                     Pos2::new(bounds.left() + (start + duration * 0.5) * 100.0, top + 11.0);
                 super::midi::double_click_unit_header(&mut app, &ctx, header);
                 assert_eq!(app.selected_clip, Some(clip));
-                assert_eq!(app.midi_editor.content.fitted, !midi);
-                if midi {
-                    assert_eq!(
-                        (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
-                        (100.0, 0.0)
-                    );
-                } else {
-                    assert_eq!(app.midi_editor.content.scroll, f64::from(start));
-                    assert!((app.midi_editor.content.zoom * duration - bounds.width()).abs() < 0.1);
-                }
+                assert!(!app.midi_editor.content.fitted);
+                assert_eq!(
+                    (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
+                    (100.0, 0.0)
+                );
                 assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), overview);
             }
             assert_eq!(app.session.project, project);
@@ -248,7 +242,7 @@ fn lower_clip_header_double_click_fits_audio_and_keeps_the_piano_roll_in_place()
 }
 
 #[test]
-fn overview_clicks_keep_the_piano_roll_in_place_and_reveal_audio_clips() {
+fn overview_clicks_keep_the_editor_in_place() {
     for midi in [false, true] {
         for theme in settings::ColorTheme::ALL {
             let (mut app, ctx, _, first, second) = fixture(midi);
@@ -263,7 +257,7 @@ fn overview_clicks_keep_the_piano_roll_in_place_and_reveal_audio_clips() {
             app.midi_editor.scroll = 0.0;
             let project = app.session.project.clone();
             let playhead = app.session.project.transport.playhead_frame;
-            for (clip, start, length) in [(first, 1.0, 2.0), (second, 4.0, 0.5)] {
+            for clip in [first, second] {
                 app.midi_editor.content.fitted = false;
                 app.midi_editor.content.zoom = 300.0;
                 app.midi_editor.content.scroll = 0.0;
@@ -275,28 +269,14 @@ fn overview_clicks_keep_the_piano_roll_in_place_and_reveal_audio_clips() {
                 click(&mut app, &ctx, point);
                 assert_eq!(app.selected_clip, Some(clip));
                 assert_eq!(app.midi_editor.content.zoom, 300.0);
-                assert_eq!(
-                    app.midi_editor.content.scroll,
-                    if midi { 0.0 } else { start }
-                );
-                assert!(!app.midi_editor.content.fitted);
+                assert_eq!(app.midi_editor.content.scroll, 0.0);
                 super::midi::double_click_unit_header(&mut app, &ctx, point);
                 assert_eq!(app.selected_clip, Some(clip));
-                assert_eq!(app.midi_editor.content.fitted, !midi);
-                if midi {
-                    assert_eq!(
-                        (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
-                        (300.0, 0.0)
-                    );
-                } else {
-                    assert_eq!(app.midi_editor.content.scroll, start);
-                    assert!(
-                        (app.midi_editor.content.zoom * length
-                            - app.midi_editor.content.bounds.width())
-                        .abs()
-                            < 0.1
-                    );
-                }
+                assert!(!app.midi_editor.content.fitted);
+                assert_eq!(
+                    (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
+                    (300.0, 0.0)
+                );
                 assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), (100.0, 0.0));
             }
             assert_eq!(app.session.project, project);
@@ -307,10 +287,9 @@ fn overview_clicks_keep_the_piano_roll_in_place_and_reveal_audio_clips() {
 }
 
 #[test]
-fn selected_audio_clip_stays_fitted_during_selection_and_resize() {
+fn audio_fit_uses_current_layout_and_keeps_its_position_after_resize() {
     let (mut app, ctx, track, first, second) = fixture(false);
-    // A fractional, distant project origin must not turn scrollbar rounding
-    // into a manual pan or disable fitting on subsequent window resizes.
+    // A fractional, distant origin must survive scrollbar rounding.
     for clip in &mut app.session.project.tracks[0].clips {
         clip.start_frame += 123_456_789;
     }
@@ -318,25 +297,24 @@ fn selected_audio_clip_stays_fitted_during_selection_and_resize() {
     let overview = (app.midi_editor.zoom, app.midi_editor.scroll);
     for (clip, length) in [(first, 96000), (second, 24000)] {
         app.select_clip(clip, track, false);
-        for size in [Vec2::new(1280.0, 800.0), Vec2::new(900.0, 900.0)] {
-            frame_sized(&mut app, &ctx, vec![], size);
-            let content = &app.midi_editor.content;
-            assert!(
-                (content.zoom * length as f32 / 48000.0 - content.bounds.width()).abs() < 0.1,
-                "fit {} != {}",
-                content.zoom * length as f32 / 48000.0,
-                content.bounds.width()
-            );
-            let start = app.session.project.tracks[0]
-                .clips
-                .iter()
-                .find(|c| c.id == clip)
-                .unwrap()
-                .start_frame;
-            assert_eq!(content.scroll, start as f64 / 48000.0);
-            assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), overview);
-            assert!(!app.midi_editor.content_active);
-        }
+        frame(&mut app, &ctx, vec![]);
+        let fit = app.midi_editor.content.fit_bounds.center();
+        click(&mut app, &ctx, fit);
+        frame(&mut app, &ctx, vec![]);
+        let content = &app.midi_editor.content;
+        assert!((content.zoom * length as f32 / 48000.0 - content.bounds.width()).abs() < 0.1);
+        let start = before.tracks[0]
+            .clips
+            .iter()
+            .find(|c| c.id == clip)
+            .unwrap()
+            .start_frame;
+        assert_eq!(content.scroll, start as f64 / 48000.0);
+        let position = (content.zoom, content.scroll);
+        frame_sized(&mut app, &ctx, vec![], Vec2::new(900.0, 900.0));
+        let content = &app.midi_editor.content;
+        assert_eq!((content.zoom, content.scroll), position);
+        assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), overview);
     }
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
@@ -471,7 +449,7 @@ fn midi_zoom_out_reveals_other_track_patterns_without_changing_overview() {
 }
 
 #[test]
-fn audio_zoom_out_reveals_other_track_clips_and_selection_refits_the_content() {
+fn audio_zoom_out_reveals_other_track_clips_and_selection_keeps_the_view() {
     let (mut app, ctx, track, first, second) = fixture(false);
     app.session.project.tracks[0].clips[0].name = "First wave".into();
     app.session.project.tracks[0].clips[1].name = "Second wave".into();
@@ -486,10 +464,14 @@ fn audio_zoom_out_reveals_other_track_clips_and_selection_refits_the_content() {
                 && text.pos.y >= app.midi_editor.content.bounds.top())));
     }
     let overview = (app.midi_editor.zoom, app.midi_editor.scroll);
+    let zoom = app.midi_editor.content.zoom;
     app.select_clip(second, track, false);
     frame(&mut app, &ctx, vec![]);
-    assert!(app.midi_editor.content.fitted);
-    assert_eq!(app.midi_editor.content.scroll, 4.0);
+    assert!(!app.midi_editor.content.fitted);
+    assert_eq!(
+        (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
+        (zoom, 0.0)
+    );
     assert_eq!((app.midi_editor.zoom, app.midi_editor.scroll), overview);
     assert_ne!(app.selected_clip, Some(first));
 }
@@ -1468,4 +1450,77 @@ fn piano_roll_vertical_scrollbar_reveals_only_at_the_rail_or_during_scroll() {
         scrollbar_visible(&mut app, 0.05, vec![]);
     }
     assert!(!scrollbar_visible(&mut app, 1.1, vec![]));
+}
+
+#[test]
+fn audio_and_beat_keep_independent_viewports_through_close_and_selection_changes() {
+    let (mut app, ctx, audio, first, second) = fixture(false);
+    let beat = app.session.project.add_beat_track().unwrap();
+    let beat_clip = app.session.project.add_beat_pattern(beat, 0).unwrap();
+    let short_beat = app.session.project.add_beat_track().unwrap();
+    let short_clip = app.session.project.add_beat_pattern(short_beat, 0).unwrap();
+    let tracks = &mut app.session.project.tracks;
+    tracks
+        .iter_mut()
+        .find(|track| track.id == short_beat)
+        .unwrap()
+        .clips[0]
+        .length_frames /= 4;
+    let rows = &mut tracks
+        .iter_mut()
+        .find(|track| track.id == beat)
+        .unwrap()
+        .beat
+        .as_mut()
+        .unwrap()
+        .subtracks;
+    rows.extend((0..24).map(|row| daw_core::BeatSubtrack::new(format!("Row {row}"))));
+    let project = app.session.project.clone();
+    let viewport = |app: &DawUi| {
+        let view = &app.midi_editor.content;
+        (view.zoom, view.scroll, view.vertical_scroll)
+    };
+
+    app.open_clip_editor(first, audio, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    app.midi_editor.content.zoom *= 2.0;
+    app.midi_editor.content.scroll = 1.5;
+    app.midi_editor.waveform_zoom = 2.0;
+    let audio_view = viewport(&app);
+
+    app.open_clip_editor(beat_clip, beat, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    app.midi_editor.content.zoom *= 4.0;
+    app.midi_editor.content.scroll = 1.0;
+    app.midi_editor.content.vertical_scroll = 96.0;
+    frame(&mut app, &ctx, vec![]);
+    let beat_view = viewport(&app);
+    assert_eq!(beat_view.2, 96.0);
+
+    for (track, clip, expected) in [
+        (beat, beat_clip, beat_view),
+        (audio, second, audio_view),
+        (short_beat, short_clip, beat_view),
+        (beat, beat_clip, beat_view),
+        (audio, first, audio_view),
+    ] {
+        app.set_timeline_editor_visible(false);
+        frame(&mut app, &ctx, vec![]);
+        app.open_clip_editor(clip, track, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        assert_eq!(viewport(&app), expected);
+    }
+    assert_eq!(app.midi_editor.waveform_zoom, 2.0);
+
+    app.open_clip_editor(short_clip, short_beat, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let fit = app.midi_editor.content.fit_bounds.center();
+    click(&mut app, &ctx, fit);
+    frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        viewport(&app),
+        (app.midi_editor.content.fit_zoom, 0.0, 96.0)
+    );
+    assert_eq!(app.session.project, project);
+    assert!(!app.dirty);
 }

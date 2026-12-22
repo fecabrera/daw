@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the Audio and Beat editors' scroll positions and zoom levels when reopening them, switching editors, or selecting another clip or track.
+
 - Preserve the MIDI piano roll's time and pitch position and zoom when selecting another clip or track, reopening the editor, or returning from another editor.
 - On iPad, swipe to pan the Timeline and MIDI piano roll, pinch to zoom the time axis, and press and hold before dragging to select clips or notes.
 - Show the MIDI Editor horizontal scrollbar along the bottom edge of Velocity without shifting the editor. The scrollbar hides when idle. The cross-platform piano roll also hides its vertical scrollbar until the pointer reaches it or vertical scrolling starts.

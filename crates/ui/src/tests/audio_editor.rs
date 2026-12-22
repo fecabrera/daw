@@ -129,7 +129,7 @@ fn check_clip_peaks(
 }
 
 #[test]
-fn audio_editor_waveform_follows_primary_selection_zoom_scroll_and_playhead() {
+fn audio_editor_waveform_uses_explicit_fit_zoom_scroll_and_playhead() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, track, _first) = audio_fixture();
         app.set_effects_lane_visible(false);
@@ -165,6 +165,9 @@ fn audio_editor_waveform_follows_primary_selection_zoom_scroll_and_playhead() {
         check_peaks(&app, &ctx, &painted, body);
         let scroll = app.midi_editor.scroll;
         app.select_clip(second_id, track, false);
+        frame(&mut app, &ctx, vec![]);
+        let fit = app.midi_editor.content.fit_bounds.center();
+        click(&mut app, &ctx, fit);
         let painted = shapes(&mut app, &ctx);
         let body = waveform_body(&app, &ctx, &painted);
         assert_eq!(app.midi_editor.scroll, scroll);
@@ -852,10 +855,14 @@ fn audio_content_boundary_removal_preserves_view_through_empty_selection() {
         ),
         (second, 4800, 3600, 0)
     );
-    // A subsequent explicit overview selection still restores automatic fitting.
     app.select_clip(second, track, false);
     frame(&mut app, &ctx, vec![]);
-    assert!(app.midi_editor.content.fitted);
+    assert_eq!(
+        (app.midi_editor.content.zoom, app.midi_editor.content.scroll),
+        (1500.0, 0.08)
+    );
+    let fit = app.midi_editor.content.fit_bounds.center();
+    click(&mut app, &ctx, fit);
     assert!(
         (app.midi_editor.content.zoom * 0.075 - app.midi_editor.content.bounds.width()).abs() < 0.1
     );

@@ -8,8 +8,8 @@ lines continue across the gap below the ruler and between track rows.
 Select an audio, MIDI, or beat clip or track, then click **Timeline Editor**
 just above the Effects Lane button in the left toolbar. The lower pane shows
 the selected track’s waveform, piano roll, or beat grid while keeping the
-arrangement visible above it. Double-click a clip to open and fit it in the
-[Timeline editor](editor.md). For beat clips, this fits the full source pattern.
+arrangement visible above it. Double-click a clip to open the
+[Timeline editor](editor.md). Each editor keeps its own scroll position and zoom.
 
 Drag the divider at the top of the pane up to make the editor taller or down
 to give the arrangement more space. Press Escape to cancel a resize. Click the active
@@ -319,7 +319,7 @@ Use **Fit all clips**, immediately left of the playback toolbar’s zoom control
 
 The egui toolbar groups track height and horizontal zoom in one capsule beside Fit all clips.
 
-Horizontal scrolling moves the timeline while track controls stay fixed. Pinch zoom keeps the pointer's time in place where possible. Double-click a clip to open and fit it in the [Timeline editor](editor.md).
+Horizontal scrolling moves the timeline while track controls stay fixed. Pinch zoom keeps the pointer's time in place where possible. Double-click a clip to open it in the [Timeline editor](editor.md).
 
 On iPad, swipe one finger through the clip lanes to pan. Pinch with two fingers to zoom time around their midpoint.
 

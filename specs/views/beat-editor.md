@@ -4,7 +4,7 @@ Implementation requirements and design records. For user instructions, see the [
 
 Status: Beat MVP implemented across the project model, storage, renderer, CLI and the desktop workspace; native platform acceptance remains open. Last updated: 2026-11-21.
 
-The beat editor opens below the arrangement in Timeline. Double-click a beat clip to open it and fit the step grid. It shows one step row per beat subtrack. Instrument opens the selected subtrack’s Layers page with source layers, local LFO, Envelope and Output. Selecting the beat parent shows the standard empty Layers pane and the parent Effects Lane. The shared Tracks panel lists subtracks as children of their parent. Both views share subtrack creation, single/group selection, deletion, rename, reorder, gain and pan. Mixer controls both the parent beat track and its expandable subtrack strips.
+The beat editor opens below the arrangement in Timeline. Double-click a beat clip to open it. The step grid fits on the first visit. It shows one step row per beat subtrack. Instrument opens the selected subtrack’s Layers page with source layers, local LFO, Envelope and Output. Selecting the beat parent shows the standard empty Layers pane and the parent Effects Lane. The shared Tracks panel lists subtracks as children of their parent. Both views share subtrack creation, single/group selection, deletion, rename, reorder, gain and pan. Mixer controls both the parent beat track and its expandable subtrack strips.
 
 The [staged implementation plan](beat-tracks-plan.md) defines delivery gates, shared-code boundaries and remaining data/UI decisions. It supersedes the older Units-view placement and D33's historical exclusion of beat processing from Instrument. Current views are Timeline, Instrument, and Mixer. A beat subtrack is the child previously called a beat lane; it is not a project track group or a MIDI instrument layer.
 
@@ -40,7 +40,7 @@ Beat subtrack. The shared audio graph checks the resulting route for feedback.
 | B19 | The Beat MVP provides on/off steps, per-step velocity, and one trigger-pitch setting per subtrack. | Defer per-step pitch, swing, probability, and repeated hits. |
 | B20 | Each enabled step triggers its subtrack instrument, with note-off after one step. New triggers replace the active voice. | Source trigger modes, envelopes and Amplitude determine audible duration; One-shot sample sources can continue after note-off. Reuse normal instrument lifecycle and short stop fades. |
 | B21 | The Beat MVP includes simple lane-stop connections. If connected lanes trigger together, the stopping lane wins. | Stop or suppress the target lane's hit and play the stopping lane's hit. |
-| B22 | Double-click a beat clip to open the Timeline editor pane and fit its step grid. Retain its clip/subtrack selection when switching to Instrument. Keep the same instrument identity when its layer sources change. | No audio/MIDI subtrack creation or conversion command. |
+| B22 | Double-click a beat clip to open the Timeline editor pane. Fit Clip focuses its step grid. Retain its clip/subtrack selection when switching to Instrument. Keep the same instrument identity when its layer sources change. | No audio/MIDI subtrack creation or conversion command. |
 | B23 | The Timeline editor pane and Instrument share subtrack gain, pan, mute and solo; Instrument provides serial subtrack effects. Sum lanes through serial track-level effects. | Defer parallel audio paths, shared-effect sends, and audio sidechains. |
 | B24 | Default to one bar and four steps per beat. Retain 1–16 source bars and unstretched steps of 1/4, 1/8, 1/16 or 1/32 bar. | Apply one grid to all lanes; captions measure source bar fractions independently of clip stretch. Saved source enum values remain compatible. |
 | B25 | Place the beat pattern editor inside the Timeline editor pane, alongside the audio and MIDI editors. | Choose the editor by clip type and preserve the accepted beat-editing and processing rules. |
@@ -86,7 +86,7 @@ Accepted on 2026-10-11 through B19–B24, with current navigation defined by B25
 | Step controls | On/off and per-step velocity; one trigger-pitch setting per subtrack. | Per-step pitch, swing, probability, repeated hits. |
 | Playback | Steps trigger instruments and send note-off after one step. Source trigger modes, envelopes and Amplitude determine audible duration. New triggers replace the current voice. | Customizable trigger-duration modes and subtrack polyphony. |
 | Lane stops | Simple directional stop connections, with a short fade. The stopping lane wins when connected lanes trigger together. | More advanced trigger-control rules. |
-| Navigation | Double-click a beat clip or choose Edit clip to open the Timeline editor pane and fit the visible step grid. Retain the clip and subtrack context in Instrument. Add an instrument subtrack, then configure its source layers. | Additional step-editor tools. |
+| Navigation | Double-click a beat clip or choose Edit clip to open the Timeline editor pane. Use Fit Clip to fit the visible step grid. Retain the clip and subtrack context in Instrument. Add an instrument subtrack, then configure its source layers. | Additional step-editor tools. |
 | Controls and audio routing | Share subtrack gain, pan, mute, and solo across views. Apply each subtrack instrument Output gain and pan before its separate effects chain. Sum the subtracks into Beat Output, then apply the parent track effects and gain/pan. Mixer exposes whole-track and subtrack controls. | Parallel audio paths, shared-effect sends, audio sidechains. |
 
 Preserve the source rules in B10–B11 throughout. Editing the pattern or its grid creates a new source; clip trims and loops preserve the source.
@@ -219,7 +219,7 @@ Check on/off step scheduling, independent lane sources/effects, subtrack instrum
 
 Verify independent lane controls and effect state. Check that each subtrack's effects follow its instrument Output gain and pan and the parent track's effects process the combined lane output before track gain/pan. Verify that Instrument exposes both levels and Mixer exposes the parent and expandable subtrack strips.
 
-Verify per-step velocity, one fixed trigger pitch per subtrack, and gain/pan/mute/solo controls. Check that opening a beat clip in Timeline fits its pattern in the editor pane and establishes the correct editing context, including clips with subtrack instruments using different source units. Verify that switching to Instrument preserves its clip/lane selection. All subtracks are instruments; changing their source units does not convert a subtrack type.
+Verify per-step velocity, one fixed trigger pitch per subtrack, and gain/pan/mute/solo controls. Check that the first beat pattern fits in the Timeline editor. Check that opening another beat clip keeps the view and establishes the correct editing context, including clips with subtrack instruments using different source units. Verify that switching to Instrument preserves its clip/lane selection. All subtracks are instruments; changing their source units does not convert a subtrack type.
 
 Verify user-set pattern length and resolution apply to every lane. Check save/reopen and source isolation when these settings change. Test the one-bar/four-steps-per-beat default and every accepted length/resolution. Verify one-step instrument note-off and simple lane stops across pattern and clip-loop boundaries. Add tests for user-selectable duration modes when that later feature is implemented.
 
@@ -275,7 +275,7 @@ data, history and dirty state; do not treat popup clicks as background ownership
 ## Pattern selection and editing
 
 Double-click an empty beat lane in the arrangement to create a pattern.
-Double-click a beat clip to open the editor pane and fit its step grid. With
+Double-click a beat clip to open the editor pane. With
 no selected clip, show the selection prompt, subtrack controls and standalone
 audition. The arrangement stays visible above the editor pane.
 
@@ -290,9 +290,11 @@ share source hit and velocity previews, and have no widget or stroke hit area.
 Edit steps through `ReplaceBeatPattern` and preserve clip timing and other
 source users.
 
-The lower viewport fits the displayed grid on selection, retains manual
-zoom/pan during edits, and bounds scrolling to the displayed grid. Its ruler
-starts at 1.1 and uses the shared musical tick painter. The upper ruler owns
+The lower viewport fits its first pattern. It then retains time zoom, horizontal
+scroll, and subtrack scroll across clip and track selection, editor switches,
+and close and reopen. A shorter grid can show empty space at the saved position.
+Fit Clip fits the selected pattern on the time axis. The ruler starts at 1.1
+and uses the shared musical tick painter. The upper ruler owns
 project seeking and loop selection. Show the playhead in the current loop pass.
 Subdivision captions and beat spacing follow source ticks and the project time
 signature.

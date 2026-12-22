@@ -36,6 +36,11 @@ sidebar and canvas, with Edit actions on the left and Fit and zoom on the right.
 The native Beat editor is shown in
 `subtrack-rename-before.png`.
 
+Compare `audio-viewport-before.png` and `beat-viewport-before.png` with their
+`-reopened` and `-returned` captures in egui, native macOS, and iPad Simulator
+evidence. The rulers, waveforms, and step rows should line up after reopening
+the same editor or switching away and back.
+
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the
 unit row below it. The egui interaction tests check that the header stays in

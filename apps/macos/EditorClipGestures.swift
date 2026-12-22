@@ -1,15 +1,5 @@
 import SwiftUI
 
-struct EditorReveal: Equatable {
-    let clip: UUID
-    private let request = UUID()
-
-    init?(clip: UUID, previousTrack: SoundDeskProject.Track?, track: SoundDeskProject.Track?) {
-        if previousTrack?.kind == "midi", track?.kind == "midi", previousTrack?.id != track?.id { return nil }
-        self.clip = clip
-    }
-}
-
 struct EditorClipControls {
     typealias Clip = SoundDeskProject.Clip
 

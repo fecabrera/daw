@@ -1104,8 +1104,9 @@ impl DawUi {
             playhead = crate::beat_grid::editor_playhead(&self.session.project, clip);
         }
         let viewport = ui.available_rect_before_wrap();
-        egui::ScrollArea::vertical()
-            .id_salt(("beat-rows", track.id))
+        let scroll = egui::ScrollArea::vertical()
+            .id_salt("beat-rows")
+            .vertical_scroll_offset(self.midi_editor.content.vertical_scroll)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 let mut row_bounds = Vec::new();
@@ -1586,7 +1587,9 @@ impl DawUi {
                     ui.clip_rect(),
                     BeatDragPane::Editor,
                 );
+                ui.set_min_height(viewport.height() + self.midi_editor.content.vertical_scroll);
             });
+        self.midi_editor.content.vertical_scroll = scroll.state.offset.y;
         self.cancel_unavailable_beat_step_stroke(ui);
         if let Some(stroke) = &mut self.beat_ui.step_stroke
             && stroke.trace(ui, &stroke_tiles, stroke_started)

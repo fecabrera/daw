@@ -307,9 +307,9 @@ struct SoundDeskWorkspace: View {
     @State private var mixerReturnScroll = ScrollPosition(x: 0)
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
-    @State private var editorFitRequest = 0
     @State private var pianoViewport = PianoRoll.Viewport()
-    @State private var lowerEditorReveal: EditorReveal?
+    @State private var audioViewport = AudioEditor.Viewport()
+    @State private var beatViewport = BeatScrollViewport()
     @State private var lowerEditorTrack: UUID?
     @State private var lowerEditorGestureActive = false
     @State private var lowerEditorClipPreview = false
@@ -1541,7 +1541,6 @@ struct SoundDeskWorkspace: View {
         }
         .onChange(of: lowerPane, initial: true) { previous, pane in
             if pane != .editor {
-                lowerEditorReveal = nil
                 lowerEditorTrack = nil
                 midiNoteClipboardFocused = false
                 beatEditorHeaderFocused = false
@@ -1776,6 +1775,10 @@ struct SoundDeskWorkspace: View {
                 }
                 if timelineInspector == .clips { timelineInspector = nil }
                 showLowerEditor(for: clip, track: .init(track: track.id))
+                if scenario.moveEditorViewport {
+                    if track.kind == "beat" { beatViewport.workflowMove += 1 }
+                    else { audioViewport.workflowMove += 1 }
+                }
                 if scenario.timelineDropSpace {
                     Task { await workflowTimelineDropSpace(clip: clip, trackID: track.id) }
                     return
@@ -1916,6 +1919,53 @@ struct SoundDeskWorkspace: View {
                             showLowerEditor(for: midiEditorTarget.clip, track: midiEditorTarget.track)
                         }
                     }
+                }, editorViewportStage: { stage in
+                    switch stage {
+                    case .prepareBeat:
+                        addTrack(kind: "beat")
+                        for _ in 0..<100 where pendingTrackMove != nil {
+                            try await Task.sleep(for: .milliseconds(50))
+                        }
+                        guard let track = previewTracks.last(where: { $0.kind == "beat" }) else {
+                            throw CocoaError(.fileReadCorruptFile)
+                        }
+                        // Give the step grid enough rows to exercise vertical restoration.
+                        for _ in 0..<16 {
+                            guard let index = previewTracks.firstIndex(where: { $0.id == track.id }),
+                                  let rows = previewTracks[index].beat?.subtracks else {
+                                throw CocoaError(.fileReadCorruptFile)
+                            }
+                            if rows.count >= 16 { break }
+                            if rows.isEmpty {
+                                addBeatSubtrack(to: index)
+                            } else {
+                                requestTrackEdit(.init(operation: .duplicateSubtracks, selection: rows.map(\.id),
+                                                       trackId: track.id))
+                            }
+                            for _ in 0..<100 where pendingTrackMove != nil {
+                                try await Task.sleep(for: .milliseconds(50))
+                            }
+                        }
+                        guard submitClipPlacement(.init(tracks: [], clips: [], command: .init(
+                            action: .addPattern, clips: [], primary: nil, track: track.id, frame: 0
+                        ))) else { throw CocoaError(.fileWriteUnknown) }
+                        for _ in 0..<100 where pendingClipEdit != nil {
+                            try await Task.sleep(for: .milliseconds(50))
+                        }
+                    case .show(let editor):
+                        guard let track = previewTracks.first(where: { $0.kind == editor && !$0.clips.isEmpty }),
+                              let clip = track.clips.first else { throw CocoaError(.fileReadCorruptFile) }
+                        showLowerEditor(for: clip, track: .init(track: track.id))
+                    case .close:
+                        savedLowerPane = LowerPane.none.rawValue
+                    case .move(let editor):
+                        if editor == "beat" { beatViewport.workflowMove += 1 }
+                        else { audioViewport.workflowMove += 1 }
+                    }
+                }, readEditorViewport: { editor in
+                    guard lowerPane == .editor, editorTrack?.kind == editor else { return nil }
+                    if editor == "beat" { return (beatViewport.x, beatViewport.y, beatViewport.zoom) }
+                    return (audioViewport.offset, audioViewport.waveformZoom, audioViewport.zoom)
                 }, previewEditorPlayhead: { frame in
                     editorPlayheadDrag = .init()
                     if let frame { editorPlayheadDrag.update(frame) }
@@ -3421,7 +3471,7 @@ struct SoundDeskWorkspace: View {
                 if !accepted { playback.previewNotePitch(nil) }
                 return accepted
             },
-            fitRequest: editorFitRequest, reveal: lowerEditorReveal,
+            audioViewport: audioViewport, beatViewport: beatViewport,
             clipControls: clipControls, clipEditMenu: clipEditorEditMenu(for: track?.id),
             beatClipLengthBounds: playback.beatClipLengthBounds,
             keyboardFocus: $keyboardFocus, midiNoteClipboardFocused: $midiNoteClipboardFocused,
@@ -3579,10 +3629,8 @@ struct SoundDeskWorkspace: View {
         selectedTracks = [track]
         selectedClips = [clip.id]
         primaryClipID = clip.id
-        lowerEditorReveal = nil
         if lowerPane == .editor { focusLowerEditor() }
         savedLowerPane = LowerPane.editor.rawValue
-        editorFitRequest += 1
     }
 
     private func clipMenuLabel(_ action: TimelineClipCommand, target: ClipMenuTarget? = nil) -> String {
@@ -6179,7 +6227,6 @@ struct SoundDeskWorkspace: View {
 
     private func selectClip(_ clip: SoundDeskProject.Clip, on track: SoundDeskProject.Row.ID, fromEditor: Bool = false) {
         guard !draggingClip else { return }
-        let previousEditorTrack = lowerPane == .editor && !fromEditor ? editorTrack : nil
         finishTrackRename()
         clipKeyboardScope = fromEditor ? .editor : .timeline
         keyboardFocus = fromEditor ? .editor : .timeline
@@ -6196,10 +6243,6 @@ struct SoundDeskWorkspace: View {
         }
         if selectedClips.contains(clip.id) {
             primaryClipID = clip.id
-            if !fromEditor, lowerPane == .editor {
-                lowerEditorReveal = EditorReveal(clip: clip.id, previousTrack: previousEditorTrack,
-                                                         track: editorTrack)
-            }
         }
     }
 

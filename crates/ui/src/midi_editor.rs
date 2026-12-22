@@ -115,8 +115,8 @@ struct NoteSelection {
 }
 pub(super) struct MidiEditor {
     pub(super) content: crate::editor_viewport::EditorViewport,
-    other_content: crate::editor_viewport::EditorViewport,
-    piano_content_active: Option<bool>,
+    saved_content: [crate::editor_viewport::EditorViewport; 3],
+    content_kind: Option<usize>,
     piano_scroll: Option<PianoScroll>,
     pub(super) pitch_zoom: f32,
     pub(super) waveform_zoom: f32,
@@ -227,25 +227,27 @@ pub(super) struct MidiEditor {
 
 impl MidiEditor {
     pub(super) fn use_content(&mut self, kind: TrackKind) {
-        let piano = kind == TrackKind::Midi;
-        if self
-            .piano_content_active
-            .is_some_and(|active| active != piano)
+        let index = match kind {
+            TrackKind::Audio => 0,
+            TrackKind::Midi => 1,
+            TrackKind::Beat => 2,
+            TrackKind::Group | TrackKind::Return => return,
+        };
+        if let Some(previous) = self.content_kind.replace(index)
+            && previous != index
         {
-            std::mem::swap(&mut self.content, &mut self.other_content);
+            let next = std::mem::take(&mut self.saved_content[index]);
+            self.saved_content[previous] = std::mem::replace(&mut self.content, next);
         }
-        self.piano_content_active = Some(piano);
     }
 
-    pub(super) fn reset_piano_viewport(&mut self) {
-        let piano = if self.piano_content_active == Some(false) {
-            &mut self.other_content
-        } else {
-            &mut self.content
-        };
-        *piano = Default::default();
+    pub(super) fn reset_editor_viewports(&mut self) {
+        self.content = Default::default();
+        self.saved_content = Default::default();
+        self.content_kind = None;
         self.pitch_zoom = 0.5;
         self.piano_scroll = None;
+        self.waveform_zoom = 1.0;
     }
 
     #[cfg(test)]
@@ -258,8 +260,8 @@ impl Default for MidiEditor {
     fn default() -> Self {
         Self {
             content: Default::default(),
-            other_content: Default::default(),
-            piano_content_active: None,
+            saved_content: Default::default(),
+            content_kind: None,
             piano_scroll: None,
             pitch_zoom: 0.5,
             waveform_zoom: 1.0,
@@ -506,16 +508,8 @@ impl DawUi {
         self.request_timeline_editor_focus();
         if let Some(kind) = self.editor_track().map(|track| track.kind) {
             self.midi_editor.use_content(kind);
-            if kind != TrackKind::Midi {
-                self.fit_editor_clip();
-            }
         }
         ctx.request_repaint();
-    }
-
-    pub(super) fn fit_editor_clip(&mut self) {
-        self.midi_editor.content.fitted = true;
-        self.midi_editor.content.retain_on_selection = false;
     }
 
     #[cfg(test)]
@@ -1247,7 +1241,6 @@ impl DawUi {
             self.select_clip(clip, track, false);
         }
         self.midi_editor.active_clip = Some(clip);
-        self.midi_editor.content.retain_on_selection = true;
     }
     pub(super) fn editor_pattern<'a>(
         &'a self,
@@ -1686,7 +1679,6 @@ impl DawUi {
                         // Selecting a different pattern must retain the other selected notes.
                         self.select_clip(clip.id, track.id, false);
                         self.midi_editor.active_clip = Some(clip.id);
-                        self.midi_editor.content.retain_on_selection = true;
                         if self.midi_editor.selected_notes.remove(&(clip.id, note.id)) {
                             self.midi_editor.selected_note = pattern
                                 .notes
@@ -1930,7 +1922,6 @@ impl DawUi {
         // Changing the primary clip within this track must retain the note group and viewport.
         self.select_clip(clip, track.id, false);
         self.midi_editor.active_clip = Some(clip);
-        self.midi_editor.content.retain_on_selection = true;
         self.midi_editor.selected_note = Some(note);
         self.midi_editor.selected_notes = selected;
         let audition_pitch = patterns

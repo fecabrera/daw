@@ -92,8 +92,8 @@ struct LowerEditorPane: View {
     let transportPlaying: Bool
     let previewNotePitch: (MIDIPitchPreview?) -> Void
     let moveMIDINotes: ([TimelineClipPlacement.MIDIChanges], UUID?) -> Bool
-    let fitRequest: Int
-    let reveal: EditorReveal?
+    let audioViewport: AudioEditor.Viewport
+    let beatViewport: BeatScrollViewport
     let clipControls: EditorClipControls
     let clipEditMenu: EditorEditMenu
     let beatClipLengthBounds: (UUID) -> ClosedRange<UInt64>?
@@ -194,7 +194,7 @@ struct LowerEditorPane: View {
         if let track, let clip, let pattern = asset?.beatPattern?.pattern {
             BeatGrid(track: track, clip: clip, pattern: pattern, clock: clock, playhead: playhead, playing: playing,
                              accent: accent, background: background, border: border, headerBackground: headerBackground,
-                             palette: palette, editable: editable, sampleRate: sampleRate, fitRequest: fitRequest,
+                             palette: palette, editable: editable, sampleRate: sampleRate, scrollViewport: beatViewport,
                              strokeActive: $beatStrokeActive, strokeCancellation: beatStrokeCancellation,
                              pendingBeatSteps: pendingBeatSteps,
                              loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
@@ -262,7 +262,7 @@ struct LowerEditorPane: View {
             track: track, clip: clip, asset: asset, selection: selectedAudio, selectedAudio: selectedAudio, accent: accent, border: border,
             headerBackground: headerBackground, palette: palette, clock: clock, playhead: playhead(), playing: playing,
             sampleRate: sampleRate, editable: editable, showsClipOptions: showsClipOptions,
-            optionHeld: optionHeld, fitRequest: fitRequest, reveal: reveal, clipControls: clipControls,
+            optionHeld: optionHeld, savedViewport: audioViewport, clipControls: clipControls,
             clipEditMenu: clipEditMenu,
             loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled, loopTint: loopTint,
             frameLimit: frameLimit, select: select, seek: seek, playheadDrag: $playheadDrag, edit: edit, reportError: reportError,
@@ -326,12 +326,20 @@ struct BeatClipFocus<Content: View>: View {
 }
 
 @MainActor @Observable
-private final class BeatScrollViewport {
+final class BeatScrollViewport {
+    var zoom = 0.0
+    var zoomLength: Double?
+    var scale: Double?
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+    var workflowMove = 0
+#endif
+
     private(set) var x: CGFloat = 0
     var y: CGFloat = 0
     private(set) var window = BeatHorizontalWindow(offset: 0)
 
-    func scroll(to offset: CGFloat) {
+    func scroll(to offset: CGFloat, scale: Double) {
+        self.scale = scale
         x = max(0, offset)
         let next = BeatHorizontalWindow(offset: x)
         if window != next { window = next }
@@ -357,7 +365,7 @@ private struct BeatGrid: View {
     let palette: SoundDeskTheme.Palette?
     let editable: Bool
     let sampleRate: UInt32
-    let fitRequest: Int
+    @Bindable var scrollViewport: BeatScrollViewport
     @Binding var strokeActive: Bool
     let strokeCancellation: Int
     let pendingBeatSteps: [EditorEdit.Step]?
@@ -384,10 +392,9 @@ private struct BeatGrid: View {
     @State private var auditionHits = false
     @State private var velocityMode = false
     @State private var editingStep: StepID?
-    @State private var zoom = 0.0
-    @State private var zoomLength: Double?
     @State private var scroll = ScrollPosition(x: 0)
-    @State private var scrollViewport = BeatScrollViewport()
+    @State private var verticalScroll = ScrollPosition(y: 0)
+    @State private var viewportAttached = false
     @State private var playheadSignature: SoundDeskProject.Signature?
     @State private var stepStroke: StepStroke?
     @State private var beganStepGesture = false
@@ -404,6 +411,11 @@ private struct BeatGrid: View {
     private let headerHeight = TimelineRulerMetrics.height
     private let tileInset: CGFloat = 1
     private var signature: SoundDeskProject.Signature { playheadSignature ?? clock.timing(at: clip.startFrame).signature }
+    private var grid: BeatEditorGrid {
+        let stepTicks = pattern.resolution.ticks
+        return BeatEditorGrid(clip: clip, clock: clock, stepTicks: stepTicks,
+                              count: Int(pattern.bars) * 3840 / stepTicks)
+    }
     private var draggingLength: Bool { lengthOrigin != nil }
     private var canEditSteps: Bool { editable && pendingBeatSteps == nil && !draggingLength }
 
@@ -436,17 +448,16 @@ private struct BeatGrid: View {
                 Divider().frame(height: 20)
                 FitZoomControls(
                     fitLabel: "Fit Clip", fitEnabled: true, accent: accent,
-                    horizontal: .init(value: $zoom, range: 0...5, label: "Beat editor zoom")
+                    horizontal: .init(value: $scrollViewport.zoom, range: 0...5, label: "Beat editor zoom")
                 ) { fit() }
             }
             GeometryReader { geometry in
                 let viewport = max(1, geometry.size.width - fixedColumnsWidth)
                 let bodyHeight = max(0, geometry.size.height - headerHeight - PinnedHorizontalRail.height)
-                let stepTicks = pattern.resolution.ticks
-                let grid = BeatEditorGrid(clip: clip, clock: clock, stepTicks: stepTicks,
-                                            count: Int(pattern.bars) * 3840 / stepTicks)
-                let tickScale = viewport / max(1, zoomLength ?? grid.length) * exp2(zoom)
-                let contentWidth = max(viewport, grid.length * tickScale)
+                let grid = grid
+                let tickScale = viewport / max(1, scrollViewport.zoomLength ?? grid.length) * exp2(scrollViewport.zoom)
+                let restoredX = scrollViewport.scale.map { scrollViewport.x / $0 * tickScale } ?? scrollViewport.x
+                let contentWidth = max(viewport + restoredX, grid.length * tickScale)
                 let rows = track.beat?.subtracks ?? []
                 let rowIDs = rows.map(\.id)
                 let drag = rowDrag?.preview(for: rowIDs)
@@ -499,20 +510,28 @@ private struct BeatGrid: View {
                             }
                             .frame(width: viewport)
                             .scrollIndicators(.hidden)
-                            .modifier(EditorNavigation(position: $scroll, zoom: $zoom, range: 0...5,
+                            .modifier(EditorNavigation(position: $scroll, zoom: $scrollViewport.zoom, range: 0...5,
                                 rulerHeight: headerHeight, livePlayhead: {
                                     let frame = playhead()
                                     return .init(frame: frame, x: grid.tick(at: Double(frame)) * tickScale,
                                                  playing: playing && playheadDrag.preview == nil, looping: loopEnabled)
                                 }))
-                            .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minX } action: { _, x in
-                                scrollViewport.scroll(to: x)
+                            .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
+                                guard viewportAttached else { return }
+                                let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
+                                scrollViewport.scroll(to: min(limit, geometry.visibleRect.minX), scale: tickScale)
                             }
                         }
+                        .frame(minHeight: bodyHeight + scrollViewport.y, alignment: .topLeading)
                         .background { OverlayScrollers().accessibilityHidden(true) }
                     }
-                    .onScrollGeometryChange(for: CGFloat.self) { $0.visibleRect.minY } action: { _, y in
-                        scrollViewport.y = max(0, y)
+                    .scrollPosition($verticalScroll)
+                    .onScrollGeometryChange(for: CGFloat.self) { geometry in
+                        let limit = max(0, geometry.contentSize.height - geometry.containerSize.height)
+                        return min(limit, max(0, geometry.visibleRect.minY))
+                    } action: { _, y in
+                        guard viewportAttached else { return }
+                        scrollViewport.y = y
                     }
                     HStack(spacing: 0) {
                         Color.clear.frame(width: fixedColumnsWidth)
@@ -554,13 +573,21 @@ private struct BeatGrid: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
-                .onChange(of: zoom) { _, value in
-                    if value == 0 { zoomLength = nil }
-                    else if zoomLength == nil { zoomLength = grid.length }
+                .onAppear {
+                    viewportAttached = true
+                    if scrollViewport.zoomLength == nil { scrollViewport.zoomLength = grid.length }
+                    scroll.scrollTo(x: restoredX)
+                    verticalScroll.scrollTo(y: scrollViewport.y)
                 }
+#if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
+                .onChange(of: scrollViewport.workflowMove) { _, _ in
+                    scrollViewport.zoom += 1
+                    scroll.scrollTo(x: scrollViewport.x + 90)
+                    verticalScroll.scrollTo(y: scrollViewport.y + 48)
+                }
+#endif
             }
         }
-        .onChange(of: fitRequest) { _, _ in fit() }
         .onChange(of: draggingSteps) { _, active in
             if !active {
                 beganStepGesture = false
@@ -572,12 +599,13 @@ private struct BeatGrid: View {
         .onChange(of: clip) { _, _ in
             if draggingLength { lengthCancellation &+= 1 }
         }
-        .onChange(of: zoom) { _, _ in cancelStepStroke() }
+        .onChange(of: scrollViewport.zoom) { _, _ in cancelStepStroke() }
         .onChange(of: signature) { _, _ in cancelStepStroke() }
         .onChange(of: velocityMode) { _, _ in cancelStepStroke() }
         .onChange(of: editable) { _, active in if !active { cancelStepStroke() } }
         .onChange(of: appearsActive) { _, active in if !active { cancelStepStroke() } }
         .onDisappear {
+            viewportAttached = false
             cancelStepStroke()
             setLengthDrag(nil)
             audition(nil)
@@ -604,8 +632,8 @@ private struct BeatGrid: View {
     }
 
     private func fit() {
-        zoom = 0
-        zoomLength = nil
+        scrollViewport.zoom = 0
+        scrollViewport.zoomLength = grid.length
         scroll.scrollTo(x: 0)
     }
 

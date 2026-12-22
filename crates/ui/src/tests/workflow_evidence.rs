@@ -569,6 +569,26 @@ fn capture_workflow_evidence() {
     );
     assert_eq!(piano_position(&app), position);
 
+    let beat_track = app
+        .session
+        .project
+        .tracks
+        .iter_mut()
+        .find(|track| track.id == beat)
+        .unwrap();
+    let rows = &mut beat_track.beat.as_mut().unwrap().subtracks;
+    rows.extend((1..=16).map(|row| daw_core::BeatSubtrack::new(format!("Subtrack {row}"))));
+    let mut pattern = daw_core::BeatPattern::default();
+    for (row, tick) in rows.iter().zip((0..3840).step_by(240)) {
+        pattern = pattern.with_step(row.id, tick, Some(100)).unwrap();
+    }
+    app.session
+        .project
+        .edit(Edit::ReplaceBeatPattern {
+            clip_id: beat_clip,
+            pattern,
+        })
+        .unwrap();
     app.open_clip_editor(beat_clip, beat, &ctx);
     capture(
         &mut app,
@@ -586,6 +606,79 @@ fn capture_workflow_evidence() {
         "piano-viewport-returned",
     );
     assert_eq!(piano_position(&app), position);
+    for (name, track, clip, other_track, other_clip) in [
+        ("audio", audio_track, audio_clip, beat, beat_clip),
+        ("beat", beat, beat_clip, audio_track, audio_clip),
+    ] {
+        app.open_clip_editor(clip, track, &ctx);
+        capture_ui_at_size(
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-initial"),
+            [WIDTH, HEIGHT],
+            vec![egui::Event::PointerGone],
+            |ui| show_capture_app(&mut app, ui),
+        );
+        app.midi_editor.content.zoom *= 2.0;
+        app.midi_editor.content.scroll += 0.25;
+        if name == "audio" {
+            app.midi_editor.waveform_zoom = 1.75;
+        } else {
+            app.midi_editor.content.vertical_scroll = 72.0;
+        }
+        let position = |app: &DawUi| {
+            let content = &app.midi_editor.content;
+            (
+                content.scroll,
+                content.zoom,
+                content.vertical_scroll,
+                app.midi_editor.waveform_zoom,
+            )
+        };
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-before"),
+        );
+        let before = position(&app);
+        app.set_timeline_editor_visible(false);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-closed"),
+        );
+        app.set_timeline_editor_visible(true);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-reopened"),
+        );
+        assert_eq!(position(&app), before);
+        app.open_clip_editor(other_clip, other_track, &ctx);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-switched"),
+        );
+        app.open_clip_editor(clip, track, &ctx);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-returned"),
+        );
+        assert_eq!(position(&app), before);
+    }
     app.select_clip(beat_clip, beat, false);
     app.open_project_settings();
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");

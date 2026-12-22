@@ -231,6 +231,7 @@ extension View {
 #if targetEnvironment(simulator)
 @MainActor enum TouchWorkflow {
     enum MIDIViewportStage { case close, reopen, audio, midi }
+    enum EditorViewportStage { case prepareBeat, show(String), close, move(String) }
 
     private static func touchSurface(_ scope: TouchViewportNavigation.Scope) -> TouchViewportNavigation.Surface? {
         func surface(in view: UIView) -> TouchViewportNavigation.Surface? {
@@ -366,6 +367,8 @@ extension View {
                       gain: (Double) -> Void, switchPage: (String) -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
                       pianoViewportStage: (MIDIViewportStage) -> Void,
+                      editorViewportStage: (EditorViewportStage) async throws -> Void,
+                      readEditorViewport: (String) -> (horizontal: Double, vertical: Double, zoom: Double)?,
                       previewEditorPlayhead: (UInt64?) -> Void,
                       groupGutter: (TimelineGroupGutterStage) throws -> Void,
                       checkMixerDivider: () -> Bool,
@@ -579,6 +582,30 @@ extension View {
             try await clipRelease(capture)
             try await capture("timeline-touch-before")
             try await checkTimelineNavigation(capture)
+            try await editorViewportStage(.prepareBeat)
+            for (editor, other) in [("audio", "beat"), ("beat", "audio")] {
+                try await editorViewportStage(.show(editor))
+                try await Task.sleep(for: .milliseconds(350))
+                guard let initial = readEditorViewport(editor) else { throw CocoaError(.fileReadUnknown) }
+                try await editorViewportStage(.move(editor))
+                try await capture(editor + "-viewport-before")
+                guard let before = readEditorViewport(editor),
+                      before.horizontal > initial.horizontal, before.vertical > initial.vertical, before.zoom > initial.zoom else {
+                    throw AudioPreferences.Error(message: "Could not pan and zoom the " + editor + " editor.")
+                }
+                for (away, stage) in [(EditorViewportStage.close, "reopened"), (.show(other), "returned")] {
+                    try await editorViewportStage(away)
+                    try await Task.sleep(for: .milliseconds(200))
+                    guard readEditorViewport(editor) == nil else { throw CocoaError(.fileReadUnknown) }
+                    try await editorViewportStage(.show(editor))
+                    try await capture(editor + "-viewport-" + stage)
+                    guard let restored = readEditorViewport(editor),
+                          abs(restored.horizontal - before.horizontal) < 1,
+                          abs(restored.vertical - before.vertical) < 1, restored.zoom == before.zoom else {
+                        throw AudioPreferences.Error(message: "The " + editor + " editor did not restore its position and zoom.")
+                    }
+                }
+            }
             TouchFiles.export(file)
             try await capture("export")
         } catch {
