@@ -289,7 +289,7 @@ fn component_reorder_scrolls_both_owner_viewports_without_editing_the_preview() 
 }
 
 #[test]
-fn component_click_selection_keeps_no_outline_and_stays_out_of_project_data() {
+fn component_click_selection_outlines_the_shell_and_stays_out_of_project_data() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for compact in [false, true] {
             for main in [false, true] {
@@ -346,10 +346,10 @@ fn component_click_selection_keeps_no_outline_and_stays_out_of_project_data() {
                         .unwrap()
                         .2;
                     assert!(
-                        !shapes
-                            .iter()
-                            .any(|s| matches!(&s.shape, egui::Shape::Rect(r)
-                        if r.rect == rect && r.stroke == theme::selection_outline(&ctx)))
+                        shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r)
+                            if r.rect == rect && r.stroke == theme::selection_outline(&ctx)
+                                && r.stroke_kind == egui::StrokeKind::Inside
+                                && r.corner_radius == egui::CornerRadius::same(7)))
                     );
                     frame(&mut app, &ctx, vec![]);
                     assert_eq!(
@@ -1207,7 +1207,12 @@ fn component_group_shift_selection_toggles_replaces_and_stays_in_one_lane() {
                     .find(|(id, c, _)| *id == owner && *c == unit)
                     .unwrap()
                     .2;
-                assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == rect && r.stroke == theme::selection_outline(&ctx))));
+                assert!(
+                    shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r)
+                        if r.rect == rect && r.stroke == theme::selection_outline(&ctx)
+                            && r.stroke_kind == egui::StrokeKind::Inside
+                            && r.corner_radius == egui::CornerRadius::same(7)))
+                );
             }
             click_component(&mut app, &ctx, owner, first, true);
             assert_eq!(

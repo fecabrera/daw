@@ -192,6 +192,10 @@ struct EffectsLane: View {
             handledWorkflowEffect = action
             switch action {
             case .add(let entry): add(entry, nil)
+            case .select(let ids):
+                for (index, id) in ids.enumerated() {
+                    selectEffect(id, modifiers: index == 0 ? [] : .shift, clickCount: 1)
+                }
             case .reorder(let id, let before): reorder([id], before)
             case .remove(let id): remove([id])
             }

@@ -2280,7 +2280,7 @@ fn click_effect_with_shift(app: &mut DawUi, ctx: &egui::Context, point: Pos2, sh
     );
 }
 #[test]
-fn effect_selection_lights_titles_without_changing_background_outlines_or_project_data() {
+fn effect_selection_outlines_the_shell_without_changing_background_or_project_data() {
     for compact in [false, true] {
         for collapsed in [false, true] {
             for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
@@ -2334,14 +2334,14 @@ fn effect_selection_lights_titles_without_changing_background_outlines_or_projec
                         }
                     );
                     assert!(shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Rect(r) if r.rect == header && r.fill == theme::unit_header_fill(&ctx, false))));
-                }
-                for (id, rect) in &app.effects_bounds.chain {
+                    let rect = unit_panel(&ctx, header);
                     let outlined = shapes.iter().any(|s| {
                         matches!(&s.shape, egui::Shape::Rect(r)
-                        if r.rect == *rect && r.stroke == theme::selection_outline(&ctx)
-                            && r.corner_radius == egui::CornerRadius::same(2))
+                        if r.rect == rect && r.stroke == theme::selection_outline(&ctx)
+                            && r.stroke_kind == egui::StrokeKind::Inside
+                            && r.corner_radius == egui::CornerRadius::same(7))
                     });
-                    assert!(!outlined, "selected unit {id} has no outline");
+                    assert_eq!(outlined, app.selected_effects.contains(&id), "unit {id}");
                 }
                 // Break the click sequence so the next Shift click does not collapse a header.
                 end_click_sequence(&mut app, &ctx);
@@ -4291,6 +4291,14 @@ pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str
         click(&mut app, &ctx, first);
         click_effect_with_shift(&mut app, &ctx, second, true);
         assert_eq!(app.selected_effects.len(), 2);
+        if capture_here {
+            // The capture context needs its own keyboard focus to keep the selection.
+            app.effects_lane_focus_requested = true;
+            capture(&mut app, "effects-lane-selected");
+            assert_eq!(app.selected_effects.len(), 2);
+            app.effects_lane_focus_requested = true;
+            frame(&mut app, &ctx, vec![]);
+        }
         let clips = serde_json::to_value(&app.session.project.tracks[0].clips).unwrap();
         frame(
             &mut app,

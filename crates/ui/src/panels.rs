@@ -720,7 +720,8 @@ impl PanelStyle {
             paint_unit_right_header(ui, modulation_header);
         }
         let palette = crate::theme::palette(ui.ctx());
-        let header_text = unit_header_text(ui.ctx(), crate::unit_selection::is_selected(ui));
+        let selected = crate::unit_selection::is_selected(ui);
+        let header_text = unit_header_text(ui.ctx(), selected);
         let title_rect = Rect::from_min_max(
             header_rect.min + Vec2::new(1.0, HEADER_HEIGHT + action_height + 1.0),
             header_rect.max - Vec2::splat(1.0),
@@ -771,6 +772,9 @@ impl PanelStyle {
         {
             *collapsed = !is_collapsed;
             ui.ctx().request_repaint();
+        }
+        if selected {
+            paint_selection_border(ui.painter(), unit_rect, UNIT_CORNER_RADIUS);
         }
         UnitResponse {
             inner: result.inner,
@@ -893,14 +897,14 @@ pub(super) fn paint_unit_title(ui: &Ui, rect: Rect, name: &str, color: Color32, 
         .add(text);
 }
 
-/// Shared selected outline for track rows and effect units.
+/// Outline for unit drop targets.
 pub(super) fn selection_border(ui: &Ui, rect: Rect) {
-    paint_selection_border(ui.painter(), rect);
+    paint_selection_border(ui.painter(), rect, 2);
 }
-fn paint_selection_border(painter: &egui::Painter, rect: Rect) {
+fn paint_selection_border(painter: &egui::Painter, rect: Rect, radius: u8) {
     painter.rect_stroke(
         rect,
-        2.0,
+        radius,
         crate::theme::selection_outline(painter.ctx()),
         egui::StrokeKind::Inside,
     );

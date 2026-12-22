@@ -386,7 +386,7 @@ def main():
                 "--run-ignored", "only", "--no-tests", "fail", "--success-output", "immediate",
                 "-E", "test(=tests::workflow_evidence::capture_workflow_evidence)",
             ]
-        effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "reordered", "deleted"))
+        effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "selected", "reordered", "deleted"))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")

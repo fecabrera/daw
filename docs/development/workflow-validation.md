@@ -146,7 +146,9 @@ or duplicate result fails the run.
 | Add, reorder, and delete Effects Lane units | The screenshot scenario drives catalog and installed effect drags, then deletes through the keyboard. | The screenshot scenario invokes the lane's add, reorder, and remove actions and verifies the chain by unit ID. |
 
 Both desktop apps record `effects-lane-before.png`, `effects-lane-added.png`,
-`effects-lane-reordered.png`, and `effects-lane-deleted.png`. Native scenarios
+`effects-lane-reordered.png`, `effects-lane-selected.png`, and
+`effects-lane-deleted.png`. Compare the selected units in both apps for the
+two-point inset accent stroke and seven-point corners. Native scenarios
 call the view actions directly except where they explicitly exercise a pointer
 or a focused field. Track grouping applies to project tracks. Beat subtracks
 stay inside their parent, and instrument layers can be selected and moved together.

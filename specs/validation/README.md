@@ -22,6 +22,22 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Selected unit borders
+
+The egui paint test checks the inset accent stroke in light and dark themes
+for regular and compact lanes and for expanded and collapsed units. It also
+checks an unselected unit, the header fill, and the project data.
+
+Compare `effects-lane-selected.png` from both desktop workflows. The
+selected Drive and 3-band EQ shells use the same two-point stroke and
+seven-point corners. The egui and native macOS screenshot workflows,
+formatting, and strict Clippy passed locally.
+
+The workspace debug and release runs found two component selection tests
+that still expected the previous appearance. The full `daw-ui` library
+suite passed after updating those assertions, with 1,216 tests in each
+profile. The other workspace test targets passed in both profiles.
+
 ## iPad lower editor scrollbars
 
 The MIDI and Beat editors use one pinned horizontal scrollbar with a thumb

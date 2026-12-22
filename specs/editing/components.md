@@ -180,7 +180,7 @@ Acceptance covers both themes and Timeline track, Timeline Master, and Instrumen
 
 ## Panel borders
 
-Track/Master, regular layer and Main units keep their selection state without a selected-unit outline. The fixed Layers separator and Main's top separator remain lane boundaries. Units float inside 12-point top/bottom margins rather than sharing their top and bottom edges with those boundaries. Both expanded and collapsed units use a neutral vertical title/power header; expanded units also have a right modulation header. See [vertical unit headers](../architecture/modular-audio-units.md#vertical-unit-headers--2026-11-09).
+Selected units in Track/Master, regular layers and Main use a two-point accent outline inside the rounded shell. The fixed Layers separator and Main's top separator remain lane boundaries. Unit margins separate the shells from those boundaries. Expanded and collapsed units use a neutral vertical title and power header. Expanded units also have a right modulation header. See [vertical unit headers](../architecture/modular-audio-units.md#vertical-unit-headers--2026-11-09).
 
 All registered components use the same shell in regular layers, modulation lanes and Output. The Layers column retains its continuous right divider. Floating unit cards have their own rounded border, 16-point gaps from adjacent cards, and 16-point space before the first card and after the last card in each scrollable row; do not draw shared vertical unit dividers through those gaps. Check every registered component as the first unit on its supported owner in both themes, compact/expanded rows, and collapsed/expanded units.
 

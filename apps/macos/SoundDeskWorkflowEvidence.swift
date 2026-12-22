@@ -46,6 +46,7 @@ struct SoundDeskWorkflowScenario: Equatable {
 
     enum EffectAction: Equatable {
         case add(String)
+        case select([UUID])
         case reorder(UUID, before: UUID)
         case remove(UUID)
     }
@@ -641,6 +642,9 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
         _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
         try shot("effects-lane-reordered.png")
+        scenario?.effects = .select([effects[1].id, effects[0].id])
+        try await Task.sleep(for: .milliseconds(300))
+        try shot("effects-lane-selected.png")
         print("EDITING PASS effects-reorder")
         scenario?.effects = .remove(effects[0].id)
         _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
