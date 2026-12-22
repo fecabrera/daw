@@ -113,6 +113,13 @@ The MIDI check covered both pan axes. The workflow drove the app callbacks
 directly. Physical touch delivery, the 0.2-second hold, and Pencil input
 still need a device check.
 
+The iPad clip-move check starts the Timeline gesture on the clip body and
+verifies that its preview and committed position change while the viewport
+stays in place. A separate swipe starts on empty lane space and pans the
+Timeline. Compare `timeline-clip-move-before.png`,
+`timeline-clip-move-preview.png`, `timeline-clip-move-pending.png`, and
+`timeline-clip-move-committed.png` in the simulator evidence.
+
 The desktop screenshot suites and native macOS project smoke check passed.
 Formatting, strict Clippy, and workspace debug and release tests passed.
 The iPad Simulator workflow passed again with the final hold setting.

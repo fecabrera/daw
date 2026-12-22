@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restore clip dragging in the iPad Timeline. Swipe empty lane space to pan.
 - Add newly saved projects to the top of Open recent, including copies created with Save As.
 - Keep Audio, MIDI, and Beat editor scroll and zoom when switching clips or editors and when reopening projects. Save carries these views between Swift and egui. Each app also remembers local navigation when a project closes without saving.
 - Show a slim horizontal scrollbar in the iPad MIDI and Beat editors. Its thumb shows how much of the editor is visible and hides when idle.

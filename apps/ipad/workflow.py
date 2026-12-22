@@ -79,7 +79,7 @@ def main():
             "timeline-midi-editor-panned", "piano-viewport-reopened", "piano-viewport-returned",
             "catalog-effects-drag", "catalog-chords-drag",
             "catalog-sources-drag", "catalog-components-lift", "catalog-components-drag",
-            "timeline-clip-move-preview", "timeline-clip-move-pending", "timeline-clip-move-committed",
+            "timeline-clip-move-before", "timeline-clip-move-preview", "timeline-clip-move-pending", "timeline-clip-move-committed",
             "timeline-touch-before", "timeline-touch-selecting", "timeline-touch-pinched", "timeline-touch-panned",
             "audio-viewport-before", "audio-viewport-reopened", "audio-viewport-returned",
             "beat-viewport-before", "beat-viewport-reopened", "beat-viewport-returned",

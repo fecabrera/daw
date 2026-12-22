@@ -63,6 +63,7 @@ struct TouchZoom: UIViewRepresentable {
 
 struct TouchViewportNavigation: UIViewRepresentable {
     enum Scope: Equatable { case pianoRoll, timeline }
+    typealias ClipDrag = (CGPoint, WorkspaceZoom.TouchPhase) -> Void
 
     let scope: Scope
     let top: CGFloat
@@ -70,6 +71,7 @@ struct TouchViewportNavigation: UIViewRepresentable {
     var leading: CGFloat = 0
     var selectionLeading: CGFloat = 0
     let enabled: () -> Bool
+    var clipDragAt: ((CGPoint) -> ClipDrag?)? = nil
     let pan: (CGPoint, WorkspaceZoom.TouchPhase) -> Void
     let zoom: (Double, CGPoint) -> Void
     let select: (CGPoint, WorkspaceZoom.TouchPhase) -> Void
@@ -85,6 +87,9 @@ struct TouchViewportNavigation: UIViewRepresentable {
 
     final class Surface: UIView, UIGestureRecognizerDelegate {
         var navigation: TouchViewportNavigation?
+        private var panStart: CGPoint?
+        private var panActive = false
+        private var clipDrag: ClipDrag?
         private lazy var pan: UIPanGestureRecognizer = {
             let gesture = UIPanGestureRecognizer(target: self, action: #selector(panned))
             gesture.maximumNumberOfTouches = 1
@@ -113,7 +118,9 @@ struct TouchViewportNavigation: UIViewRepresentable {
 
         func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let point = touch.location(in: window)
-            return acceptsTouch(at: point, selecting: gesture === hold)
+            guard acceptsTouch(at: point, selecting: gesture === hold) else { return false }
+            if gesture === pan { panStart = convert(point, from: window) }
+            return true
         }
 
         func acceptsTouch(at point: CGPoint, selecting: Bool = false) -> Bool {
@@ -146,17 +153,35 @@ struct TouchViewportNavigation: UIViewRepresentable {
         @objc private func panned() {
             guard pinch.state != .began, pinch.state != .changed,
                   !SoundDeskInput.modal, !SoundDeskInput.sheet else {
-                navigation?.pan(.zero, .cancelled)
+                trackPan(at: pan.location(in: self), translation: .zero, phase: .cancelled)
                 return
             }
-            if let phase = phase(of: pan) { navigation?.pan(pan.translation(in: self), phase) }
+            if let phase = phase(of: pan) {
+                trackPan(at: pan.location(in: self), translation: pan.translation(in: self), phase: phase)
+            }
+        }
+
+        func trackPan(at point: CGPoint, translation: CGPoint, phase: WorkspaceZoom.TouchPhase) {
+            if phase == .began {
+                // Keep the target under the initial touch for the life of the gesture.
+                clipDrag = navigation?.clipDragAt?(panStart ?? point)
+                panActive = true
+            }
+            guard panActive else { return }
+            if let clipDrag { clipDrag(point, phase) }
+            else { navigation?.pan(translation, phase) }
+            if phase == .ended || phase == .cancelled {
+                panActive = false
+                panStart = nil
+                clipDrag = nil
+            }
         }
 
         @objc private func pinched() {
             guard pinch.state == .began || pinch.state == .changed,
                   !SoundDeskInput.modal, !SoundDeskInput.sheet,
                   pinch.scale.isFinite, pinch.scale > 0 else { return }
-            navigation?.pan(.zero, .cancelled)
+            trackPan(at: pinch.location(in: self), translation: .zero, phase: .cancelled)
             navigation?.zoom(pinch.scale, pinch.location(in: self))
             pinch.scale = 1
         }
@@ -234,7 +259,7 @@ extension View {
     enum MIDIViewportStage { case close, reopen, audio, midi }
     enum EditorViewportStage { case prepareBeat, show(String), close, move(String) }
 
-    private static func touchSurface(_ scope: TouchViewportNavigation.Scope) -> TouchViewportNavigation.Surface? {
+    static func touchSurface(_ scope: TouchViewportNavigation.Scope) -> TouchViewportNavigation.Surface? {
         func surface(in view: UIView) -> TouchViewportNavigation.Surface? {
             if let input = view as? TouchViewportNavigation.Surface, input.navigation?.scope == scope { return input }
             return view.subviews.lazy.compactMap { surface(in: $0) }.first
@@ -354,9 +379,10 @@ extension View {
             throw AudioPreferences.Error(message: "The Timeline did not zoom around the pinch point.")
         }
         let swipe = CGPoint(x: -60, y: 0)
-        navigation.pan(.zero, .began)
-        navigation.pan(swipe, .changed)
-        navigation.pan(swipe, .ended)
+        let swiped = CGPoint(x: end.x + swipe.x, y: end.y)
+        input.trackPan(at: end, translation: .zero, phase: .began)
+        input.trackPan(at: swiped, translation: swipe, phase: .changed)
+        input.trackPan(at: swiped, translation: swipe, phase: .ended)
         try await capture("timeline-touch-panned")
         guard let panned = read(), panned.offset.x > zoomed.offset.x,
               panned.zoom == zoomed.zoom, panned.selectionCount == selected.selectionCount else {

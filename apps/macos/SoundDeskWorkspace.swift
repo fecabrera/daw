@@ -841,6 +841,7 @@ struct SoundDeskWorkspace: View {
         let leading = headerWidth + gutter
         let input = TouchViewportNavigation(scope: .timeline, top: laneTop, bottom: bottom, leading: leading,
             enabled: { appearsActive && canEditTimeline && !arrangementDragging && catalogDrag == nil },
+            clipDragAt: timelineClipDragFromTouch,
             pan: { panTimelineFromTouch(by: $0, phase: $1, horizontalLimit: width - viewport) },
             zoom: { factor, point in
                 let scale = timelineScale
@@ -855,6 +856,33 @@ struct SoundDeskWorkspace: View {
 #else
         return input
 #endif
+    }
+
+    private func timelineClipDragFromTouch(at point: CGPoint) -> TouchViewportNavigation.ClipDrag? {
+        let origin = lanePoint(point)
+        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        let index = Int(floor(origin.y / rowHeight))
+        guard rows.indices.contains(index), rows[index].id.subtrack == nil else { return nil }
+        let track = rows[index]
+        guard let (clip, mode) = clipHit(in: track, x: origin.x, y: origin.y - CGFloat(index) * rowHeight,
+                                       moveFromBody: true) else { return nil }
+        return { location, phase in
+            switch phase {
+            case .began:
+                guard canEditTimeline, !arrangementDragging, catalogDrag == nil else { return }
+                playheadFollow.suspend()
+                beginClipDrag(track: track, clip: clip, mode: mode, origin: point)
+                updateClipDrag(at: location)
+            case .changed:
+                if clipDrag != nil { updateClipDrag(at: location) }
+            case .ended:
+                finishClipDrag(at: location)
+                cancelledClipDrag = false
+            case .cancelled:
+                cancelClipDrag()
+                cancelledClipDrag = false
+            }
+        }
     }
 
     private func panTimelineFromTouch(by translation: CGPoint, phase: WorkspaceZoom.TouchPhase, horizontalLimit: CGFloat) {
@@ -2902,15 +2930,40 @@ struct SoundDeskWorkspace: View {
 #if targetEnvironment(simulator)
     private func workflowCaptureClipRelease(_ capture: (String) async throws -> Void) async throws {
         switchWorkspace(.timeline)
+        scrollPosition.scrollTo(x: 0)
+        verticalScrollPosition.scrollTo(y: 0)
+        try await capture("timeline-clip-move-before")
         guard let track = previewTracks.first(where: { $0.kind == "audio" && !$0.clips.isEmpty }),
-              let clip = track.clips.first else { throw CocoaError(.fileReadCorruptFile) }
-        let destination = clip.startFrame + UInt64(currentProject.sampleRateHz)
-        workflowClipRelease(.preview(.init(tracks: [], clips: [
-            .init(source: clip.id, id: clip.id, track: track.id, frame: destination)
-        ])))
+              let clip = track.clips.first,
+              let row = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+                .firstIndex(where: { $0.id == .init(track: track.id) }),
+              let input = TouchWorkflow.touchSurface(.timeline), let window = input.window else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let bounds = clipBounds(clip, row: row)
+        let start = CGPoint(x: headerWidth + gutter + bounds.minX + min(16, bounds.width / 2) - horizontalOffset,
+                            y: laneTop + bounds.midY - verticalOffset)
+        let end = CGPoint(x: min(input.bounds.maxX - 6, start.x + 80), y: start.y)
+        let translation = CGPoint(x: end.x - start.x, y: 0)
+        let viewport = CGPoint(x: horizontalOffset, y: verticalOffset)
+        guard translation.x > 4, input.acceptsTouch(at: input.convert(start, to: window)) else {
+            throw AudioPreferences.Error(message: "The Timeline did not accept a touch on the clip body.")
+        }
+        input.trackPan(at: start, translation: .zero, phase: .began)
+        input.trackPan(at: end, translation: translation, phase: .changed)
+        guard let destination = clipRequest?.clips.first(where: { $0.id == clip.id })?.frame,
+              destination > clip.startFrame, timelineTouchPanOrigin == nil else {
+            input.trackPan(at: end, translation: translation, phase: .cancelled)
+            throw AudioPreferences.Error(message: "Dragging the clip body must preview a clip move without panning.")
+        }
         try await capture("timeline-clip-move-preview")
-        workflowClipRelease(.release)
+        holdClipPlacementReply = true
         defer { workflowClipRelease(.finish) }
+        input.trackPan(at: end, translation: translation, phase: .ended)
+        guard CGPoint(x: horizontalOffset, y: verticalOffset) == viewport,
+              displayedArrangementTrack(track.id)?.clips.first(where: { $0.id == clip.id })?.startFrame == destination else {
+            throw AudioPreferences.Error(message: "The clip must stay at its preview destination when the touch ends.")
+        }
         try await capture("timeline-clip-move-pending")
         workflowClipRelease(.finish)
         for _ in 0..<100 where pendingClipEdit != nil {
@@ -5236,14 +5289,7 @@ struct SoundDeskWorkspace: View {
                     else { return }
                     beginClipDrag(track: track, clip: clip, mode: mode, origin: drag.startLocation)
                 }
-                clipDrag?.location = drag.location
-#if !os(macOS)
-                let point = CGPoint(x: timelineFrame.minX + drag.location.x, y: timelineFrame.minY + drag.location.y)
-                if appearsActive,
-                   openSamplerForClipDrag(at: point, overInstrumentButton: instrumentTabDropArea.contains(point)) { return }
-#endif
-                beatSampleTarget = beatSampleDrop(at: drag.location)
-                updateClipPreview(free: shiftHeld, copy: optionHeld)
+                updateClipDrag(at: drag.location)
             }
             .onEnded { drag in
                 if selectionDrag != nil {
@@ -5252,22 +5298,37 @@ struct SoundDeskWorkspace: View {
                     finishSelectionDrag()
                     return
                 }
-                guard clipDrag != nil, !cancelledClipDrag else {
-                    clearClipPreview()
-                    return
-                }
-                if let target = beatSampleDrop(at: drag.location), let clip = clipDrag?.sources.first?.clip.id {
-                    loadBeatSample(target, nil, clip)
-                    clearClipPreview()
-                    return
-                }
-                clipDrag?.location = drag.location
-                let event = SoundDeskInput.event
-                let flags = event?.type == .leftMouseUp ? event?.modifierFlags : nil
-                let modifiers = flags ?? SoundDeskEvent.modifierFlags
-                updateClipPreview(free: modifiers.contains(.shift), copy: modifiers.contains(.option))
-                releaseClipPlacement()
+                finishClipDrag(at: drag.location)
             }
+    }
+
+    private func updateClipDrag(at location: CGPoint) {
+        clipDrag?.location = location
+#if os(iOS)
+        let point = CGPoint(x: timelineFrame.minX + location.x, y: timelineFrame.minY + location.y)
+        if appearsActive,
+           openSamplerForClipDrag(at: point, overInstrumentButton: instrumentTabDropArea.contains(point)) { return }
+#endif
+        beatSampleTarget = beatSampleDrop(at: location)
+        updateClipPreview(free: shiftHeld, copy: optionHeld)
+    }
+
+    private func finishClipDrag(at location: CGPoint) {
+        guard let drag = clipDrag, !cancelledClipDrag else {
+            clearClipPreview()
+            return
+        }
+        if let target = beatSampleDrop(at: location), let clip = drag.sources.first?.clip.id {
+            loadBeatSample(target, nil, clip)
+            clearClipPreview()
+            return
+        }
+        clipDrag?.location = location
+        let event = SoundDeskInput.event
+        let flags = event?.type == .leftMouseUp ? event?.modifierFlags : nil
+        let modifiers = flags ?? SoundDeskEvent.modifierFlags
+        updateClipPreview(free: modifiers.contains(.shift), copy: modifiers.contains(.option))
+        releaseClipPlacement()
     }
 
     private func openSamplerForClipDrag(at point: CGPoint, overInstrumentButton: Bool) -> Bool {
@@ -5641,7 +5702,7 @@ struct SoundDeskWorkspace: View {
         clipLaneSnapFeedback.reset(to: track.id.track)
     }
 
-    private func clipHit(in track: SoundDeskProject.Row, x: CGFloat, y: CGFloat)
+    private func clipHit(in track: SoundDeskProject.Row, x: CGFloat, y: CGFloat, moveFromBody: Bool = false)
         -> (SoundDeskProject.Clip, ClipDrag.Mode)? {
         let scale = timelineScale
         if !optionHeld, track.icon == "waveform", y >= 0 {
@@ -5677,7 +5738,7 @@ struct SoundDeskWorkspace: View {
             }
             return (clip, .edge(left: left, kind: repeatEdge ? .repeat : touching ? .boundary : .trim))
         }
-        return y < clipTitleHeight ? (clip, .move) : nil
+        return (y < clipTitleHeight || moveFromBody) ? (clip, .move) : nil
     }
 
     private func edgePlacement(_ drag: ClipDrag, left: Bool, kind: TimelineClipPlacement.Edge.Kind,

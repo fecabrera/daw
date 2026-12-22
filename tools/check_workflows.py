@@ -445,7 +445,8 @@ def main():
                                          "timeline-touch-pinched.png", "timeline-touch-panned.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
-                                         "catalog-components-drag.png", pending_clip_move) + clip_move + piano_return + editor_viewports + reopened_viewports)
+                                         "catalog-components-drag.png", "timeline-clip-move-before.png",
+                                         pending_clip_move) + clip_move + piano_return + editor_viewports + reopened_viewports)
         evidence.record_units(fixture_root / "index.json")
     return evidence.finish()
 
