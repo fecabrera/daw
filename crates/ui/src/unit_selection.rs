@@ -35,6 +35,86 @@ pub(super) fn retain_focus(ui: &Ui, response: &Response, pane: &SelectionFocus) 
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Navigation {
+    Units,
+    Layers,
+}
+
+pub(super) fn focus_navigation(ui: &Ui, response: &Response, lane: Navigation) {
+    response.request_focus();
+    ui.data_mut(|data| {
+        data.insert_temp(egui::Id::new("unit-navigation-focus"), (response.id, lane))
+    });
+}
+
+pub(super) fn navigate<T: Copy + Eq + std::hash::Hash>(
+    ui: &Ui,
+    lane: Navigation,
+    allowed: impl FnOnce() -> bool,
+    order: &[T],
+    selected: &std::collections::HashSet<T>,
+) -> Option<T> {
+    let focused = ui.memory(|memory| memory.focused());
+    let owner = ui.data(|data| {
+        data.get_temp::<(egui::Id, Navigation)>(egui::Id::new("unit-navigation-focus"))
+    });
+    let (id, _) = owner.filter(|(id, kind)| Some(*id) == focused && *kind == lane)?;
+    if selected.is_empty()
+        || !ui.is_enabled()
+        || ui.input(|input| !input.focused || input.pointer.any_down())
+        || egui::Popup::is_any_open(ui.ctx())
+        || !allowed()
+    {
+        return None;
+    }
+    ui.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    let direction = ui.input_mut(|input| {
+        let mut direction = None;
+        input.events.retain(|event| {
+            let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = event
+            else {
+                return true;
+            };
+            if !modifiers.is_none() {
+                return true;
+            }
+            match key {
+                egui::Key::ArrowLeft | egui::Key::ArrowUp => direction = Some(false),
+                egui::Key::ArrowRight | egui::Key::ArrowDown => direction = Some(true),
+                _ => return true,
+            }
+            false
+        });
+        direction
+    })?;
+    ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+    let contains = |item: &T| selected.contains(item);
+    let next = if direction {
+        order.iter().rposition(contains)?.saturating_add(1)
+    } else {
+        order.iter().position(contains)?.saturating_sub(1)
+    };
+    order
+        .get(next)
+        .copied()
+        .filter(|item| !selected.contains(item))
+}
+
 /// Plain clicks replace a selection; Shift-click toggles membership.
 pub(super) fn select<T: Eq + std::hash::Hash>(
     selected: &mut std::collections::HashSet<T>,

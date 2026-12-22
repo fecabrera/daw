@@ -47,6 +47,10 @@ Each regular layer, Output and fixed modulation lane saves a `component_order` l
 
 This order changes presentation only. Provider vectors, source-strip order, parameter values, routes, audio topology, phases, and held notes retain their existing behavior. Save/reopen, Save As, track duplication, rate changes, layer reorder, and view switches retain the layout. Component identities and order policy live in `unit-core`; core transactions and the UI use those shared definitions.
 
+## Keyboard navigation in installed-unit lanes
+
+When a whole unit or layer is selected and its lane has keyboard focus, Left and Up select the previous item in display order. Right and Down select the next item. For a group selection, move past its first or last item in the requested direction. Stop at the ends and reveal the new selection in the same lane. These keys do not edit the project. Controls keep their keyboard input when they have focus.
+
 ## Select All in installed-unit lanes
 
 Command+A on macOS or Ctrl+A on Windows/Linux selects every installed unit in the focused component or effects lane. Include horizontally scrolled-out, disabled, and collapsed units. Limit component selection to one regular layer or Main; limit effect selection to the active track/Master chain. Use the full installed inventory, not the clipped visible rectangles. Empty lane clicks retain pane keyboard focus, so the command also works without a current selection. Create the keyboard target through `unit_selection::keyboard_focus`, covering the lane with `Sense::focusable_noninteractive`. Keep child control click/drag gestures intact. Do not use a zero-area target: egui can surrender its focus when ownership checks read the response after a blank-space click. Resolve the clicked owner before handling shortcuts, including a click release and Select All in the same frame. An empty lane remains a clean no-op.

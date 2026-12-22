@@ -1160,6 +1160,85 @@ fn click_component(
     frame(app, ctx, vec![button(false)]);
 }
 
+fn arrow(app: &mut DawUi, ctx: &egui::Context, key: egui::Key) {
+    frame(
+        app,
+        ctx,
+        vec![egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+}
+
+#[test]
+fn arrows_navigate_focused_layers_and_provider_units_without_editing() {
+    use crate::instrument_workspace::InstrumentSubview;
+    let (mut app, ctx, layers) = setup(settings::ColorTheme::Dark, false);
+    app.set_instrument_subview(InstrumentSubview::All, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let point = app.midi_editor.layer_bounds[&layers[0]].name.center();
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(point), event(point, true, false)],
+    );
+    frame(&mut app, &ctx, vec![event(point, false, false)]);
+    assert_eq!(app.instrument_ui.selected_layer, Some(layers[0]));
+    arrow(&mut app, &ctx, egui::Key::ArrowRight);
+    assert_eq!(app.instrument_ui.selected_layer, Some(layers[1]));
+    arrow(&mut app, &ctx, egui::Key::ArrowLeft);
+    assert_eq!(app.instrument_ui.selected_layer, Some(layers[0]));
+
+    let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
+    instrument.lfo_lane.lfos = (0..2)
+        .map(|_| daw_core::LfoInstance {
+            collapsed: true,
+            ..Default::default()
+        })
+        .collect();
+    instrument.envelope_lane.envelopes = (0..2)
+        .map(|_| daw_core::EnvelopeInstance {
+            collapsed: true,
+            ..Default::default()
+        })
+        .collect();
+    let providers = [
+        (InstrumentSubview::Lfos, instrument.lfo_lane.id),
+        (InstrumentSubview::Envelopes, instrument.envelope_lane.id),
+    ];
+    let before = app.session.project.clone();
+    for (subview, owner) in providers {
+        app.set_instrument_subview(subview, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        let units: Vec<_> = app
+            .instrument_ui
+            .component_slots
+            .iter()
+            .filter_map(|(lane, unit, _)| (*lane == owner).then_some(*unit))
+            .collect();
+        let &[first, next] = units.as_slice() else {
+            panic!("Expected two provider units in {subview:?}");
+        };
+        click_component(&mut app, &ctx, owner, first, false);
+        arrow(&mut app, &ctx, egui::Key::ArrowRight);
+        assert_eq!(
+            app.instrument_ui.selected_components,
+            HashSet::from([(owner, next)])
+        );
+        arrow(&mut app, &ctx, egui::Key::ArrowLeft);
+        assert_eq!(
+            app.instrument_ui.selected_components,
+            HashSet::from([(owner, first)])
+        );
+    }
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+}
+
 #[test]
 fn component_group_shift_selection_toggles_replaces_and_stays_in_one_lane() {
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {

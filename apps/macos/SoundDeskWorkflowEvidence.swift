@@ -48,6 +48,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     enum EffectAction: Equatable {
         case add(String)
         case select([UUID])
+        case expectSelection(UUID)
         case reorder(UUID, before: UUID)
         case remove(UUID)
     }
@@ -658,6 +659,20 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
         _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
         try shot("effects-lane-reordered.png")
+        scenario?.effects = .select([effects[1].id])
+        try await Task.sleep(for: .milliseconds(300))
+        try shot("effects-keyboard-before.png")
+        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: rightArrow, charactersIgnoringModifiers: rightArrow, isARepeat: false, keyCode: 124) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        window.sendEvent(key)
+        try await Task.sleep(for: .milliseconds(300))
+        scenario?.effects = .expectSelection(effects[0].id)
+        try await Task.sleep(for: .milliseconds(300))
+        try shot("effects-keyboard-after.png")
         scenario?.effects = .select([effects[1].id, effects[0].id])
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-lane-selected.png")

@@ -1089,6 +1089,12 @@ impl DawUi {
                     );
                     slots = painted;
                     remove = removed;
+                    if focused
+                        && self.effects_lane_visible()
+                        && let Some((_, rect)) = self.navigate_effect_selection(ui, &slots, allowed)
+                    {
+                        ui.scroll_to_rect(rect, None);
+                    }
                     if let Some(id) = reveal
                         && let Some((_, rect)) = slots.iter().find(|(slot, _)| *slot == id)
                     {
@@ -2247,6 +2253,32 @@ impl DawUi {
             }
         }
         (slots, remove)
+    }
+
+    pub(super) fn navigate_effect_selection(
+        &mut self,
+        ui: &egui::Ui,
+        slots: &[(Id, Rect)],
+        allowed: bool,
+    ) -> Option<(Id, Rect)> {
+        let order: Vec<_> = slots.iter().map(|(id, _)| *id).collect();
+        let next = crate::unit_selection::navigate(
+            ui,
+            crate::unit_selection::Navigation::Units,
+            || {
+                allowed
+                    && self.effects_drag.is_none()
+                    && self.component_drag.is_none()
+                    && !self.strip_dragging
+                    && !crate::strip_reorder::dragging(ui.ctx())
+                    && !self.effects_lane_focus.lost(ui.ctx(), true, false)
+            },
+            &order,
+            &self.selected_effects,
+        )?;
+        self.select_effect(next, false);
+        ui.ctx().request_repaint();
+        slots.iter().find(|(id, _)| *id == next).copied()
     }
 
     pub(super) fn effect_selection_shortcuts(

@@ -97,11 +97,13 @@ private struct LayerReorderBank<Content: View>: View {
     @Binding var selection: Set<UUID>
     var resolveDrop: ((CGPoint, EffectStripDragPreview) -> EffectStripDragPreview)?
     var click: ((UUID, SoundDeskEvent.ModifierFlags, Int) -> Void)?
+    var revealSelection: (UUID) -> Void = { _ in }
     let commit: (InstrumentEdit) -> Bool
     @ViewBuilder let content: (EffectStripDragPreview?, Bool) -> Content
 
     @State private var drag: EffectStripDragPreview?
     @State private var dragOrder: [UUID] = []
+    @FocusState private var focused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -115,9 +117,24 @@ private struct LayerReorderBank<Content: View>: View {
         let animate = !reduceMotion && (drag == nil || orderMatches) && (mirrored == nil || mirrored?.order == ids)
         let layout = EffectStripDragLayout(widths: Array(repeating: width, count: ids.count), gap: gap)
         content(preview, animate)
+            .background {
+                Color.clear.focusable().focusEffectDisabled().focused($focused)
+                    .onUnitArrowPress { forward in
+                        guard focused, acceptsEdits, drag?.held != true, mirrored == nil,
+                              !selection.isEmpty else { return .ignored }
+                        if let id = adjacentUnit(in: ids, selected: selection, forward: forward) {
+                            click?(id, [], 1)
+                            revealSelection(id)
+                        }
+                        return .handled
+                    }
+            }
             .effectStripMonitor(enabled: acceptsEdits, strips: ids, layout: layout, scopeAtPress: { index, _ in
                 .init(pressed: index, ids: ids, selection: selection, stripWidth: width, gap: gap)
-            }, resolveDrop: resolveDrop, allowsCopy: true, allowsCrossAxisDrag: resolveDrop != nil, click: click) { next in
+            }, resolveDrop: resolveDrop, allowsCopy: true, allowsCrossAxisDrag: resolveDrop != nil, click: { id, flags, count in
+                focused = true
+                click?(id, flags, count)
+            }) { next in
                 if let next, let scope = next.scope, drag?.held != true {
                     dragOrder = ids
                     let moving = Set(scope.movingRows.map { ids[$0] })
@@ -222,6 +239,8 @@ struct InstrumentView<LayerEffects: View>: View {
     @ViewBuilder let layerEffects: (Instrument.Layer) -> LayerEffects
 
     @State private var selectedLayers: Set<UUID> = []
+    @State private var layerReveal: UUID?
+    @State private var componentReveal: (owner: UUID, unit: UUID)?
     @State private var selectedUnit: String?
     @State private var layerDropGeometry = LayerDropGeometry()
     @State private var layerOrderPreview = LayerOrderPreview()
@@ -321,8 +340,11 @@ struct InstrumentView<LayerEffects: View>: View {
             tabGroup("Layer Pages") {
                 ViewThatFits(in: .horizontal) {
                     layerTabs.fixedSize(horizontal: true, vertical: false)
-                    ScrollView(.horizontal) {
-                        layerTabs
+                    ScrollViewReader { scroll in
+                        ScrollView(.horizontal) { layerTabs }
+                            .onChange(of: layerReveal) { _, id in
+                                if let id { scroll.scrollTo(id) }
+                            }
                     }
                     .scrollIndicators(.hidden)
                 }
@@ -383,7 +405,7 @@ struct InstrumentView<LayerEffects: View>: View {
                                         selection: $selectedLayers, resolveDrop: tabDrop, click: { id, modifiers, _ in
             selectLayer(id, modifiers: modifiers)
             page = .layer(id)
-        }, commit: commitLayerOrder) { drag, animate in
+        }, revealSelection: { layerReveal = $0 }, commit: commitLayerOrder) { drag, animate in
             HStack(spacing: gap) {
                 ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
                     let moving = drag?.scope?.offset(forMovingRow: index, translation: 0) != nil
@@ -404,6 +426,7 @@ struct InstrumentView<LayerEffects: View>: View {
                         .groupStripOffset(drag, index: index, animate: animate)
                         .modifier(SampleFileDrop(enabled: audioDropEnabled, tint: accent) { audioDrop(layer.id, $0, true) })
                         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { effectDropTabs?.frames[layer.id] = $0 }
+                        .id(layer.id)
                 }
             }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { layerDropGeometry.tabs = $0 }
@@ -449,7 +472,7 @@ struct InstrumentView<LayerEffects: View>: View {
     }
 
     @ViewBuilder private func overview(_ instrument: Instrument) -> some View {
-        lane("Layers", icon: "square.stack.3d.up", action: { submit(.init(operation: .addLayer)) }) {
+        lane("Layers", icon: "square.stack.3d.up", reveal: layerReveal, action: { submit(.init(operation: .addLayer)) }) {
             HStack(spacing: 0) {
                 UnitRailLabel(title: "Layers")
                     .frame(width: Shell.leadingWidth)
@@ -492,7 +515,7 @@ struct InstrumentView<LayerEffects: View>: View {
             } else if count == 1 {
                 selectLayer(id, modifiers: modifiers)
             }
-        }, commit: commitLayerOrder) { drag, animate in
+        }, revealSelection: { layerReveal = $0 }, commit: commitLayerOrder) { drag, animate in
             HStack(spacing: gap) {
                 ForEach(Array(layers.enumerated()), id: \.element.id) { index, layer in
                     layerStrip(layer, index: index)
@@ -501,6 +524,7 @@ struct InstrumentView<LayerEffects: View>: View {
                             effectDropTabs?.layerStrips[layer.id] = area.visible.offsetBy(dx: area.frame.minX, dy: area.frame.minY)
                         }
                         .onDisappear { effectDropTabs?.layerStrips.removeValue(forKey: layer.id) }
+                        .id(layer.id)
                 }
                 addStrip("Add Layer") { submit(.init(operation: .addLayer)) }
             }
@@ -605,7 +629,7 @@ struct InstrumentView<LayerEffects: View>: View {
             let path = componentCollapse(component)
             guard !path.isEmpty else { return }
             change(owner, path, .flag(value(at: path, in: values)?.flag != true))
-        }) { component in
+        }, revealSelection: { componentReveal = (owner, $0) }) { component in
             componentBody(component, owner: owner, values: values, layer: layer)
         }
     }
@@ -1011,7 +1035,7 @@ struct InstrumentView<LayerEffects: View>: View {
     private func componentLane<Content: View>(_ title: String, subtitle: String? = nil, icon: String,
                                               page: InstrumentPage, owner: UUID,
                                               @ViewBuilder body: @escaping () -> Content) -> some View {
-        lane(title, subtitle: subtitle, icon: icon, menu: {
+        lane(title, subtitle: subtitle, icon: icon, reveal: componentReveal?.owner == owner ? componentReveal?.unit : nil, menu: {
             ForEach(components) { folder in
                 let entries = folder.entries.filter { page.accepts($0.id, midi: midi) }
                 if !entries.isEmpty {
@@ -1074,19 +1098,19 @@ struct InstrumentView<LayerEffects: View>: View {
         }
     }
 
-    private func lane<Content: View>(_ title: String, icon: String, action: @escaping () -> Void,
+    private func lane<Content: View>(_ title: String, icon: String, reveal: UUID? = nil, action: @escaping () -> Void,
                                      @ViewBuilder body: @escaping () -> Content) -> some View {
-        TimelineLaneFrame(title: title, icon: icon, background: background, border: border) {
+        TimelineLaneFrame(title: title, icon: icon, background: background, border: border, reveal: reveal) {
             TimelineLaneAction("Add \(title)", enabled: acceptsEdits, action: action)
         } content: { _ in
             HStack(spacing: TimelineLaneMetrics.horizontalInset, content: body)
         }
     }
 
-    private func lane<MenuBody: View, Content: View>(_ title: String, subtitle: String?, icon: String,
+    private func lane<MenuBody: View, Content: View>(_ title: String, subtitle: String?, icon: String, reveal: UUID? = nil,
                                                     @ViewBuilder menu: @escaping () -> MenuBody,
                                                     @ViewBuilder body: @escaping () -> Content) -> some View {
-        TimelineLaneFrame(title: title, subtitle: subtitle, icon: icon, background: background, border: border) {
+        TimelineLaneFrame(title: title, subtitle: subtitle, icon: icon, background: background, border: border, reveal: reveal) {
             TimelineLaneAction(title: "Add Component", enabled: acceptsEdits, items: menu)
         } content: { _ in
             HStack(spacing: TimelineLaneMetrics.horizontalInset, content: body)

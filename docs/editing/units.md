@@ -36,6 +36,8 @@ with an accent border shows where the drop is accepted.
 
 ## Select and remove
 
+Click a unit header or layer tab to select it. While that lane has keyboard focus, press Left or Up to select the previous item and Right or Down to select the next item. This works in Effects, Layers, LFOs, and Envelopes. The lane scrolls to the new selection and stops at either end. A focused control inside a unit keeps its own keyboard shortcuts.
+
 Click a unit to select it. Shift-click adds or removes units from the selection within the same lane. Click empty lane space to focus the lane and clear the selection. You do not need to select a unit first. With that lane focused, Command+A on macOS or Ctrl+A on Windows/Linux selects all installed units in that lane, including units outside the visible area. This works in regular layers, Output, and track or Master effects lanes. Delete or Backspace removes selected units. Right-click a header for its removal menu.
 
 Select All changes only the unit selection. It does not select units in other lanes or change the project. In a text field, the shortcut selects its text. Unit selection shortcuts are unavailable during active gestures, dialogs, or background work.

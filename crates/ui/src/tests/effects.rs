@@ -1742,6 +1742,26 @@ fn begin_effect_drag(app: &mut DawUi, ctx: &egui::Context, point: Pos2, end: Pos
     frame(app, ctx, vec![egui::Event::PointerMoved(end)]);
 }
 #[test]
+fn arrows_navigate_focused_whole_effect_units_without_editing_the_chain() {
+    let (mut app, _, ctx, ids) = chain_fixture(false, true);
+    let before = app.session.project.clone();
+    let first = unit_title_point(app.effects_bounds.units[0].header);
+    click_effect_with_shift(&mut app, &ctx, first, false);
+    for (key, id) in [
+        (egui::Key::ArrowRight, ids[1]),
+        (egui::Key::ArrowDown, ids[2]),
+        (egui::Key::ArrowRight, ids[2]),
+        (egui::Key::ArrowLeft, ids[1]),
+        (egui::Key::ArrowUp, ids[0]),
+    ] {
+        library_key(&mut app, &ctx, key, false);
+        assert_eq!(app.selected_effects, HashSet::from([id]), "{key:?}");
+    }
+    assert_eq!(app.session.project, before);
+    assert!(!app.dirty);
+}
+
+#[test]
 fn harmonic_lift_has_six_band_rails_and_keeps_the_maximizer_rail() {
     for compact in [false, true] {
         for collapsed in [false, true] {
@@ -4289,6 +4309,21 @@ pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str
         let second = unit_title_point(app.effects_bounds.units[0].header);
         end_click_sequence(&mut app, &ctx);
         click(&mut app, &ctx, first);
+        if capture_here {
+            app.effects_lane_focus_requested = true;
+            capture(&mut app, "effects-keyboard-before");
+            frame(&mut app, &ctx, vec![]);
+            end_click_sequence(&mut app, &ctx);
+            click(&mut app, &ctx, first);
+            library_key(&mut app, &ctx, egui::Key::ArrowRight, false);
+            assert_eq!(app.selected_effects, HashSet::from([ids[0]]));
+            app.effects_lane_focus_requested = true;
+            capture(&mut app, "effects-keyboard-after");
+            app.effects_lane_focus_requested = true;
+            frame(&mut app, &ctx, vec![]);
+            end_click_sequence(&mut app, &ctx);
+            click(&mut app, &ctx, first);
+        }
         click_effect_with_shift(&mut app, &ctx, second, true);
         assert_eq!(app.selected_effects.len(), 2);
         if capture_here {

@@ -2,6 +2,62 @@
 use super::*;
 
 impl DawUi {
+    pub(super) fn register_component_slot(
+        &mut self,
+        ui: &egui::Ui,
+        owner: Id,
+        unit: daw_core::InstrumentComponent,
+        rect: Rect,
+    ) {
+        self.instrument_ui.component_slots.push((owner, unit, rect));
+        self.reveal_instrument_unit(ui, owner, unit, rect);
+    }
+
+    pub(super) fn reveal_instrument_unit(
+        &mut self,
+        ui: &egui::Ui,
+        owner: Id,
+        unit: daw_core::InstrumentComponent,
+        rect: Rect,
+    ) {
+        if self.instrument_ui.component_reveal == Some((owner, unit)) {
+            self.instrument_ui.component_reveal = None;
+            ui.scroll_to_rect(rect, None);
+        }
+    }
+
+    pub(super) fn navigate_layers(
+        &mut self,
+        ui: &egui::Ui,
+        slots: &[(Id, Rect)],
+        allowed: bool,
+    ) -> Option<Id> {
+        let order: Vec<_> = slots.iter().map(|(id, _)| *id).collect();
+        let next = crate::unit_selection::navigate(
+            ui,
+            crate::unit_selection::Navigation::Layers,
+            || {
+                allowed
+                    && !self.instrument_ui.has_layer_gesture()
+                    && self.component_drag.is_none()
+                    && self.effects_drag.is_none()
+                    && !self.strip_dragging
+                    && !crate::strip_reorder::dragging(ui.ctx())
+            },
+            &order,
+            &self.instrument_ui.selected_layers,
+        )?;
+        self.instrument_ui.select_layer(next);
+        self.instrument_ui.track_effects_target = false;
+        self.instrument_ui.effects_layer = None;
+        self.selected_effects.clear();
+        if let Some((_, rect)) = slots.iter().find(|(id, _)| *id == next) {
+            ui.scroll_to_rect(*rect, None);
+        }
+        ui.ctx().request_repaint();
+        Some(next)
+    }
+
     pub(super) fn component_selection(
         &mut self,
         ui: &mut egui::Ui,
@@ -105,6 +161,40 @@ impl DawUi {
                 .iter()
                 .any(|(id, unit, _)| (*id, *unit) == *key)
         });
+        if let Some(owner) = focused_owner
+            && !self
+                .instrument_ui
+                .component_focus
+                .lost(ui.ctx(), available, dragging)
+        {
+            let order: Vec<_> = self
+                .instrument_ui
+                .component_slots
+                .iter()
+                .filter(|(id, _, _)| *id == owner)
+                .map(|(id, unit, _)| (*id, *unit))
+                .collect();
+            if let Some(next) = crate::unit_selection::navigate(
+                ui,
+                crate::unit_selection::Navigation::Units,
+                || {
+                    allowed
+                        && self.effects_editing_enabled(ui)
+                        && self.component_drag.is_none()
+                        && self.effects_drag.is_none()
+                },
+                &order,
+                &self.instrument_ui.selected_components,
+            ) {
+                crate::unit_selection::select(
+                    &mut self.instrument_ui.selected_components,
+                    next,
+                    false,
+                );
+                self.instrument_ui.component_reveal = Some(next);
+                ui.ctx().request_repaint();
+            }
+        }
         let actions = crate::unit_selection::shortcuts(
             ui,
             &self.instrument_ui.component_focus,

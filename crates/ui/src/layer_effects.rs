@@ -98,6 +98,12 @@ impl DawUi {
             },
         );
         let rect = slots[0].1;
+        self.reveal_instrument_unit(
+            ui,
+            owner,
+            daw_core::InstrumentComponent::Effect(effect.id),
+            rect,
+        );
         self.instrument_ui
             .effect_slots
             .extend(slots.into_iter().map(|(id, r)| (owner, id, r)));
@@ -223,6 +229,10 @@ impl DawUi {
                 self.selected_effects.clear();
                 ui.ctx().request_repaint();
                 keyboard.request_focus();
+            }
+            if let Some((next, _)) = self.navigate_effect_selection(ui, &slots, allowed) {
+                self.instrument_ui.component_reveal =
+                    Some((layer.id, daw_core::InstrumentComponent::Effect(next)));
             }
             self.effect_selection_shortcuts(ui, layer.effects, allowed, &keyboard);
         }

@@ -206,7 +206,7 @@ impl DawUi {
                                     }
                                 }
                                 if let Some(rect) = rect {
- self.instrument_ui.component_slots.push((bus.id, component, rect));
+ self.register_component_slot(ui, bus.id, component, rect);
  }
                             }
 

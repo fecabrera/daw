@@ -22,6 +22,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Keyboard navigation in unit lanes
+
+The egui test suite checks arrow navigation in Effects, Layers, LFOs, and
+Envelopes. The tests check display order, lane boundaries, and unchanged project
+data. Compare `effects-keyboard-before.png` and `effects-keyboard-after.png` in
+workflow evidence. The selection outline moves from Drive to 3-band EQ.
+The macOS workflow sends a Right Arrow event with keyboard modifier flags to
+the focused Effects Lane and checks the selected unit before the second capture.
+The iPad simulator build compiles the shared Swift views. Hardware keyboard
+input on iPad remains unverified.
+
 ## Swift component drop previews
 
 The macOS catalog workflow captured a compatible Oscillator drag before

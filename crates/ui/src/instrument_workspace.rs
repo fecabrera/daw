@@ -294,6 +294,11 @@ impl DawUi {
                         let toggle = self.instrument_subview == InstrumentSubview::Layer
                             && ui.input(|input| input.modifiers.shift);
                         self.set_instrument_subview(InstrumentSubview::Layer, ui.ctx());
+                        crate::unit_selection::focus_navigation(
+                            ui,
+                            &result,
+                            crate::unit_selection::Navigation::Layers,
+                        );
                         crate::unit_selection::select(
                             &mut self.instrument_ui.selected_layers,
                             *layer,
@@ -337,6 +342,9 @@ impl DawUi {
         let mut viewport = group.response.rect.intersect(ui.clip_rect());
         viewport.min.x = viewport.min.x.max(all.rect.right());
         if self.instrument_subview == InstrumentSubview::Layer {
+            if let Some(next) = self.navigate_layers(ui, &rows, guard.0) {
+                self.instrument_ui.layer_page = Some(next);
+            }
             self.reorder_layer_tabs(ui, &rows, viewport);
         }
         if self.instrument_subview == InstrumentSubview::Layer

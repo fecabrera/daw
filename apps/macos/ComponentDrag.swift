@@ -6,6 +6,23 @@ import UIKit
 import Observation
 import SwiftUI
 
+func adjacentUnit<Unit: Hashable>(in order: [Unit], selected: Set<Unit>, forward: Bool) -> Unit? {
+    let edge = forward ? order.lastIndex(where: selected.contains) : order.firstIndex(where: selected.contains)
+    guard let edge else { return nil }
+    let next = edge + (forward ? 1 : -1)
+    return order.indices.contains(next) ? order[next] : nil
+}
+
+extension View {
+    func onUnitArrowPress(_ navigate: @escaping (Bool) -> KeyPress.Result) -> some View {
+        onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
+            guard press.modifiers.intersection([.shift, .control, .option, .command]).isEmpty,
+                  !SoundDeskInput.editingText else { return .ignored }
+            return navigate(press.key == .rightArrow || press.key == .downArrow)
+        }
+    }
+}
+
 extension InstrumentEdit.Component {
     var isSource: Bool { ["oscillators", "sampler", "noise", "hosted"].contains(kind) }
 
@@ -56,6 +73,7 @@ struct ComponentBank<Content: View>: View {
     let commit: (Drop) -> Bool
     let remove: ([Component]) -> Void
     let toggleCollapse: (Component) -> Void
+    var revealSelection: (UUID) -> Void = { _ in }
     @ViewBuilder let component: (Component) -> Content
 
     @State private var widths: [Component: CGFloat] = [:]
@@ -76,6 +94,7 @@ struct ComponentBank<Content: View>: View {
                     .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { widths[unit] = $0 }
                     .groupStripOffset(preview, index: index, animate: !reduceMotion)
                     .opacity(dragState.target != nil && selected.contains(unit.dragID) ? 0.55 : 1)
+                    .id(unit.dragID)
             }
         }
         .background {
@@ -84,6 +103,15 @@ struct ComponentBank<Content: View>: View {
                 .focusable()
                 .focused($focused)
                 .focusEffectDisabled()
+                .onUnitArrowPress { forward in
+                    guard canEditSelection, !selected.isEmpty else { return .ignored }
+                    if let id = adjacentUnit(in: ids, selected: selected, forward: forward),
+                       let unit = components.first(where: { $0.dragID == id }) {
+                        dragState.select([unit], owner: owner)
+                        revealSelection(id)
+                    }
+                    return .handled
+                }
                 .onTapGesture {
                     focused = true
                     dragState.select([], owner: owner)

@@ -81,6 +81,7 @@ pub(super) struct InstrumentUi {
     pub(super) effect_slots: Vec<(Id, Id, Rect)>,
     pub(super) selected_components: HashSet<(Id, daw_core::InstrumentComponent)>,
     pub(super) component_refocus: bool,
+    pub(super) component_reveal: Option<(Id, daw_core::InstrumentComponent)>,
     pub(super) component_focus: crate::selection_focus::SelectionFocus,
     pub(super) component_viewports: Vec<(Id, Rect)>,
     pub(super) macro_name_edit: Option<crate::macro_panel::NameEdit>,
@@ -165,6 +166,7 @@ impl InstrumentUi {
         self.selected_components.clear();
         self.pending_effect_transfer = None;
         self.component_refocus = false;
+        self.component_reveal = None;
         self.component_focus = Default::default();
         self.macro_name_edit = None;
         self.drag = None;
@@ -837,7 +839,7 @@ impl DawUi {
                                                             }
                                                             if let Some(rect) = rect
  && !matches!(component, daw_core::InstrumentComponent::Effect(_)) {
- self.instrument_ui.component_slots.push((layer.id, component, rect));
+ self.register_component_slot(ui, layer.id, component, rect);
  }
                                                         }
                                                         if subview == InstrumentSubview::Effects && self.effect_drag_active() {ui.allocate_exact_size(Vec2::new(midi_editor::UNIT_STRIP_WIDTH,height),Sense::hover());}
@@ -1135,6 +1137,7 @@ impl DawUi {
                                     (layer.id, header)
                                 })
                                 .collect::<Vec<_>>();
+                            self.navigate_layers(ui, &rows, enabled);
                             let add = drag::guarded(
                                 ui,
                                 enabled
@@ -1302,6 +1305,11 @@ impl DawUi {
         if ui.is_enabled() && !control_press {
             self.start_layer_drag(ui, &header, layer.id);
             if header.clicked() && mixing_enabled {
+                crate::unit_selection::focus_navigation(
+                    ui,
+                    &header,
+                    crate::unit_selection::Navigation::Layers,
+                );
                 open = header.double_clicked();
                 let toggle = !open && ui.input(|input| input.modifiers.shift);
                 crate::unit_selection::select(

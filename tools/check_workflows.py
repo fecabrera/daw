@@ -392,6 +392,7 @@ def main():
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
         pending_clip_move = "timeline-clip-move-pending.png"
         editing_images = effects_editing + mixer_drag + clip_move + (
+            "effects-keyboard-before.png", "effects-keyboard-after.png",
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",

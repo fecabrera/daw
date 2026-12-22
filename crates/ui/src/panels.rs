@@ -715,6 +715,13 @@ impl PanelStyle {
         if ui.is_enabled() && ui.input(|input| input.focused) && power.clicked() {
             *enabled = !*enabled;
         }
+        if header.clicked() && !power.clicked() {
+            crate::unit_selection::focus_navigation(
+                ui,
+                &header,
+                crate::unit_selection::Navigation::Units,
+            );
+        }
         paint_unit_left_header(ui, header_rect, is_collapsed);
         if !is_collapsed {
             paint_unit_right_header(ui, modulation_header);

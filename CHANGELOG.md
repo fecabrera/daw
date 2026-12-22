@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Use the arrow keys to select the previous or next effect, instrument layer, LFO, or envelope when its lane has focus in the Swift and cross-platform apps.
 - Show the effects-style unit preview when dragging compatible catalog components into a Layer, LFOs, or Envelopes lane in the Swift apps.
 - Match the Swift unit selection border in the cross-platform app. Selected effects, sources, and modulators have a rounded accent outline.
 - Give the Windows and Linux application menu button the transport button styling and the same width as the side toolbar buttons in both titlebar modes.

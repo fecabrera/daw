@@ -115,6 +115,7 @@ struct EffectsLane: View {
 
     @FocusState private var focus: Focus?
     @State private var selection: Set<UUID> = []
+    @State private var keyboardReveal: UUID?
     @State private var monitors: [UUID: EffectMonitor] = [:]
     @State private var meterViewport = MeterViewport()
     @State private var effectWidths: [UUID: CGFloat] = [:]
@@ -168,7 +169,7 @@ struct EffectsLane: View {
         let refresh = meterRefresh
         let target: EditTarget? = focus == nil ? nil : editTarget
         TimelineLaneFrame(title: title, subtitle: name, icon: Self.icon, background: background, border: border,
-                          outlined: close == nil, reveal: revealEffects?.first, onScroll: { visible in
+                          outlined: close == nil, reveal: revealEffects?.first ?? keyboardReveal, onScroll: { visible in
             meterViewport.visible = EffectViewport(visible)
             dropArea.offset = visible.minX
             if catalogDragActive { updateDrop() }
@@ -196,6 +197,8 @@ struct EffectsLane: View {
                 for (index, id) in ids.enumerated() {
                     selectEffect(id, modifiers: index == 0 ? [] : .shift, clickCount: 1)
                 }
+            case .expectSelection(let id):
+                precondition(selection == [id], "Arrow key did not select the next effect")
             case .reorder(let id, let before): reorder([id], before)
             case .remove(let id): remove([id])
             }
@@ -254,6 +257,15 @@ struct EffectsLane: View {
             && !SoundDeskInput.editingText
     }
 
+    private func navigateSelection(forward: Bool) -> KeyPress.Result {
+        guard canEditSelection, !selection.isEmpty else { return .ignored }
+        if let id = adjacentUnit(in: effects.map(\.id), selected: selection, forward: forward) {
+            selectEffect(id, modifiers: [], clickCount: 1)
+            keyboardReveal = id
+        }
+        return .handled
+    }
+
     private var editTarget: EditTarget {
         .init(canPerform: { $0 == .selectAll && canEditSelection }, perform: { action in
             if action == .selectAll && canEditSelection { selection = Set(effects.map(\.id)) }
@@ -296,6 +308,7 @@ struct EffectsLane: View {
                 .focusable()
                 .focusEffectDisabled()
                 .focused($focus, equals: .lane)
+                .onUnitArrowPress(navigateSelection)
                 .accessibilityLabel(title)
         }
         .overlay(alignment: .topLeading) {
@@ -370,6 +383,7 @@ struct EffectsLane: View {
     }
 
     private func selectEffect(_ id: UUID, modifiers: SoundDeskEvent.ModifierFlags, clickCount: Int) {
+        keyboardReveal = nil
         focus = .effect(id)
         if clickCount == 2 {
             if let unit = effects.first(where: { $0.id == id })?.unit,
@@ -424,6 +438,7 @@ struct EffectsLane: View {
             .focusable(!ghost)
             .focusEffectDisabled()
             .focused($focus, equals: .effect(effect.id))
+            .onUnitArrowPress(navigateSelection)
             .contextMenu {
                 effectMenu(effect, title: title, index: index, canDuplicate: known && (plugin == nil || recallable),
                            collapsed: known ? collapsed : nil)
