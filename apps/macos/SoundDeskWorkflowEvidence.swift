@@ -26,6 +26,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var clipRelease: TimelineClipReleaseStage? = nil
     var editing: Editing? = nil
     var effects: EffectAction? = nil
+    var componentCatalogDrop: UUID? = nil
 
     enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
 
@@ -174,6 +175,16 @@ struct SoundDeskWorkflowEvidence: View {
             }
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
+            scenario = .init(workspace: .instrument, catalog: .components, componentCatalogDrop: midi.id)
+            for _ in 0..<240 where display.workflowComponentDrop == nil {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            guard let drop = display.workflowComponentDrop else {
+                throw AudioPreferences.Error(message: "Instrument component drag workflow timed out.")
+            }
+            try drop.get()
+            try save(window, to: output.appending(path: "instrument-component-drop.png"))
+            print("SCREENSHOT instrument-component-drop.png")
             for workspace in SoundDeskWorkflowScenario.Workspace.allCases {
                 for catalog in CatalogKind.allCases {
                     scenario = .init(workspace: workspace, catalog: catalog)

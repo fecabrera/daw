@@ -186,6 +186,7 @@ final class DisplaySnapshot {
 #if WORKFLOW_EVIDENCE
     var workflowEditorKind: String?
     var workflowBeatOffsetY: CGFloat?
+    var workflowComponentDrop: Result<Void, Error>?
 #endif
 }
 

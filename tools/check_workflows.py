@@ -428,7 +428,7 @@ def main():
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + ("timeline-midi-editor.png", "subtrack-rename-before.png",
-                                 "effects-lane-frameless.png", pending_clip_move), editing=True)
+                                 "effects-lane-frameless.png", "instrument-component-drop.png", pending_clip_move), editing=True)
             evidence.run("swift-editor-handoff", "egui opens editor views from the Swift project", [
                 "cargo", "test", "--locked", "-p", "daw-ui", "--lib",
                 "swift_project_restores_editor_viewports_in_egui", "--", "--ignored",

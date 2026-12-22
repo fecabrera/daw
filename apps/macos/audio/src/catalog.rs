@@ -183,6 +183,8 @@ pub struct UnitRequest {
     entries: Vec<String>,
     track: Option<Id>,
     owner: Option<Id>,
+    #[serde(default)]
+    exact_component_owner: bool,
     effect: Option<crate::effect_lane::Request>,
     instrument: Option<crate::instrument::Request>,
     before: Option<Id>,
@@ -209,6 +211,79 @@ fn effect_target(track: Option<Id>, owner: Option<Id>) -> EffectChainTarget {
 }
 
 impl UnitRequest {
+    /// Check the actual lane under the pointer before constructing or loading a unit.
+    pub fn can_drop_components(&self, project: &Project) -> bool {
+        let (Some(track), Some(owner)) = (self.track, self.owner) else {
+            return false;
+        };
+        let Some(instrument) = project.instrument_settings(track) else {
+            return false;
+        };
+        self.kind == UnitKind::Components
+            && if self
+                .entries
+                .iter()
+                .any(|key| crate::plugins::identity(key).is_some())
+            {
+                self.entries.len() == 1 && instrument.layers.iter().any(|layer| layer.id == owner)
+            } else {
+                self.component_groups(project, track, instrument, true)
+                    .is_ok()
+            }
+    }
+
+    fn component_groups<'a>(
+        &'a self,
+        project: &Project,
+        track: Id,
+        instrument: &daw_core::InstrumentSettings,
+        exact_owner: bool,
+    ) -> daw_core::Result<Vec<(Id, Vec<&'a str>)>> {
+        let midi = project
+            .tracks
+            .iter()
+            .any(|entry| entry.id == track && entry.kind == TrackKind::Midi);
+        let mut groups: Vec<(Id, Vec<&str>)> = Vec::new();
+        for key in &self.entries {
+            let entry = instrument_catalog::ENTRIES
+                .iter()
+                .find(|entry| entry.type_id == key)
+                .ok_or_else(|| Error("Unknown instrument component".into()))?;
+            let owner = if exact_owner {
+                self.owner
+            } else {
+                match entry.provider_lane {
+                    Some(ModulationLaneKind::Lfo) => Some(instrument.lfo_lane.id),
+                    Some(ModulationLaneKind::Envelope) => Some(instrument.envelope_lane.id),
+                    None => self
+                        .owner
+                        .or_else(|| instrument.layers.first().map(|layer| layer.id)),
+                }
+            }
+            .ok_or_else(|| Error("Select an instrument lane".into()))?;
+            if let Some((_, keys)) = groups.iter_mut().find(|(id, _)| *id == owner) {
+                keys.push(key);
+            } else {
+                groups.push((owner, vec![key]));
+            }
+            if !entry.can_add(instrument, owner) {
+                return Err(Error(
+                    "The components do not fit the instrument destination".into(),
+                ));
+            }
+        }
+        if groups.is_empty()
+            || groups.iter().any(|(owner, keys)| {
+                !instrument_catalog::can_add_components(instrument, *owner, keys, midi)
+            })
+        {
+            return Err(Error(
+                "The components do not fit the instrument destination".into(),
+            ));
+        }
+        Ok(groups)
+    }
+
     pub fn can_transfer(&self, project: &Project) -> bool {
         let Some(transfer) = &self.transfer else {
             return false;
@@ -421,41 +496,9 @@ impl UnitRequest {
                         instrument: Some(instrument),
                     });
                 }
-                let midi = project
-                    .tracks
-                    .iter()
-                    .any(|entry| entry.id == track && entry.kind == TrackKind::Midi);
-                let mut groups: Vec<(Id, Vec<&str>)> = Vec::new();
-                for key in &self.entries {
-                    let entry = instrument_catalog::ENTRIES
-                        .iter()
-                        .find(|entry| entry.type_id == key)
-                        .ok_or_else(|| Error("Unknown instrument component".into()))?;
-                    let owner = match entry.provider_lane {
-                        Some(ModulationLaneKind::Lfo) => instrument.lfo_lane.id,
-                        Some(ModulationLaneKind::Envelope) => instrument.envelope_lane.id,
-                        None => self
-                            .owner
-                            .or_else(|| instrument.layers.first().map(|layer| layer.id))
-                            .ok_or_else(|| Error("The instrument has no layer".into()))?,
-                    };
-                    if let Some((_, keys)) = groups.iter_mut().find(|(id, _)| *id == owner) {
-                        keys.push(key);
-                    } else {
-                        groups.push((owner, vec![key]));
-                    }
-                }
-                for (owner, keys) in groups {
-                    if !instrument_catalog::can_add_components(&instrument, owner, &keys, midi)
-                        || !instrument_catalog::ENTRIES
-                            .iter()
-                            .filter(|entry| keys.contains(&entry.type_id))
-                            .all(|entry| entry.can_add(&instrument, owner))
-                    {
-                        return Err(Error(
-                            "The components do not fit the instrument destination".into(),
-                        ));
-                    }
+                for (owner, keys) in
+                    self.component_groups(project, track, &instrument, self.exact_component_owner)?
+                {
                     instrument_catalog::add_components(&mut instrument, owner, &keys);
                 }
                 Ok(Edit::SetInstrument {
@@ -678,6 +721,47 @@ impl Drop for Audition {
 mod tests {
     use super::*;
     use daw_core::{MidiNote, MidiPattern};
+
+    #[test]
+    fn component_drop_checks_the_same_lane_at_preview_and_commit() {
+        let mut project = Project::default();
+        let track = project.add_midi_track().unwrap();
+        let instrument = project.instrument_settings(track).unwrap();
+        let layer = instrument.layers[0].id;
+        let main = instrument.main.id;
+        let lfo = instrument.lfo_lane.id;
+        let envelope = instrument.envelope_lane.id;
+        let request = |owner, entries: &[&str]| {
+            serde_json::from_value::<UnitRequest>(json!({
+                "kind": "components", "entries": entries, "track": track, "owner": owner,
+                "exact_component_owner": true,
+            }))
+            .unwrap()
+        };
+        for (owner, entries, expected) in [
+            (layer, &["daw.oscillator"][..], true),
+            (layer, &["daw.lfo"][..], false),
+            (main, &["daw.macro"][..], true),
+            (main, &["daw.oscillator"][..], false),
+            (lfo, &["daw.lfo"][..], true),
+            (envelope, &["daw.envelope"][..], true),
+            (envelope, &["daw.lfo"][..], false),
+            (layer, &["daw.oscillator", "daw.noise"][..], false),
+            (layer, &["daw.oscillator", "daw.envelope"][..], false),
+        ] {
+            let request = request(owner, entries);
+            assert_eq!(
+                request.can_drop_components(&project),
+                expected,
+                "{entries:?}"
+            );
+            assert_eq!(request.edit(&project).is_ok(), expected, "{entries:?}");
+        }
+        // Existing Timeline additions may still route providers to their matching lane.
+        let mut timeline_add = request(layer, &["daw.lfo"]);
+        timeline_add.exact_component_owner = false;
+        assert!(timeline_add.edit(&project).is_ok());
+    }
 
     #[test]
     fn only_the_matching_released_draw_survives_its_commit() {

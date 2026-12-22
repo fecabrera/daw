@@ -20,7 +20,6 @@ extension InstrumentEdit.Component {
 @MainActor @Observable
 final class ComponentDragState {
     typealias Component = InstrumentEdit.Component
-    @ObservationIgnored var tabs: [UUID: CGRect] = [:]
     private(set) var owner: UUID?
     private(set) var selection = Set<Component>()
     private(set) var target: UUID?
@@ -50,6 +49,7 @@ struct ComponentBank<Content: View>: View {
     let owner: UUID
     let components: [Component]
     let dragState: ComponentDragState
+    let destination: (CGPoint) -> UUID?
     let editable: Bool
     let editPending: Bool
     let canTransfer: (Drop) -> Bool
@@ -148,7 +148,7 @@ struct ComponentBank<Content: View>: View {
     }
 
     private func route(_ pointer: EffectStripDragRedirect.Pointer) -> Bool {
-        guard let target = dragState.tabs.first(where: { $0.key != owner && $0.value.contains(pointer.position) })?.key else {
+        guard let target = destination(pointer.position), target != owner else {
             dragState.clearTarget()
             return false
         }

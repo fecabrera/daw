@@ -346,7 +346,9 @@ fn component_click_selection_outlines_the_shell_and_stays_out_of_project_data() 
                         .unwrap()
                         .2;
                     assert!(
-                        shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r)
+                        shapes
+                            .iter()
+                            .any(|s| matches!(&s.shape, egui::Shape::Rect(r)
                             if r.rect == rect && r.stroke == theme::selection_outline(&ctx)
                                 && r.stroke_kind == egui::StrokeKind::Inside
                                 && r.corner_radius == egui::CornerRadius::same(7)))
@@ -1208,7 +1210,9 @@ fn component_group_shift_selection_toggles_replaces_and_stays_in_one_lane() {
                     .unwrap()
                     .2;
                 assert!(
-                    shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r)
+                    shapes
+                        .iter()
+                        .any(|s| matches!(&s.shape, egui::Shape::Rect(r)
                         if r.rect == rect && r.stroke == theme::selection_outline(&ctx)
                             && r.stroke_kind == egui::StrokeKind::Inside
                             && r.corner_radius == egui::CornerRadius::same(7)))

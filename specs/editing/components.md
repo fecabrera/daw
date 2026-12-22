@@ -136,6 +136,11 @@ drag disables the catalog rows and folders.
 
 Eligibility checks inspect the registered functions without calling them. They must not create units, assign IDs, or change settings during preview. Only a valid release or explicit catalog addition invokes installation. Installed component moves and copies continue to use core `Project::can_transfer_component` and the shared transaction; a new transferable component needs its core editing behavior, not another UI drop filter. Portable DSP construction remains in the host.
 
+In Swift, a layer's drop region belongs to its owner ID, including when two
+layer pages have the same bounds. Catalog drag preview and commit check the
+exact lane under the pointer against the native bridge's shared registration
+rules. The drop cannot reroute a component to a different lane.
+
 ## Instrument catalog folders
 
 The component catalog groups registered entries in this order:

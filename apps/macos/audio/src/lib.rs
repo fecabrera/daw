@@ -2428,6 +2428,25 @@ unsafe extern "C" fn timeline_audio_can_transfer_effect(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_can_drop_components(
+    audio: *const TimelineAudio,
+    request: *const c_char,
+) -> bool {
+    let request = unsafe { CStr::from_ptr(request) };
+    let Ok(request) = serde_json::from_slice::<catalog::UnitRequest>(request.to_bytes()) else {
+        return false;
+    };
+    let project = unsafe { &*audio }
+        .shared
+        .reading
+        .lock()
+        .unwrap()
+        .arrangement
+        .clone();
+    project.is_some_and(|project| request.can_drop_components(&project))
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn timeline_audio_add_catalog_units(
     audio: *const TimelineAudio,
     request: *const c_char,

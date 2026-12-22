@@ -326,7 +326,7 @@ struct SoundDeskWorkspace: View {
     @GestureState private var editorResize: CGFloat?
     @State private var editorResizeCancelled = false
     @State private var catalogLibrary = CatalogLibrary()
-#if targetEnvironment(simulator)
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
     @State private var workflowCatalogFolder: String?
 #endif
     @State private var pluginCatalogRevision: UInt64 = 0
@@ -1777,6 +1777,17 @@ struct SoundDeskWorkspace: View {
             mixerFaderHeight = scenario.mixerFaderHeight ?? MixerStripMetrics.defaultFaderHeight
             if let size = scenario.timelineTrackSize { trackSize = size }
             catalogBinding(scenario.catalog).wrappedValue = true
+            if let track = scenario.componentCatalogDrop {
+                Task {
+                    do {
+                        try await workflowComponentCatalogDrop(track)
+                        displaySnapshot.workflowComponentDrop = .success(())
+                    } catch {
+                        displaySnapshot.workflowComponentDrop = .failure(error)
+                    }
+                }
+                return
+            }
             if let gutterStage = scenario.groupGutter {
                 do {
                     try workflowGroupGutter(gutterStage)
@@ -2303,10 +2314,84 @@ struct SoundDeskWorkspace: View {
                                destination: catalogDestination, add: addCatalogEntries,
                                audition: auditionCatalogChord, updateDrag: dragCatalogEntries,
                                finishDrag: finishCatalogDrop, cancelDrag: endCatalogDrag, kind: workspaceCatalog)
-#if targetEnvironment(simulator)
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
         .environment(\.workflowCatalogFolder, workflowCatalogFolder)
 #endif
     }
+
+#if WORKFLOW_EVIDENCE
+    private func workflowComponentCatalogDrop(_ track: UUID) async throws {
+        guard let firstLayer = previewTracks.first(where: { $0.id == track })?.instrument?.layers?.first else {
+            throw AudioPreferences.Error(message: "Missing instrument drag fixture.")
+        }
+        selectTrack(.init(track: track))
+        instrumentCatalog = .components
+        savedLowerPane = LowerPane.none.rawValue
+        defer { workflowCatalogFolder = nil }
+        for _ in 0..<60 where !canEditTracks {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track,
+                                             instrument: .init(operation: .addLayer))))
+        for _ in 0..<60 where !canEditTracks {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard let secondLayer = try await playback.loadDocument().tracks.first(where: { $0.id == track })?
+            .instrument?.layers?.first(where: { $0.id != firstLayer.id }) else {
+            throw AudioPreferences.Error(message: "The component drop fixture needs two layers.")
+        }
+
+        func drag(_ entry: String, to frame: () -> CGRect?, expectedOwner: UUID?, inLane: Bool) async throws {
+            workflowCatalogFolder = catalogLibrary.components.first { $0.entries.contains { $0.id == entry } }?.name
+            for _ in 0..<60 {
+                try await Task.sleep(for: .milliseconds(50))
+                guard canEditTracks, let frame = frame(), let content = NSApp.keyWindow?.contentView,
+                      let monitor = CatalogDragInput.Monitor.workflowSource(in: content, entry: entry),
+                      let row = monitor.rows[entry] else { continue }
+                let start = CGPoint(x: row.midX, y: row.midY)
+                let end = CGPoint(x: frame.midX - monitor.origin.x, y: frame.midY - monitor.origin.y)
+                try monitor.workflowEvent(.leftMouseDown, at: start)
+                try await Task.sleep(for: .milliseconds(50))
+                try monitor.workflowEvent(.leftMouseDragged, at: end)
+                try await Task.sleep(for: .milliseconds(150))
+                guard catalogDrag?.entries == [entry], catalogUnitTarget?.owner == expectedOwner,
+                      catalogUnitTarget?.componentLane == (expectedOwner == nil ? nil : inLane),
+                      pendingTimingEdit == nil else {
+                    throw AudioPreferences.Error(message: "Unexpected \(entry) drop preview at \(frame).")
+                }
+                try monitor.workflowEvent(.leftMouseUp, at: end)
+                return
+            }
+            throw AudioPreferences.Error(message: "Component drag source or destination was not visible for \(entry).")
+        }
+
+        for (layer, intoLane) in [(firstLayer, false), (firstLayer, true), (secondLayer, true)] {
+            let before = try await playback.loadDocument().tracks.first { $0.id == track }?
+                .instrument?.layers?.first { $0.id == layer.id }?.oscillators?.count ?? 0
+            instrumentPage = intoLane ? .layer(layer.id) : .all
+            try await drag("daw.oscillator", to: {
+                intoLane ? instrumentEffectTabs.componentLanes[layer.id] : instrumentEffectTabs.frames[layer.id]
+            }, expectedOwner: layer.id, inLane: intoLane)
+            for _ in 0..<60 {
+                try await Task.sleep(for: .milliseconds(50))
+                let count = try await playback.loadDocument().tracks.first { $0.id == track }?
+                    .instrument?.layers?.first { $0.id == layer.id }?.oscillators?.count
+                if count == before + 1, canEditTracks { break }
+            }
+            let count = try await playback.loadDocument().tracks.first { $0.id == track }?
+                .instrument?.layers?.first { $0.id == layer.id }?.oscillators?.count
+            guard count == before + 1 else {
+                throw AudioPreferences.Error(message: "Component drop did not add exactly one oscillator to its layer.")
+            }
+        }
+        try await drag("daw.lfo", to: { instrumentEffectTabs.componentLanes[secondLayer.id] },
+                       expectedOwner: nil, inLane: false)
+        try await Task.sleep(for: .milliseconds(100))
+        guard catalogDrag == nil, catalogUnitTarget == nil, pendingTimingEdit == nil else {
+            throw AudioPreferences.Error(message: "An incompatible component drop must cancel cleanly.")
+        }
+    }
+#endif
 
     private var catalogComponentLayers: [SoundDeskProject.Instrument.Layer] {
         selectedInstrument?.layers ?? []
@@ -2416,10 +2501,11 @@ struct SoundDeskWorkspace: View {
     }
 
     private func addCatalogUnits(_ kind: CatalogKind, entries: [String], row: SoundDeskProject.Row.ID?,
-                                 insertion: EffectInsertPosition? = nil, owner: UUID? = nil) {
+                                 insertion: EffectInsertPosition? = nil, owner: UUID? = nil,
+                                 exactComponentOwner: Bool? = nil) {
         let layer = owner ?? (kind == .components && row == catalogSelectedRow?.id ? catalogComponentLayer : nil)
         let request = CatalogUnitEdit(kind: kind, entries: entries, track: row?.subtrack ?? row?.track,
-                                              owner: layer, before: insertion?.before)
+                                              owner: layer, before: insertion?.before, exactComponentOwner: exactComponentOwner)
         let change = SoundDeskPlayback.TimingChange.catalogUnits(request)
         requestTimingEdit(change)
         if let insertion, pendingTimingEdit?.change == change || queuedTiming == change {
@@ -2593,7 +2679,8 @@ struct SoundDeskWorkspace: View {
             submitClipPlacement(request)
         } else if let destination = catalogUnitTarget {
             addCatalogUnits(drag.kind, entries: drag.entries, row: destination.row,
-                            insertion: destination.insertion, owner: destination.owner)
+                            insertion: destination.insertion, owner: destination.owner,
+                            exactComponentOwner: workspace == .instrument && drag.kind == .components ? true : nil)
         }
     }
 
@@ -2666,22 +2753,10 @@ struct SoundDeskWorkspace: View {
     private func catalogComponentTarget(at point: CGPoint, entries: [String]) -> CatalogUnitTarget? {
         guard let instrument = selectedInstrument, let row = catalogSelectedRow?.id,
               instrumentPanelFrame.contains(point) else { return nil }
-        let page: InstrumentPage
-        if let layer = instrumentEffectTabs.layer(at: point, among: instrument.layers?.map(\.id) ?? []) {
-            page = .layer(layer)
-        } else if let tab = [InstrumentPage.lfos, .envelopes].first(where: {
-            instrumentEffectTabs.modulationTabs[$0]?.contains(point) == true
-        }) {
-            page = tab
-        } else if let owner = instrumentPage.owner(in: instrument),
-                  instrumentEffectTabs.componentLanes[owner]?.contains(point) == true {
-            page = instrumentPage
-        } else {
-            return nil
-        }
-        guard let owner = page.owner(in: instrument), entries.allSatisfy({ entry in
-            entry.hasPrefix("hosted:") ? page.layer != nil : page.accepts(entry, midi: row.subtrack == nil)
-        }) else { return nil }
+        guard let page = instrumentEffectTabs.componentPage(at: point, in: instrument, showing: instrumentPage),
+              let owner = page.owner(in: instrument),
+              playback.canDropComponents(.init(kind: .components, entries: entries,
+                                               track: row.subtrack ?? row.track, owner: owner)) else { return nil }
         return .init(row: row, owner: owner, componentLane: instrumentEffectTabs.componentLanes[owner]?.contains(point) == true)
     }
 

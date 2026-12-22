@@ -80,6 +80,7 @@ struct CatalogUnitEdit: Encodable, Equatable {
     var removeEffects: [UUID]?
     var replaceEffect: UUID?
     var collapseEffects: Bool?
+    var exactComponentOwner: Bool?
 }
 
 struct EffectTransfer: Encodable, Equatable {

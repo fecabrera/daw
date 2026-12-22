@@ -31,7 +31,7 @@ struct CatalogSidebar: View {
     @State private var selected: Set<String> = []
     @State private var chordRoot: String?
     @FocusState private var hasKeyboardFocus: Bool
-#if targetEnvironment(simulator)
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
     @Environment(\.workflowCatalogFolder) private var workflowCatalogFolder
 #endif
 
@@ -176,7 +176,7 @@ struct CatalogSidebar: View {
     }
 
     private func isOpen(_ folder: String) -> Bool {
-#if targetEnvironment(simulator)
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
         if let workflowCatalogFolder { return folder == workflowCatalogFolder }
 #endif
         return expanded[kind, default: []].contains(folder)
@@ -305,7 +305,7 @@ private struct CatalogDragRows: PreferenceKey {
 }
 
 #if os(macOS)
-private struct CatalogDragInput: NSViewRepresentable {
+struct CatalogDragInput: NSViewRepresentable {
     let enabled: Bool
     let kind: CatalogKind
     let origin: CGPoint
@@ -346,6 +346,25 @@ private struct CatalogDragInput: NSViewRepresentable {
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+#if WORKFLOW_EVIDENCE
+        static func workflowSource(in view: NSView, entry: String) -> Monitor? {
+            if let monitor = view as? Monitor, monitor.enabled, monitor.kind == .components,
+               let row = monitor.rows[entry], monitor.visibleRect.contains(CGPoint(x: row.midX, y: row.midY)) {
+                return monitor
+            }
+            return view.subviews.lazy.compactMap { workflowSource(in: $0, entry: entry) }.first
+        }
+
+        func workflowEvent(_ type: NSEvent.EventType, at point: CGPoint) throws {
+            guard let event = NSEvent.mouseEvent(with: type, location: convert(point, to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.postEvent(event, atStart: false)
+        }
+#endif
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -597,9 +616,9 @@ struct CatalogDragInput: UIViewRepresentable {
     }
 }
 
-#if targetEnvironment(simulator)
+#endif
+#if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
 extension EnvironmentValues {
     @Entry var workflowCatalogFolder: String?
 }
-#endif
 #endif

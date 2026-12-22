@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restore native component drops after switching instrument layers. Each lane accepts only compatible components.
 - Restore clip dragging in the iPad Timeline. Swipe empty lane space to pan.
 - Add newly saved projects to the top of Open recent, including copies created with Save As.
 - Keep Audio, MIDI, and Beat editor scroll and zoom when switching clips or editors and when reopening projects. Save carries these views between Swift and egui. Each app also remembers local navigation when a project closes without saving.

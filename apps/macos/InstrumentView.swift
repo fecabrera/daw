@@ -148,6 +148,7 @@ private struct LayerReorderBank<Content: View>: View {
 final class InstrumentEffectTabs {
     var viewport = CGRect.zero
     var frames: [UUID: CGRect] = [:]
+    var allTab = CGRect.null
     var modulationTabs: [InstrumentPage: CGRect] = [:]
     var layerStrips: [UUID: CGRect] = [:]
     var componentLanes: [UUID: CGRect] = [:]
@@ -155,6 +156,17 @@ final class InstrumentEffectTabs {
     func layer(at point: CGPoint, among layers: [UUID]) -> UUID? {
         if viewport.contains(point), let tab = layers.first(where: { frames[$0]?.contains(point) == true }) { return tab }
         return layers.first { layerStrips[$0]?.contains(point) == true }
+    }
+
+    func componentPage(at point: CGPoint, in instrument: SoundDeskProject.Instrument,
+                       showing page: InstrumentPage) -> InstrumentPage? {
+        if let layer = layer(at: point, among: instrument.layers?.map(\.id) ?? []) { return .layer(layer) }
+        if viewport.contains(point), allTab.contains(point) { return .all }
+        if let tab = [InstrumentPage.lfos, .envelopes].first(where: {
+            modulationTabs[$0]?.contains(point) == true
+        }) { return tab }
+        guard let owner = page.owner(in: instrument), componentLanes[owner]?.contains(point) == true else { return nil }
+        return page
     }
 }
 
@@ -353,6 +365,7 @@ struct InstrumentView<LayerEffects: View>: View {
     private var layerTabs: some View {
         HStack(spacing: 0) {
             tab("All", .all)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { effectDropTabs?.allTab = $0 }
             if !layers.isEmpty {
                 tabDivider
                 numberedLayerTabs
@@ -432,9 +445,6 @@ struct InstrumentView<LayerEffects: View>: View {
             if let owner = instrument.flatMap({ selection.owner(in: $0) }), owner == componentDrag.target {
                 RoundedRectangle(cornerRadius: 4).strokeBorder(accent, lineWidth: 1).allowsHitTesting(false)
             }
-        }
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
-            if let owner = instrument.flatMap({ selection.owner(in: $0) }) { componentDrag.tabs[owner] = frame }
         }
     }
 
@@ -584,7 +594,10 @@ struct InstrumentView<LayerEffects: View>: View {
 
     private func componentBank(_ owner: UUID, values: StateValues, layer: Instrument.Layer? = nil) -> some View {
         let units = visibleComponents(values)
-        return ComponentBank(owner: owner, components: units, dragState: componentDrag,
+        return ComponentBank(owner: owner, components: units, dragState: componentDrag, destination: { point in
+            guard let instrument else { return nil }
+            return effectDropTabs?.componentPage(at: point, in: instrument, showing: page)?.owner(in: instrument)
+        },
                                      editable: acceptsEdits, editPending: editPending,
                                      canTransfer: canTransferComponents, commit: transferComponents, remove: { selection in
             submit(.init(operation: .removeComponents, owner: owner, components: selection))
@@ -1034,8 +1047,17 @@ struct InstrumentView<LayerEffects: View>: View {
                 .accessibilityHidden(true)
             }
         }
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { effectDropTabs?.componentLanes[owner] = $0 }
-        .onDisappear { effectDropTabs?.componentLanes.removeValue(forKey: owner) }
+        .background {
+            // Equal-sized layer pages still need separate hit regions for their owners.
+            Color.clear
+                .onGeometryChange(for: LayerStripDropArea.self, of: LayerStripDropArea.init) { area in
+                    effectDropTabs?.componentLanes[owner] = area.visible.offsetBy(dx: area.frame.minX, dy: area.frame.minY)
+                }
+                .onDisappear { effectDropTabs?.componentLanes.removeValue(forKey: owner) }
+                .id(owner)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 
     private func componentGhost(_ preview: CatalogLibrary.ComponentPreview) -> some View {

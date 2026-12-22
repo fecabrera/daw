@@ -621,6 +621,11 @@ final class SoundDeskPlayback {
         }
     }
 
+    func canDropComponents(_ request: CatalogUnitEdit) -> Bool {
+        guard let json = try? Self.encoded(request) else { return false }
+        return json.withCString { timeline_audio_can_drop_components(pointer, $0) }
+    }
+
     static func catalogs() -> CatalogLibrary {
         guard let raw = timeline_audio_library_catalog() else { return .init() }
         defer { timeline_audio_free_string(raw) }
