@@ -1,6 +1,9 @@
 //! Worker-compiled effect transactions. No source schedule or unrelated DSP is rebuilt.
 use super::{RenderPlan, Renderer, effects::EffectChain};
-use daw_core::{EffectInstance, EffectSettings, Id, InstrumentComponent, Project, TrackKind};
+use daw_core::{
+    EffectInstance, EffectSettings, Id, InstrumentComponent, MacroSettings, ModulationSourceId,
+    Project, TrackKind,
+};
 use std::collections::{HashMap, HashSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -372,13 +375,20 @@ pub enum EffectUpdateFallback {
 /// Construct on a worker, apply at a processing boundary, destroy off the audio thread.
 pub struct EffectUpdate {
     plan: RenderPlan,
-    hosted_values_only: bool,
+    // Hosted controls already reach their processors. Their value-only update has no Macro writes.
+    control_values: Option<Vec<MacroValueUpdate>>,
     chains: Vec<ChainUpdate>,
     effect_tracks: HashMap<Id, Option<usize>>,
     gain_targets: Vec<[f32; 4]>,
     end_frame: u64,
     prepared_processors: usize,
     fingerprint: u64,
+}
+
+struct MacroValueUpdate {
+    track: usize,
+    source: ModulationSourceId,
+    settings: MacroSettings,
 }
 
 pub(super) fn fingerprint(plan: &RenderPlan) -> u64 {
@@ -645,16 +655,81 @@ impl EffectUpdate {
         if !normalized || !compatible {
             return None;
         }
-        Some(Self {
-            plan: desired.clone().prepare_beats(),
-            hosted_values_only: true,
+        Some(Self::control_values(
+            desired.clone().prepare_beats(),
+            Vec::new(),
+        ))
+    }
+
+    fn control_values(plan: RenderPlan, values: Vec<MacroValueUpdate>) -> Self {
+        Self {
+            plan,
+            control_values: Some(values),
             chains: Vec::new(),
             effect_tracks: HashMap::new(),
             gain_targets: Vec::new(),
             end_frame: 0,
             prepared_processors: 0,
             fingerprint: 0,
-        })
+        }
+    }
+
+    fn prepare_macro_values(previous: &RenderPlan, desired: &RenderPlan) -> Option<Self> {
+        if previous.external.offline != desired.external.offline
+            || previous.external.publish != desired.external.publish
+            || match (&previous.external.host, &desired.external.host) {
+                (None, None) => false,
+                (Some(old), Some(next)) => !std::sync::Arc::ptr_eq(old, next),
+                _ => true,
+            }
+        {
+            return None;
+        }
+        if macro_modules(&previous.project).eq(macro_modules(&desired.project)) {
+            return None;
+        }
+        // Lower Beat owners before resolving the callback's MIDI runtime slots.
+        let previous = previous.clone().prepare_beats();
+        let desired = desired.clone().prepare_beats();
+        let mut values = Vec::new();
+        let compatible = previous.same_processing_plan_with(&desired, |project| {
+            for (track, (old, next)) in previous
+                .project
+                .tracks
+                .iter()
+                .zip(&mut project.tracks)
+                .enumerate()
+            {
+                let (Some(old), Some(next)) = (&old.instrument, &mut next.instrument) else {
+                    continue;
+                };
+                for (layer, module) in next
+                    .layers
+                    .iter_mut()
+                    .map(|l| (l.id, &mut l.macro_module))
+                    .chain(std::iter::once((next.main.id, &mut next.main.macro_module)))
+                {
+                    let Some((_, old_module)) = old.macro_modules().find(|(id, _)| *id == layer)
+                    else {
+                        continue;
+                    };
+                    for (old, next) in old_module.controls.iter().zip(&mut module.controls) {
+                        if old.id == next.id && old.settings.value != next.settings.value {
+                            values.push(MacroValueUpdate {
+                                track,
+                                source: ModulationSourceId {
+                                    layer,
+                                    unit: next.id,
+                                },
+                                settings: next.settings,
+                            });
+                            next.settings.value = old.settings.value;
+                        }
+                    }
+                }
+            }
+        });
+        (compatible && !values.is_empty()).then(|| Self::control_values(desired, values))
     }
 
     /// Return None before processor construction when non-effect content, timing or
@@ -666,7 +741,9 @@ impl EffectUpdate {
         previous: &RenderPlan,
         desired: RenderPlan,
     ) -> Result<Self, EffectUpdateFallback> {
-        if let Some(update) = Self::prepare_hosted_values(previous, &desired) {
+        if let Some(update) = Self::prepare_hosted_values(previous, &desired)
+            .or_else(|| Self::prepare_macro_values(previous, &desired))
+        {
             return Ok(update);
         }
         if !previous.project.hosted_units().is_empty() || !desired.project.hosted_units().is_empty()
@@ -844,7 +921,7 @@ impl EffectUpdate {
         Ok(Self {
             fingerprint: fingerprint(&desired),
             plan: desired,
-            hosted_values_only: false,
+            control_values: None,
             chains,
             effect_tracks,
             gain_targets,
@@ -856,7 +933,9 @@ impl EffectUpdate {
     /// Apply eligible controls to the active topology while a structural candidate is
     /// pending. Bypass deleted units until publication can retire their processors.
     pub fn prepare_controls(previous: &RenderPlan, desired: &RenderPlan) -> Option<Self> {
-        if let Some(update) = Self::prepare_hosted_values(previous, desired) {
+        if let Some(update) = Self::prepare_hosted_values(previous, desired)
+            .or_else(|| Self::prepare_macro_values(previous, desired))
+        {
             return Some(update);
         }
         let mut hybrid = previous.clone().prepare_beats();
@@ -955,6 +1034,10 @@ impl EffectUpdate {
 
     pub fn heap_bytes(&self) -> u64 {
         self.plan.model_bytes()
+            + self
+                .control_values
+                .as_ref()
+                .map_or(0, daw_unit_core::memory::vec_bytes)
             + daw_unit_core::memory::vec_bytes(&self.chains)
             + self
                 .chains
@@ -971,6 +1054,16 @@ impl EffectUpdate {
             + daw_unit_core::memory::map_bytes(&self.effect_tracks)
             + daw_unit_core::memory::vec_bytes(&self.gain_targets)
     }
+}
+
+fn macro_modules(project: &Project) -> impl Iterator<Item = (Id, &daw_core::MacroModuleSettings)> {
+    project
+        .instruments()
+        .flat_map(|instrument| instrument.macro_modules())
+        .chain(project.tracks.iter().filter_map(|track| {
+            let output = &track.beat.as_ref()?.output;
+            Some((output.id, &output.macro_module))
+        }))
 }
 
 impl Renderer {
@@ -1014,7 +1107,12 @@ impl Renderer {
     /// All destinations are allocated and all references validated by prepare().
     /// Old owners stay in the transaction until the host retires it off audio.
     pub fn apply_effect_update(&mut self, update: &mut EffectUpdate) {
-        if update.hosted_values_only {
+        if let Some(values) = &update.control_values {
+            for value in values {
+                if let Some(runtime) = &mut self.midi[value.track] {
+                    runtime.set_macro_value(value.source, value.settings);
+                }
+            }
             std::mem::swap(&mut self.plan, &mut update.plan);
             return;
         }

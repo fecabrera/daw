@@ -3502,6 +3502,90 @@ fn unassigned_and_disabled_macro_modules_preserve_audio_and_never_extend_notes()
 }
 
 #[test]
+fn output_cutoff_macro_retargets_the_playing_eq_without_renderer_reconstruction() {
+    use daw_engine::{EffectUpdate, ModulationTarget};
+
+    let mut original = plan(Waveform::Saw, 48_000);
+    let track = &mut original.project.tracks[0];
+    let output = &mut track.instrument.as_mut().unwrap().main;
+    output.macro_module.add();
+    let source = ModulationSourceId {
+        layer: output.id,
+        unit: output.macro_module.controls[0].id,
+    };
+    let mut eq = EffectInstance::multiband_equalizer();
+    let EffectSettings::MultibandEq(settings) = &mut eq.unit else {
+        unreachable!()
+    };
+    settings.bands[0].mode = EqBandMode::LowPass;
+    let band = settings.bands[0].id;
+    settings.modulations.push(Modulation {
+        source: Some(source),
+        target: Some(band),
+        amount: 5.0,
+        ..Modulation::new(ModulationParameter::EqBandFrequency)
+    });
+    let target = ModulationTarget::EffectBand {
+        effect: eq.id,
+        band,
+    };
+    track
+        .effects
+        .extend([eq, EffectInstance::saturator(), EffectInstance::saturator()]);
+    original.project.validate().unwrap();
+    let mut renderer = Renderer::new(original.clone());
+    renderer.play();
+    for _ in 0..1024 {
+        renderer.next_sample();
+    }
+    let initial_frequency = renderer.modulation_snapshot(target).unwrap()[1];
+
+    let mut active = original;
+    let mut previous_frequency = initial_frequency;
+    for value in [0.25, 0.9, 0.0] {
+        let mut desired = active.clone();
+        desired.project.tracks[0]
+            .instrument
+            .as_mut()
+            .unwrap()
+            .main
+            .macro_module
+            .controls[0]
+            .settings
+            .value = value;
+        let mut update = EffectUpdate::prepare_controls(&active, &desired)
+            .expect("an Output Macro value must reach the active renderer through controls");
+        assert_eq!(update.prepared_processors(), 0);
+        assert!(update.plan().same_processing_plan(&desired));
+        assert!(EffectUpdate::prepare(&active, desired.clone()).is_some());
+
+        let frame = renderer.playhead;
+        ALLOCATIONS.with(|count| count.set(0));
+        TRACK_ALLOCATIONS.with(|track| track.set(true));
+        renderer.apply_effect_update(&mut update);
+        for _ in 0..512 {
+            renderer.next_sample();
+        }
+        TRACK_ALLOCATIONS.with(|track| track.set(false));
+        assert_eq!(ALLOCATIONS.with(Cell::get), 0);
+        assert_eq!(renderer.playhead, frame + 512);
+        let frequency = renderer.modulation_snapshot(target).unwrap()[1];
+        if value == 0.0 {
+            assert!(frequency < previous_frequency - 100.0);
+            for _ in 0..2048 {
+                renderer.next_sample();
+            }
+            let settled = renderer.modulation_snapshot(target).unwrap()[1];
+            assert!((settled - initial_frequency).abs() < 1.0);
+        } else {
+            assert!(frequency > previous_frequency + 100.0);
+        }
+        previous_frequency = frequency;
+        active = desired;
+    }
+}
+
+#[test]
 fn effect_modulation_shared_providers_match_live_export_blocks_seek_loop_and_updates() {
     use daw_engine::ModulationTarget;
     for (kind, rate) in

@@ -2011,6 +2011,13 @@ impl MidiTrackRuntime {
         }
         Some(runtime)
     }
+    pub(super) fn set_macro_value(
+        &mut self,
+        source: ModulationSourceId,
+        settings: daw_core::MacroSettings,
+    ) {
+        self.shared.set_macro_value(source, settings);
+    }
     pub(super) fn refresh_effect_metadata(&mut self, track: &daw_core::Track) {
         if let Some(instrument) = &track.instrument {
             self.mono = super::track_processing::instrument_is_mono(instrument, &track.effects);

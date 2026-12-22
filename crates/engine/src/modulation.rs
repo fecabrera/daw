@@ -611,6 +611,20 @@ impl SharedControls {
             .find(|l| l.source == id)
             .map(|l| l.values())
     }
+    pub fn set_macro_value(
+        &mut self,
+        source: ModulationSourceId,
+        settings: daw_core::MacroSettings,
+    ) {
+        if let Ok(index) = self
+            .providers
+            .binary_search_by_key(&(source.layer, source.unit), |p| {
+                (p.source.layer, p.source.unit)
+            })
+        {
+            self.providers[index].set_macro_value(settings);
+        }
+    }
     pub fn retarget(&mut self, next: &mut Self) {
         for n in &mut next.providers {
             if let Some(old) = self.providers.iter_mut().find(|old| old.source == n.source) {

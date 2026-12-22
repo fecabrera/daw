@@ -18,9 +18,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
-| Modulation | [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
+| Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Live Macro value edits
+
+`cargo test --locked -p daw-engine --test midi output_cutoff_macro_retargets_the_playing_eq_without_renderer_reconstruction`
+failed on the previous engine because it could not prepare a live Macro value update.
+With the fix, the test raises and restores an Output Macro routed to a track's
+Multiband EQ cutoff in a chain with two Saturators. It checks the EQ frequency
+after one buffer, continued playback, and zero processor construction or callback allocations.
+
+A read-only replay of the reported project moved MIDI 1's cutoff from 3.44 kHz
+to 16.11 kHz within 512 frames of publication at 48 kHz. The timing starts
+when the renderer receives the published update.
+
+On macOS, `cargo test --locked --workspace --no-fail-fast` passed in the debug
+profile. `cargo test --locked --workspace --no-fail-fast --release` passed in the
+release profile. The workflow runs native Audio Unit registration separately.
+Workspace formatting, Clippy, CLI checks, egui screenshots, and native project
+and playback smoke checks passed. The native screenshot run and retry stopped
+when the Timeline arrow-key scenario failed to select the Keys track.
 
 ## Keyboard navigation in Tracks and Mixer
 

@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reduce the delay between turning a Macro knob and hearing the change during playback.
 - Restore native component drops after switching instrument layers. Each lane accepts only compatible components.
 - Restore clip dragging in the iPad Timeline. Swipe empty lane space to pan.
 - Add newly saved projects to the top of Open recent, including copies created with Save As.

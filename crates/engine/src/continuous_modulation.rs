@@ -121,6 +121,11 @@ impl ProviderControl {
             Unit::Macro(u) => [u.value(), f32::NAN],
         }
     }
+    pub fn set_macro_value(&mut self, settings: MacroSettings) {
+        if let Unit::Macro(unit) = &mut self.unit {
+            unit.set_settings(settings);
+        }
+    }
     pub fn retarget(&mut self, next: &mut Self) {
         match (&mut self.unit, &next.unit) {
             (Unit::Lfo(old), Unit::Lfo(new)) => old.set_settings(new.settings()),
