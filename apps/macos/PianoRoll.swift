@@ -522,7 +522,7 @@ struct PianoRoll: View {
             WorkspaceZoomInput(modifierKeysChanged: { flags in
                 if let drag = noteDrag { updateNotes(drag.movement, unit: drag.unit, flags: flags) }
                 updateDrawPreview(bypass: flags.contains(.shift))
-            }, cancelGesture: cancelEditorGesture) { _, _ in false }
+            }, cancelGesture: cancelEditorGesture, delete: deleteKey) { _, _ in false }
         }
         .onChange(of: track.id) { _, _ in
             _ = cancelGridGesture()
@@ -595,7 +595,18 @@ struct PianoRoll: View {
             _ = cancelEditorGesture()
         }
         .onChange(of: auditionEnabled) { _, enabled in if !enabled { stopAudition() } }
-        .onKeyPress(keys: [.delete, .deleteForward], phases: .down, action: deleteKey)
+#if WORKFLOW_EVIDENCE
+        .onChange(of: workflowScenario?.midiNoteDeletionSelection) { _, ids in
+            guard let ids else { return }
+            focusNoteGrid()
+            selection = Set(editableNoteIDs.filter { ids.contains($0.note) })
+        }
+#endif
+#if os(iOS)
+        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+            deleteKey(unmodified: press.modifiers.isEmpty) ? .handled : .ignored
+        }
+#endif
         .onChange(of: draggingGrid) { _, active in
             if !active {
                 _ = cancelGridGesture()
@@ -655,8 +666,8 @@ struct PianoRoll: View {
                 Text("Draw").tag(true)
             }
             .pickerStyle(.segmented).labelsHidden().frame(width: 105, alignment: .leading)
-            Button("Delete Notes", systemImage: "trash", action: deleteNotes)
-                .labelStyle(.iconOnly).tint(.primary).disabled(!editable || selection.isEmpty)
+            Button("Delete Notes", systemImage: "trash") { deleteNotes(selection) }
+                .labelStyle(.iconOnly).tint(.primary).disabled(!noteEditsAvailable || selection.isEmpty)
             Divider().frame(height: 16)
             EditorEditMenu(items: noteActions(ids: selection, destination: activeClip?.id))
             Toggle(isOn: $auditionEnabled) { Label("Audition Notes", systemImage: "headphones") }
@@ -1055,17 +1066,18 @@ struct PianoRoll: View {
         selection = Set(editableNoteIDs)
     }
 
-    private func deleteKey(_ press: KeyPress) -> KeyPress.Result {
-        guard press.modifiers.isEmpty, editable, !clipControls.active else { return .ignored }
+    private func deleteKey(unmodified: Bool) -> Bool {
+        guard unmodified, keyboardFocus.wrappedValue == .editor, noteEditsAvailable,
+              SoundDeskEvent.pressedMouseButtons == 0 else { return false }
         if clipShortcuts {
             guard let clip = track.clips.first(where: { clipControls.selection.ids.contains($0.id) }),
-                  canClipCommand(.delete, clip) else { return .ignored }
+                  canClipCommand(.delete, clip) else { return false }
             clipCommand(.delete, clip)
         } else {
-            guard !selection.isEmpty else { return .ignored }
-            deleteNotes()
+            guard !selection.isEmpty else { return false }
+            deleteNotes(selection)
         }
-        return .handled
+        return true
     }
 
     private func focusClipStrip() {
@@ -1796,12 +1808,7 @@ struct PianoRoll: View {
         EditorEditItems(target: .init(
             canPerform: { canPerformNoteEdit($0, ids: ids, destination: destination) },
             perform: { performNoteEdit($0, ids: ids, destination: destination) }
-        ), canDelete: { noteEditsAvailable && !ids.isEmpty }) {
-            guard noteEditsAvailable, !ids.isEmpty else { return }
-            focusNoteGrid()
-            edit(removals(ids))
-            selection.subtract(ids)
-        }
+        ), canDelete: { noteEditsAvailable && !ids.isEmpty }) { deleteNotes(ids) }
     }
 
     private func copyNotes(cut: Bool, ids: Set<NoteID>) {
@@ -1935,9 +1942,10 @@ struct PianoRoll: View {
         if !changes.isEmpty { edit(changes) }
     }
 
-    private func deleteNotes() {
-        guard editable, !selection.isEmpty else { return }
-        edit(removals(selection))
-        selection.removeAll()
+    private func deleteNotes(_ ids: Set<NoteID>) {
+        guard noteEditsAvailable, !ids.isEmpty else { return }
+        focusNoteGrid()
+        edit(removals(ids))
+        selection.subtract(ids)
     }
 }

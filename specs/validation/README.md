@@ -22,6 +22,16 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## MIDI Editor keyboard shortcuts
+
+The Swift and egui MIDI Editors share Delete, Backspace, Cut, Copy, Paste,
+Paste Replace, Select All, and Escape to cancel a gesture. The macOS
+workflow sent forward Delete and Backspace through AppKit. It verified
+that each key removed the selected notes while preserving the other notes
+and the clip. The project smoke check, all 109 egui MIDI tests, and the
+egui screenshot workflow passed. The native screenshot run passed MIDI
+note deletion and later stopped when the Mixer workflow lost its key window.
+
 ## Live Macro value edits
 
 `cargo test --locked -p daw-engine --test midi output_cutoff_macro_retargets_the_playing_eq_without_renderer_reconstruction`

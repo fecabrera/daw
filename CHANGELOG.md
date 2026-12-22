@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restore Delete and Backspace for selected notes in the Swift MIDI Editor.
 - Reduce the delay between turning a Macro knob and hearing the change during playback.
 - Restore native component drops after switching instrument layers. Each lane accepts only compatible components.
 - Restore clip dragging in the iPad Timeline. Swipe empty lane space to pan.

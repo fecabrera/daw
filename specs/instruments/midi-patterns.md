@@ -112,9 +112,10 @@ past the editable pattern bounds. Cut, Paste, Paste Replace, and Delete each
 use one edit.
 
 Show shortcut hints in both menus. Use Command+X for Cut, Command+C for
-Copy, Command+V for Paste, and Shift+Command+V for Paste Replace. Use Ctrl
-on Windows and Linux. Route clipboard shortcuts to notes while the MIDI
-editor has focus. Cut, Copy, and Paste act on clips or the selected time
+Copy, Command+V for Paste, Shift+Command+V for Paste Replace, and Command+A
+for Select All. Use Ctrl on Windows and Linux. Delete and Backspace remove
+the selected notes, and Escape cancels an active gesture. Route clipboard
+shortcuts to notes while the MIDI editor has focus. Cut, Copy, and Paste act on clips or the selected time
 range when the Timeline clip lanes have focus. Focused text fields keep
 their own clipboard shortcuts.
 

@@ -793,7 +793,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
 extension SoundDeskEvent {
     var isDeleteKey: Bool {
         guard let key = charactersIgnoringModifiers else { return false }
-        return [String(KeyEquivalent.delete.character), "\u{7f}", "\u{f728}"].contains(key)
+        return [String(KeyEquivalent.delete.character), "\u{8}", "\u{7f}", "\u{f728}"].contains(key)
     }
 
     var isUnmodifiedDelete: Bool {

@@ -20,6 +20,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorPlayheadPreview: UInt64? = nil
     var midiHorizontalRailHovered = false
     var movePianoViewport = false
+    var midiNoteDeletionSelection: Set<UUID>? = nil
     var moveEditorViewport = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
@@ -303,6 +304,7 @@ struct SoundDeskWorkflowEvidence: View {
             fixtureID = "demo"
             try await Task.sleep(for: .milliseconds(350))
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
+            try await checkMIDINoteDeletion(window, playback: playback, clip: clip.id)
             try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
@@ -718,6 +720,46 @@ struct SoundDeskWorkflowEvidence: View {
         print("EDITING PASS effects-delete")
     }
 
+    private func checkMIDINoteDeletion(_ window: NSWindow, playback: SoundDeskPlayback, clip: UUID) async throws {
+        func noteIDs() async throws -> Set<UUID> {
+            let project = try await playback.loadDocument()
+            guard let midiClip = project.tracks.flatMap(\.clips).first(where: { $0.id == clip }),
+                  let pattern = project.assets.first(where: { $0.id == midiClip.assetId })?.midiPattern else {
+                throw AudioPreferences.Error(message: "MIDI note Delete removed the clip or its pattern.")
+            }
+            return Set(pattern.notes.map(\.id))
+        }
+
+        var remaining = try await noteIDs()
+        guard remaining.count >= 4 else { throw CocoaError(.fileReadCorruptFile) }
+        scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
+        try await Task.sleep(for: .milliseconds(350))
+        try await requireKeyWindow(window)
+        let keys: [(UInt16, String, NSEvent.ModifierFlags, Int)] = [
+            (117, "\u{f728}", [.function, .numericPad], 2), (51, "\u{7f}", [], 1)
+        ]
+        for (code, character, modifiers, count) in keys {
+            let selected = Set(remaining.prefix(count))
+            scenario?.midiNoteDeletionSelection = selected
+            try await Task.sleep(for: .milliseconds(250))
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.sendEvent(event)
+            remaining.subtract(selected)
+            let deadline = ContinuousClock.now + .seconds(3)
+            while try await noteIDs() != remaining {
+                guard ContinuousClock.now < deadline else {
+                    throw AudioPreferences.Error(message: "Key code \(code) did not remove only the selected MIDI notes.")
+                }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+        }
+        print("MIDI note Delete and Backspace passed.")
+    }
+
     private func requireKeyWindow(_ window: NSWindow) async throws {
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
@@ -726,7 +768,8 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(10))
         }
         guard window.isKeyWindow else {
-            throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events.")
+            throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events. "
+                + "Application active: \(NSApp.isActive). Window visible: \(window.isVisible). Can become key: \(window.canBecomeKey).")
         }
     }
 
