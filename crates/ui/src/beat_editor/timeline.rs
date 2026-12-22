@@ -162,7 +162,10 @@ impl DawUi {
                 .insert(row.id, (parent, panel, lane));
             panels.push((row.id, panel));
             // Preserve scroll and hierarchy geometry while omitting offscreen controls.
-            if !bounds.intersects(ui.clip_rect().expand(height)) && !self.beat_renaming(row.id) {
+            if !bounds.intersects(ui.clip_rect().expand(height))
+                && !self.beat_renaming(row.id)
+                && !ui.ctx().egui_wants_keyboard_input()
+            {
                 ui.allocate_space(bounds.size());
                 continue;
             }
@@ -281,6 +284,9 @@ impl DawUi {
                     });
                 });
             meters::reset_on_click(ui, self.beat_subtrack_meter(row.id, row.mix.id), cleared);
+            if let Some(response) = &name_response {
+                self.focus_track_panel(ui, response, false);
+            }
             if enabled
                 && ui.rect_contains_pointer(panel)
                 && ui.input(|input| input.focused && input.pointer.primary_pressed())

@@ -723,6 +723,7 @@ impl DawUi {
                     }
                 });
                 self.mixer_track_reorder(ui, &outlines, tracks_rect.intersect(ui.clip_rect()));
+                self.navigate_track_panel(ui, &outlines, false);
             });
         // Each strip owns its left divider. Only the last exposed edge needs a right one.
         if let Some((_, rect)) = outlines.last()

@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Keyboard navigation in Tracks and Mixer
+
+The egui tests send all four arrows through Timeline, Instrument, and Mixer.
+They check visible row order, collapsed groups, and the ends of the panel.
+The macOS workflow sends Right Arrow in all three views and verifies the
+selected track. Compare the `*-tracks-keyboard-before.png` and
+`*-tracks-keyboard-after.png` pairs in workflow evidence. The iPad simulator
+build compiles the shared Swift views.
+
+Workspace Clippy and the debug and release test suites passed on macOS.
+Both test runs excluded the separate native Audio Unit registration test.
+
 ## Keyboard navigation in unit lanes
 
 The egui test suite checks arrow navigation in Effects, Layers, LFOs, and

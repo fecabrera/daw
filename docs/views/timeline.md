@@ -3,6 +3,8 @@
 A narrow gap separates the track headers from the timeline grid. Horizontal
 lines continue across the gap below the ruler and between track rows.
 
+Select a track header to focus the track panel. Press Left or Up to select the previous row, or Right or Down to select the next row. The panel scrolls to the selected row. This also works in Instrument and on Mixer strip headers.
+
 ## Lower editor
 
 Select an audio, MIDI, or beat clip or track, then click **Timeline Editor**

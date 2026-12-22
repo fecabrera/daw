@@ -39,6 +39,8 @@ pub(super) fn retain_focus(ui: &Ui, response: &Response, pane: &SelectionFocus) 
 pub(super) enum Navigation {
     Units,
     Layers,
+    Tracks,
+    Returns,
 }
 
 pub(super) fn focus_navigation(ui: &Ui, response: &Response, lane: Navigation) {
@@ -48,6 +50,12 @@ pub(super) fn focus_navigation(ui: &Ui, response: &Response, lane: Navigation) {
     });
 }
 
+pub(super) fn focused_navigation(ctx: &egui::Context) -> Option<(egui::Id, Navigation)> {
+    let focused = ctx.memory(|memory| memory.focused());
+    ctx.data(|data| data.get_temp::<(egui::Id, Navigation)>(egui::Id::new("unit-navigation-focus")))
+        .filter(|(id, _)| Some(*id) == focused)
+}
+
 pub(super) fn navigate<T: Copy + Eq + std::hash::Hash>(
     ui: &Ui,
     lane: Navigation,
@@ -55,11 +63,7 @@ pub(super) fn navigate<T: Copy + Eq + std::hash::Hash>(
     order: &[T],
     selected: &std::collections::HashSet<T>,
 ) -> Option<T> {
-    let focused = ui.memory(|memory| memory.focused());
-    let owner = ui.data(|data| {
-        data.get_temp::<(egui::Id, Navigation)>(egui::Id::new("unit-navigation-focus"))
-    });
-    let (id, _) = owner.filter(|(id, kind)| Some(*id) == focused && *kind == lane)?;
+    let (id, _) = focused_navigation(ui.ctx()).filter(|(_, kind)| *kind == lane)?;
     if selected.is_empty()
         || !ui.is_enabled()
         || ui.input(|input| !input.focused || input.pointer.any_down())

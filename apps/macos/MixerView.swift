@@ -355,12 +355,14 @@ struct MixerView<Strip: View>: View {
                         }
                         .stripOffset(offset, animate: !reduceMotion && orderMatches)
                         .zIndex(moving ? -1 : 0)
+                        .id(row.id)
                 }
                 Color.clear.frame(width: emptyWidth, height: height)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: clearSelection)
                     .accessibilityHidden(true)
             }
+            .scrollTargetLayout()
             .background(alignment: .topLeading) {
                 ZStack(alignment: .topLeading) {
                     Color.clear.frame(width: 0, height: 0)
@@ -486,8 +488,10 @@ struct MixerView<Strip: View>: View {
                     channel(row, bank: .returns, height: height, fader: fader, gutter: gutter,
                             endDivider: index == rows.count - 1 && !adjoiningBank)
                         .effectStripOffset(drag, index: index, layout: layout, animate: !reduceMotion)
+                        .id(row.id)
                 }
             }
+            .scrollTargetLayout()
             .effectStripMonitor(enabled: editable, strips: ids, layout: layout,
                                         handle: CGRect(x: 0, y: 0, width: Self.stripWidth, height: MixerHeader.height + 1),
                                         catalogDragActive: catalogDragging) { preview in

@@ -761,6 +761,9 @@ fn capture_workflow_evidence() {
     super::effects::check_effect_lane_editing(|app, name| {
         capture(app, &capture_ctx, &mut editing_textures, &output, name);
     });
+    check_track_panel_keyboard(|app, name| {
+        capture(app, &capture_ctx, &mut editing_textures, &output, name);
+    });
     let mut mixer_app = DawUi::default();
     let first = mixer_app.session.project.add_track().unwrap();
     let second = mixer_app.session.project.add_midi_track().unwrap();
@@ -891,6 +894,86 @@ fn check_editing() {
     for (name, check) in cases {
         check();
         println!("EDITING PASS {name}");
+    }
+}
+
+#[test]
+fn track_panel_arrows_navigate_in_all_views() {
+    check_track_panel_keyboard(|_, _| {});
+}
+
+fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
+    for (view, name) in [
+        (ViewMode::Timeline, "timeline"),
+        (ViewMode::Instrument, "instrument"),
+        (ViewMode::Mixer, "mixer"),
+    ] {
+        let mut app = DawUi::default();
+        let first = app.session.project.add_midi_track().unwrap();
+        let group = app.session.project.add_group_track().unwrap();
+        app.session
+            .project
+            .add_track_in_group(group, daw_core::TrackKind::Midi)
+            .unwrap();
+        app.session
+            .project
+            .edit(daw_core::Edit::SetGroupCollapsed {
+                track_id: group,
+                collapsed: true,
+            })
+            .unwrap();
+        let second = app.session.project.add_midi_track().unwrap();
+        let ctx = context();
+        app.set_view_mode(view, &ctx);
+        let shapes = frame_shapes(
+            &mut app,
+            &ctx,
+            vec![],
+            Vec2::new(WIDTH as f32, HEIGHT as f32),
+        );
+        let title = &app.session.project.tracks[0].name;
+        let pos = shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == title => {
+                    Some(text.pos + text.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("visible track name");
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(pos), button(pos, true)],
+        );
+        frame(&mut app, &ctx, vec![button(pos, false)]);
+        assert_eq!(app.selected_track, Some(first), "{name}");
+        let before = app.session.project.clone();
+        capture(&mut app, &format!("{name}-tracks-keyboard-before"));
+        for (key, selected) in [
+            (egui::Key::ArrowRight, group),
+            (egui::Key::ArrowDown, second),
+            (egui::Key::ArrowDown, second),
+            (egui::Key::ArrowUp, group),
+            (egui::Key::ArrowLeft, first),
+            (egui::Key::ArrowDown, group),
+            (egui::Key::ArrowDown, second),
+        ] {
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+            );
+            assert_eq!(app.selected_track, Some(selected), "{name} {key:?}");
+        }
+        assert_eq!(before, app.session.project);
+        capture(&mut app, &format!("{name}-tracks-keyboard-after"));
     }
 }
 

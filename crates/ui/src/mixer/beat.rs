@@ -98,6 +98,9 @@ impl DawUi {
                 }),
             );
             let response = response.on_hover_text(&row.name);
+            if self.view_mode == ViewMode::Mixer {
+                self.focus_track_panel(ui, &response, false);
+            }
             if self.editing_enabled()
                 && response.double_clicked()
                 && response

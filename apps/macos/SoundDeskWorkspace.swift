@@ -292,7 +292,7 @@ struct SoundDeskWorkspace: View {
     @State private var timelineMasterVisible = true
     @State private var returnBankHeight: CGFloat = 180
     @GestureState private var returnBankResize: CGFloat = 0
-    @State private var returnScrollPosition = ScrollPosition(y: 0)
+    @State private var returnScrollPosition = ScrollPosition(idType: SoundDeskProject.Row.ID.self, y: 0)
     @State private var returnScrollOffset: CGFloat = 0
     @State private var returnDrag: EffectStripDragPreview?
     @State private var returnDragOrder: [UUID] = []
@@ -307,8 +307,8 @@ struct SoundDeskWorkspace: View {
     @State private var instrumentEffectTabs = InstrumentEffectTabs()
     @State private var mixerMasterSelected = false
     @State private var mixerDropArea = MixerDropArea()
-    @State private var mixerSourceScroll = ScrollPosition(x: 0)
-    @State private var mixerReturnScroll = ScrollPosition(x: 0)
+    @State private var mixerSourceScroll = ScrollPosition(idType: SoundDeskProject.Row.ID.self, x: 0)
+    @State private var mixerReturnScroll = ScrollPosition(idType: SoundDeskProject.Row.ID.self, x: 0)
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
     @State private var pianoViewport = PianoRoll.Viewport()
@@ -340,6 +340,7 @@ struct SoundDeskWorkspace: View {
     @State private var midiNoteClipboardFocused = false
     @State private var clipKeyboardScope: ClipKeyboardScope?
     @FocusState private var keyboardFocus: SoundDeskKeyboardFocus?
+    @FocusState private var trackPanelFocus: SoundDeskProject.Row.ID?
     @State private var catalogCancelled = false
     @State private var timelineFrame: CGRect = .zero
     @State private var effectsDropArea = EffectDropArea()
@@ -469,7 +470,7 @@ struct SoundDeskWorkspace: View {
     @State private var workspaceHeight: CGFloat = 1
     @State private var verticalOffset: CGFloat = 0
     @State private var verticalScrollLimit: CGFloat = 0
-    @State private var verticalScrollPosition = ScrollPosition(y: 0)
+    @State private var verticalScrollPosition = ScrollPosition(idType: SoundDeskProject.Row.ID.self, y: 0)
     @State private var horizontalOffset: CGFloat = 0
     @State private var pendingZoomOffset: CGFloat?
     @State private var scrollPosition = ScrollPosition(x: 0)
@@ -641,6 +642,7 @@ struct SoundDeskWorkspace: View {
                                                     isCollapsed: shownCollapsed.contains(track.id.track),
                                                     destination: destinationGutter)
                                     .modifier(trackRowPosition(track, index: index))
+                                    .id(track.id)
                             }
                             ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, track in
                                 trackHeader(track, separatorDepth: 0, isCollapsed: false)
@@ -649,6 +651,7 @@ struct SoundDeskWorkspace: View {
                                     .offset(y: CGFloat(rows.count + index) * rowHeight)
                             }
                         }
+                        .scrollTargetLayout()
                         .frame(width: headerWidth)
                         .frame(minHeight: height, alignment: .top)
                         .background(alignment: .bottom) {
@@ -952,8 +955,10 @@ struct SoundDeskWorkspace: View {
                         }
                     }
                     .groupStripOffset(drag, index: index, axis: .vertical, animate: !reduceMotion)
+                    .id(row.id)
                 }
             }
+            .scrollTargetLayout()
             .effectStripMonitor(enabled: canEditTracks, strips: ids, layout: layout, axis: .vertical,
                 handle: CGRect(x: 4, y: 0, width: rowHeight - 4, height: headerWidth),
                 scopeAtPress: { index, _ in
@@ -961,7 +966,7 @@ struct SoundDeskWorkspace: View {
                 }, catalogDragActive: catalogDrag?.kind == .effects || installedEffectDrag != nil,
                 click: canEditTracks ? { id, _, count in
                     guard let row = rows.first(where: { $0.id.track == id }) else { return }
-                    if count == 2 { beginRename(row) } else { selectTrack(row.id) }
+                    if count == 2 { beginRename(row) } else { selectTrackFromPanel(row.id) }
                 } : nil) { next in
                     if let next, let scope = next.scope, returnDrag?.held != true {
                         returnDragOrder = ids
@@ -990,7 +995,7 @@ struct SoundDeskWorkspace: View {
         .onDisappear {
             returnDrag = nil
             returnScrollOffset = 0
-            returnScrollPosition = ScrollPosition(y: 0)
+            returnScrollPosition = ScrollPosition(idType: SoundDeskProject.Row.ID.self, y: 0)
         }
         .overlay(alignment: .top) { returnBankDivider }
         .accessibilityElement(children: .contain)
@@ -1122,7 +1127,12 @@ struct SoundDeskWorkspace: View {
                                       if let meter { return playbackReadings.tracks[meter] ?? .init() }
                                       return playbackReadings.master
                                   }, resetPeaks: { submitAudio(playback.resetMeter(for: meter)) },
-                                  select: { if !inspector { selectMixerChannel(id) } }, sendSlots: sendSlots) {
+                                  select: {
+                                      if !inspector {
+                                          if let id { selectTrackFromPanel(id, mixer: true) }
+                                          else { selectMixerChannel(nil) }
+                                      }
+                                  }, sendSlots: sendSlots) {
             if inspector {
                 Label(name, systemImage: row?.icon ?? "speaker.wave.2")
                     .font(.system(size: 11, weight: .semibold))
@@ -1332,6 +1342,7 @@ struct SoundDeskWorkspace: View {
                         trackHeader(row, separatorDepth: min(row.depth, belowDepth),
                                     isCollapsed: collapsedTracks.contains(row.id.track))
                             .modifier(trackRowPosition(row, index: index))
+                            .id(row.id)
                     }
                     if let guide = trackDropGuide(in: rows) {
                         Rectangle().fill(accent.opacity(guide.height > 2 ? 0.22 : 1))
@@ -1340,6 +1351,7 @@ struct SoundDeskWorkspace: View {
                             .allowsHitTesting(false)
                     }
                 }
+                .scrollTargetLayout()
                 .frame(width: headerWidth, height: CGFloat(rows.count) * rowHeight)
             }
             .scrollPosition($verticalScrollPosition)
@@ -4206,6 +4218,44 @@ struct SoundDeskWorkspace: View {
         }
     }
 
+    private func selectTrackFromPanel(_ id: SoundDeskProject.Row.ID, mixer: Bool = false) {
+        if mixer { selectMixerChannel(id) }
+        else { selectTrack(id) }
+        trackPanelFocus = id
+    }
+
+    private func navigateTracks(from id: SoundDeskProject.Row.ID, forward: Bool) -> KeyPress.Result {
+        guard trackPanelFocus == id, canEditTracks, trackRename == nil, !selectedTracks.isEmpty,
+              catalogDrag == nil, installedEffectDrag == nil, returnDrag?.held != true,
+              SoundDeskEvent.pressedMouseButtons == 0 else { return .ignored }
+        let returning = previewTracks.contains { $0.id == id.track && $0.kind == "return" }
+        let rows: [SoundDeskProject.Row]
+        switch workspace {
+        case .timeline:
+            rows = returning ? timelineReturnRows(in: previewTracks)
+                             : timelineRows(in: previewTracks, collapsed: collapsedTracks)
+        case .instrument:
+            rows = project.visibleRows(collapsed: collapsedTracks, in: previewTracks)
+        case .mixer:
+            let returns = Set(previewTracks.filter { $0.kind == "return" }.map(\.id))
+            rows = project.visibleRows(collapsed: collapsedTracks, in: previewTracks)
+                .filter { returns.contains($0.id.track) == returning }
+        }
+        if let next = adjacentUnit(in: rows.map(\.id), selected: selectedTracks, forward: forward) {
+            if workspace == .mixer {
+                selectMixerChannel(next, extend: false)
+                if returning { mixerReturnScroll.scrollTo(id: next) }
+                else { mixerSourceScroll.scrollTo(id: next) }
+            } else {
+                selectTrack(next)
+                if workspace == .timeline && returning { returnScrollPosition.scrollTo(id: next) }
+                else { verticalScrollPosition.scrollTo(id: next) }
+            }
+            trackPanelFocus = next
+        }
+        return .handled
+    }
+
     private func handleEscape() -> Bool {
         guard playbackError == nil, !beatEditorReordering else { return false }
         if editorPlayheadDrag.cancel() { return true }
@@ -4404,7 +4454,7 @@ struct SoundDeskWorkspace: View {
         horizontalOffset = min(CGFloat.greatestFiniteMagnitude, (display?.horizontalScrollSeconds ?? 0) * zoom)
         verticalOffset = display?.verticalScrollPoints ?? 0
         scrollPosition = ScrollPosition(x: horizontalOffset)
-        verticalScrollPosition = ScrollPosition(y: verticalOffset)
+        verticalScrollPosition = ScrollPosition(idType: SoundDeskProject.Row.ID.self, y: verticalOffset)
     }
 
     private var exportSelection: ExportSelection? {
@@ -4672,6 +4722,11 @@ struct SoundDeskWorkspace: View {
             if workspace == .mixer { selectMixerChannel(row, extend: false) }
             else { selectTrack(row) }
             if showEffects { savedLowerPane = LowerPane.effects.rawValue }
+        case .focusTrack(let row):
+            selectTrackFromPanel(row, mixer: workspace == .mixer)
+        case .expectTrack(let row):
+            precondition(selectedTracks == [row], "Arrow key did not select the next track in \(workspace.title). "
+                + "Focus: \(String(describing: trackPanelFocus)). Selection: \(selectedTracks).")
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):
@@ -5191,7 +5246,7 @@ struct SoundDeskWorkspace: View {
                     : selectedTracks.contains(track.id) ? accent.opacity(0.14) : .clear)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    selectTrack(track.id)
+                    selectTrackFromPanel(track.id)
                 }
                 .gesture(trackDragGesture(from: track), isEnabled: !inReturnBank && track.id.subtrack == nil)
         }
@@ -5243,17 +5298,24 @@ struct SoundDeskWorkspace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if track.id.subtrack != nil && !inMixer {
             label
-                .trackNameTaps(select: { selectTrack(track.id) }, rename: { beginRename(track) })
+                .trackNameTaps(select: { selectTrackFromPanel(track.id) }, rename: { beginRename(track) })
+                .focusable()
+                .focusEffectDisabled()
+                .focused($trackPanelFocus, equals: track.id)
+                .onUnitArrowPress { navigateTracks(from: track.id, forward: $0) }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAddTraits(selectedTracks.contains(track.id) ? .isSelected : [])
-                .accessibilityAction { selectTrack(track.id) }
+                .accessibilityAction { selectTrackFromPanel(track.id) }
                 .accessibilityAction(named: "Rename") { beginRename(track) }
         } else {
             Button {
-                if inMixer { selectMixerChannel(track.id) }
-                else { selectTrack(track.id) }
+                selectTrackFromPanel(track.id, mixer: inMixer)
             } label: { label }
             .buttonStyle(.plain)
+            .focusable()
+            .focusEffectDisabled()
+            .focused($trackPanelFocus, equals: track.id)
+            .onUnitArrowPress { navigateTracks(from: track.id, forward: $0) }
             .accessibilityAddTraits(selectedTracks.contains(track.id) ? .isSelected : [])
             .simultaneousGesture(TapGesture(count: 2).onEnded { beginRename(track) })
             .highPriorityGesture(trackDragGesture(from: track), isEnabled: !inMixer && !inReturnBank && track.id.subtrack == nil)

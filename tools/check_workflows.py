@@ -391,7 +391,9 @@ def main():
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
         pending_clip_move = "timeline-clip-move-pending.png"
-        editing_images = effects_editing + mixer_drag + clip_move + (
+        track_keyboard = tuple(f"{view}-tracks-keyboard-{stage}.png"
+                               for view in ("timeline", "instrument", "mixer") for stage in ("before", "after"))
+        editing_images = effects_editing + mixer_drag + clip_move + track_keyboard + (
             "effects-keyboard-before.png", "effects-keyboard-after.png",
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",

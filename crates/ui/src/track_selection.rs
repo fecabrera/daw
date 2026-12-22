@@ -1,6 +1,94 @@
 use super::*;
 
 impl DawUi {
+    pub(super) fn focus_track_panel(
+        &self,
+        ui: &egui::Ui,
+        response: &egui::Response,
+        returns: bool,
+    ) {
+        if response.clicked() && !response.double_clicked() {
+            crate::unit_selection::focus_navigation(ui, response, Self::track_panel_kind(returns));
+        }
+    }
+
+    fn track_panel_kind(returns: bool) -> crate::unit_selection::Navigation {
+        if returns {
+            crate::unit_selection::Navigation::Returns
+        } else {
+            crate::unit_selection::Navigation::Tracks
+        }
+    }
+
+    pub(super) fn navigate_track_panel(
+        &mut self,
+        ui: &egui::Ui,
+        rows: &[(Id, Rect)],
+        returns: bool,
+    ) {
+        let lane = Self::track_panel_kind(returns);
+        if !crate::unit_selection::focused_navigation(ui.ctx())
+            .is_some_and(|(_, focus)| focus == lane)
+        {
+            return;
+        }
+        let order: Vec<_> = rows.iter().map(|(id, _)| *id).collect();
+        let selected: HashSet<_> = order
+            .iter()
+            .copied()
+            .filter(|id| {
+                if self.beat_subtrack_parent().is_some() {
+                    self.beat_subtrack_selected(*id)
+                } else {
+                    self.track_selected(*id)
+                }
+            })
+            .collect();
+        let Some(next) = crate::unit_selection::navigate(
+            ui,
+            lane,
+            || {
+                self.editing_enabled()
+                    && self.track_drag.is_none()
+                    && self.track_name_edit.is_none()
+                    && !ui.ctx().text_edit_focused()
+            },
+            &order,
+            &selected,
+        ) else {
+            return;
+        };
+        let project = &self.session.project;
+        let parent = project
+            .tracks
+            .iter()
+            .find(|track| {
+                track
+                    .beat
+                    .as_ref()
+                    .is_some_and(|beat| beat.subtracks.iter().any(|row| row.id == next))
+            })
+            .map(|track| track.id);
+        if let Some(parent) = parent {
+            self.navigate_beat_owner(parent, Some(next), false);
+        } else {
+            self.select_track(next, false);
+            if self.session.project.beat(next).is_some() {
+                self.navigate_beat_owner(next, None, false);
+            }
+        }
+        if let Some((_, rect)) = rows.iter().find(|(id, _)| *id == next) {
+            let mut reveal = *rect;
+            if self.view_mode == ViewMode::Mixer {
+                let y = ui.clip_rect().center().y;
+                reveal.min.y = y;
+                reveal.max.y = y;
+            }
+            ui.scroll_to_rect(reveal, None);
+        }
+        ui.ctx().request_repaint();
+    }
+
     pub(super) fn perform_track_row_action(
         &mut self,
         track: Id,

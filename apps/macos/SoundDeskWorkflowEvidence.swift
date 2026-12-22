@@ -32,6 +32,8 @@ struct SoundDeskWorkflowScenario: Equatable {
 
     enum Editing: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
+        case focusTrack(SoundDeskProject.Row.ID)
+        case expectTrack(SoundDeskProject.Row.ID)
         case add(String)
         case rename(SoundDeskProject.Row.ID, String)
         case reorder(UUID, before: UUID)
@@ -504,6 +506,19 @@ struct SoundDeskWorkflowEvidence: View {
             }
             let initial = try await playback.loadDocument()
             let existing = Set(initial.tracks.map(\.id))
+            let topRows = initial.visibleRows(collapsed: [], in: initial.tracks)
+                .filter { $0.depth == 0 && $0.id.subtrack == nil }
+            guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
+            scenario = .init(workspace: workspace, catalog: .effects)
+            try await Task.sleep(for: .milliseconds(300))
+            scenario?.editing = .focusTrack(topRows[0].id)
+            try await Task.sleep(for: .milliseconds(250))
+            try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
+            try sendRightArrow(to: window)
+            try await Task.sleep(for: .milliseconds(250))
+            scenario?.editing = .expectTrack(topRows[1].id)
+            try await Task.sleep(for: .milliseconds(250))
+            try shot("\(workspace.rawValue)-tracks-keyboard-after.png")
             let kind = workspace == .instrument ? "midi" : "audio"
             let added = try await run(.add(kind), "add \(kind)") {
                 $0.tracks.contains { !existing.contains($0.id) && $0.kind == kind }
@@ -662,13 +677,7 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .select([effects[1].id])
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-keyboard-before.png")
-        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
-        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: rightArrow, charactersIgnoringModifiers: rightArrow, isARepeat: false, keyCode: 124) else {
-            throw CocoaError(.featureUnsupported)
-        }
-        window.sendEvent(key)
+        try sendRightArrow(to: window)
         try await Task.sleep(for: .milliseconds(300))
         scenario?.effects = .expectSelection(effects[0].id)
         try await Task.sleep(for: .milliseconds(300))
@@ -681,6 +690,16 @@ struct SoundDeskWorkflowEvidence: View {
         _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
+    }
+
+    private func sendRightArrow(to window: NSWindow) throws {
+        let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
+        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+            characters: rightArrow, charactersIgnoringModifiers: rightArrow, isARepeat: false, keyCode: 124) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        window.sendEvent(key)
     }
 
     @MainActor

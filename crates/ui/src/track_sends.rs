@@ -351,6 +351,7 @@ impl DawUi {
                     }
                 });
                 self.return_reorder(ui, &rows, rect.intersect(ui.clip_rect()), true);
+                self.navigate_track_panel(ui, &rows, true);
             });
     }
 }

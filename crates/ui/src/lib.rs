@@ -2577,7 +2577,13 @@ impl DawUi {
         self.view_mode != ViewMode::Instrument
             && self.edit_shortcuts_allowed(ctx, check_drag)
             && !self.arrangement_has_focus(ctx)
-            && !ctx.egui_wants_keyboard_input()
+            && (!ctx.egui_wants_keyboard_input()
+                || unit_selection::focused_navigation(ctx).is_some_and(|(_, lane)| {
+                    matches!(
+                        lane,
+                        unit_selection::Navigation::Tracks | unit_selection::Navigation::Returns
+                    )
+                }))
     }
 
     fn compact_tracks_gesture_active(&self) -> bool {
@@ -5390,6 +5396,12 @@ impl DawUi {
                 });
                 if reorder {
                     self.start_track_drag(ui, &response, track.id);
+                    self.focus_track_panel(
+                        ui,
+                        &response,
+                        track.kind == daw_core::TrackKind::Return
+                            && self.view_mode != ViewMode::Instrument,
+                    );
                     response
                         .on_hover_text(label)
                         .on_hover_cursor(egui::CursorIcon::Grab);
@@ -5509,6 +5521,14 @@ impl DawUi {
             }
             if reorder {
                 self.start_track_drag(ui, &response, track.id);
+            }
+            if !inspector {
+                self.focus_track_panel(
+                    ui,
+                    &response,
+                    track.kind == daw_core::TrackKind::Return
+                        && self.view_mode != ViewMode::Instrument,
+                );
             }
         }
     }
@@ -5909,6 +5929,7 @@ impl DawUi {
                 // Finish painting before changing the tracks and their control state.
                 self.perform_track_row_action(track, action, ui.ctx());
             }
+            self.navigate_track_panel(ui, &outlines, returns);
             outlines
         })
         .inner
