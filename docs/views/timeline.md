@@ -321,6 +321,8 @@ The egui toolbar groups track height and horizontal zoom in one capsule beside F
 
 Horizontal scrolling moves the timeline while track controls stay fixed. Pinch zoom keeps the pointer's time in place where possible. Double-click a clip to open and fit it in the [Timeline editor](editor.md).
 
+On iPad, swipe one finger through the clip lanes to pan. Pinch with two fingers to zoom time around their midpoint.
+
 During playback and recording, Timeline scrolls horizontally when the
 playhead nears the right edge. Manual scrolling or zooming takes priority.
 Follow resumes once the playhead is back in view with room to move, or
@@ -367,6 +369,8 @@ muted tint and waveform. The outline surrounds the full clip in both
 selection states.
 
 Click a clip to select it. Shift-click toggles group membership. Drag a rectangle in empty space to select intersecting clips; Shift-drag toggles them against the starting selection.
+
+On iPad, tap a clip to select it. Hold a finger in the clip lanes for 0.2 seconds, then drag to select the clips inside the box.
 
 ### Select and edit a time range
 

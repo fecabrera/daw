@@ -54,6 +54,10 @@ Zoom out in either audio or MIDI content to see other clips on that track. MIDI 
 You can pinch, scroll, and use the horizontal zoom slider in the piano roll
 with only the MIDI track selected. **Fit clip** requires a selected clip.
 
+On iPad, swipe one finger to pan the piano roll in either direction. Pinch
+with two fingers to zoom time around their midpoint. Hold a finger in the
+note grid for 0.2 seconds, then drag to select notes inside the box.
+
 In the native macOS app, a single click that switches between MIDI tracks
 keeps the open piano roll’s scroll position and zoom on both axes.
 

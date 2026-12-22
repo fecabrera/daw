@@ -22,6 +22,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## iPad Timeline and MIDI touch gestures
+
+The iPad Simulator workflow captured both panes before navigation, during
+box selection, after zooming, and after panning. It checked that the
+gesture surfaces exclude the rulers, marquee selection leaves the viewport
+in place, pinch zooms around the touch point, and panning retains the zoom.
+The MIDI check covered both pan axes. The workflow drove the app callbacks
+directly. Physical touch delivery, the 0.2-second hold, and Pencil input
+still need a device check.
+
+The desktop screenshot suites and native macOS project smoke check passed.
+Formatting, strict Clippy, and workspace debug and release tests passed.
+The iPad Simulator workflow passed again with the final hold setting.
+
 ## egui application menu button
 
 Compared `toolbar-custom-titlebar.png` and `toolbar-native-titlebar.png` on

@@ -312,6 +312,13 @@ enum WorkspaceZoom {
         case tracks(Double)
     }
 
+    enum TouchPhase: Equatable { case began, changed, ended, cancelled }
+
+    static func panOrigin(_ origin: CGPoint, by translation: CGPoint, limit: CGPoint) -> CGPoint {
+        CGPoint(x: min(max(0, limit.x), max(0, origin.x - translation.x)),
+                y: min(max(0, limit.y), max(0, origin.y - translation.y)))
+    }
+
     static func wheelAction(dx: Double, dy: Double, precise: Bool, shift: Bool, command: Bool) -> Action? {
         guard dx.isFinite, dy.isFinite else { return nil }
         if !shift && !command {
@@ -357,6 +364,8 @@ struct EditorNavigation: ViewModifier {
         var zoomOffset: Double?
         var follow = TimelinePlayheadFollow()
         var panning = false
+        var touchPanOrigin: CGPoint?
+        var touchSelecting = false
     }
 
     private struct LiveFollow: View {
@@ -374,6 +383,10 @@ struct EditorNavigation: ViewModifier {
     let range: ClosedRange<Double>
     var pinnedWidth: Double = 0
     var rulerHeight: CGFloat = 0
+    var pianoRollHeader: CGFloat? = nil
+    var touchNavigationEnabled: () -> Bool = { true }
+    var touchSelection: (CGPoint, WorkspaceZoom.TouchPhase) -> Void = { _, _ in }
+    var selectedNoteCount: () -> Int = { 0 }
     var verticalZoom: ((Double) -> Void)? = nil
     var playhead: Playhead? = nil
     var livePlayhead: (() -> Playhead)? = nil
@@ -402,18 +415,77 @@ struct EditorNavigation: ViewModifier {
                 }
             }
             .background {
-                // The editor may pin its ruler above the scrolling content.
-                WorkspaceZoomInput(primaryClick: primaryClick, primaryRelease: primaryRelease,
-                                  secondaryClick: secondaryClick, handle: navigate)
-                    .padding(.top, -rulerHeight)
+                navigationInput
                 if let livePlayhead { LiveFollow(read: livePlayhead, update: followPlayback) }
             }
     }
 
+    @ViewBuilder private var navigationInput: some View {
+#if os(iOS)
+        if let pianoRollHeader {
+            pianoRollNavigation(headerHeight: pianoRollHeader)
+        } else {
+            standardNavigationInput
+        }
+#else
+        standardNavigationInput
+#endif
+    }
+
+    private var standardNavigationInput: some View {
+        // The editor may pin its ruler above the scrolling content.
+        WorkspaceZoomInput(primaryClick: primaryClick, primaryRelease: primaryRelease,
+                           secondaryClick: secondaryClick, handle: navigate)
+            .padding(.top, -rulerHeight)
+    }
+
+#if os(iOS)
+    private func pianoRollNavigation(headerHeight: CGFloat) -> TouchViewportNavigation {
+        let input = TouchViewportNavigation(scope: .pianoRoll, top: headerHeight,
+            selectionLeading: pinnedWidth, enabled: touchNavigationEnabled,
+            pan: panPianoRoll, zoom: { _ = navigate(.time($0), at: $1) },
+            select: { point, phase in
+                if phase == .began {
+                    motion.touchSelecting = true
+                    motion.follow.suspend()
+                }
+                touchSelection(point, phase)
+                if phase == .ended || phase == .cancelled { motion.touchSelecting = false }
+            })
+#if targetEnvironment(simulator)
+        var fixture = input
+        fixture.workflowViewport = {
+            motion.geometry.map { ($0.visibleRect.origin, zoom, selectedNoteCount()) }
+        }
+        return fixture
+#else
+        return input
+#endif
+    }
+
+    private func panPianoRoll(_ translation: CGPoint, phase: WorkspaceZoom.TouchPhase) {
+        defer {
+            if phase == .ended || phase == .cancelled { motion.touchPanOrigin = nil }
+        }
+        guard let geometry = motion.geometry else { return }
+        if phase == .began {
+            motion.follow.suspend()
+            motion.touchPanOrigin = geometry.visibleRect.origin
+        }
+        guard phase == .began || phase == .changed || phase == .ended,
+              let origin = motion.touchPanOrigin else { return }
+        let next = WorkspaceZoom.panOrigin(origin, by: translation,
+            limit: CGPoint(x: geometry.contentSize.width - geometry.containerSize.width,
+                           y: geometry.contentSize.height - geometry.containerSize.height))
+        position.scrollTo(x: next.x, y: next.y)
+    }
+#endif
+
     private func followPlayback(_ playhead: Playhead) {
         guard let geometry = motion.geometry else { return }
         let origin = geometry.visibleRect.origin
-        let canScroll = !motion.panning && motion.zoomOffset == nil && SoundDeskEvent.pressedMouseButtons == 0
+        let canScroll = !motion.panning && motion.touchPanOrigin == nil && !motion.touchSelecting && motion.zoomOffset == nil
+            && SoundDeskEvent.pressedMouseButtons == 0
         if let next = motion.follow.offset(frame: playhead.frame, x: playhead.x, offset: max(0, origin.x),
                                     viewport: geometry.containerSize.width - pinnedWidth,
                                     contentWidth: geometry.contentSize.width - pinnedWidth,

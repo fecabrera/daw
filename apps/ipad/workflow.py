@@ -75,9 +75,11 @@ def main():
             "daw.drive-v2", "daw.multiband-eq",
             "daw.harmonic-lift", "multiband-compressor-nine-bands", "timeline-clip-options",
             "timeline-audio-editor", "mixer-effect-stack", "timeline-midi-editor",
-            "timeline-midi-editor-playhead-preview", "catalog-effects-drag", "catalog-chords-drag",
+            "timeline-midi-editor-playhead-preview", "timeline-midi-editor-selecting", "timeline-midi-editor-pinched",
+            "timeline-midi-editor-panned", "catalog-effects-drag", "catalog-chords-drag",
             "catalog-sources-drag", "catalog-components-lift", "catalog-components-drag",
             "timeline-clip-move-preview", "timeline-clip-move-pending", "timeline-clip-move-committed",
+            "timeline-touch-before", "timeline-touch-selecting", "timeline-touch-pinched", "timeline-touch-panned",
             "export",
         ):
             wait_for_stage(name)

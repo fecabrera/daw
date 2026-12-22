@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- On iPad, swipe to pan the Timeline and MIDI piano roll, pinch to zoom the time axis, and press and hold before dragging to select clips or notes.
 - Show the MIDI Editor horizontal scrollbar along the bottom edge of Velocity without shifting the editor. The scrollbar hides when idle. The cross-platform piano roll also hides its vertical scrollbar until the pointer reaches it or vertical scrolling starts.
 
 - Keep an empty drop row below the last Timeline track. Drag a clip to this row to place it on a new track, even when the tracks fill the window.

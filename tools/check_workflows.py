@@ -428,6 +428,9 @@ def main():
                                          "toolbar-save.png", "export-settings.png", "timeline-arrangement-borders.png",
                                          "timeline-clip-options.png", "timeline-audio-editor.png",
                                          "multiband-compressor-nine-bands.png", "timeline-midi-editor.png",
+                                         "timeline-midi-editor-selecting.png", "timeline-midi-editor-pinched.png",
+                                         "timeline-midi-editor-panned.png", "timeline-touch-before.png", "timeline-touch-selecting.png",
+                                         "timeline-touch-pinched.png", "timeline-touch-panned.png",
                                          "catalog-effects-drag.png", "catalog-chords-drag.png",
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
                                          "catalog-components-drag.png", pending_clip_move) + clip_move)

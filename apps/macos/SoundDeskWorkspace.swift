@@ -168,6 +168,7 @@ struct SoundDeskWorkspace: View {
         let previous: Set<UUID>
         let primary: UUID?
         var pointer: CGPoint
+        var touchSelection = false
     }
 
     private struct ClipTimeRange: Equatable {
@@ -466,6 +467,7 @@ struct SoundDeskWorkspace: View {
     @State private var scrollPosition = ScrollPosition(x: 0)
     @State private var playheadFollow = TimelinePlayheadFollow()
     @State private var panningTimeline = false
+    @State private var timelineTouchPanOrigin: CGPoint?
 
     private static let timelineCoordinates = "Timeline"
     private let minimumCatalogWidth: CGFloat = 240
@@ -779,6 +781,9 @@ struct SoundDeskWorkspace: View {
                     .padding(.bottom, masterHeight)
             }
             .background {
+#if os(iOS)
+                timelineTouchNavigation(width: width, viewport: viewport, bottom: bank.top)
+#else
                 WorkspaceZoomInput(pointerModifiers: { modifiers in
                     updateModifiers(shift: modifiers.contains(.shift), option: modifiers.contains(.option),
                                     command: modifiers.contains(.command))
@@ -810,6 +815,7 @@ struct SoundDeskWorkspace: View {
                     }
                     return true
                 }
+#endif
             }
             .onChange(of: scale) { _, _ in
                 if let offset = pendingZoomOffset {
@@ -821,6 +827,67 @@ struct SoundDeskWorkspace: View {
             .onChange(of: geometry.size.height, initial: true) { _, height in workspaceHeight = height }
         }
     }
+
+#if os(iOS)
+    private func timelineTouchNavigation(width: CGFloat, viewport: CGFloat, bottom: CGFloat) -> TouchViewportNavigation {
+        let leading = headerWidth + gutter
+        let input = TouchViewportNavigation(scope: .timeline, top: laneTop, bottom: bottom, leading: leading,
+            enabled: { appearsActive && canEditTimeline && !arrangementDragging && catalogDrag == nil },
+            pan: { panTimelineFromTouch(by: $0, phase: $1, horizontalLimit: width - viewport) },
+            zoom: { factor, point in
+                let scale = timelineScale
+                setHorizontalZoom(scale * factor, anchor: point.x - leading, scale: scale, viewport: viewport)
+            }, select: selectClipsFromTouch)
+#if targetEnvironment(simulator)
+        var fixture = input
+        fixture.workflowViewport = {
+            (CGPoint(x: horizontalOffset, y: verticalOffset), timelineScale, selectedClips.count)
+        }
+        return fixture
+#else
+        return input
+#endif
+    }
+
+    private func panTimelineFromTouch(by translation: CGPoint, phase: WorkspaceZoom.TouchPhase, horizontalLimit: CGFloat) {
+        defer {
+            if phase == .ended || phase == .cancelled { timelineTouchPanOrigin = nil }
+        }
+        if phase == .began {
+            playheadFollow.suspend()
+            timelineTouchPanOrigin = CGPoint(x: horizontalOffset, y: verticalOffset)
+        }
+        guard phase != .cancelled, let origin = timelineTouchPanOrigin else { return }
+        let next = WorkspaceZoom.panOrigin(origin, by: translation,
+                                          limit: CGPoint(x: horizontalLimit, y: verticalScrollLimit))
+        scrollPosition.scrollTo(x: next.x)
+        verticalScrollPosition.scrollTo(y: next.y)
+    }
+
+    private func selectClipsFromTouch(at point: CGPoint, phase: WorkspaceZoom.TouchPhase) {
+        switch phase {
+        case .began:
+            guard canEditTimeline else { return }
+            playheadFollow.suspend()
+            clipKeyboardScope = .timeline
+            keyboardFocus = .timeline
+            selectionDrag = ClipSelectionDrag(mode: .marquee(toggle: shiftHeld), origin: lanePoint(point),
+                previous: selectedClips, primary: primaryClipID, pointer: point, touchSelection: true)
+        case .changed, .ended:
+            guard let drag = selectionDrag, drag.touchSelection else { return }
+            let current = lanePoint(point)
+            if marqueeRect != nil || hypot(current.x - drag.origin.x, current.y - drag.origin.y) >= 4 {
+                selectionDrag?.pointer = point
+                updateSelectionDrag()
+                if phase == .ended { finishSelectionDrag() }
+            } else if phase == .ended {
+                resetSelectionDrag()
+            }
+        case .cancelled:
+            if selectionDrag?.touchSelection == true { cancelSelectionDrag() }
+        }
+    }
+#endif
 
     private func timelineReturnBank(_ rows: [SoundDeskProject.Row], grid: TimelineGrid,
                                     layout bank: ReturnBankLayout) -> some View {
@@ -2922,7 +2989,8 @@ struct SoundDeskWorkspace: View {
     private func followPlayhead(_ status: TimelineAudioStatus) {
         let scale = timelineScale
         let x = currentProject.seconds(status.frame) * scale
-        let canScroll = !panningTimeline && pendingZoomOffset == nil && !status.buffering
+        let canScroll = !panningTimeline && timelineTouchPanOrigin == nil && selectionDrag?.touchSelection != true
+            && pendingZoomOffset == nil && !status.buffering
             && SoundDeskEvent.pressedMouseButtons == 0 && rulerPointer == nil
             && editorPlayheadDrag.preview == nil && clipDrag == nil
         if let offset = playheadFollow.offset(
@@ -5295,7 +5363,7 @@ struct SoundDeskWorkspace: View {
         guard let drag = selectionDrag else { return }
         selectedClips = drag.previous
         primaryClipID = drag.primary
-        cancelledClipDrag = true
+        cancelledClipDrag = !drag.touchSelection
         resetSelectionDrag()
     }
 

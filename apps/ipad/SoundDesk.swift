@@ -61,6 +61,126 @@ struct TouchZoom: UIViewRepresentable {
     func updateUIView(_ view: GestureSurface, context: Context) { view.zoom = handle }
 }
 
+struct TouchViewportNavigation: UIViewRepresentable {
+    enum Scope: Equatable { case pianoRoll, timeline }
+
+    let scope: Scope
+    let top: CGFloat
+    var bottom: CGFloat? = nil
+    var leading: CGFloat = 0
+    var selectionLeading: CGFloat = 0
+    let enabled: () -> Bool
+    let pan: (CGPoint, WorkspaceZoom.TouchPhase) -> Void
+    let zoom: (Double, CGPoint) -> Void
+    let select: (CGPoint, WorkspaceZoom.TouchPhase) -> Void
+#if targetEnvironment(simulator)
+    var workflowViewport: (() -> (offset: CGPoint, zoom: Double, selectionCount: Int)?)? = nil
+#endif
+
+    func makeUIView(context: Context) -> Surface { Surface() }
+
+    func updateUIView(_ view: Surface, context: Context) {
+        view.navigation = self
+    }
+
+    final class Surface: UIView, UIGestureRecognizerDelegate {
+        var navigation: TouchViewportNavigation?
+        private lazy var pan: UIPanGestureRecognizer = {
+            let gesture = UIPanGestureRecognizer(target: self, action: #selector(panned))
+            gesture.maximumNumberOfTouches = 1
+            // A swipe exceeds the hold's movement limit before pan recognition.
+            gesture.require(toFail: hold)
+            return gesture
+        }()
+        private lazy var pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
+        private lazy var hold: UILongPressGestureRecognizer = {
+            let gesture = UILongPressGestureRecognizer(target: self, action: #selector(held))
+            gesture.minimumPressDuration = 0.2
+            gesture.allowableMovement = 6
+            return gesture
+        }()
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            isUserInteractionEnabled = false
+            for gesture in [pan, pinch, hold] as [UIGestureRecognizer] {
+                gesture.view?.removeGestureRecognizer(gesture)
+                gesture.allowedTouchTypes = [NSNumber(value: UITouch.TouchType.direct.rawValue)]
+                gesture.delegate = self
+                window?.addGestureRecognizer(gesture)
+            }
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            let point = touch.location(in: window)
+            return acceptsTouch(at: point, selecting: gesture === hold)
+        }
+
+        func acceptsTouch(at point: CGPoint, selecting: Bool = false) -> Bool {
+            guard !SoundDeskInput.modal, !SoundDeskInput.sheet, navigation?.enabled() == true,
+                  let window, let navigation else { return false }
+            let local = convert(point, from: window)
+            let left = selecting ? max(navigation.leading, navigation.selectionLeading) : navigation.leading
+            guard bounds.contains(local), local.y >= bounds.minY + navigation.top,
+                  local.y < (navigation.bottom ?? bounds.maxY), local.x >= bounds.minX + left else { return false }
+            var ancestor = superview
+            while let view = ancestor {
+                if view.clipsToBounds && !view.bounds.contains(view.convert(point, from: window)) { return false }
+                ancestor = view.superview
+            }
+            return true
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            // Let navigation classify direct touches before SwiftUI can start an edit.
+            other !== pan && other !== pinch && other !== hold && other.view !== window
+        }
+
+        func gestureRecognizer(_ gesture: UIGestureRecognizer,
+                               shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            (gesture === pan && other === pinch) || (gesture === pinch && other === pan)
+        }
+
+        @objc private func panned() {
+            guard pinch.state != .began, pinch.state != .changed,
+                  !SoundDeskInput.modal, !SoundDeskInput.sheet else {
+                navigation?.pan(.zero, .cancelled)
+                return
+            }
+            if let phase = phase(of: pan) { navigation?.pan(pan.translation(in: self), phase) }
+        }
+
+        @objc private func pinched() {
+            guard pinch.state == .began || pinch.state == .changed,
+                  !SoundDeskInput.modal, !SoundDeskInput.sheet,
+                  pinch.scale.isFinite, pinch.scale > 0 else { return }
+            navigation?.pan(.zero, .cancelled)
+            navigation?.zoom(pinch.scale, pinch.location(in: self))
+            pinch.scale = 1
+        }
+
+        @objc private func held() {
+            let point = hold.location(in: self)
+            if SoundDeskInput.modal || SoundDeskInput.sheet {
+                navigation?.select(point, .cancelled)
+                return
+            }
+            if let phase = phase(of: hold) { navigation?.select(point, phase) }
+        }
+
+        private func phase(of gesture: UIGestureRecognizer) -> WorkspaceZoom.TouchPhase? {
+            switch gesture.state {
+            case .began: .began
+            case .changed: .changed
+            case .ended: .ended
+            case .cancelled, .failed: .cancelled
+            default: nil
+            }
+        }
+    }
+}
+
 final class GestureSurface: UIView, UIGestureRecognizerDelegate {
     var moved: ((CGPoint, CGPoint, Bool) -> Void)?
     var cancel: (() -> Void)?
@@ -110,6 +230,93 @@ extension View {
 
 #if targetEnvironment(simulator)
 @MainActor enum TouchWorkflow {
+    private static func touchSurface(_ scope: TouchViewportNavigation.Scope) -> TouchViewportNavigation.Surface? {
+        func surface(in view: UIView) -> TouchViewportNavigation.Surface? {
+            if let input = view as? TouchViewportNavigation.Surface, input.navigation?.scope == scope { return input }
+            return view.subviews.lazy.compactMap { surface(in: $0) }.first
+        }
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window.flatMap { surface(in: $0) }
+    }
+
+    private static func checkPianoRollNavigation(_ capture: (String) async throws -> Void) async throws {
+        guard let input = touchSurface(.pianoRoll), let window = input.window, let navigation = input.navigation,
+              let read = navigation.workflowViewport, let before = read() else {
+            throw AudioPreferences.Error(message: "The MIDI editor touch viewport was unavailable.")
+        }
+        let point = CGPoint(x: input.bounds.midX, y: input.bounds.midY)
+        let ruler = CGPoint(x: point.x, y: navigation.top / 2)
+        guard input.acceptsTouch(at: input.convert(point, to: window)),
+              !input.acceptsTouch(at: input.convert(ruler, to: window)) else {
+            throw AudioPreferences.Error(message: "The piano-roll touch bounds did not exclude the ruler.")
+        }
+        let selectionStart = CGPoint(x: navigation.selectionLeading + 1, y: navigation.top + 1)
+        let selectionEnd = CGPoint(x: input.bounds.maxX - 1, y: input.bounds.maxY - 1)
+        guard input.acceptsTouch(at: input.convert(selectionStart, to: window), selecting: true) else {
+            throw AudioPreferences.Error(message: "The MIDI editor did not accept a hold in the note grid.")
+        }
+        navigation.select(selectionStart, .began)
+        navigation.select(selectionEnd, .changed)
+        try await capture("timeline-midi-editor-selecting")
+        navigation.select(selectionEnd, .ended)
+        guard let selected = read(), selected.selectionCount > before.selectionCount,
+              selected.offset == before.offset, selected.zoom == before.zoom else {
+            throw AudioPreferences.Error(message: "The MIDI editor did not select notes without moving the viewport.")
+        }
+        navigation.zoom(2, point)
+        try await capture("timeline-midi-editor-pinched")
+        guard let zoomed = read(), zoomed.zoom > before.zoom, zoomed.offset.x > before.offset.x,
+              abs(zoomed.offset.y - before.offset.y) < 1 else {
+            throw AudioPreferences.Error(message: "The MIDI editor did not zoom around the pinch point.")
+        }
+        let swipe = CGPoint(x: -60, y: -36)
+        navigation.pan(.zero, .began)
+        navigation.pan(swipe, .changed)
+        navigation.pan(swipe, .ended)
+        try await capture("timeline-midi-editor-panned")
+        guard let panned = read(), panned.offset.x > zoomed.offset.x, panned.offset.y > zoomed.offset.y,
+              panned.zoom == zoomed.zoom else {
+            throw AudioPreferences.Error(message: "The MIDI editor did not pan along both axes.")
+        }
+    }
+
+    private static func checkTimelineNavigation(_ capture: (String) async throws -> Void) async throws {
+        guard let input = touchSurface(.timeline), let window = input.window, let navigation = input.navigation,
+              let read = navigation.workflowViewport, let before = read(), let bottom = navigation.bottom else {
+            throw AudioPreferences.Error(message: "The Timeline touch viewport was unavailable.")
+        }
+        let start = CGPoint(x: navigation.leading + 1, y: navigation.top + 1)
+        let end = CGPoint(x: input.bounds.maxX - 1, y: bottom - 1)
+        let ruler = CGPoint(x: start.x, y: navigation.top / 2)
+        guard input.acceptsTouch(at: input.convert(start, to: window), selecting: true),
+              !input.acceptsTouch(at: input.convert(ruler, to: window)) else {
+            throw AudioPreferences.Error(message: "The Timeline selection surface did not exclude the ruler.")
+        }
+        navigation.select(start, .began)
+        navigation.select(end, .changed)
+        try await capture("timeline-touch-selecting")
+        navigation.select(end, .ended)
+        guard let selected = read(), selected.selectionCount > 0,
+              selected.offset == before.offset, selected.zoom == before.zoom else {
+            throw AudioPreferences.Error(message: "The Timeline did not select clips without moving the viewport.")
+        }
+        let point = CGPoint(x: (start.x + end.x) / 2, y: (start.y + end.y) / 2)
+        navigation.zoom(2, point)
+        try await capture("timeline-touch-pinched")
+        guard let zoomed = read(), zoomed.zoom > before.zoom, zoomed.offset.x > before.offset.x else {
+            throw AudioPreferences.Error(message: "The Timeline did not zoom around the pinch point.")
+        }
+        let swipe = CGPoint(x: -60, y: 0)
+        navigation.pan(.zero, .began)
+        navigation.pan(swipe, .changed)
+        navigation.pan(swipe, .ended)
+        try await capture("timeline-touch-panned")
+        guard let panned = read(), panned.offset.x > zoomed.offset.x,
+              panned.zoom == zoomed.zoom, panned.selectionCount == selected.selectionCount else {
+            throw AudioPreferences.Error(message: "The Timeline pan changed the zoom or clip selection, or did not move.")
+        }
+    }
+
     // iPad windowing can ignore geometry requests. Lay out the same live editor
     // at the transposed dimensions for the wide toolbar capture.
     private static func captureLandscape(in folder: URL) async throws {
@@ -344,10 +551,13 @@ extension View {
             previewEditorPlayhead(12_000)
             try await capture("timeline-midi-editor-playhead-preview")
             previewEditorPlayhead(nil)
+            try await checkPianoRollNavigation(capture)
             for kind in [CatalogKind.effects, .chords, .sources, .components] {
                 try await catalogDrop(kind, capture)
             }
             try await clipRelease(capture)
+            try await capture("timeline-touch-before")
+            try await checkTimelineNavigation(capture)
             TouchFiles.export(file)
             try await capture("export")
         } catch {

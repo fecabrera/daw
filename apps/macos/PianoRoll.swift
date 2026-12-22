@@ -174,6 +174,7 @@ struct PianoRoll: View {
         let start: CGPoint
         var end: CGPoint
         var moved = false
+        var touchSelection = false
 
         mutating func move(to point: CGPoint) {
             end = point
@@ -279,6 +280,12 @@ struct PianoRoll: View {
             .scrollIndicators(.hidden, axes: .horizontal)
             .modifier(EditorNavigation(position: $scroll, zoom: $zoom,
                 range: zoomRange, pinnedWidth: keyWidth,
+                pianoRollHeader: top,
+                touchNavigationEnabled: {
+                    appearsActive && !clipControls.active && gridDrag == nil && noteDrag == nil && velocityStroke == nil
+                },
+                touchSelection: { selectNotesFromTouch(at: $0, phase: $1, unit: unit) },
+                selectedNoteCount: { selection.count },
                 verticalZoom: { noteHeight = min(2, max(0.5, noteHeight * $0)) },
                 playhead: .init(frame: playhead, x: x(Double(playhead), unit), playing: playing && !clipControls.active && playheadDrag.preview == nil,
                                 looping: loopEnabled),
@@ -1589,6 +1596,24 @@ struct PianoRoll: View {
             }
         }
         selection = drag.toggle ? drag.previous.symmetricDifference(hits) : hits
+    }
+
+    private func selectNotesFromTouch(at point: CGPoint, phase: WorkspaceZoom.TouchPhase, unit: Double) {
+        let local = CGPoint(x: point.x + offset.x - keyWidth, y: point.y + offset.y - top)
+        switch phase {
+        case .began:
+            guard appearsActive, !clipControls.active, gridDrag == nil, noteDrag == nil else { return }
+            gridDrag = GridDrag(toggle: modifiers.contains(.shift), previous: selection,
+                                start: local, end: local, touchSelection: true)
+            focusNoteGrid()
+        case .changed, .ended:
+            guard var drag = gridDrag, drag.touchSelection else { return }
+            drag.move(to: local)
+            if drag.moved { selectNotes(in: drag, unit: unit) }
+            gridDrag = phase == .ended ? nil : drag
+        case .cancelled:
+            if gridDrag?.touchSelection == true { _ = cancelGridGesture() }
+        }
     }
 
     private func beginDrawing(at point: CGPoint, unit: Double, bypass: Bool) -> GridDrag.Drawing? {
