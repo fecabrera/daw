@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Allow selecting a root note in the Swift MIDI Editor when the track has no saved scale options.
 - Restore Delete and Backspace for selected notes in the Swift MIDI Editor.
 - Reduce the delay between turning a Macro knob and hearing the change during playback.
 - Restore native component drops after switching instrument layers. Each lane accepts only compatible components.

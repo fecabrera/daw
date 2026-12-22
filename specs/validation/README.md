@@ -22,6 +22,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## MIDI Editor Root on a default track
+
+The native playback smoke failed before the fix when selecting a Root on a
+new MIDI track. With no saved MIDI options, Swift omitted Scale and Snap
+from the command sent to the audio bridge. The Swift model now supplies
+Major and snapping off when it creates or decodes MIDI options. The smoke
+checks Root alone, a sparse saved record, a custom scale, and switching Root
+back to Off. The native playback and project smoke checks, all three core MIDI
+options tests, all 109 egui MIDI tests, and the egui screenshot workflow passed.
+The native screenshot workflow stopped when its window could not receive key events.
+
 ## MIDI Editor keyboard shortcuts
 
 The Swift and egui MIDI Editors share Delete, Backspace, Cut, Copy, Paste,

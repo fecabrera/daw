@@ -1840,16 +1840,34 @@ struct PlaybackSmoke {
             return trackReply != nil
         }
         guard let midi = trackReply?.selection?.first?.track else { throw Failure(message: "Missing MIDI track") }
-        let scale = SoundDeskProject.Track.MIDIInput(root: 6, scale: "dorian", snap: true)
-        try check(playback.editTracks(.init(operation: .midiScale, trackId: midi, midiInput: scale)),
-                  "Set native piano roll root, scale, and snapping")
-        try await wait(for: "MIDI scale", in: playback) {
-            trackReply = playback.takeTrackMove()
-            return trackReply != nil
+        func setScale(_ options: SoundDeskProject.Track.MIDIInput, _ stage: String) async throws
+            -> SoundDeskProject.Track.MIDIInput? {
+            try check(playback.editTracks(.init(operation: .midiScale, trackId: midi, midiInput: options)), stage)
+            var reply: SoundDeskPlayback.TrackMoveReply?
+            try await wait(for: stage, in: playback) {
+                reply = playback.takeTrackMove()
+                return reply != nil
+            }
+            return reply?.tracks?.first { $0.id == midi }?.midiOptions
         }
-        let appliedScale = trackReply?.tracks?.first { $0.id == midi }?.midiOptions
+        var options = trackReply?.tracks?.first { $0.id == midi }?.midiOptions ?? .init()
+        options.root = 6
+        let rootOnly = try await setScale(options, "Set only Root on a default MIDI track")
+        try check(rootOnly?.root == 6 && rootOnly?.scale == "major" && rootOnly?.snap == false,
+                  "A Root-only edit applies Major with snapping off")
+        let sparse = try JSONDecoder().decode(SoundDeskProject.Track.MIDIInput.self, from: Data("{\"root\":3}".utf8))
+        try check(sparse.root == 3 && sparse.scale == "major" && !sparse.snap,
+                  "Older MIDI options fill in missing scale and snapping")
+
+        options.scale = "dorian"
+        options.snap = true
+        let appliedScale = try await setScale(options, "Set native piano roll scale and snapping")
         try check(appliedScale?.root == 6 && appliedScale?.scale == "dorian" && appliedScale?.snap == true,
                   "The MIDI scale uses the shared track options")
+        options.root = nil
+        let rootOff = try await setScale(options, "Turn MIDI Root off")
+        try check(rootOff != nil && rootOff?.root == nil && rootOff?.scale == "dorian" && rootOff?.snap == true,
+                  "Turning Root off preserves scale and snapping")
         let pattern = try await execute(.init(action: .addPattern, clips: [], primary: nil, track: midi, frame: 0))
         guard let midiClip = pattern.incoming?.first, let originalMIDI = pattern.assets?.first?.id else {
             throw Failure(message: "Missing MIDI pattern")

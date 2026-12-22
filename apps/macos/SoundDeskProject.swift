@@ -118,8 +118,8 @@ struct SoundDeskProject: Decodable, Sendable {
             var inputChannel: Int?
             var monitor: Monitor?
             var root: Int?
-            var scale: String?
-            var snap: Bool?
+            var scale = "major"
+            var snap = false
             var mode: Monitor { monitor ?? .auto }
         }
 
@@ -587,6 +587,18 @@ struct SoundDeskProject: Decodable, Sendable {
     }
 }
 
+
+extension SoundDeskProject.Track.MIDIInput {
+    init(from decoder: Decoder) throws {
+        self.init()
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        inputChannel = try values.decodeIfPresent(Int.self, forKey: .inputChannel)
+        monitor = try values.decodeIfPresent(Monitor.self, forKey: .monitor)
+        root = try values.decodeIfPresent(Int.self, forKey: .root)
+        scale = try values.decodeIfPresent(String.self, forKey: .scale) ?? scale
+        snap = try values.decodeIfPresent(Bool.self, forKey: .snap) ?? snap
+    }
+}
 
 /// Matches the Rust project display. Beat uses seconds on its local reference clock.
 struct ProjectEditorViewports: Codable, Equatable, Sendable {

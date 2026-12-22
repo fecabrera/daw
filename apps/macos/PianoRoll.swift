@@ -697,14 +697,14 @@ struct PianoRoll: View {
                         .disabled(!noteEditsAvailable || trackingVelocity)
                     }
                     EditorOptionRow(title: "Scale", border: border, labelWidth: nil, labelEnabled: options.root != nil) {
-                        EditorOptionMenu(title: "Scale", selection: options.scale ?? "major",
+                        EditorOptionMenu(title: "Scale", selection: options.scale,
                                          choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
                             changeScale(\.scale, to: scale)
                         }
                         .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
                     }
                     EditorOptionRow(title: nil, border: border) {
-                        Toggle("Snap to scale", isOn: Binding(get: { options.snap == true }, set: { snap in
+                        Toggle("Snap to scale", isOn: Binding(get: { options.snap }, set: { snap in
                             changeScale(\.snap, to: snap)
                         }))
                         .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
@@ -1712,7 +1712,7 @@ struct PianoRoll: View {
     }
 
     private func scaleSnapTarget(_ pitch: Int, bypass: Bool) -> Int? {
-        !bypass && options.snap == true && options.root != nil && inScale(pitch) ? pitch : nil
+        !bypass && options.snap && options.root != nil && inScale(pitch) ? pitch : nil
     }
 
     private func updateNoteSnapFeedback(time: Double?, pitch: Int?) {
@@ -1732,12 +1732,12 @@ struct PianoRoll: View {
 
     private func inScale(_ pitch: Int) -> Bool {
         guard let root = options.root else { return true }
-        let scale = scales.first { $0.id == (options.scale ?? "major") }
+        let scale = scales.first { $0.id == options.scale }
         return scale?.degrees.contains((pitch - root + 12) % 12) ?? true
     }
 
     private func scaledPitch(_ pitch: Int, bounds: ClosedRange<Int> = 0...127, bypass: Bool) -> Int {
-        guard options.snap == true, options.root != nil, !bypass else { return pitch }
+        guard options.snap, options.root != nil, !bypass else { return pitch }
         return bounds.lazy.filter(inScale).min { abs($0 - pitch) < abs($1 - pitch) } ?? pitch
     }
 
