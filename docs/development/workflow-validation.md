@@ -51,6 +51,9 @@ same views after rebuilding the workspace from a saved project. The iPad
 check restarts the simulator app and opens a copy at a new path. Native macOS
 captures `-viewport-from-egui.png` from a project saved by egui. The egui
 handoff test opens the manifest saved by the native workflow.
+The macOS evidence app starts with legacy scrollbars and opens the egui
+project at the compact CI window size. The Beat handoff checks the visible
+vertical scroll position as well as the saved viewport values.
 
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the

@@ -178,6 +178,6 @@ if [ "$build_mode" = "--check-playback" ]; then
 fi
 
 if [ "$workflow_evidence" = 1 ]; then
-    "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
+    "$bundle/Contents/MacOS/SoundDeskTimelinePreview" -AppleShowScrollBars Always
     "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS" "$root_dir/crates/theme/assets"
 fi

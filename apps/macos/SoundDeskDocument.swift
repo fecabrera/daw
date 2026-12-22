@@ -185,6 +185,7 @@ final class DisplaySnapshot {
     var display: SoundDeskProject.Display?
 #if WORKFLOW_EVIDENCE
     var workflowEditorKind: String?
+    var workflowBeatOffsetY: CGFloat?
 #endif
 }
 

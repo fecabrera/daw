@@ -1869,6 +1869,9 @@ struct SoundDeskWorkspace: View {
         .onChange(of: lowerPane == .editor ? editorTrack?.kind : nil, initial: true) { _, kind in
             displaySnapshot.workflowEditorKind = kind
         }
+        .onChange(of: beatViewport.workflowObservedY, initial: true) { _, y in
+            displaySnapshot.workflowBeatOffsetY = y
+        }
 #endif
         .onChange(of: savedDisplay, initial: true) { _, display in
             displaySnapshot.display = display

@@ -269,9 +269,12 @@ struct SoundDeskWorkflowEvidence: View {
             try Data(contentsOf: portableManifest).write(to: fixtures.appending(path: "editor-viewports-swift.json"), options: .atomic)
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: portableManifest, expected: expected, suffix: "project-reopened")
+            let originalSize = window.contentView?.frame.size ?? window.frame.size
+            window.setContentSize(NSSize(width: 1024, height: 674))
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
+            window.setContentSize(originalSize)
             scenario = nil
             self.project = try await playback.loadDocument()
             self.playback = playback
@@ -323,8 +326,14 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(500))
             let current = display.display?.editorViewports ?? .init()
             let after = editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
-            guard display.workflowEditorKind == editor, let after, before.matches(after) else {
-                throw AudioPreferences.Error(message: "Project did not restore the " + editor + " editor (" + suffix + ").")
+            let beatPosition = display.workflowBeatOffsetY
+            let visibleBeatPositionMatches = editor != "beat" || beatPosition.map {
+                abs($0 - (before.verticalScroll ?? 0)) < 1
+            } == true
+            guard display.workflowEditorKind == editor, let after, before.matches(after), visibleBeatPositionMatches else {
+                throw AudioPreferences.Error(message: "Project did not restore the \(editor) editor (\(suffix)). "
+                    + "Expected \(before), displayed \(String(describing: after)), editor \(display.workflowEditorKind ?? "none"), "
+                    + "visible Beat offset \(String(describing: beatPosition)).")
             }
             let file = editor + "-viewport-" + suffix + ".png"
             try save(window, to: output.appending(path: file))

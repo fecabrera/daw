@@ -60,6 +60,22 @@ The screenshot workflow passed on egui, native macOS, and iPad Simulator.
 Formatting, strict Clippy, and workspace debug and release tests passed.
 The macOS Audio Unit registration test passed separately.
 
+### Beat Editor restore with macOS legacy scrollbars
+
+Two macOS CI runs failed during the egui-to-Swift Beat handoff. The local
+replay reproduced the failure at 1024 × 674 points and 1× density with
+legacy scrollbars. The saved vertical offset was 72 points and the editor
+displayed zero. An overlay-scrollbar launch at the same size restored it.
+
+AppKit now applies the saved offset after it retiles the scroll view for
+overlays. The native workflow starts with legacy scrollbars and checks
+the visible offset as well as the saved values. The fixed 1× replay
+captured `beat-viewport-from-egui.png` after restoring the viewport.
+The native project, playback, and screenshot command used by CI passed
+locally. The egui fixture and reverse handoff tests, iPad simulator
+workflow, strict Clippy, workspace debug and release suites, and native
+Audio Unit registration check also passed.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

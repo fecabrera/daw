@@ -334,6 +334,9 @@ final class BeatScrollViewport {
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
     var workflowMove = 0
 #endif
+#if WORKFLOW_EVIDENCE
+    var workflowObservedY: CGFloat?
+#endif
 
     private(set) var x: CGFloat = 0
     var y: CGFloat = 0
@@ -352,6 +355,9 @@ private struct BeatGrid: View {
     typealias EditorEdit = TimelineClipPlacement.EditorEdit
     typealias Resolution = SoundDeskProject.Asset.BeatPattern.Resolution
     private typealias StepID = BeatStepID
+    private enum VerticalAttachment {
+        case waitingForLayout, restoring(CGFloat), attached
+    }
 
     let track: SoundDeskProject.Track
     let clip: SoundDeskProject.Clip
@@ -394,8 +400,9 @@ private struct BeatGrid: View {
     @State private var velocityMode = false
     @State private var editingStep: StepID?
     @State private var scroll = ScrollPosition(x: 0)
-    @State private var verticalScroll = ScrollPosition(y: 0)
+    @State private var verticalScroll = ScrollPosition()
     @State private var viewportAttached = false
+    @State private var verticalAttachment = VerticalAttachment.waitingForLayout
     @State private var playheadSignature: SoundDeskProject.Signature?
     @State private var stepStroke: StepStroke?
     @State private var beganStepGesture = false
@@ -529,15 +536,23 @@ private struct BeatGrid: View {
                             }
                         }
                         .frame(minHeight: bodyHeight + scrollViewport.y, alignment: .topLeading)
-                        .background { OverlayScrollers().accessibilityHidden(true) }
+                        .background {
+#if os(macOS)
+                            OverlayScrollers(restoreVerticalOffset: beginVerticalRestore).accessibilityHidden(true)
+#else
+                            OverlayScrollers().accessibilityHidden(true)
+#endif
+                        }
                     }
                     .scrollPosition($verticalScroll)
                     .onScrollGeometryChange(for: CGFloat.self) { geometry in
                         let limit = max(0, geometry.contentSize.height - geometry.containerSize.height)
                         return min(limit, max(0, geometry.visibleRect.minY))
                     } action: { _, y in
-                        guard viewportAttached else { return }
-                        scrollViewport.y = y
+                        observeVerticalOffset(y)
+                    }
+                    .onScrollPhaseChange { _, phase in
+                        if phase == .interacting { verticalAttachment = .attached }
                     }
                     HStack(spacing: 0) {
                         Color.clear.frame(width: fixedColumnsWidth)
@@ -588,7 +603,9 @@ private struct BeatGrid: View {
                         scrollViewport.pendingView = nil
                     }
                     scroll.scrollTo(x: restoredX)
-                    verticalScroll.scrollTo(y: scrollViewport.y)
+#if os(iOS)
+                    if let y = beginVerticalRestore() { verticalScroll.scrollTo(y: y) }
+#endif
                 }
                 .onChange(of: tickScale) { _, scale in
                     if viewportAttached { scrollViewport.scale = scale }
@@ -620,6 +637,10 @@ private struct BeatGrid: View {
         .onChange(of: appearsActive) { _, active in if !active { cancelStepStroke() } }
         .onDisappear {
             viewportAttached = false
+            verticalAttachment = .waitingForLayout
+#if WORKFLOW_EVIDENCE
+            scrollViewport.workflowObservedY = nil
+#endif
             cancelStepStroke()
             setLengthDrag(nil)
             audition(nil)
@@ -649,6 +670,30 @@ private struct BeatGrid: View {
         scrollViewport.zoom = 0
         scrollViewport.zoomLength = grid.length
         scroll.scrollTo(x: 0)
+    }
+
+    private func beginVerticalRestore() -> CGFloat? {
+        guard case .waitingForLayout = verticalAttachment else { return nil }
+        let y = scrollViewport.y
+        verticalAttachment = y == 0 ? .attached : .restoring(y)
+        return y
+    }
+
+    private func observeVerticalOffset(_ y: CGFloat) {
+#if WORKFLOW_EVIDENCE
+        scrollViewport.workflowObservedY = y
+#endif
+        switch verticalAttachment {
+        case .waitingForLayout:
+            return
+        case .restoring(let target):
+            // A scroll view can still report its initial origin while applying the saved position.
+            guard abs(y - target) < 1 else { return }
+            verticalAttachment = .attached
+        case .attached:
+            break
+        }
+        scrollViewport.y = y
     }
 
     private func displayedSteps(_ saved: [StepID: UInt8]) -> [StepID: UInt8] {

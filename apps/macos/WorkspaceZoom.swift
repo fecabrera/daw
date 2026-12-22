@@ -123,13 +123,19 @@ struct OverlayScrollers: NSViewRepresentable {
     static let railHeight: CGFloat = 16
     static let hideDelay: Duration = .seconds(1)
 
+    var restoreVerticalOffset: (() -> CGFloat?)? = nil
+
     func makeNSView(context: Context) -> Attachment { Attachment() }
-    func updateNSView(_ view: Attachment, context: Context) { view.scheduleStyle() }
+    func updateNSView(_ view: Attachment, context: Context) {
+        view.restoreVerticalOffset = restoreVerticalOffset
+        view.scheduleStyle()
+    }
     static func dismantleNSView(_ view: Attachment, coordinator: ()) { view.detach() }
 
     final class Attachment: NSView {
         private enum Rail { case horizontal, vertical }
 
+        var restoreVerticalOffset: (() -> CGFloat?)?
         private weak var scrollView: NSScrollView?
         private var tracking: NSTrackingArea?
         private var styleTask: Task<Void, Never>?
@@ -164,9 +170,21 @@ struct OverlayScrollers: NSViewRepresentable {
 
         func applyStyle() {
             guard window != nil, let scroll = enclosingScrollView else { return }
-            if scrollView !== scroll { attach(to: scroll) }
+            let firstAttachment = scrollView !== scroll
+            if firstAttachment { attach(to: scroll) }
             if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
             if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
+            if firstAttachment, let offset = restoreVerticalOffset?() {
+                // Restore against the retiled AppKit bounds. A SwiftUI position request
+                // can be consumed before the new clip view geometry is published.
+                scroll.layoutSubtreeIfNeeded()
+                let clip = scroll.contentView
+                var bounds = clip.bounds
+                let document = clip.documentRect
+                bounds.origin.y = clip.isFlipped ? document.minY + offset : document.maxY - bounds.height - offset
+                clip.scroll(to: clip.constrainBoundsRect(bounds).origin)
+                scroll.reflectScrolledClipView(clip)
+            }
         }
 
         private func attach(to scroll: NSScrollView) {
