@@ -633,6 +633,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
     var cancelGesture: () -> Bool = { false }
     var escape: () -> Bool = { false }
     var delete: (_ unmodified: Bool) -> Bool = { _ in false }
+    var keyDown: ((SoundDeskEvent) -> Bool)? = nil
     let handle: (WorkspaceZoom.Action, CGPoint) -> Bool
 
     func makeNSView(context: Context) -> MonitorView { MonitorView() }
@@ -649,6 +650,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
         view.cancelGesture = cancelGesture
         view.escape = escape
         view.delete = delete
+        view.keyDown = keyDown
     }
 
     static func dismantleNSView(_ view: MonitorView, coordinator: ()) {
@@ -667,6 +669,7 @@ struct WorkspaceZoomInput: NSViewRepresentable {
         var cancelGesture: (() -> Bool)?
         var escape: (() -> Bool)?
         var delete: ((Bool) -> Bool)?
+        var keyDown: ((SoundDeskEvent) -> Bool)?
         private var monitor: Any?
 
         override var isFlipped: Bool { true }
@@ -688,9 +691,10 @@ struct WorkspaceZoomInput: NSViewRepresentable {
                 }
                 guard event.window === window else { return event }
                 if event.type == .keyDown {
-                    guard !event.isARepeat, window.isKeyWindow,
-                          window.attachedSheet == nil, !SoundDeskInput.modal,
+                    guard window.isKeyWindow, window.attachedSheet == nil, !SoundDeskInput.modal,
                           let key = event.charactersIgnoringModifiers else { return event }
+                    if !(window.firstResponder is NSTextView), self.keyDown?(event) == true { return nil }
+                    guard !event.isARepeat else { return event }
                     let shortcut = modifiers.intersection([.command, .control, .option, .shift])
                     let isEscape = key == String(KeyEquivalent.escape.character) && shortcut.isEmpty
                     if isEscape, self.cancelGesture?() == true { return nil }

@@ -324,6 +324,9 @@ impl DawUi {
                             let mut strip =
                                 ui.new_child(egui::UiBuilder::new().max_rect(r).id_salt("strip"));
                             let _ = self.mixer_strip(&mut strip, r, Some(track), true);
+                            if self.editing_enabled() && self.track_name_edit.is_none() {
+                                self.focus_track_panel(ui, &response, true);
+                            }
                             #[cfg(test)]
                             self.mixer_bounds.insert(track.id, r);
                             if self.editing_enabled()

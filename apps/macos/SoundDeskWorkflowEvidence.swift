@@ -33,6 +33,8 @@ struct SoundDeskWorkflowScenario: Equatable {
     enum Editing: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
         case focusTrack(SoundDeskProject.Row.ID)
+        case revealTimelineTracks
+        case clickTimelineTrack(SoundDeskProject.Row.ID)
         case expectTrack(SoundDeskProject.Row.ID)
         case add(String)
         case rename(SoundDeskProject.Row.ID, String)
@@ -511,10 +513,24 @@ struct SoundDeskWorkflowEvidence: View {
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
             scenario = .init(workspace: workspace, catalog: .effects)
             try await Task.sleep(for: .milliseconds(300))
-            scenario?.editing = .focusTrack(topRows[0].id)
+            if workspace == .timeline {
+                display.workflowTrackClick = nil
+                scenario?.editing = .revealTimelineTracks
+                try await Task.sleep(for: .milliseconds(350))
+                scenario?.editing = .clickTimelineTrack(topRows[0].id)
+                for _ in 0..<40 where display.workflowTrackClick == nil {
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+                guard let point = display.workflowTrackClick else { throw CocoaError(.featureUnsupported) }
+                try clickTrackHeader(at: point, in: window)
+            } else {
+                scenario?.editing = .focusTrack(topRows[0].id)
+            }
+            try await Task.sleep(for: .milliseconds(350))
+            scenario?.editing = .expectTrack(topRows[0].id)
             try await Task.sleep(for: .milliseconds(250))
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
-            try sendRightArrow(to: window)
+            try sendRightArrow(to: window, throughApp: workspace == .timeline)
             try await Task.sleep(for: .milliseconds(250))
             scenario?.editing = .expectTrack(topRows[1].id)
             try await Task.sleep(for: .milliseconds(250))
@@ -692,14 +708,30 @@ struct SoundDeskWorkflowEvidence: View {
         print("EDITING PASS effects-delete")
     }
 
-    private func sendRightArrow(to window: NSWindow) throws {
+    private func clickTrackHeader(at point: CGPoint, in window: NSWindow) throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let y = content.isFlipped ? point.y : content.bounds.height - point.y
+        let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
+        window.makeKeyAndOrderFront(nil)
+        for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.postEvent(event, atStart: false)
+        }
+    }
+
+    private func sendRightArrow(to window: NSWindow, throughApp: Bool = false) throws {
         let rightArrow = String(UnicodeScalar(NSRightArrowFunctionKey)!)
         guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
             timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
             characters: rightArrow, charactersIgnoringModifiers: rightArrow, isARepeat: false, keyCode: 124) else {
             throw CocoaError(.featureUnsupported)
         }
-        window.sendEvent(key)
+        if throughApp { NSApp.postEvent(key, atStart: false) }
+        else { window.sendEvent(key) }
     }
 
     @MainActor

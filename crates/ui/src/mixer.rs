@@ -652,6 +652,10 @@ impl DawUi {
                                 Some(&track),
                                 rect.left() > tracks_rect.left(),
                             );
+                            if self.track_name_edit.is_none() && self.editing_enabled() {
+                                self.focus_track_panel(ui, &response, false);
+                                self.focus_track_panel(ui, &header_drag, false);
+                            }
                             #[cfg(test)]
                             self.mixer_bounds.insert(track.id, rect);
                             // Select the whole panel without taking input from its controls.

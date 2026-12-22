@@ -24,6 +24,9 @@ impl DawUi {
                 let mut strip =
                     ui.new_child(egui::UiBuilder::new().max_rect(rect).id_salt("strip"));
                 self.beat_mixer_strip(&mut strip, rect, parent, row, rect.left() > viewport.left());
+                if self.editing_enabled() && !self.beat_renaming(row.id) {
+                    self.focus_track_panel(ui, &response, false);
+                }
                 #[cfg(test)]
                 self.mixer_bounds.insert(row.id, rect);
                 if ui.is_enabled()

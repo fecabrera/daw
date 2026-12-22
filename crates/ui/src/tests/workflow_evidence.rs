@@ -932,7 +932,7 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
             Vec2::new(WIDTH as f32, HEIGHT as f32),
         );
         let title = &app.session.project.tracks[0].name;
-        let pos = shapes
+        let name_point = shapes
             .iter()
             .find_map(|shape| match &shape.shape {
                 egui::Shape::Text(text) if text.galley.text() == title => {
@@ -941,6 +941,12 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
                 _ => None,
             })
             .expect("visible track name");
+        let pos = if view == ViewMode::Mixer {
+            let header = app.mixer_track_header(first, app.mixer_bounds[&first]);
+            Pos2::new(header.right() - 2.0, header.center().y)
+        } else {
+            name_point
+        };
         frame(
             &mut app,
             &ctx,

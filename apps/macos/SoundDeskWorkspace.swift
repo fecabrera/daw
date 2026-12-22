@@ -779,6 +779,10 @@ struct SoundDeskWorkspace: View {
             .focusable()
             .focusEffectDisabled()
             .focused($keyboardFocus, equals: .timeline)
+            .onUnitArrowPress { forward in
+                guard case .trackHeader(let id) = clipKeyboardScope else { return .ignored }
+                return navigateTracks(from: id, forward: forward)
+            }
             .onDrop(of: [.fileURL], delegate: FinderDrop(hover: hoverFinderFile,
                 prepare: prepareFinderDrop, exit: scheduleFinderExit))
             .onDisappear(perform: endFinderDrop)
@@ -800,7 +804,7 @@ struct SoundDeskWorkspace: View {
                                     command: modifiers.contains(.command))
                 }, primaryClick: focusTimelineClipboard, secondaryClick: selectTrackForContextMenu,
                    cancelGesture: effectKnobSession.cancel, escape: handleEscape,
-                   delete: deleteTimelineSelection) { action, point in
+                   delete: deleteTimelineSelection, keyDown: handleTimelineTrackKey) { action, point in
                     let x = point.x - headerWidth - gutter
                     guard (0..<geometry.size.width).contains(point.x),
                           (0..<max(0, geometry.size.height - masterHeight)).contains(point.y) else { return false }
@@ -1607,7 +1611,10 @@ struct SoundDeskWorkspace: View {
         }
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { clipDropRootFrame = $0 }
         .background {
-            WorkspaceZoomInput(primaryClick: { _ in cancelSamplerClipDrag() }, primaryDrag: routeSamplerClipDrag) { _, _ in false }
+            WorkspaceZoomInput(primaryClick: { _ in
+                if case .trackHeader = clipKeyboardScope { clipKeyboardScope = nil }
+                cancelSamplerClipDrag()
+            }, primaryDrag: routeSamplerClipDrag) { _, _ in false }
         }
         .onChange(of: keyboardFocus) { _, focus in
             if focus == .editor { clipKeyboardScope = .editor }
@@ -4221,11 +4228,38 @@ struct SoundDeskWorkspace: View {
     private func selectTrackFromPanel(_ id: SoundDeskProject.Row.ID, mixer: Bool = false) {
         if mixer { selectMixerChannel(id) }
         else { selectTrack(id) }
-        trackPanelFocus = id
+        if workspace == .timeline {
+            clipKeyboardScope = .trackHeader(id)
+            keyboardFocus = .timeline
+        } else {
+            trackPanelFocus = id
+        }
     }
 
+    #if os(macOS)
+    private func handleTimelineTrackKey(_ event: NSEvent) -> Bool {
+        guard case .trackHeader(let track) = clipKeyboardScope,
+              let key = event.charactersIgnoringModifiers else { return false }
+        if event.keyCode == 48 { // Tab and Shift-Tab move focus away from the header.
+            clipKeyboardScope = nil
+            return false
+        }
+        guard event.modifierFlags.intersection([.shift, .option, .control, .command]).isEmpty else { return false }
+        let forward: Bool
+        switch key {
+        case String(KeyEquivalent.leftArrow.character), String(KeyEquivalent.upArrow.character): forward = false
+        case String(KeyEquivalent.rightArrow.character), String(KeyEquivalent.downArrow.character): forward = true
+        default: return false
+        }
+        return navigateTracks(from: track, forward: forward) == .handled
+    }
+    #endif
+
     private func navigateTracks(from id: SoundDeskProject.Row.ID, forward: Bool) -> KeyPress.Result {
-        guard trackPanelFocus == id, canEditTracks, trackRename == nil, !selectedTracks.isEmpty,
+        let focused = workspace == .timeline
+            ? clipKeyboardScope == .trackHeader(id)
+            : trackPanelFocus == id
+        guard focused, canEditTracks, trackRename == nil, !selectedTracks.isEmpty,
               catalogDrag == nil, installedEffectDrag == nil, returnDrag?.held != true,
               SoundDeskEvent.pressedMouseButtons == 0 else { return .ignored }
         let returning = previewTracks.contains { $0.id == id.track && $0.kind == "return" }
@@ -4251,7 +4285,8 @@ struct SoundDeskWorkspace: View {
                 if workspace == .timeline && returning { returnScrollPosition.scrollTo(id: next) }
                 else { verticalScrollPosition.scrollTo(id: next) }
             }
-            trackPanelFocus = next
+            if workspace == .timeline { clipKeyboardScope = .trackHeader(next) }
+            else { trackPanelFocus = next }
         }
         return .handled
     }
@@ -4472,9 +4507,10 @@ struct SoundDeskWorkspace: View {
         }
     }
 
-    private enum ClipKeyboardScope {
+    private enum ClipKeyboardScope: Equatable {
         case timeline
         case editor
+        case trackHeader(SoundDeskProject.Row.ID)
     }
 
     private func focusLowerEditor() {
@@ -4715,6 +4751,16 @@ struct SoundDeskWorkspace: View {
     }
 
 #if WORKFLOW_EVIDENCE
+    private func prepareWorkflowTimelineClick(_ id: SoundDeskProject.Row.ID) {
+        guard let row = timelineRows(in: previewTracks, collapsed: collapsedTracks).firstIndex(where: { $0.id == id }) else {
+            preconditionFailure("The workflow could not find the Timeline row.")
+        }
+        let y = laneTop + CGFloat(row) * rowHeight - verticalOffset + min(15, rowHeight / 2)
+        precondition(y >= laneTop && y < scrollingTrackBottom, "The workflow Timeline header is outside the viewport.")
+        selectedTracks.removeAll()
+        displaySnapshot.workflowTrackClick = CGPoint(x: timelineFrame.minX + headerWidth / 2, y: timelineFrame.minY + y)
+    }
+
     private func performWorkflowEdit(_ edit: SoundDeskWorkflowScenario.Editing) {
         precondition(canEditTracks, "The editing fixture requires an editable workspace. \(playbackError ?? "")")
         switch edit {
@@ -4724,9 +4770,14 @@ struct SoundDeskWorkspace: View {
             if showEffects { savedLowerPane = LowerPane.effects.rawValue }
         case .focusTrack(let row):
             selectTrackFromPanel(row, mixer: workspace == .mixer)
+        case .revealTimelineTracks:
+            verticalScrollPosition.scrollTo(y: 0)
+        case .clickTimelineTrack(let row):
+            prepareWorkflowTimelineClick(row)
         case .expectTrack(let row):
-            precondition(selectedTracks == [row], "Arrow key did not select the next track in \(workspace.title). "
-                + "Focus: \(String(describing: trackPanelFocus)). Selection: \(selectedTracks).")
+            precondition(selectedTracks == [row], "Track keyboard workflow did not select the expected row in \(workspace.title). "
+                + "Focus: \(String(describing: keyboardFocus)). Scope: \(String(describing: clipKeyboardScope)). "
+                + "Selection: \(selectedTracks). Expected: \(row).")
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):
@@ -5299,7 +5350,7 @@ struct SoundDeskWorkspace: View {
         } else if track.id.subtrack != nil && !inMixer {
             label
                 .trackNameTaps(select: { selectTrackFromPanel(track.id) }, rename: { beginRename(track) })
-                .focusable()
+                .focusable(workspace != .timeline)
                 .focusEffectDisabled()
                 .focused($trackPanelFocus, equals: track.id)
                 .onUnitArrowPress { navigateTracks(from: track.id, forward: $0) }
@@ -5312,7 +5363,7 @@ struct SoundDeskWorkspace: View {
                 selectTrackFromPanel(track.id, mixer: inMixer)
             } label: { label }
             .buttonStyle(.plain)
-            .focusable()
+            .focusable(workspace != .timeline)
             .focusEffectDisabled()
             .focused($trackPanelFocus, equals: track.id)
             .onUnitArrowPress { navigateTracks(from: track.id, forward: $0) }

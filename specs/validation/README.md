@@ -26,13 +26,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 
 The egui tests send all four arrows through Timeline, Instrument, and Mixer.
 They check visible row order, collapsed groups, and the ends of the panel.
-The macOS workflow sends Right Arrow in all three views and verifies the
-selected track. Compare the `*-tracks-keyboard-before.png` and
+The Mixer check clicks the edge of a strip header before sending the arrow
+keys. The macOS workflow clicks the Timeline track header through AppKit,
+then sends Right Arrow. It verifies the selected track in all three views.
+Compare the `*-tracks-keyboard-before.png` and
 `*-tracks-keyboard-after.png` pairs in workflow evidence. The iPad simulator
 build compiles the shared Swift views.
 
 Workspace Clippy and the debug and release test suites passed on macOS.
 Both test runs excluded the separate native Audio Unit registration test.
+The pointer focus regression passed in the egui debug and release UI
+suites and in the macOS screenshot workflow.
 
 ## Keyboard navigation in unit lanes
 
