@@ -22,6 +22,23 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Editor viewports after project reopen
+
+The egui regression changed the three editor views, closed the project without
+saving, reloaded the application preferences, and reopened the project from
+disk. The view values matched, a second folder had independent settings, and
+the saved project manifest was byte-for-byte identical.
+
+The native macOS workflow reopened the saved fixture in a new workspace and
+checked the displayed editor, scroll position, and zoom for each editor. Its
+reopened canvas crops matched the earlier captures. The iPad Simulator
+workflow terminated and relaunched SoundDesk, reopened the saved project,
+and checked all three views, including waveform height, MIDI pitch position,
+and Beat subtrack scroll.
+
+Formatting, strict Clippy, and the workspace debug and release tests passed.
+The macOS Audio Unit registration test passed separately.
+
 ## Audio and Beat editor viewport retention
 
 The egui, native macOS, and iPad Simulator workflows show each editor after

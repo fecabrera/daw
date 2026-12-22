@@ -362,9 +362,21 @@ extension View {
         try data.write(to: folder.appending(path: "timeline-landscape.png"), options: .atomic)
     }
 
+    static func capture(_ name: String) async throws {
+        let folder = URL.documentsDirectory
+        try await Task.sleep(for: .seconds(1))
+        try Data(name.utf8).write(to: folder.appending(path: "stage"), options: .atomic)
+        for _ in 0..<300 {
+            if FileManager.default.fileExists(atPath: folder.appending(path: name + ".done").path) { return }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        throw CocoaError(.fileReadUnknown)
+    }
+
     static func check(_ playback: SoundDeskPlayback, project: SoundDeskProject,
                       transport: (TransportCommand) -> Void, history: (Bool) -> Void,
                       gain: (Double) -> Void, switchPage: (String) -> Void,
+                      fixtureSaved: (SoundDeskDocumentReply) -> Void,
                       showMIDIVelocityLane: () async throws -> Void,
                       pianoViewportStage: (MIDIViewportStage) -> Void,
                       editorViewportStage: (EditorViewportStage) async throws -> Void,
@@ -379,15 +391,6 @@ extension View {
                       clipRelease: ((String) async throws -> Void) async throws -> Void,
                       projectActions: ProjectToolbarActions) async {
         let folder = URL.documentsDirectory
-        func capture(_ name: String) async throws {
-            try await Task.sleep(for: .seconds(1))
-            try Data(name.utf8).write(to: folder.appending(path: "stage"), options: .atomic)
-            for _ in 0..<300 {
-                if FileManager.default.fileExists(atPath: folder.appending(path: name + ".done").path) { return }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-            throw CocoaError(.fileReadUnknown)
-        }
         func waitForGrouping(_ grouped: Bool) async throws {
             for _ in 0..<100 {
                 if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped {
@@ -472,7 +475,7 @@ extension View {
             let options = ExportOptions(sampleRateHz: project.sampleRateHz,
                                                 bounds: .init(startFrame: 0, endFrame: project.lastFrame))
             _ = try await playback.document(.init(operation: .export, path: file.path, overwrite: false, options: options))
-            _ = try await playback.saveAs(parent: folder, name: "Saved Demo")
+            fixtureSaved(try await playback.saveAs(parent: folder, name: "Saved Demo"))
             switchPage("instrument")
             try await capture("instrument")
             switchPage("mixer-inputs")
@@ -583,6 +586,8 @@ extension View {
             try await capture("timeline-touch-before")
             try await checkTimelineNavigation(capture)
             try await editorViewportStage(.prepareBeat)
+            let savedEditors = try await playback.document(.init(operation: .save))
+            if let error = savedEditors.error { throw AudioPreferences.Error(message: error) }
             for (editor, other) in [("audio", "beat"), ("beat", "audio")] {
                 try await editorViewportStage(.show(editor))
                 try await Task.sleep(for: .milliseconds(350))

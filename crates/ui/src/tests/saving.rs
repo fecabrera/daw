@@ -410,3 +410,69 @@ fn saving_and_reopening_restores_timeline_display_without_audio_edits() {
     assert_eq!(app.timeline_editor.saved_height(), 300.0);
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn project_reopen_restores_all_editor_views_without_saving_navigation() {
+    let location = SaveLocation::new();
+    let other = SaveLocation::new();
+    let wav = TestWav::new();
+    let mut original = Session::default();
+    let audio_clip = original.import(&wav.0, None, 0).unwrap();
+    let audio = original.project.tracks[0].id;
+    let midi = original.project.add_midi_track().unwrap();
+    let midi_clip = original.project.add_midi_pattern(midi, 0).unwrap();
+    let beat = original.project.add_beat_track().unwrap();
+    let beat_clip = original.project.add_beat_pattern(beat, 0).unwrap();
+    original.project.tracks[2]
+        .beat
+        .as_mut()
+        .unwrap()
+        .subtracks
+        .extend((0..24).map(|row| daw_core::BeatSubtrack::new(format!("Row {row}"))));
+    original.save(&location.0).unwrap();
+    original
+        .save_snapshot(None)
+        .unwrap()
+        .save(&other.0)
+        .unwrap();
+    let manifest = location.0.join("project.json");
+    let saved_bytes = std::fs::read(&manifest).unwrap();
+    let ctx = context();
+    let mut app = DawUi::default();
+    app.install_loaded_session(Session::open(&location.0).unwrap(), false);
+    for (track, clip) in [(audio, audio_clip), (midi, midi_clip), (beat, beat_clip)] {
+        app.open_clip_editor(clip, track, &ctx);
+        frame(&mut app, &ctx, vec![]);
+        app.midi_editor.content.zoom *= 4.0;
+        app.midi_editor.content.scroll = 0.25;
+        if track == audio {
+            app.midi_editor.waveform_zoom = 3.0;
+        } else if track == midi {
+            app.midi_editor.pitch_zoom = 1.25;
+        } else {
+            app.midi_editor.content.vertical_scroll = 96.0;
+        }
+        frame(&mut app, &ctx, vec![]);
+    }
+    let saved = app.midi_editor.saved_viewports();
+    assert!(!app.dirty);
+    app.pending = Some(Action::CloseProject);
+    app.perform_pending();
+    assert_eq!(app.midi_editor.saved_viewports(), Default::default());
+    assert_eq!(std::fs::read(&manifest).unwrap(), saved_bytes);
+
+    let prefs = settings::AppSettings::from_json(Some(&app.settings().to_json()));
+    let ctx = context();
+    let mut reopened = DawUi::default();
+    reopened.set_settings(&ctx, prefs);
+    reopened.install_loaded_session(Session::open(&other.0).unwrap(), false);
+    assert_eq!(reopened.midi_editor.saved_viewports(), Default::default());
+    reopened.install_loaded_session(Session::open(&location.0).unwrap(), false);
+    assert_eq!(reopened.midi_editor.saved_viewports(), saved);
+    for (track, clip) in [(audio, audio_clip), (midi, midi_clip), (beat, beat_clip)] {
+        reopened.open_clip_editor(clip, track, &ctx);
+        frame(&mut reopened, &ctx, vec![]);
+        assert_eq!(reopened.midi_editor.saved_viewports(), saved);
+    }
+    assert!(!reopened.dirty);
+}

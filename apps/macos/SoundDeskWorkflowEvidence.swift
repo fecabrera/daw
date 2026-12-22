@@ -78,6 +78,7 @@ struct SoundDeskWorkflowEvidence: View {
     @State private var project: SoundDeskProject?
     @State private var playback: SoundDeskPlayback?
     @State private var fixtureID = "demo"
+    @State private var editorViewportFolder: URL?
     @State private var pageFrameEnabled = true
     @State private var scenario: SoundDeskWorkflowScenario?
     @State private var display = DisplaySnapshot()
@@ -105,6 +106,8 @@ struct SoundDeskWorkflowEvidence: View {
                                      }
                                  }
                              })
+                    .environment(\.editorViewportFolder,
+                                 fixtureID == "demo" || fixtureID == "project-reopened" ? editorViewportFolder : nil)
                     .id(fixtureID)
                     // The editing checks can run while CI has another window in front.
                     .environment(\.appearsActive, true)
@@ -153,6 +156,12 @@ struct SoundDeskWorkflowEvidence: View {
             guard let beatClip = beatPlacement.tracks?.first(where: { $0.id == beat.id })?.clips.first else {
                 throw CocoaError(.fileReadCorruptFile)
             }
+            try FileManager.default.createDirectory(at: recovery, withIntermediateDirectories: true)
+            let savedFixture = try await playback.saveAs(parent: recovery, name: "Editor Viewports")
+            guard let folder = savedFixture.folder else { throw CocoaError(.fileWriteUnknown) }
+            let editorFolder = URL(filePath: folder, directoryHint: .isDirectory)
+            editorViewportFolder = editorFolder
+            defer { EditorViewportPreferences.clear(for: editorFolder) }
             self.project = try await playback.loadDocument()
             self.playback = playback
 
@@ -248,6 +257,43 @@ struct SoundDeskWorkflowEvidence: View {
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT " + name + ".png")
             }
+            let expected = EditorViewportPreferences.load(for: editorFolder)
+            guard let audioView = expected.audio, let midiView = expected.midi, let beatView = expected.beat else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            scenario = nil
+            self.project = nil
+            self.playback = nil
+            try await Task.sleep(for: .milliseconds(250))
+            let reopened = try SoundDeskPlayback(
+                manifest: editorFolder.appending(path: "project.json"), accessURL: nil, recoveryRoot: recovery
+            )
+            self.project = try await reopened.loadDocument()
+            self.playback = reopened
+            fixtureID = "project-reopened"
+            // Select clips only after the new workspace has installed the reopened tracks.
+            try await Task.sleep(for: .milliseconds(500))
+            for (editor, id, before) in [
+                ("audio", audioClip.id, audioView), ("midi", clip.id, midiView), ("beat", beatClip.id, beatView)
+            ] {
+                scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
+                try await Task.sleep(for: .milliseconds(500))
+                let current = display.editorViewports
+                let after = editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
+                guard display.workflowEditorKind == editor, let after,
+                      abs(before.x - after.x) < 1, abs(before.y - after.y) < 1,
+                      before.zoom == after.zoom, before.verticalZoom == after.verticalZoom else {
+                    throw AudioPreferences.Error(message: "Project reopen did not restore the " + editor + " editor.")
+                }
+                let file = editor + "-viewport-project-reopened.png"
+                try save(window, to: output.appending(path: file))
+                print("SCREENSHOT " + file)
+            }
+            scenario = nil
+            self.project = try await playback.loadDocument()
+            self.playback = playback
+            fixtureID = "demo"
+            try await Task.sleep(for: .milliseconds(350))
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
             try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),

@@ -338,7 +338,7 @@ final class BeatScrollViewport {
     var y: CGFloat = 0
     private(set) var window = BeatHorizontalWindow(offset: 0)
 
-    func scroll(to offset: CGFloat, scale: Double) {
+    func scroll(to offset: CGFloat, scale: Double?) {
         self.scale = scale
         x = max(0, offset)
         let next = BeatHorizontalWindow(offset: x)

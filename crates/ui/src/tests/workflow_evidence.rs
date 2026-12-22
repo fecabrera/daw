@@ -679,6 +679,29 @@ fn capture_workflow_evidence() {
         );
         assert_eq!(position(&app), before);
     }
+    let saved = app.midi_editor.saved_viewports();
+    let project = app.session.clone();
+    let mut reopened = DawUi::default();
+    reopened.set_settings(
+        &ctx,
+        settings::AppSettings::from_json(Some(&app.settings().to_json())),
+    );
+    reopened.install_loaded_session(project, false);
+    for (name, track, clip) in [
+        ("audio", audio_track, audio_clip),
+        ("midi", midi, midi_clip),
+        ("beat", beat, beat_clip),
+    ] {
+        reopened.open_clip_editor(clip, track, &ctx);
+        capture(
+            &mut reopened,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-viewport-project-reopened"),
+        );
+        assert_eq!(reopened.midi_editor.saved_viewports(), saved);
+    }
     app.select_clip(beat_clip, beat, false);
     app.open_project_settings();
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");

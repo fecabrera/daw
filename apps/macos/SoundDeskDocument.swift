@@ -183,6 +183,10 @@ struct SoundDeskDocumentUpdate: Identifiable {
 @MainActor
 final class DisplaySnapshot {
     var display: SoundDeskProject.Display?
+    var editorViewports = EditorViewportPreferences()
+#if WORKFLOW_EVIDENCE
+    var workflowEditorKind: String?
+#endif
 }
 
 struct ProjectQuality: Encodable {

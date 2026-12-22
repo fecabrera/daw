@@ -104,6 +104,21 @@ def main():
         if hashlib.sha256(mix.read_bytes()).digest() != expected:
             raise ValueError("Simulator mix differs from the desktop CLI export")
         print("Matching demo WAV SHA-256", expected.hex())
+        sim("terminate", device, bundle)
+        sim("launch", device, bundle, "--workflow-demo", "--workflow-editor-reopen")
+        for editor in ("audio", "midi", "beat"):
+            name = f"{editor}-viewport-project-reopened"
+            wait_for_stage(name)
+            capture(name + ".png")
+            (docs / (name + ".done")).touch()
+        for _ in range(120):
+            if (docs / "failure").exists():
+                raise RuntimeError((docs / "failure").read_text())
+            if (docs / "editor-reopen-verified").exists():
+                break
+            time.sleep(0.5)
+        else:
+            raise RuntimeError("Project reopen verification did not finish")
         if fixtures := os.environ.get("DAW_WORKFLOW_UNIT_FIXTURES"):
             sim("terminate", device, bundle)
             shutil.rmtree(demo)

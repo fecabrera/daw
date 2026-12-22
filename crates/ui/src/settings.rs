@@ -13,6 +13,40 @@ pub struct RecentProject {
     pub folder: OsString,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct EditorViewports {
+    pub(super) audio: Option<EditorViewport>,
+    pub(super) midi: Option<EditorViewport>,
+    pub(super) beat: Option<EditorViewport>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(super) struct EditorViewport {
+    pub zoom: f32,
+    pub scroll: f64,
+    pub vertical_zoom: f32,
+    pub vertical_scroll: Option<f32>,
+}
+
+impl EditorViewport {
+    pub fn valid(self) -> bool {
+        self.zoom.is_finite()
+            && self.zoom > 0.0
+            && self.scroll.is_finite()
+            && self.scroll >= 0.0
+            && self.vertical_zoom.is_finite()
+            && self
+                .vertical_scroll
+                .is_none_or(|scroll| scroll.is_finite() && scroll >= 0.0)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ProjectEditorViewports {
+    folder: OsString,
+    viewports: EditorViewports,
+}
+
 /// SoundDesk's accent and the saved Material Design color families.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -153,11 +187,13 @@ impl TitlebarStyle {
 pub(super) const PAGE_FRAME_WIDTH_RANGE: std::ops::RangeInclusive<u8> = 2..=20;
 pub(super) const PAGE_FRAME_CORNERS_RANGE: std::ops::RangeInclusive<u8> = 0..=20;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppSettings {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub recent_projects: Vec<RecentProject>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub editor_views: std::sync::Arc<Vec<ProjectEditorViewports>>,
     pub auto_update: bool,
     pub plugin_folders: Vec<daw_plugin_host::SearchRoot>,
     pub midi: crate::MidiPreferences,
@@ -191,6 +227,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         Self {
             recent_projects: Vec::new(),
+            editor_views: Default::default(),
             auto_update: false,
             plugin_folders: Vec::new(),
             midi: Default::default(),
@@ -306,6 +343,33 @@ impl AppSettings {
     }
     pub fn to_json(&self) -> String {
         serde_json::to_string(&self).expect("Settings contain only serializable preferences")
+    }
+
+    pub(super) fn editor_viewports(&self, folder: &Path) -> Option<EditorViewports> {
+        self.editor_views
+            .iter()
+            .find(|entry| entry.folder == folder.as_os_str())
+            .map(|entry| entry.viewports)
+    }
+
+    pub(super) fn remember_editor_viewports(&mut self, folder: &Path, viewports: EditorViewports) {
+        if viewports == EditorViewports::default()
+            || self.editor_viewports(folder) == Some(viewports)
+        {
+            return;
+        }
+        let saved = std::sync::Arc::make_mut(&mut self.editor_views);
+        if let Some(entry) = saved
+            .iter_mut()
+            .find(|entry| entry.folder == folder.as_os_str())
+        {
+            entry.viewports = viewports;
+        } else {
+            saved.push(ProjectEditorViewports {
+                folder: folder.as_os_str().to_owned(),
+                viewports,
+            });
+        }
     }
 
     pub(crate) fn record_project_open(&mut self, folder: &Path, name: &str) {

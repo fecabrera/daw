@@ -1633,6 +1633,9 @@ impl DawUi {
         }
     }
     fn perform_pending(&mut self) {
+        if self.pending.is_some() {
+            self.remember_editor_viewports();
+        }
         match self.pending.take() {
             Some(Action::Recovery(entry, saved)) => {
                 self.midi.recovery_running = true;
@@ -2120,8 +2123,16 @@ impl DawUi {
         self.start_next_model_validation();
         self.present_ready_stretch_upgrade_notice();
     }
+    fn remember_editor_viewports(&mut self) {
+        if let Some(folder) = &self.session.folder {
+            self.settings
+                .remember_editor_viewports(folder, self.midi_editor.saved_viewports());
+        }
+    }
+
     fn install_loaded_session(&mut self, session: Session, dirty: bool) {
         if !dirty {
+            self.remember_editor_viewports();
             self.reset_background_media();
             self.source_cleanup = None;
             self.cleanup_restore_focus = None;
@@ -2172,6 +2183,14 @@ impl DawUi {
         self.session = session;
         if !dirty {
             self.restore_project_display();
+            if let Some(saved) = self
+                .session
+                .folder
+                .as_deref()
+                .and_then(|folder| self.settings.editor_viewports(folder))
+            {
+                self.midi_editor.restore_viewports(saved);
+            }
         }
         self.prune_clip_selection();
         self.selected_track = if self.master_selected || self.beat_subtrack_parent().is_some() {
@@ -3182,6 +3201,7 @@ impl DawUi {
         }
         self.poll_chord_audition(&ctx, ui.is_enabled());
         self.prepare_idle_audio();
+        self.remember_editor_viewports();
         self.dialogs(&ctx);
         if !source_operation && !self.source_operation_preserves_selection() {
             self.effects_catalog.clear_if_unfocused(

@@ -309,6 +309,7 @@ struct SoundDeskApp: App {
                                          }
                                      }
                                  })
+                        .environment(\.editorViewportFolder, project.location)
 #if os(iOS)
                         .environment(\.projectToolbarActions, ProjectToolbarActions(
                             new: { request(.new) }, open: { request(.open) }, save: { save() },
@@ -372,7 +373,8 @@ struct SoundDeskApp: App {
 #else
 #if targetEnvironment(simulator)
                     let fixture = CommandLine.arguments.contains("--workflow-demo")
-                    await open(fixture ? URL.documentsDirectory.appending(path: "WorkflowDemo", directoryHint: .isDirectory) : nil)
+                    let folder = CommandLine.arguments.contains("--workflow-editor-reopen") ? "Saved Demo" : "WorkflowDemo"
+                    await open(fixture ? URL.documentsDirectory.appending(path: folder, directoryHint: .isDirectory) : nil)
 #else
                     await open(nil)
 #endif
@@ -1069,7 +1071,11 @@ struct SoundDeskApp: App {
 
     private func applyDocumentReply(_ reply: SoundDeskDocumentReply) {
         if let folder = reply.folder {
-            project?.location = URL(filePath: folder, directoryHint: .isDirectory)
+            let location = URL(filePath: folder, directoryHint: .isDirectory)
+            if project?.location != location {
+                displaySnapshot.editorViewports.save(for: location)
+            }
+            project?.location = location
             project?.recovered = false
         }
         if reply.project != nil { documentUpdate = SoundDeskDocumentUpdate(reply: reply) }

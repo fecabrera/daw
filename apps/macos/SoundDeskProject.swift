@@ -585,3 +585,49 @@ struct SoundDeskProject: Decodable, Sendable {
         return project
     }
 }
+
+
+/// Navigation preferences are scoped to a local project folder and never edit its manifest.
+struct EditorViewportPreferences: Codable, Equatable {
+    struct Viewport: Codable, Equatable {
+        var zoom: Double
+        var span: Double
+        var x: Double
+        var y: Double
+        var scale: Double?
+        var verticalZoom: Double?
+
+        var valid: Bool {
+            zoom.isFinite && span.isFinite && span > 0 &&
+                x.isFinite && x >= 0 && y.isFinite && y >= 0 &&
+                (scale.map { $0.isFinite && $0 > 0 } ?? true) &&
+                (verticalZoom?.isFinite ?? true)
+        }
+    }
+
+    var audio: Viewport?
+    var midi: Viewport?
+    var beat: Viewport?
+
+    private static func key(_ folder: URL) -> String {
+        "editorViewports." + folder.standardizedFileURL.path
+    }
+
+    static func load(for folder: URL, defaults: UserDefaults = .standard) -> Self {
+        guard let data = defaults.data(forKey: key(folder)),
+              let saved = try? JSONDecoder().decode(Self.self, from: data) else { return .init() }
+        return saved
+    }
+
+    func save(for folder: URL, defaults: UserDefaults = .standard) {
+        guard audio != nil || midi != nil || beat != nil,
+              let data = try? JSONEncoder().encode(self) else { return }
+        defaults.set(data, forKey: Self.key(folder))
+    }
+
+#if WORKFLOW_EVIDENCE
+    static func clear(for folder: URL, defaults: UserDefaults = .standard) {
+        defaults.removeObject(forKey: key(folder))
+    }
+#endif
+}

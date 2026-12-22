@@ -233,11 +233,15 @@ impl MidiEditor {
             TrackKind::Beat => 2,
             TrackKind::Group | TrackKind::Return => return,
         };
-        if let Some(previous) = self.content_kind.replace(index)
-            && previous != index
-        {
-            let next = std::mem::take(&mut self.saved_content[index]);
-            self.saved_content[previous] = std::mem::replace(&mut self.content, next);
+        match self.content_kind.replace(index) {
+            Some(previous) if previous != index => {
+                let next = std::mem::take(&mut self.saved_content[index]);
+                self.saved_content[previous] = std::mem::replace(&mut self.content, next);
+            }
+            None if !self.saved_content[index].fitted => {
+                self.content = std::mem::take(&mut self.saved_content[index]);
+            }
+            _ => {}
         }
     }
 
@@ -248,6 +252,67 @@ impl MidiEditor {
         self.pitch_zoom = 0.5;
         self.piano_scroll = None;
         self.waveform_zoom = 1.0;
+    }
+
+    pub(super) fn saved_viewports(&self) -> settings::EditorViewports {
+        let save = |index, vertical_zoom, vertical_scroll| {
+            let content = if self.content_kind == Some(index) {
+                &self.content
+            } else {
+                &self.saved_content[index]
+            };
+            (!content.fitted || content.clip.is_some()).then_some(settings::EditorViewport {
+                zoom: content.zoom,
+                scroll: content.scroll,
+                vertical_zoom,
+                vertical_scroll,
+            })
+        };
+        let beat = if self.content_kind == Some(2) {
+            &self.content
+        } else {
+            &self.saved_content[2]
+        };
+        settings::EditorViewports {
+            audio: save(0, self.waveform_zoom, None),
+            midi: save(
+                1,
+                self.pitch_zoom,
+                self.piano_scroll.map(|scroll| scroll.offset),
+            ),
+            beat: save(2, 1.0, Some(beat.vertical_scroll)),
+        }
+    }
+
+    pub(super) fn restore_viewports(&mut self, saved: settings::EditorViewports) {
+        self.reset_editor_viewports();
+        for (index, saved) in [saved.audio, saved.midi, saved.beat]
+            .into_iter()
+            .enumerate()
+        {
+            if let Some(saved) = saved.filter(|view| view.valid()) {
+                let content = &mut self.saved_content[index];
+                content.zoom = saved.zoom;
+                content.scroll = saved.scroll;
+                content.fitted = false;
+                content.vertical_scroll = saved.vertical_scroll.unwrap_or(0.0);
+            }
+        }
+        if let Some(audio) = saved.audio.filter(|view| view.valid()) {
+            self.waveform_zoom = audio.vertical_zoom.clamp(1.0, 8.0);
+        }
+        if let Some(midi) = saved.midi.filter(|view| view.valid()) {
+            self.pitch_zoom = midi.vertical_zoom.clamp(0.5, 2.0);
+            self.piano_scroll = midi.vertical_scroll.map(|offset| PianoScroll {
+                row_height: NOTE_HEIGHT * self.pitch_zoom,
+                center_row: 0.0,
+                offset,
+                reveal_until: 0.0,
+                horizontal_offset: midi.scroll,
+                horizontal_reveal_until: 0.0,
+                horizontal_visible: false,
+            });
+        }
     }
 
     #[cfg(test)]

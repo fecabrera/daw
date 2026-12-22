@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Restore each project's Audio, MIDI, and Beat editor scroll and zoom when reopening it, even if the project was closed without saving.
+
 - Keep the Audio and Beat editors' scroll positions and zoom levels when reopening them, switching editors, or selecting another clip or track.
 
 - Preserve the MIDI piano roll's time and pitch position and zoom when selecting another clip or track, reopening the editor, or returning from another editor.
