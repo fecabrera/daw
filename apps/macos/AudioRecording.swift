@@ -95,6 +95,27 @@ enum AudioRecording {
     }
 }
 
+// Keep each reading observable on its own. A stopped poll must not publish a
+// second clear of the same take or invalidate meters that already show silence.
+@MainActor @Observable
+final class RecordingReadings {
+    private(set) var preview: AudioRecording.Preview?
+    private(set) var head: UInt64 = 0
+    private(set) var inputPeaks: [UUID: Float] = [:]
+
+    func update(frame: UInt64, preview: AudioRecording.Preview?, inputPeaks: [UUID: Float]) {
+        if frame > head { head = frame }
+        if let preview { self.preview = preview }
+        if self.inputPeaks != inputPeaks { self.inputPeaks = inputPeaks }
+    }
+
+    func clear() {
+        if preview != nil { preview = nil }
+        if head != 0 { head = 0 }
+        if !inputPeaks.isEmpty { inputPeaks = [:] }
+    }
+}
+
 struct RecoveryDialog: View {
     let entries: [AudioRecording.Recovery]
     let busy: Bool

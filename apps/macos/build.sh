@@ -179,7 +179,7 @@ if [ "$build_mode" = "--check-playback" ]; then
         "$source_dir/SeparationSettings.swift" \
         "$source_dir/SoundDeskAppearance.swift" "$source_dir/SoundDeskPageFrame.swift" "$source_dir/AudioRecording.swift" \
         "$source_dir/TimelineClipPlacement.swift" "$source_dir/TimelineClipCommand.swift" "$source_dir/TimelineFadeGeometry.swift" "$source_dir/TimelineTrackMove.swift" \
-        "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
+        "$source_dir/SidechainResponse.swift" "$source_dir/tests/PlaybackSmoke.swift" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
         -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
         -Xlinker -rpath -Xlinker "$bundle/Contents/Frameworks" \
         -o "$build_dir/playback-smoke"

@@ -21,9 +21,8 @@ private final class SoundDeskPlaybackReadings {
     var instrumentDisplay = InstrumentDisplay()
     var instrumentPlots: [UUID: SoundDeskPlayback.InstrumentPlotPosition] = [:]
     var master = SoundDeskPlayback.Levels()
-    var takePreview: AudioRecording.Preview?
-    var takeHead: UInt64 = 0
-    var inputPeaks: [UUID: Float] = [:]
+    let recording = RecordingReadings()
+    @ObservationIgnored var trackMeterIDs: Set<UUID> = []
 }
 
 @MainActor
@@ -1682,6 +1681,9 @@ struct SoundDeskWorkspace: View {
             playback.auditionChord(nil, on: nil)
         }
         .onChange(of: instrumentPage) { _, _ in instrumentTrackEffectsTarget = false }
+        .onChange(of: trackMeterIDs, initial: true) { _, ids in
+            playbackReadings.trackMeterIDs = ids
+        }
         .onChange(of: meteredInstrument, initial: true) { _, track in
             playback.monitorInstrument(track)
             playbackReadings.layers = [:]
@@ -2217,6 +2219,20 @@ struct SoundDeskWorkspace: View {
             }
     }
 
+    private var trackMeterIDs: Set<UUID> {
+        let tracks = workspace == .mixer ? previewTracks : trackMovePreview?.tracks ?? pendingTrackMove?.tracks ?? previewTracks
+        let dropParent = trackMovePreview?.drop.parent ?? pendingTrackMove?.parent
+        let collapsed = workspace == .timeline
+            ? dropParent.map { collapsedTracks.subtracting([$0]) } ?? collapsedTracks
+            : collapsedTracks
+        var ids = Set((timelineRows(in: tracks, collapsed: collapsed) + timelineReturnRows(in: tracks))
+            .map { $0.id.subtrack ?? $0.id.track })
+        if workspace == .timeline, lowerPane == .editor, let subtracks = editorTrack?.beat?.subtracks {
+            ids.formUnion(subtracks.map(\.id))
+        }
+        return ids
+    }
+
     private func monitorPlayback() async {
         while !Task.isCancelled {
             if pluginCatalogRevision != playback.pluginCatalogRevision {
@@ -2247,12 +2263,9 @@ struct SoundDeskWorkspace: View {
                 if projectModified != status.project_modified { projectModified = status.project_modified }
                 let master = playback.meter()
                 if playbackReadings.master != master { playbackReadings.master = master }
-                var ids = (timelineRows(in: previewTracks, collapsed: collapsedTracks) + timelineReturnRows(in: previewTracks))
-                    .map { $0.id.subtrack ?? $0.id.track }
-                if workspace == .timeline, lowerPane == .editor, let subtracks = editorTrack?.beat?.subtracks {
-                    ids += subtracks.map(\.id)
-                }
-                let levels = Dictionary(uniqueKeysWithValues: Set(ids).map { ($0, playback.meter(for: $0)) })
+                let levels = Dictionary(uniqueKeysWithValues: playbackReadings.trackMeterIDs.map {
+                    ($0, playback.meter(for: $0))
+                })
                 if playbackReadings.tracks != levels { playbackReadings.tracks = levels }
                 if let track = meteredInstrument, let instrument = selectedInstrument {
                     let layerIDs = (instrument.layers ?? []).map(\.id) + [instrument.output?.id].compactMap { $0 }
@@ -2284,19 +2297,17 @@ struct SoundDeskWorkspace: View {
             if recordingFinalizing != status.recording_finalizing { recordingFinalizing = status.recording_finalizing }
             if status.recording {
                 recordRequested = false
-                playbackReadings.takeHead = max(playbackReadings.takeHead, status.frame)
-                if let preview = playback.takeRecordingPreview() { playbackReadings.takePreview = preview }
+                let preview = playback.takeRecordingPreview()
                 if status.frame >= lastSeekFrame - UInt64(currentProject.sampleRateHz) {
-                    recordingExtent = status.frame + UInt64(currentProject.sampleRateHz) * 30
+                    let extent = status.frame + UInt64(currentProject.sampleRateHz) * 30
+                    if recordingExtent != extent { recordingExtent = extent }
                 }
                 let peaks = Dictionary(uniqueKeysWithValues: frozenAudioTracks.map { ($0, playback.recordingPeak($0)) })
-                if playbackReadings.inputPeaks != peaks { playbackReadings.inputPeaks = peaks }
+                playbackReadings.recording.update(frame: status.frame, preview: preview, inputPeaks: peaks)
             } else if !recordRequested {
-                frozenAudioTracks.removeAll()
-                playbackReadings.inputPeaks.removeAll()
-                playbackReadings.takePreview = nil
-                playbackReadings.takeHead = 0
-                recordingExtent = 0
+                if !frozenAudioTracks.isEmpty { frozenAudioTracks = [] }
+                playbackReadings.recording.clear()
+                if recordingExtent != 0 { recordingExtent = 0 }
             }
             if let take = await playback.takeRecordingReply() {
                 if take.recovered {
@@ -3279,6 +3290,10 @@ struct SoundDeskWorkspace: View {
 #endif
 
     private func followPlayhead(_ status: TimelineAudioStatus) {
+        guard status.playing else {
+            if playheadFollow.isTracking { playheadFollow = .init() }
+            return
+        }
         let scale = timelineScale
         let x = currentProject.seconds(status.frame) * scale
         let canScroll = !panningTimeline && timelineTouchPanOrigin == nil && selectionDrag?.touchSelection != true
@@ -5133,7 +5148,6 @@ struct SoundDeskWorkspace: View {
     }
 
     private func scrollDuringLaneDrag() {
-        let bottom = scrollingTrackBottom
         let pointer: CGPoint
         if let trackDragPointer, (0..<(headerWidth + gutter)).contains(trackDragPointer.x) {
             pointer = trackDragPointer
@@ -5152,6 +5166,7 @@ struct SoundDeskWorkspace: View {
         } else {
             return
         }
+        let bottom = scrollingTrackBottom
         guard (laneTop..<bottom).contains(pointer.y) else { return }
         let edge: CGFloat = 24
         let delta = max(0, pointer.y - (bottom - edge)) - max(0, laneTop + edge - pointer.y)
@@ -5460,7 +5475,7 @@ struct SoundDeskWorkspace: View {
         } else {
             selected && midiTargets.contains(track.id.track)
         }
-        let peak = playbackReadings.inputPeaks[track.id.track]
+        let peak = playbackReadings.recording.inputPeaks[track.id.track]
         let tooltip = peak.map { value in
             let db = value > 0 ? String(format: "%.1f dBFS", 20 * log10(value)) : "−∞ dBFS"
             return "Record Arm · Input \(db)"
@@ -6698,11 +6713,11 @@ struct SoundDeskWorkspace: View {
 
     @ViewBuilder
     private func recordingClip(_ track: SoundDeskProject.Row, grid: TimelineGrid) -> some View {
-        if let preview = playbackReadings.takePreview {
+        if let preview = playbackReadings.recording.preview {
             let route = preview.audio?.tracks.first { $0.track == track.id.track }?.route
             let midi = preview.midi.first { $0.track == track.id.track }
             if route != nil || midi != nil {
-                let head = preview.sealedAt ?? playbackReadings.takeHead
+                let head = preview.sealedAt ?? playbackReadings.recording.head
                 let end = midi.map { $0.active ? max($0.end, head) : $0.end } ?? head
                 let startX = currentProject.seconds(preview.start) * grid.scale
                 let visibleStart = max(grid.offset, startX)

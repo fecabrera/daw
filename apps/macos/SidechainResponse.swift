@@ -17,7 +17,7 @@ struct SidechainResponse: View {
         func input(at position: Double) -> Double { lower + position * (upper - lower) }
     }
 
-    private struct Marker {
+    struct Marker {
         // Follow the input along the curve and keep the measured output's offset from it.
         let start: CGPoint
         let target: CGPoint
@@ -46,21 +46,57 @@ struct SidechainResponse: View {
     let live: Bool
 
     @State private var visible = false
-    @State private var reading: SoundDeskPlayback.SidechainReading?
+    private static let readoutTitles = ["Input", "Value", "Peak Input", "Peak Value"]
+
+    @MainActor @Observable
+    final class Presentation {
+        static let emptyValues = ["—", "—", "—", "—"]
+        private(set) var values = Presentation.emptyValues
+        private(set) var marker: Marker?
+        @ObservationIgnored private var reading: SoundDeskPlayback.SidechainReading?
+
+        func publish(_ next: SoundDeskPlayback.SidechainReading?, at now: Date,
+                     snap: Bool, target: (SoundDeskPlayback.SidechainReading) -> CGPoint?) {
+            if reading != next {
+                reading = next
+                let formatted = next.map { value in
+                    [SidechainResponse.format(value.input, digits: 1) + " dBFS",
+                     SidechainResponse.format(value.value, digits: 3),
+                     SidechainResponse.format(value.peakInput, digits: 1) + " dBFS",
+                     SidechainResponse.format(value.peakValue, digits: 3)]
+                } ?? Self.emptyValues
+                if values != formatted { values = formatted }
+                retarget(next.flatMap(target), at: now, snap: snap)
+            }
+            // Peak values can keep changing after the marker reaches its target.
+            if let marker, marker.start != marker.target, marker.settled(at: now) {
+                self.marker = .init(start: marker.target, target: marker.target, time: now)
+            }
+        }
+
+        func resetMarker(at now: Date, target: (SoundDeskPlayback.SidechainReading) -> CGPoint?) {
+            retarget(reading.flatMap(target), at: now, snap: true)
+        }
+
+        private func retarget(_ target: CGPoint?, at now: Date, snap: Bool) {
+            guard let target else {
+                if marker != nil { marker = nil }
+                return
+            }
+            guard marker?.target != target || (snap && marker?.start != target) else { return }
+            let start = snap ? target : marker?.position(at: now) ?? target
+            marker = .init(start: start, target: target, time: now)
+        }
+    }
+
+    @State private var presentation = Presentation()
     @State private var samples: [Double] = []
-    @State private var marker: Marker?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var mapping: Mapping { .init(settings) }
     private var monitoring: Bool { visible && live }
     private var readouts: [(String, String)] {
-        let live = monitoring ? reading : nil
-        return [
-            ("Input", live.map { format($0.input, digits: 1) + " dBFS" } ?? "—"),
-            ("Value", live.map { format($0.value, digits: 3) } ?? "—"),
-            ("Peak Input", live.map { format($0.peakInput, digits: 1) + " dBFS" } ?? "—"),
-            ("Peak Value", live.map { format($0.peakValue, digits: 3) } ?? "—"),
-        ]
+        Array(zip(Self.readoutTitles, monitoring ? presentation.values : Presentation.emptyValues))
     }
 
     var body: some View {
@@ -74,7 +110,7 @@ struct SidechainResponse: View {
                 .padding(.top, 8)
             }
             .overlay {
-                if monitoring, let marker {
+                if monitoring, let marker = presentation.marker {
                     GeometryReader { geometry in
                         let plot = plotRect(geometry.size)
                         SwiftUI.TimelineView(.animation(paused: marker.start == marker.target)) { frame in
@@ -91,34 +127,25 @@ struct SidechainResponse: View {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Sidechain response")
             .accessibilityValue(readouts.map { "\($0) \($1)" }.joined(separator: ", "))
-            .help("Input range: \(format(mapping.lower, digits: 1)) to \(format(mapping.upper, digits: 1)) dBFS")
+            .help("Input range: \(Self.format(mapping.lower, digits: 1)) to \(Self.format(mapping.upper, digits: 1)) dBFS")
             .onChange(of: settings, initial: true) { previous, _ in
                 let next = mapping
                 if samples.isEmpty || Mapping(previous) != next {
                     samples = SoundDeskPlayback.sidechainCurve(lower: next.lower, upper: next.upper,
                                                                amplitude: next.amplitude, invert: next.invert)
                 }
-                updateMarker(reading, reset: true)
-            }
-            .onChange(of: reading) { previous, current in
-                if previous?.input != current?.input || previous?.value != current?.value {
-                    updateMarker(current)
-                }
+                presentation.resetMarker(at: .now, target: markerTarget)
             }
             .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
             .task(id: monitoring) {
-                reading = nil
-                marker = nil
+                guard !Task.isCancelled else { return }
+                presentation.publish(nil, at: .now, snap: reduceMotion, target: markerTarget)
                 guard monitoring else { return }
                 playback.monitorSidechain(route, source: source, enabled: true)
                 defer { playback.monitorSidechain(route, source: source, enabled: false) }
                 while !Task.isCancelled {
-                    let current = playback.sidechainReading(route, source: source)
-                    if reading != current {
-                        reading = current
-                    } else if let marker, marker.start != marker.target, marker.settled(at: .now) {
-                        self.marker = .init(start: marker.target, target: marker.target, time: .now)
-                    }
+                    presentation.publish(playback.sidechainReading(route, source: source), at: .now,
+                                         snap: reduceMotion, target: markerTarget)
                     try? await Task.sleep(for: .milliseconds(33))
                 }
             }
@@ -147,9 +174,9 @@ struct SidechainResponse: View {
             grid.move(to: CGPoint(x: plot.minX, y: y))
             grid.addLine(to: CGPoint(x: plot.maxX, y: y))
             if index.isMultiple(of: 2) {
-                let label = Text(format(mapping.input(at: fraction), digits: 1)).font(.system(size: 9)).foregroundStyle(.secondary)
+                let label = Text(Self.format(mapping.input(at: fraction), digits: 1)).font(.system(size: 9)).foregroundStyle(.secondary)
                 context.draw(label, at: CGPoint(x: x, y: plot.maxY + 3), anchor: .top)
-                let value = Text(format(fraction, digits: 1)).font(.system(size: 9)).foregroundStyle(.secondary)
+                let value = Text(Self.format(fraction, digits: 1)).font(.system(size: 9)).foregroundStyle(.secondary)
                 context.draw(value, at: CGPoint(x: plot.minX - 4, y: y), anchor: .trailing)
             }
         }
@@ -176,16 +203,13 @@ struct SidechainResponse: View {
         return samples[index] + (samples[index + 1] - samples[index]) * (offset - Double(index))
     }
 
-    private func updateMarker(_ reading: SoundDeskPlayback.SidechainReading?, reset: Bool = false) {
-        guard let reading, mapping.lower < mapping.upper else { marker = nil; return }
+    private func markerTarget(_ reading: SoundDeskPlayback.SidechainReading) -> CGPoint? {
+        guard mapping.lower < mapping.upper else { return nil }
         let x = min(1, max(0, (reading.input - mapping.lower) / (mapping.upper - mapping.lower)))
-        let target = CGPoint(x: x, y: min(1, max(0, reading.value)) - mappedValue(at: x))
-        let now = Date.now
-        let start = reset || reduceMotion ? target : marker?.position(at: now) ?? target
-        marker = .init(start: start, target: target, time: now)
+        return CGPoint(x: x, y: min(1, max(0, reading.value)) - mappedValue(at: x))
     }
 
-    private func format(_ value: Double, digits: Int) -> String {
+    private static func format(_ value: Double, digits: Int) -> String {
         value.formatted(.number.grouping(.never).precision(.fractionLength(digits)))
     }
 }

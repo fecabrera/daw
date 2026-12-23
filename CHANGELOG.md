@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reduce unnecessary redraws while stopped. The cross-platform app stops refreshing settled disk waveforms and finished Bounce error dialogs, and skips refreshes for hidden meters. The macOS and iPad apps stop clearing recording displays once they are empty and let the Sidechain marker settle while its peak readouts update.
 - Allow selecting a root note in the Swift MIDI Editor when the track has no saved scale options.
 - Restore Delete and Backspace for selected notes in the Swift MIDI Editor.
 - Reduce the delay between turning a Macro knob and hearing the change during playback.

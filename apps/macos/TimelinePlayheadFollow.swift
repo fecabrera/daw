@@ -2,6 +2,8 @@ struct TimelinePlayheadFollow {
     private var lastFrame: UInt64?
     private var suspended = false
 
+    var isTracking: Bool { lastFrame != nil }
+
     mutating func suspend() {
         suspended = lastFrame != nil
     }

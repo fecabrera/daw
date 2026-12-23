@@ -22,6 +22,43 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Idle repaint and native display publication
+
+Repaint deadline checks failed on the original code with a resident disk
+waveform, a terminal Bounce error, an unattached Loudness Meter, and clipped
+workspace rails. They pass with the corrected display owners. The waveform
+check requests a cold disk range and waits for exact PCM. It then verifies that
+painting the resident waveform leaves no deadline. The Bounce check keeps a
+worker connected during error cleanup and verifies that the final dialog stops
+requesting frames. The background-media check receives a repaint request after
+worker installation, before another UI pass.
+
+Swift Observation reproduced invalidation from reassigning an empty preview
+and clearing an empty recording meter map. A separate probe reproduced Sidechain
+animation remaining active when only a peak reading changed. Native playback
+smoke checks now cover the first take publication, an unchanged sample, one
+final clear, and a Sidechain marker settling at its exact target during a peak
+update. The check also verifies that a peak update with the same displayed
+precision does not invalidate the readouts.
+
+Formatting and strict workspace Clippy passed. The debug and release workspace
+suites each passed 4,065 tests. Native Audio Unit registration, CLI workflows,
+and the native project and playback smoke checks passed.
+
+The egui and native macOS screenshot scenarios passed. The egui Audio Editor,
+including its repeated waveform, Mixer, and Loudness Meter captures were
+pixel-identical to the baseline. The macOS Audio Editor and Mixer also matched.
+The baseline macOS run stopped at the compact Beat Editor handoff. The combined
+verification run passed that handoff, then lost keyboard focus during capture.
+A fresh bundle using the same release audio library passed all 16 editing
+scenarios and captured all 339 unit states. The iPad
+simulator workflow passed editor navigation, clip interaction, save and reopen,
+and produced the same demo WAV hash as the desktop CLI.
+
+These are scheduling and observation checks. They do not establish application
+frame rates, energy use, or CPU savings. Windows, Linux, and physical iPad
+performance were not measured.
+
 ## Shared desktop defaults
 
 The egui regressions cover retaining the accepted export rate, leaving track

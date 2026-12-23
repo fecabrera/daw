@@ -173,6 +173,25 @@ Playback, pending output preparation, jobs and pending file previews keep their 
 
 MIDI results, plug-in request enqueue and scan completion wake the root after publication. Actions from native Settings that queue root work wake it explicitly, including scan start and cancellation. With no work and closed output, MIDI and the empty plug-in host have no recurring frame request. Use a 16 ms deadline while live meter producers, capture, output publication, control retries or native plug-in instances need service. An open, settled output without these producers uses a 100 ms deadline for callback-only status and retirement. Schedule dirty recovery snapshots at the existing 30-second deadline. On GTK, a worker signals the main context and the owning thread arms the earliest retained repaint deadline. Apply window and caption updates outside the GL snapshot.
 
+In egui, bind each output, media worker, and MIDI inbox to the root when it is
+installed. The first root frame binds workers that already exist, then drains
+retained results. On installation after that first frame, wake the root to
+consume any results that arrived during startup. Keep the existing deadlines
+for callback-only status, live work, and pending jobs.
+
+A fine disk waveform requests another paint while a visible preview sample is
+pending. The paint uses cached peaks until detail is ready. Resident detail and
+unavailable reads need no waveform deadline. The analyzer refreshes while an
+attached Loudness Meter has visible telemetry. A clipped workspace meter rail
+needs no release frames. The shared Bounce report keeps its deadline until
+cleanup ends, then leaves the terminal error visible without requesting frames.
+
+On macOS and iPad, the workspace view supplies the meter row IDs when the
+displayed topology changes. The playback task samples those IDs and continues
+to drain command results at its existing cadence. The recording presentation
+clears observed values once after the take ends. The Sidechain marker settles
+independently of changes to the formatted peak readouts.
+
 The stopped scalar MIDI mix can omit unity-gain zero contributions from voices that took the existing idle return. During arrangement playback, the mixer applies the same shortcut to idle live MIDI slots. Keep all 64 prepared live slots per MIDI track and run each voice's age, release ownership and idle-state updates before deciding whether to skip accumulation. A sleeping live slot with no held frames can reuse its cleared layer state. Clear the layers on the first idle transition and on reset. Active voices retain their mix order. Layer and Output processing, sends, effects and Master continue through the normal graph.
 
 Project edits use one staged clone through `Project::edited`. Final validation builds one asset-ID lookup and validates the complete proposed transaction before publication.

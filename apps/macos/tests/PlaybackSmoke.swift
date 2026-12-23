@@ -2,6 +2,8 @@ import AVFoundation
 import CoreMIDI
 import Darwin
 import Foundation
+import Observation
+import Synchronization
 
 @main
 @MainActor
@@ -21,6 +23,74 @@ struct PlaybackSmoke {
         try SoundDeskPlayback(manifest: manifest, accessURL: accessURL, demoQuality: demoQuality,
                              recoveryRoot: recoveryRoot ?? recoveryDirectory.appending(path: UUID().uuidString),
                              transport: transport)
+    }
+
+    private static func checkRecordingReadings() throws {
+        let readings = RecordingReadings()
+        let changes = Mutex(0)
+        func observe() {
+            withObservationTracking {
+                _ = readings.preview
+                _ = readings.head
+                _ = readings.inputPeaks
+            } onChange: {
+                changes.withLock { $0 += 1 }
+            }
+        }
+        observe()
+        readings.clear()
+        try check(changes.withLock { $0 } == 0, "An idle recording poll must not invalidate the take view")
+        let track = UUID()
+        let preview = AudioRecording.Preview(start: 12, audio: nil, midi: [], sealedAt: nil)
+        readings.update(frame: 24, preview: preview, inputPeaks: [track: 0.5])
+        try check(changes.withLock { $0 } == 1 && readings.preview?.start == 12,
+                  "The first take must publish its preview")
+        observe()
+        readings.update(frame: 20, preview: nil, inputPeaks: [track: 0.5])
+        try check(changes.withLock { $0 } == 1 && readings.head == 24 && readings.inputPeaks[track] == 0.5,
+                  "An unchanged sample must keep its preview and visible input level")
+        readings.clear()
+        try check(changes.withLock { $0 } == 2 && readings.preview == nil
+                  && readings.head == 0 && readings.inputPeaks.isEmpty, "The final take clear must publish once")
+        observe()
+        readings.clear()
+        try check(changes.withLock { $0 } == 2, "Repeated finalization polls must keep the clear state idle")
+    }
+
+    private static func checkSidechainPresentation() throws {
+        let presentation = SidechainResponse.Presentation()
+        let start = Date(timeIntervalSinceReferenceDate: 1)
+        func sample(_ input: Double, _ peakInput: Double) -> SoundDeskPlayback.SidechainReading {
+            .init(input: input, value: 0.5, peakInput: peakInput, peakValue: 0.9)
+        }
+        func target(_ reading: SoundDeskPlayback.SidechainReading) -> CGPoint? {
+            CGPoint(x: reading.input, y: reading.value)
+        }
+        presentation.publish(sample(0, 0.8), at: start, snap: false, target: target)
+        presentation.publish(sample(1, 0.8), at: start.addingTimeInterval(0.01), snap: false, target: target)
+        guard let moving = presentation.marker else {
+            throw Failure(message: "Start a live Sidechain marker transition")
+        }
+        try check(moving.start != moving.target, "A changed input moves the Sidechain marker")
+
+        presentation.publish(sample(1, 0.9), at: start.addingTimeInterval(0.4), snap: false, target: target)
+        guard let settled = presentation.marker else {
+            throw Failure(message: "Keep the settled Sidechain marker visible")
+        }
+        try check(settled.start == moving.target && settled.target == moving.target,
+                  "Changing peak text must allow the marker animation to stop at its exact target")
+
+        let changes = Mutex(0)
+        withObservationTracking {
+            _ = presentation.values
+        } onChange: {
+            changes.withLock { $0 += 1 }
+        }
+        presentation.publish(sample(1, 0.91), at: start.addingTimeInterval(0.41), snap: false, target: target)
+        try check(changes.withLock { $0 } == 0, "The same formatted peak does not invalidate Sidechain readouts")
+        presentation.publish(nil, at: start.addingTimeInterval(0.42), snap: false, target: target)
+        try check(changes.withLock { $0 } == 1 && presentation.marker == nil,
+                  "Remove both the Sidechain marker and values when the source clears")
     }
 
     static func main() async throws {
@@ -43,6 +113,8 @@ struct PlaybackSmoke {
             }
             return
         }
+        try checkRecordingReadings()
+        try checkSidechainPresentation()
         try checkExportDefaults()
         try checkCrossfadeShading()
         try checkThemeCatalog()
