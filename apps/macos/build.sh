@@ -188,6 +188,20 @@ if [ "$build_mode" = "--check-playback" ]; then
 fi
 
 if [ "$workflow_evidence" = 1 ]; then
-    "$bundle/Contents/MacOS/SoundDeskTimelinePreview" -AppleShowScrollBars Always
+    # Launch through Launch Services so AppKit can give the window keyboard focus.
+    status=0
+    /usr/bin/open -n -W -a "$bundle" -o "$stage/workflow.stdout" --stderr "$stage/workflow.stderr" \
+        --env "DAW_WORKFLOW_SCREENSHOTS=$DAW_WORKFLOW_SCREENSHOTS" \
+        --env "DAW_WORKFLOW_UNIT_FIXTURES=${DAW_WORKFLOW_UNIT_FIXTURES:-}" \
+        --env "TMPDIR=${TMPDIR:-/tmp}" \
+        --args -AppleShowScrollBars Always || status=$?
+    for log in "$stage/workflow.stdout" "$stage/workflow.stderr"; do
+        if [ -f "$log" ]; then cat "$log"; fi
+    done
+    if [ "$status" != 0 ]; then exit "$status"; fi
+    if ! grep -Fxq 'Native workflow capture completed.' "$stage/workflow.stdout"; then
+        echo 'Native workflow capture failed: App exited before confirming completion.' >&2
+        exit 1
+    fi
     "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS" "$root_dir/crates/theme/assets"
 fi

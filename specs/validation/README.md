@@ -309,6 +309,28 @@ gain keyboard focus. The egui captures, reverse viewport handoff, and iPad
 simulator workflow passed. The iPad reopened the saved Beat viewport after
 relaunch and exported the same demo WAV as the desktop CLI.
 
+## macOS evidence window activation
+
+GitHub Actions run `51234276054` captured both Beat Editor viewport
+restorations and the subtrack rename. Native capture stopped before the
+editing checklist because the window could not become key. The local
+replay identified MIDI note deletion as the first keyboard check affected.
+
+An AppKit probe confirmed that Launch Services can bring the evidence window
+forward and restore AppKit keyboard event delivery after another app takes
+focus. The evidence runner regression checks that the capture error appears
+before the missing screenshot and checklist messages.
+The egui screenshot scenario passed. The rebuilt Swift evidence app, using a
+previously built release Rust library, passed MIDI Delete and Backspace, all
+three track keyboard checks, and all 16 editing checklist items. The runner
+verified 422 screenshot files from that replay, and the native palette checks
+passed. Egui opened the viewport settings saved by Swift.
+
+With a fresh release Rust build, project smoke passed. The local native
+screenshot run stalled in Core Audio while opening the egui fixture. The
+playback smoke run also stalled during its recording check. The full hosted
+macOS workflow remains to be verified.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

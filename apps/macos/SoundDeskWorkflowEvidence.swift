@@ -322,6 +322,7 @@ struct SoundDeskWorkflowEvidence: View {
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
             try await captureUnits(window, output: output, recovery: recovery)
+            print("Native workflow capture completed.")
             NSApp.terminate(nil)
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
@@ -527,7 +528,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
             scenario = .init(workspace: workspace, catalog: .effects)
             try await Task.sleep(for: .milliseconds(300))
-            try await requireKeyWindow(window)
+            try await requireKeyWindow(window, for: "\(workspace.rawValue) track keyboard navigation")
             if workspace == .timeline {
                 display.workflowTrackClick = nil
                 scenario?.editing = .revealTimelineTracks
@@ -746,7 +747,7 @@ struct SoundDeskWorkflowEvidence: View {
         guard remaining.count >= 4 else { throw CocoaError(.fileReadCorruptFile) }
         scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
         try await Task.sleep(for: .milliseconds(350))
-        try await requireKeyWindow(window)
+        try await requireKeyWindow(window, for: "MIDI note deletion")
         let keys: [(UInt16, String, NSEvent.ModifierFlags, Int)] = [
             (117, "\u{f728}", [.function, .numericPad], 2), (51, "\u{7f}", [], 1)
         ]
@@ -772,16 +773,23 @@ struct SoundDeskWorkflowEvidence: View {
         print("MIDI note Delete and Backspace passed.")
     }
 
-    private func requireKeyWindow(_ window: NSWindow) async throws {
-        NSApp.activate()
+    private func requireKeyWindow(_ window: NSWindow, for stage: String) async throws {
+        if !NSApp.isActive {
+            // Reopen this instance if another app took focus during a capture.
+            let activation = NSWorkspace.OpenConfiguration()
+            activation.allowsRunningApplicationSubstitution = false
+            activation.promptsUserIfNeeded = false
+            NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: activation, completionHandler: nil)
+        }
         window.makeKeyAndOrderFront(nil)
-        let deadline = ContinuousClock.now + .seconds(2)
+        let deadline = ContinuousClock.now + .seconds(5)
         while !window.isKeyWindow && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
         guard window.isKeyWindow else {
-            throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events. "
-                + "Application active: \(NSApp.isActive). Window visible: \(window.isVisible). Can become key: \(window.canBecomeKey).")
+            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+            throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events for \(stage). "
+                + "Frontmost app: \(frontmost). Window visible: \(window.isVisible). Can become key: \(window.canBecomeKey).")
         }
     }
 

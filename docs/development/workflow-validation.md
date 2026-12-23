@@ -81,6 +81,9 @@ Test and Build jobs on all three platforms disable incremental compilation.
 The macOS evidence build uses the workspace SDK selection for Cargo and full
 Xcode for Swift. It builds the Swift screenshot bundle with optimizations
 disabled and runs the playback smoke check before recording native screenshots.
+Launch Services starts the evidence app in the foreground so AppKit can
+route keyboard events through its key window. The evidence report includes
+the capture failure alongside any missing screenshots and checklist results.
 Native evidence uses the release Rust audio library. The test-profile library
 crashed in CoreAudio device enumeration during local playback validation.
 Both macOS packages use the same job SDK for Cargo. The Native Preview

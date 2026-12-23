@@ -57,6 +57,20 @@ class WorkflowEvidenceTest(unittest.TestCase):
             self.assertEqual(evidence.finish(), 1)
             self.assertEqual(evidence.results[-1]["screenshots"], [])
 
+    def test_capture_reports_native_failure_before_missing_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = Evidence(Path(temp))
+            failure = "Native workflow capture failed: The workflow window could not receive keyboard events."
+            evidence.captures("native", "Native workflow", [
+                sys.executable, "-c", "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(1)", failure,
+            ], required=("timeline-tracks-keyboard-before.png",), editing=True)
+
+            self.assertEqual(evidence.finish(), 1)
+            result = evidence.results[-1]
+            self.assertTrue(result["error"].startswith(failure))
+            self.assertIn("Missing editing screenshots", result["error"])
+            self.assertIn("Editing checklist results are missing", result["error"])
+
     def test_capture_reports_png_dimensions(self):
         image = base64.b64decode(
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2UAAAAASUVORK5CYII="
