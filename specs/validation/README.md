@@ -346,6 +346,22 @@ screenshot run stalled in Core Audio while opening the egui fixture. The
 playback smoke run also stalled during its recording check. The full hosted
 macOS workflow remains to be verified.
 
+## Split macOS workflow evidence
+
+The macOS Test job runs egui evidence and exports its unit and viewport
+projects. A separate Swift evidence job downloads the fixture artifact and
+checks both directions of viewport restoration. The macOS Build job waits
+for both. Windows and Linux packaging still depends on their own Test job.
+
+Actionlint and the workflow runner tests passed. The split egui run passed
+and generated a fixture archive with six bundled audio references. Each
+reference resolved inside the archive after extraction to a different
+directory. Project smoke and both handoffs passed on the first native run.
+That run later stopped at the Mixer keyboard check. A native-only retry
+passed all 16 editing items and both handoffs. It stalled while collecting
+unit screenshots, with audio initialization threads waiting in Core Audio.
+Hosted verification of the split and local playback smoke remain pending.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

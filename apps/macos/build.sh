@@ -167,11 +167,13 @@ bundle="$destination"
 printf '%s\n' "$bundle"
 
 if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ] || [ "$workflow_evidence" = 1 ]; then
+    echo 'Building and running Timeline project smoke checks.'
     compile_project_smoke
     "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
 fi
 
 if [ "$build_mode" = "--check-playback" ]; then
+    echo 'Building and running Timeline playback smoke checks.'
     compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
         "$source_dir/ClipPattern.swift" "$source_dir/SoundDeskPlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
         "$source_dir/CatalogData.swift" \
@@ -189,6 +191,7 @@ fi
 
 if [ "$workflow_evidence" = 1 ]; then
     # Launch through Launch Services so AppKit can give the window keyboard focus.
+    echo 'Launching native workflow screenshot capture.'
     status=0
     /usr/bin/open -n -W -a "$bundle" -o "$stage/workflow.stdout" --stderr "$stage/workflow.stderr" \
         --env "DAW_WORKFLOW_SCREENSHOTS=$DAW_WORKFLOW_SCREENSHOTS" \

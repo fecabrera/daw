@@ -64,10 +64,17 @@ place while the unit row scrolls and that Add and Close act on the lane.
 
 ## Platform runs
 
-The platform workflow runs after branch pushes and on pull requests to main. Each
-platform job reuses its existing test results, runs the evidence scenarios,
-and uploads the report and screenshots as a workflow artifact. GitHub Actions
-retains the artifacts for 14 days.
+The platform workflow runs after branch pushes and on pull requests to main.
+Each Test job reuses its existing test results and runs the egui evidence
+scenarios. The macOS Test job also uploads the generated unit projects and the
+project saved by egui, with their audio bundled in each project. The **Swift
+evidence** job downloads these fixtures, runs
+project and playback smoke checks, captures native screenshots, and checks
+that egui can open the project saved by Swift. Both jobs must pass before
+macOS packaging. On Apple Silicon, download the reports from
+`workflow-evidence-macOS-ARM64` and `workflow-evidence-swift-macOS-ARM64`.
+GitHub Actions retains the reports, screenshots, and fixture artifact for
+14 days.
 
 The platform Test jobs use the Cargo test profile for Clippy, workspace tests,
 and their CLI, plug-in, and GTK binaries. Windows skips Rust debug symbols.
@@ -88,8 +95,12 @@ Native evidence uses the release Rust audio library. The test-profile library
 crashed in CoreAudio device enumeration during local playback validation.
 Both macOS packages use the same job SDK for Cargo. The Native Preview
 packager selects full Xcode for Swift in its build script.
-The macOS test job has a 120-minute limit to allow for cold builds and captures
-of both apps.
+macOS Test has a 120-minute limit. Swift evidence has a 75-minute job limit, with
+60 minutes for evidence collection so the job has time to upload partial
+output after a timeout. To exercise the split locally, export fixtures with
+`--export-egui-fixtures <directory>` and pass the same directory to the next
+run with `--native-fixtures <directory>`. Use `--screenshots-only` to skip
+playback smoke during a local native run.
 
 | Check | Evidence |
 | --- | --- |

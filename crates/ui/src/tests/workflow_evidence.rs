@@ -9,6 +9,27 @@ mod units;
 const WIDTH: usize = 1280;
 const HEIGHT: usize = 800;
 
+fn collect_fixture_sources(folder: &Path) {
+    let session = daw_project::Session::open(folder).unwrap();
+    let outcome = session
+        .source_collection_snapshot(None, 0)
+        .unwrap()
+        .preflight(None, &|| false)
+        .unwrap()
+        .into_plan()
+        .unwrap()
+        .execute(
+            &|snapshot| snapshot.is_current(&session, None, 0),
+            &|| false,
+            &mut |_| Ok(()),
+        )
+        .unwrap();
+    assert_eq!(
+        outcome.status(),
+        daw_project::source_collection::CollectionStatus::Committed
+    );
+}
+
 fn capture_arrangement_blocks(
     ctx: &egui::Context,
     textures: &mut HashMap<egui::TextureId, ColorImage>,
@@ -680,10 +701,9 @@ fn capture_workflow_evidence() {
         assert_eq!(position(&app), before);
     }
     let fixture_root = PathBuf::from(std::env::var_os("DAW_WORKFLOW_UNIT_FIXTURES").unwrap());
-    app.display_save_snapshot()
-        .unwrap()
-        .save(&fixture_root.join("editor-viewports-egui"))
-        .unwrap();
+    let fixture = fixture_root.join("editor-viewports-egui");
+    app.display_save_snapshot().unwrap().save(&fixture).unwrap();
+    collect_fixture_sources(&fixture);
     let saved = app.midi_editor.saved_viewports();
     let project = app.session.clone();
     let mut reopened = DawUi::default();

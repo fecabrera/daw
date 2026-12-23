@@ -7,13 +7,13 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_workflows import Evidence, ROOT, display_scale
+from check_workflows import Evidence, ROOT, display_scale, main
 
 
 class PlatformTestJobTest(unittest.TestCase):
     def test_rust_builds_use_the_workspace_test_profile(self):
         workflow = (ROOT / ".github/workflows/platform.yml").read_text(encoding="utf-8")
-        test_job = workflow.split("\n  test:\n", 1)[1].split("\n  build:\n", 1)[0]
+        test_job = workflow.split("\n  test:\n", 1)[1].split("\n  swift-evidence:\n", 1)[0]
         commands = re.findall(r"\bcargo (?:build|check|clippy|run|test|nextest run)\b[^\n]*", test_job)
         self.assertTrue(commands)
         for command in commands:
@@ -110,12 +110,62 @@ class WorkflowEvidenceTest(unittest.TestCase):
                     "screenshots": [f"screenshots/{app}/{image}"] if app == "egui" else [],
                     "screenshot_dimensions": {f"screenshots/{app}/{image}": (1, 1)} if app == "egui" else {},
                 })
-            with patch("check_workflows.sys.platform", "darwin"):
-                evidence.record_units(index)
+            evidence.record_units(index, ("egui", "native-macos"))
             self.assertEqual(evidence.finish(), 1)
             self.assertEqual(evidence.results[-1]["name"], "native-macos unit screenshot coverage")
             self.assertIn(image, evidence.results[-1]["error"])
             self.assertTrue((root / "unit-states.json").is_file())
+
+    def test_split_evidence_passes_the_egui_projects_to_native(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            exported = root / "exported"
+            ci_logs = root / "ci"
+            ci_logs.mkdir()
+            image = "units/effect-filter/default.png"
+            captures = []
+            commands = {}
+
+            def capture(evidence, app, label, command, *, env, **_):
+                captures.append(app)
+                fixtures = Path(env["DAW_WORKFLOW_UNIT_FIXTURES"])
+                if app == "egui":
+                    self.assertEqual(command[:3], ["cargo", "nextest", "run"])
+                    project = fixtures / "editor-viewports-egui"
+                    project.mkdir(parents=True)
+                    (project / "project.json").write_text("egui project", encoding="utf-8")
+                    (fixtures / "index.json").write_text(json.dumps([
+                        {"unit": "effect-filter", "label": "Filter", "cases": [{"image": image}]},
+                    ]), encoding="utf-8")
+                else:
+                    self.assertIn("--playback", command)
+                    self.assertEqual((fixtures / "editor-viewports-egui/project.json").read_text(), "egui project")
+                    (fixtures / "editor-viewports-swift.json").write_text("swift project", encoding="utf-8")
+                evidence.results.append({
+                    "name": label, "status": "passed", "logs": [], "screenshots": [f"screenshots/{app}/{image}"],
+                    "screenshot_dimensions": {f"screenshots/{app}/{image}": (1, 1)},
+                })
+
+            def run(evidence, key, label, command, *, env=None):
+                commands[key] = command
+                if key == "swift-editor-handoff":
+                    self.assertEqual(Path(env["DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST"]).read_text(), "swift project")
+                return True
+
+            with patch("check_workflows.sys.platform", "darwin"), patch("check_workflows.display_scale", return_value=1), \
+                 patch.object(Evidence, "captures", capture), patch.object(Evidence, "run", run):
+                base = ["check_workflows.py", "--output-root", str(root)]
+                with patch.dict("os.environ", {"DAW_WORKFLOW_CI_STEPS": '{"nextest_setup":{"outcome":"success"}}'}), \
+                     patch.object(sys, "argv", base + ["--ci-logs", str(ci_logs), "--export-egui-fixtures", str(exported)]):
+                    self.assertEqual(main(), 0)
+                    self.assertEqual(captures, ["egui"])
+                    self.assertNotIn("swift-editor-handoff", commands)
+                with patch.object(sys, "argv", base + ["--native-fixtures", str(exported)]):
+                    self.assertEqual(main(), 0)
+                    self.assertEqual(captures, ["egui", "native-macos"])
+                    self.assertIn("swift_project_restores_editor_viewports_in_egui", commands["swift-editor-handoff"])
+                    self.assertNotIn("formatting", commands)
+                self.assertFalse((exported / "editor-viewports-swift.json").exists())
 
     def test_macos_display_scale_and_fallback(self):
         with patch("check_workflows.sys.platform", "darwin"), \

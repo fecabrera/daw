@@ -25,8 +25,9 @@ jobs:
   test:
     name: Test
     runs-on: ${{ inputs.runner }}
-    # macOS runs native playback checks and captures both desktop apps.
     timeout-minutes: ${{ startsWith(inputs.platform, 'macOS ') && 120 || 90 }}
+    outputs:
+      egui_fixture_artifact: ${{ steps.egui_fixtures.outputs.artifact-id }}
     env:
       # Preserve the test profile's runtime checks and keep symbols small.
       CARGO_PROFILE_TEST_DEBUG: ${{ startsWith(inputs.platform, 'Windows ') && '0' || 'line-tables-only' }}
@@ -188,7 +189,23 @@ jobs:
         env:
           DAW_WORKFLOW_CI_STEPS: ${{ toJSON(steps) }}
           DAW_GTK_SMOKE_SCREENSHOTS: ${{ runner.temp }}/sounddesk-gtk-screenshots
-        run: python tools/check_workflows.py --output-root "$RUNNER_TEMP" --ci-logs work/ci-logs
+        run: |
+          fixture_args=()
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            fixture_args+=(--export-egui-fixtures "$RUNNER_TEMP/sounddesk-egui-fixtures")
+          fi
+          python tools/check_workflows.py --output-root "$RUNNER_TEMP" --ci-logs work/ci-logs "${fixture_args[@]}"
+
+      - name: Upload egui fixtures for Swift
+        id: egui_fixtures
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: workflow-egui-fixtures-${{ runner.arch }}
+          path: ${{ runner.temp }}/sounddesk-egui-fixtures
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
 
       - name: Upload workflow evidence
         id: workflow_evidence_artifact
@@ -227,9 +244,62 @@ jobs:
           CI_JOB_STATUS: ${{ job.status }}
         run: python tools/summarize_ci.py
 
+  swift-evidence:
+    name: Swift evidence
+    if: startsWith(inputs.platform, 'macOS ')
+    needs: test
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 75
+    env:
+      CARGO_PROFILE_TEST_DEBUG: line-tables-only
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up native build
+        uses: ./.github/actions/setup-build
+
+      - name: Set up Rust compiler cache
+        continue-on-error: true
+        uses: ./.github/actions/setup-rust-cache
+
+      - name: Download egui fixtures
+        uses: actions/download-artifact@v7
+        with:
+          artifact-ids: ${{ needs.test.outputs.egui_fixture_artifact }}
+          path: ${{ runner.temp }}/sounddesk-egui-fixtures
+
+      - name: Collect Swift evidence
+        id: workflow_evidence
+        timeout-minutes: 60
+        run: |
+          python tools/check_workflows.py --output-root "$RUNNER_TEMP" \
+            --native-fixtures "$RUNNER_TEMP/sounddesk-egui-fixtures"
+
+      - name: Upload Swift evidence
+        if: always() && steps.workflow_evidence.outputs.directory != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: workflow-evidence-swift-${{ runner.os }}-${{ runner.arch }}
+          path: ${{ steps.workflow_evidence.outputs.directory }}
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 14
+
+      - name: Record Rust compiler cache statistics
+        if: always()
+        continue-on-error: true
+        run: sccache --show-stats
+
   build:
     name: Build
-    needs: test
+    needs: [test, swift-evidence]
+    if: ${{ !cancelled() && needs.test.result == 'success' && (!startsWith(inputs.platform, 'macOS ') || needs.swift-evidence.result == 'success') }}
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 90
     defaults:

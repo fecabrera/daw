@@ -430,6 +430,9 @@ fn write_fixture(
         &project,
     )
     .unwrap();
+    if project.assets.iter().any(|asset| asset.is_file_audio()) {
+        collect_fixture_sources(&directory);
+    }
     Fixture { unit, label, cases }
 }
 

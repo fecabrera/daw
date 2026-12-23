@@ -202,7 +202,7 @@ class Evidence:
             for error in errors:
                 print(error, flush=True)
 
-    def record_units(self, index):
+    def record_units(self, index, apps):
         try:
             fixtures = json.loads(index.read_text(encoding="utf-8"))
             expected = [case["image"] for fixture in fixtures for case in fixture["cases"]]
@@ -214,12 +214,10 @@ class Evidence:
             return
         self.units = fixtures
         (self.output / "unit-states.json").write_text(json.dumps(fixtures, indent=2) + "\n", encoding="utf-8")
-        for app in ("egui", "native-macos"):
+        for app in apps:
             prefix = f"screenshots/{app}/"
             captures = [path.removeprefix(prefix) for result in self.results
                         for path in result.get("screenshots", []) if path.startswith(prefix + "units/")]
-            if app == "native-macos" and sys.platform != "darwin":
-                continue
             if set(captures) != set(expected):
                 missing = sorted(set(expected) - set(captures))
                 extra = sorted(set(captures) - set(expected))
@@ -332,10 +330,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--screenshots-only", action="store_true", help="rerun the screenshot scenarios only")
     mode.add_argument("--ci-logs", type=Path, help="reuse platform CI checks from DAW_WORKFLOW_CI_STEPS and this log directory")
+    fixtures = parser.add_mutually_exclusive_group()
+    fixtures.add_argument("--export-egui-fixtures", type=Path, help="run egui and save its fixtures for a separate native run")
+    fixtures.add_argument("--native-fixtures", type=Path, help="run native macOS evidence with fixtures from a separate egui run")
     args = parser.parse_args()
     parent = args.output_root.resolve()
     if parent.is_relative_to(ROOT):
         parser.error("choose an output root outside the checkout")
+    if args.native_fixtures and sys.platform != "darwin":
+        parser.error("--native-fixtures requires macOS")
+    if args.native_fixtures and (args.ci_logs or args.ipad):
+        parser.error("--native-fixtures cannot be combined with --ci-logs or --ipad")
+    if args.export_egui_fixtures and args.export_egui_fixtures.resolve().is_relative_to(ROOT):
+        parser.error("choose a fixture export directory outside the checkout")
+    capture_native = sys.platform == "darwin" and not args.export_egui_fixtures
+    apps = [] if args.native_fixtures else ["egui"]
+    if capture_native:
+        apps.append("native-macos")
     ci_steps = json.loads(os.environ["DAW_WORKFLOW_CI_STEPS"]) if args.ci_logs else None
     parent.mkdir(parents=True, exist_ok=True)
     evidence = Evidence(Path(tempfile.mkdtemp(prefix="sounddesk-workflows-", dir=parent)))
@@ -344,13 +355,15 @@ def main():
             print(f"directory={evidence.output}", file=output)
     evidence.run("runner-tests", "Workflow evidence runner tests",
                  [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_check_workflows.py"])
-    with tempfile.TemporaryDirectory(prefix="scratch-", dir=evidence.output) as scratch:
+    with tempfile.TemporaryDirectory(prefix="sounddesk-scratch-", dir=parent) as scratch:
         # Keep DAW settings and test fixtures away from the user's normal profile.
         local = str(Path(scratch) / "settings")
         capture_env = {**os.environ, "TEMP": scratch, "TMP": scratch, "TMPDIR": scratch,
                        "XDG_CONFIG_HOME": local, "XDG_DATA_HOME": local, "XDG_STATE_HOME": local,
                        "APPDATA": local, "LOCALAPPDATA": local}
         fixture_root = Path(scratch) / "unit-fixtures"
+        if args.native_fixtures:
+            shutil.copytree(args.native_fixtures, fixture_root)
         capture_env["DAW_WORKFLOW_UNIT_FIXTURES"] = str(fixture_root)
         capture_env["DAW_WORKFLOW_DISPLAY_SCALE"] = str(display_scale())
         if args.ci_logs:
@@ -358,7 +371,7 @@ def main():
             if ci_steps.get("gtk_window", {}).get("outcome") == "success":
                 result = next(check for check in evidence.results if check["name"] == CI_CHECKS["gtk_window"][0])
                 evidence.record_gtk(Path(os.environ["DAW_GTK_SMOKE_SCREENSHOTS"]), result)
-        elif not args.screenshots_only:
+        elif not args.screenshots_only and not args.native_fixtures:
             evidence.run("formatting", "Formatting", ["cargo", "fmt", "--all", "--check"])
             evidence.run("clippy", "Clippy", ["cargo", "clippy", "--locked", "--workspace", "--all-targets", "--", "-D", "warnings"])
             for profile, flags in (("debug", []), ("release", ["--release"])):
@@ -411,20 +424,21 @@ def main():
                                  for editor in ("audio", "beat")
                                  for stage in ("before", "reopened", "returned"))
         reopened_viewports = tuple(f"{editor}-viewport-project-reopened.png" for editor in ("audio", "midi", "beat"))
-        evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
-                          required=editing_images + ("open-recent.png", "open-recent-after-save.png",
-                                                      "timeline-clip-move-before.png", "timeline-loop-active.png",
-                                                      "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
-                                                      "timeline-beat-editor.png", "toolbar-custom-titlebar.png",
-                                                      "toolbar-native-titlebar.png", "toolbar-timeline-light.png",
-                                                      "timeline-sources.png",
-                                                      "instrument-sources.png", "mixer-sources.png",
-                                                      "page-frame-effects-lane.png", "page-frame-midi-editor.png",
-                                                      "page-frame-custom.png",
-                                                      "settings-appearance.png")
-                          + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
-                                  for stage in ("before", "preview", "committed")), editing=True)
-        if sys.platform == "darwin":
+        if not args.native_fixtures:
+            evidence.captures("egui", "egui workflow screenshots", egui, env=capture_env,
+                              required=editing_images + ("open-recent.png", "open-recent-after-save.png",
+                                                          "timeline-clip-move-before.png", "timeline-loop-active.png",
+                                                          "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
+                                                          "timeline-beat-editor.png", "toolbar-custom-titlebar.png",
+                                                          "toolbar-native-titlebar.png", "toolbar-timeline-light.png",
+                                                          "timeline-sources.png",
+                                                          "instrument-sources.png", "mixer-sources.png",
+                                                          "page-frame-effects-lane.png", "page-frame-midi-editor.png",
+                                                          "page-frame-custom.png",
+                                                          "settings-appearance.png")
+                              + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
+                                      for stage in ("before", "preview", "committed")), editing=True)
+        if capture_native:
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
                 native.append("--playback")
@@ -457,7 +471,14 @@ def main():
                                          "catalog-sources-drag.png", "catalog-components-lift.png",
                                          "catalog-components-drag.png", "timeline-clip-move-before.png",
                                          pending_clip_move) + clip_move + piano_return + editor_viewports + reopened_viewports)
-        evidence.record_units(fixture_root / "index.json")
+        evidence.record_units(fixture_root / "index.json", apps)
+        if args.export_egui_fixtures and all(check["status"] != "failed" for check in evidence.results):
+            try:
+                if not (fixture_root / "editor-viewports-egui/project.json").is_file():
+                    raise FileNotFoundError("The egui viewport project is missing.")
+                shutil.copytree(fixture_root, args.export_egui_fixtures)
+            except OSError as error:
+                evidence.results.append({"name": "Export egui fixtures", "status": "failed", "logs": [], "error": str(error)})
     return evidence.finish()
 
 
