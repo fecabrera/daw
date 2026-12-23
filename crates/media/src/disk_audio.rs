@@ -115,13 +115,19 @@ impl DiskAudio {
         ReadAhead::new(self, 8)
     }
     /// UI-only, nonblocking detail request; no file reads occur in painting.
-    pub fn preview(self: &Arc<Self>, frame: u64) -> Option<Frame> {
-        let cache = self.preview.get()?;
-        let sample = cache.sample(frame);
-        if sample.is_none() {
+    pub fn preview(self: &Arc<Self>, frame: u64) -> crate::PreviewSample {
+        use crate::PreviewSample;
+        let Some(cache) = self.preview.get().filter(|_| frame < self.frames) else {
+            return PreviewSample::Unavailable;
+        };
+        if let Some(sample) = cache.sample(frame) {
+            PreviewSample::Ready(sample)
+        } else if cache.failed() {
+            PreviewSample::Unavailable
+        } else {
             cache.request(frame, None);
+            PreviewSample::Pending
         }
-        sample
     }
     fn record_error(&self, error: Error) {
         *self.error.lock().unwrap() = Some(error.to_string());

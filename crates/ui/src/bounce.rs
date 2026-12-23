@@ -351,11 +351,10 @@ impl DawUi {
             cancel: (!status.publishing && !status.cleaning && !draining_error)
                 .then_some(&status.progress.cancel),
         }
-        .show_surface(ctx, surface);
+        .show_with_interval(ctx, surface, Duration::from_millis(30));
         if close {
             self.dismiss_bounce();
         }
-        ctx.request_repaint_after(Duration::from_millis(30));
     }
     pub(super) fn bounce_shortcuts(&mut self, ctx: &egui::Context) {
         if self.native_menu {
@@ -401,5 +400,47 @@ impl DawUi {
                 self.start_bounce(mode, None, ctx);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod repaint_tests {
+    use super::*;
+
+    #[test]
+    fn terminal_bounce_failure_does_not_request_a_repaint() {
+        let ctx = egui::Context::default();
+        let mut app = DawUi {
+            bounce_status: Some(Status {
+                progress: BounceProgress::default(),
+                state: job_report::State::Failed("Output failed".into()),
+                publishing: false,
+                cleaning: false,
+                focus: None,
+                detail: String::new(),
+                context: ctx.clone(),
+            }),
+            ..DawUi::default()
+        };
+        let (_sender, receiver) = mpsc::channel();
+        app.job = Some(receiver);
+        let draw = |app: &mut DawUi| {
+            let mut delay = Duration::ZERO;
+            for _ in 0..8 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    app.show_bounce(&ctx, Some(ui));
+                });
+                output.textures_delta.clear();
+                delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            }
+            delay
+        };
+        assert!(
+            draw(&mut app) < Duration::MAX,
+            "failure cleanup still needs frames"
+        );
+        app.job = None;
+        assert_eq!(draw(&mut app), Duration::MAX);
+        assert!(app.bounce_status.is_some());
     }
 }

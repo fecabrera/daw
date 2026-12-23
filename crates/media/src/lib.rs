@@ -71,6 +71,13 @@ pub use disk_audio::{
 };
 pub use stream_decode::STREAM_PCM_THRESHOLD_BYTES;
 
+/// Nonblocking PCM detail for a waveform preview.
+pub enum PreviewSample {
+    Ready([f32; 2]),
+    Pending,
+    Unavailable,
+}
+
 #[derive(Clone)]
 pub struct AudioData {
     /// Rate of the prepared samples; metadata retains the original source rate.
@@ -387,12 +394,13 @@ impl AudioData {
         out[..count].copy_from_slice(&self.samples[start..start + count]);
         Ok(count)
     }
-    pub fn preview_sample(&self, frame: u64) -> Option<[f32; 2]> {
+    pub fn preview_sample(&self, frame: u64) -> PreviewSample {
         self.disk.as_ref().map_or_else(
             || {
                 usize::try_from(frame)
                     .ok()
                     .and_then(|frame| self.samples.get(frame).copied())
+                    .map_or(PreviewSample::Unavailable, PreviewSample::Ready)
             },
             |disk| disk.preview(frame),
         )

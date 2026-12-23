@@ -400,9 +400,61 @@ pub fn show(
             bounds.sections[strip] = rect;
         }
     });
-    if settings.enabled {
+    if settings.enabled
+        && meter.is_some()
+        && !compact
+        && bounds.sections[1..]
+            .iter()
+            .any(|&rect| ui.is_rect_visible(rect))
+    {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(100));
     }
     bounds
+}
+
+#[cfg(test)]
+mod repaint_tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn unattached_loudness_meter_does_not_request_a_repaint() {
+        let ctx = egui::Context::default();
+        crate::fonts::configure(&ctx);
+        let mut settings = Settings {
+            enabled: true,
+            ..Settings::default()
+        };
+        let meter = LoudnessMeter::default();
+        for (attached, compact, visible) in [
+            (false, false, true),
+            (true, true, true),
+            (true, false, false),
+            (true, false, true),
+        ] {
+            let mut delay = Duration::ZERO;
+            for _ in 0..5 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    if !visible {
+                        ui.set_clip_rect(Rect::from_min_size(
+                            egui::pos2(-100.0, -100.0),
+                            egui::vec2(1.0, 1.0),
+                        ));
+                    }
+                    show(
+                        ui,
+                        &mut settings,
+                        compact,
+                        130.0,
+                        attached.then_some(&meter),
+                        meters::OutputLevel::new(0.0, None),
+                    );
+                });
+                output.textures_delta.clear();
+                delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            }
+            assert_eq!(delay < Duration::MAX, attached && !compact && visible);
+        }
+    }
 }

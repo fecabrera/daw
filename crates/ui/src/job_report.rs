@@ -25,6 +25,15 @@ pub struct Report<'a> {
 }
 impl Report<'_> {
     pub fn show_surface(&self, ctx: &egui::Context, surface: Option<&mut egui::Ui>) -> bool {
+        self.show_with_interval(ctx, surface, std::time::Duration::from_millis(50))
+    }
+
+    pub(super) fn show_with_interval(
+        &self,
+        ctx: &egui::Context,
+        surface: Option<&mut egui::Ui>,
+        interval: std::time::Duration,
+    ) -> bool {
         let running = *self.state == State::Running;
         let cancellable = running && self.cancel.is_some();
         const DETAILS_HEIGHT: f32 = 300.0;
@@ -96,7 +105,7 @@ impl Report<'_> {
             if clicked && let Some(cancel) = self.cancel {
                 cancel.store(true, Ordering::Relaxed);
             }
-            ctx.request_repaint_after(std::time::Duration::from_millis(50));
+            ctx.request_repaint_after(interval);
             false
         } else {
             clicked || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))

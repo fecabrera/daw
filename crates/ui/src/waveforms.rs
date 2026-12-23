@@ -1,5 +1,5 @@
 use daw_core::Clip;
-use daw_media::{AudioData, PEAK_BLOCK_FRAMES};
+use daw_media::{AudioData, PEAK_BLOCK_FRAMES, PreviewSample};
 
 pub(super) fn paint_background(
     painter: &egui::Painter,
@@ -82,11 +82,7 @@ pub(super) fn paint_source_peaks_with_gain(
     if !body.intersect(painter.clip_rect()).is_positive() {
         return;
     }
-    if audio.disk.is_some() && frames_per_pixel < PEAK_BLOCK_FRAMES as f64 {
-        painter
-            .ctx()
-            .request_repaint_after(std::time::Duration::from_millis(50));
-    }
+    let mut pending = false;
     let channels = if source_channels.is_default() {
         usize::from(audio.metadata.channels).clamp(1, 2)
     } else {
@@ -113,22 +109,15 @@ pub(super) fn paint_source_peaks_with_gain(
                 source_channels.right
             }) {
                 [0.; 2]
-            } else if let Some(stretch) = unprepared {
-                preview_extrema(
-                    audio,
-                    clip,
-                    local,
-                    frames_per_pixel.ceil() as u64 + 1,
-                    input_channel,
-                    Some(stretch),
-                )
             } else {
-                extrema(
+                read_extrema(
                     audio,
                     clip,
                     local,
                     frames_per_pixel.ceil() as u64 + 1,
                     input_channel,
+                    unprepared,
+                    &mut pending,
                 )
             };
             let [min, max] = if source_channels.inverted {
@@ -147,6 +136,13 @@ pub(super) fn paint_source_peaks_with_gain(
             );
         }
     }
+    // At coarse zoom, the cached overview already covers the visible windows.
+    // Retrying partial block boundaries there can churn the bounded PCM cache.
+    if pending && frames_per_pixel < PEAK_BLOCK_FRAMES as f64 {
+        painter
+            .ctx()
+            .request_repaint_after(std::time::Duration::from_millis(50));
+    }
 }
 
 /// Inspect a visible timeline window without reading outside the clip's source range.
@@ -163,16 +159,34 @@ pub fn preview_extrema(
     channel: usize,
     unprepared: Option<daw_core::ClipStretch>,
 ) -> [f32; 2] {
-    let read = |start: u64, count: u64| {
+    read_extrema(audio, clip, local, count, channel, unprepared, &mut false)
+}
+
+fn read_extrema(
+    audio: &AudioData,
+    clip: &Clip,
+    local: u64,
+    count: u64,
+    channel: usize,
+    unprepared: Option<daw_core::ClipStretch>,
+    pending: &mut bool,
+) -> [f32; 2] {
+    let mut read = |start: u64, count: u64| {
         if let Some(stretch) = unprepared {
             if count == 0 {
                 return [0.0; 2];
             }
             let first = stretch.original_frame(start);
             let last = stretch.original_frame(start.saturating_add(count - 1));
-            source_extrema(audio, first, last.saturating_sub(first) + 1, channel)
+            source_extrema(
+                audio,
+                first,
+                last.saturating_sub(first) + 1,
+                channel,
+                pending,
+            )
         } else {
-            source_extrema(audio, start, count, channel)
+            source_extrema(audio, start, count, channel, pending)
         }
     };
     clip.source_windows(local, count)
@@ -185,7 +199,13 @@ pub fn preview_extrema(
 
 /// At most two source intervals cover a visible local window. Whole repeated
 /// bases need inspection once, regardless of how many copies cover the window.
-fn source_extrema(audio: &AudioData, start: u64, count: u64, channel: usize) -> [f32; 2] {
+fn source_extrema(
+    audio: &AudioData,
+    start: u64,
+    count: u64,
+    channel: usize,
+    pending: &mut bool,
+) -> [f32; 2] {
     let end = start.saturating_add(count).min(audio.frame_count()) as usize;
     let mut position = start.min(audio.frame_count()) as usize;
     let mut result = [0.0_f32; 2];
@@ -198,10 +218,14 @@ fn source_extrema(audio: &AudioData, start: u64, count: u64, channel: usize) -> 
             result = audio_analysis::waveform::merge(result, peak[channel]);
             position += PEAK_BLOCK_FRAMES;
         } else {
-            if let Some(sample) = audio.preview_sample(position as u64) {
+            let detail = audio.preview_sample(position as u64);
+            if let PreviewSample::Ready(sample) = detail {
                 result = audio_analysis::waveform::include(result, sample[channel]);
-            } else if let Some(peak) = audio.peaks.get(position / PEAK_BLOCK_FRAMES) {
-                result = audio_analysis::waveform::merge(result, peak[channel]);
+            } else {
+                *pending |= matches!(detail, PreviewSample::Pending);
+                if let Some(peak) = audio.peaks.get(position / PEAK_BLOCK_FRAMES) {
+                    result = audio_analysis::waveform::merge(result, peak[channel]);
+                }
             }
             position += 1;
         }
@@ -261,6 +285,72 @@ mod tests {
             gain_db: 0.0,
             transpose: 0,
         }
+    }
+
+    #[test]
+    fn resident_disk_waveform_does_not_request_a_repaint() {
+        use std::time::{Duration, Instant};
+
+        // The worker initially prefetches three chunks. Use a later chunk
+        // so the test can exercise a cold read without racing that prefetch.
+        let start = 4 * daw_media::STREAM_CHUNK_FRAMES;
+        let fixture = audio(vec![[0.25, -0.5]; start + 512]);
+        let mut writer = daw_media::DiskAudioWriter::new(fixture.frame_count()).unwrap();
+        writer.write(&fixture.samples).unwrap();
+        let disk = writer
+            .finish(fixture.sample_rate_hz, fixture.metadata)
+            .unwrap();
+        let mut pending = false;
+        let clip = clip(start as u64, 512, None);
+        let _ = read_extrema(&disk, &clip, 0, 1, 0, None, &mut pending);
+        assert!(
+            pending,
+            "a cold visible range must ask the worker for detail"
+        );
+
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while matches!(disk.preview_sample(start as u64), PreviewSample::Pending) {
+            assert!(
+                Instant::now() < deadline,
+                "disk waveform detail did not load"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+
+        assert!(matches!(
+            disk.preview_sample(start as u64),
+            PreviewSample::Ready([0.25, -0.5])
+        ));
+        assert!(matches!(
+            disk.preview_sample(disk.frame_count()),
+            PreviewSample::Unavailable
+        ));
+        let ctx = egui::Context::default();
+        let mut delay = Duration::ZERO;
+        for _ in 0..5 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let body = egui::Rect::from_min_size(ui.min_rect().min, egui::vec2(48.0, 48.0));
+                paint_peaks(
+                    ui.painter(),
+                    body,
+                    &disk,
+                    &clip,
+                    4.0,
+                    crate::theme::ClipColors {
+                        body: egui::Color32::BLACK,
+                        header: egui::Color32::BLACK,
+                        channel: egui::Color32::BLACK,
+                        waveform: egui::Color32::WHITE,
+                        selection_header: egui::Color32::WHITE,
+                        text: egui::Color32::WHITE,
+                    },
+                    None,
+                );
+            });
+            output.textures_delta.clear();
+            delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        }
+        assert_eq!(delay, Duration::MAX);
     }
 
     #[test]

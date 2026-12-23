@@ -78,9 +78,10 @@ pub(super) fn horizontal_stereo_held(
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(width, HORIZONTAL_STEREO_HEIGHT), Sense::click());
     daw_unit_ui::meters::paint_horizontal_gap_meter(ui, rect, current, held);
-    if current
-        .into_iter()
-        .any(|level| position_for_peak(level) > 0.0)
+    if ui.is_rect_visible(rect)
+        && current
+            .into_iter()
+            .any(|level| position_for_peak(level) > 0.0)
     {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(16));
@@ -300,8 +301,10 @@ fn channel_with_inset(
     };
     painter.rect_filled(rail, 1.0, theme::palette(ui.ctx()).input);
     if progress > 0.0 {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(16));
+        if ui.is_rect_visible(rail) {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(16));
+        }
         let fill = Rect::from_min_max(
             Pos2::new(rail.left(), rail.bottom() - rail.height() * progress),
             rail.max,
@@ -329,6 +332,37 @@ fn channel_with_inset(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fully_clipped_rails_do_not_request_a_repaint() {
+        use std::time::Duration;
+
+        let ctx = egui::Context::default();
+        let meter = daw_output::StereoMeter::default();
+        meter.publish_peaks([0.5, 0.5]);
+        for (visible, expected) in [
+            (false, Duration::MAX),
+            (true, Duration::ZERO),
+            (false, Duration::MAX),
+        ] {
+            let mut delay = Duration::ZERO;
+            for _ in 0..4 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    if !visible {
+                        ui.set_clip_rect(Rect::from_min_size(
+                            egui::pos2(-100.0, -100.0),
+                            egui::vec2(1.0, 1.0),
+                        ));
+                    }
+                    channel(ui, "Track", 40.0, 0.5, false);
+                    horizontal_stereo_held(ui, 100.0, Some(&meter));
+                });
+                output.textures_delta.clear();
+                delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+            }
+            assert_eq!(delay, expected, "rail visibility: {visible}");
+        }
+    }
 
     #[test]
     fn mixer_channel_and_gap_clicks_reset_both_shared_peak_markers() {
