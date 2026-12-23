@@ -1,8 +1,12 @@
-# SoundDesk
+<p align="center">
+  <img src="assets/icon.png" alt="" width="96" height="96">
+</p>
+
+<h1 align="center">SoundDesk</h1>
 
 A desktop digital audio workstation for macOS, Windows and Linux, written in Rust. It imports external WAV, MP3, AAC, and Opus sources, and shares its rendering engine with a headless command-line interface.
 
-![Timeline during playback with beat, audio and MIDI clips above the Effects Lane](docs/assets/screenshots/timeline-playback.png)
+![Timeline with grouped tracks and Multiband EQ and Auto-filter in the Effects Lane](docs/assets/screenshots/timeline-effects.png)
 
 <p align="center">
 <a href="https://github.com/fecabrera/daw/commits/main/">
@@ -26,31 +30,25 @@ A desktop digital audio workstation for macOS, Windows and Linux, written in Rus
 <details>
 <summary><h2>More screenshots</h2></summary>
 
-**[Timeline effects](docs/views/timeline.md#add-effects)**
-
-![Timeline with the Effects catalog open and a Saturator in the Effects Lane](docs/assets/screenshots/timeline-effects.png)
-
 **[Audio editor](docs/views/editor.md#audio-clips)**
 
 ![Timeline with the lower audio editor open on a stereo waveform](docs/assets/screenshots/audio-editor.png)
 
 **[MIDI editor](docs/views/editor.md#create-and-edit-a-pattern)**
 
-![MIDI notes for the pad track in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
+![MIDI notes and their velocities in the piano roll below the Timeline](docs/assets/screenshots/midi-editor.png)
 
 **[Beat editor](docs/views/beat-editor.md)**
 
-![Beat editor with five drum subtracks and their step patterns](docs/assets/screenshots/beat-editor.png)
+![Beat editor with two subtracks and their step patterns](docs/assets/screenshots/beat-editor.png)
 
 **[Instrument](docs/views/instrument.md)**
 
-![Instrument overview with three layer controls above the Effects Lane](docs/assets/screenshots/instrument.png)
-
-![Instrument layer with oscillator, glide and modulation controls](docs/assets/screenshots/instrument-layer.png)
+![Instrument layer with four oscillators, an amplitude envelope and layer effects](docs/assets/screenshots/instrument-layer.png)
 
 **[Mixer](docs/views/mixer.md)**
 
-![Mixer during playback with expanded drum subtracks, active meters and the Master strip](docs/assets/screenshots/mixer.png)
+![Mixer during playback with grouped channel strips, active meters and group effects](docs/assets/screenshots/mixer.png)
 
 </details>
 
