@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-23
+
 ### Added
 
 - Add Page Frame to the cross-platform app. It is enabled by default and separates the catalog, main workspace, and lower pane. Appearance settings let you adjust the spacing and corner radius or turn off the frame.
@@ -283,7 +285,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.2.1...main
+[Unreleased]: https://github.com/fecabrera/daw/compare/v0.2.2...main
+[0.2.2]: https://github.com/fecabrera/daw/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/fecabrera/daw/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/fecabrera/daw/compare/v0.1.5...v0.2.0
 [0.1.5]: https://github.com/fecabrera/daw/compare/v0.1.4...v0.1.5
