@@ -90,6 +90,102 @@ pub(super) fn memory_details(
     CString::new(report.to_string()).expect("serialized JSON does not contain null bytes")
 }
 
+/// Defaults used by the desktop controls, without opening a device or project.
+#[unsafe(no_mangle)]
+extern "C" fn timeline_audio_application_defaults() -> *mut c_char {
+    use daw_media::{ExportFormat, ExportSettings};
+    use daw_project::{NormalizeMode, NormalizeOptions};
+    let quality = daw_core::AudioQuality::default();
+    let export_settings = ExportSettings::default();
+    let normalization = NormalizeOptions::default();
+    let accent = daw_theme::AccentColor::default();
+    let accent_colors = daw_theme::AccentColor::ALL.map(|color| {
+        let key = serde_json::to_value(color).expect("accent has a serialized name");
+        (
+            key.as_str().unwrap().to_owned(),
+            serde_json::json!(color.rgb()),
+        )
+    });
+    let export_rates = ExportFormat::ALL.map(|format| {
+        (
+            format.extension().to_owned(),
+            serde_json::json!(format.export_sample_rates()),
+        )
+    });
+    export(serde_json::json!({
+        "audio_quality": quality,
+        "sample_rates": daw_core::SAMPLE_RATES,
+        "buffer_sizes": daw_core::BUFFER_SIZES,
+        "integrated_stretch": daw_core::StretchEngine::default() == daw_core::StretchEngine::INTEGRATED,
+        "seek": daw_output::PlaybackSeek::default(),
+        "seek_cache": daw_engine::CacheProfile::default(),
+        "count_in_bars": daw_core::DEFAULT_COUNT_IN_BARS,
+        "count_in_enabled": daw_core::DEFAULT_COUNT_IN_ENABLED,
+        "midi_note_split": daw_core::MidiNoteSplit::default(),
+        "midi_draw_velocity": daw_core::DEFAULT_DRAW_VELOCITY,
+        "editor_audition": daw_core::DEFAULT_EDITOR_AUDITION,
+        "accent": accent,
+        "accent_colors": serde_json::Map::from_iter(accent_colors),
+        "page_frame_enabled": daw_theme::DEFAULT_PAGE_FRAME_ENABLED,
+        "page_frame_width": daw_theme::DEFAULT_PAGE_FRAME_WIDTH,
+        "page_frame_corners": daw_theme::DEFAULT_PAGE_FRAME_CORNERS,
+        "page_frame_width_limits": [
+            *daw_theme::PAGE_FRAME_WIDTH_RANGE.start(),
+            *daw_theme::PAGE_FRAME_WIDTH_RANGE.end(),
+        ],
+        "page_frame_corner_limits": [
+            *daw_theme::PAGE_FRAME_CORNERS_RANGE.start(),
+            *daw_theme::PAGE_FRAME_CORNERS_RANGE.end(),
+        ],
+        "mixer_fader_height": daw_theme::DEFAULT_MIXER_FADER_HEIGHT,
+        "export_format": export_settings.format.extension(),
+        "wav_encoding": export_settings.wav_codec.bits(),
+        "mp3_bitrate": export_settings.mp3_bitrate.kbps(),
+        "aac_bitrate": export_settings.aac_bitrate.kbps(),
+        "export_sample_rate": export_settings.sample_rate_hz,
+        "export_rates": serde_json::Map::from_iter(export_rates),
+        "export_mono": export_settings.channels == daw_media::ExportChannels::Mono,
+        "export_include_tail": daw_project::ExportRegion::DEFAULT_INCLUDE_TAIL,
+        "normalize_measure": match normalization.mode {
+            NormalizeMode::SamplePeak => "sample_peak",
+            NormalizeMode::TruePeak => "true_peak",
+            NormalizeMode::Integrated => "integrated",
+        },
+        "normalize_targets": {
+            "sample_peak": NormalizeMode::SamplePeak.default_target(),
+            "true_peak": NormalizeMode::TruePeak.default_target(),
+            "integrated": NormalizeMode::Integrated.default_target(),
+        },
+        "normalize_allow_increase": normalization.allow_increase,
+        "clip_channels": daw_core::ClipChannels::default(),
+        "clip_fade": daw_core::ClipFade::default(),
+        "fade_midpoint_position": daw_core::ClipFade::default().midpoint_position,
+        "timeline_display": daw_core::ProjectDisplay::default(),
+    }))
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_export_sample_rate(
+    format: *const c_char,
+    project_rate: u32,
+    explicit_rate: u32,
+) -> u32 {
+    let format_name = unsafe { CStr::from_ptr(format) }.to_bytes();
+    let format = daw_media::ExportFormat::ALL
+        .into_iter()
+        .find(|format| format.extension().as_bytes() == format_name)
+        .unwrap_or_default();
+    daw_media::ExportSettings {
+        format,
+        sample_rate_hz: format
+            .export_sample_rates()
+            .contains(&explicit_rate)
+            .then_some(explicit_rate),
+        ..Default::default()
+    }
+    .output_sample_rate(project_rate)
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn timeline_audio_catalog() -> *mut c_char {
     let (devices, error) = match discover_devices() {

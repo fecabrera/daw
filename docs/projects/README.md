@@ -316,11 +316,11 @@ adjust the range. The dialog starts with the enabled loop, otherwise the active
 time selection or the span of the selected clips, otherwise the full project.
 The range applies to the mix. Set **Channels** to **Stereo** or **Mono**.
 Mono averages the left and right channels into one output channel.
-**Sample rate** starts at the project rate, or 48 kHz if the format cannot use
-it. WAV offers 44.1, 48, 88.2, 96, 176.4, and 192 kHz. MP3 and AAC offer
-44.1 and 48 kHz. Changing formats keeps a compatible rate you selected and
-otherwise uses the new format's default. The export status reports the file's
-channel layout and sample rate.
+**Sample rate** remembers the last rate you chose and confirmed during this
+app session. Without a compatible choice, it uses the project rate or 48 kHz
+if the format cannot use the project rate. WAV offers 44.1, 48, 88.2, 96,
+176.4, and 192 kHz. MP3 and AAC offer 44.1 and 48 kHz. The export status
+reports the file's channel layout and sample rate.
 
 #### Choose a codec and quality
 

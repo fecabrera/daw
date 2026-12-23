@@ -75,6 +75,7 @@ struct LowerEditorPane: View {
     let scales: [CatalogLibrary.Scale]
     let projectID: UUID?
     let editTrack: (TrackEdit) -> Void
+    @Binding var auditionEnabled: Bool
     let audition: (SoundDeskPlayback.EditorAudition?) -> Void
     let releaseAudition: () -> Void
     let beatSample: (UUID, URL?, UUID?) -> Void
@@ -166,6 +167,7 @@ struct LowerEditorPane: View {
                                       selectClip: select, clipColor: clipColor, scales: scales, projectID: projectID,
                                       options: midiOptions,
                                       editScale: { editTrack(.init(operation: .midiScale, trackId: track.id, midiInput: $0)) },
+                                      auditionEnabled: $auditionEnabled,
                                       audition: audition, releaseAudition: releaseAudition, reportError: reportError)
                 } else {
                     nonMIDIEditor
@@ -206,7 +208,7 @@ struct LowerEditorPane: View {
                              addSubtrack: addSubtrack, mixSubtrack: mixSubtrack,
                              editTrack: editTrack, audition: audition, beatSample: beatSample,
                              beatSampleTarget: beatSampleTarget, beatRowFrame: beatRowFrame, beatRows: beatRows,
-                             rowDrag: $beatRowDrag)
+                             rowDrag: $beatRowDrag, auditionHits: $auditionEnabled)
                 .id(clip.id)
         } else if let track, track.kind == "beat" {
             emptyBeatEditor(track)
@@ -402,7 +404,7 @@ private struct BeatGrid: View {
     let beatRowFrame: (UUID, CGRect?) -> Void
     let beatRows: BeatEditorRows
     @Binding var rowDrag: BeatRowDrag?
-    @State private var auditionHits = false
+    @Binding var auditionHits: Bool
     @State private var velocityMode = false
     @State private var editingStep: StepID?
     @State private var scroll = ScrollPosition(x: 0)
@@ -639,6 +641,7 @@ private struct BeatGrid: View {
         .onChange(of: scrollViewport.zoom) { _, _ in cancelStepStroke() }
         .onChange(of: signature) { _, _ in cancelStepStroke() }
         .onChange(of: velocityMode) { _, _ in cancelStepStroke() }
+        .onChange(of: auditionHits) { _, enabled in if !enabled { audition(nil) } }
         .onChange(of: editable) { _, active in if !active { cancelStepStroke() } }
         .onChange(of: appearsActive) { _, active in if !active { cancelStepStroke() } }
         .onDisappear {

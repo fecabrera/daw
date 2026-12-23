@@ -529,8 +529,8 @@ extension View {
             let restored = try await playback.loadDocument()
             guard restored.master.gainDb == project.master.gainDb else { throw CocoaError(.fileReadCorruptFile) }
             let file = folder.appending(path: "Demo.wav")
-            let options = ExportOptions(sampleRateHz: project.sampleRateHz,
-                                                bounds: .init(startFrame: 0, endFrame: project.lastFrame))
+            let options = ExportSettings().options(bounds: .init(startFrame: 0, endFrame: project.lastFrame),
+                                                   projectRate: project.sampleRateHz)
             _ = try await playback.document(.init(operation: .export, path: file.path, overwrite: false, options: options))
             try await saveProject(folder, "Saved Demo")
             let entries = UserDefaults.standard.data(forKey: "recentProjects")

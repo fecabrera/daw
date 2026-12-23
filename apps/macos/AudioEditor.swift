@@ -983,9 +983,9 @@ private struct AudioClipOptions: View {
     }
 
     private func channel(_ clips: [Clip], _ key: WritableKeyPath<Clip.Channels, Bool>) -> Binding<Bool> {
-        Binding(get: { clips.allSatisfy { ($0.channels ?? .init())[keyPath: key] } }, set: { value in
+        Binding(get: { clips.allSatisfy { ($0.channels ?? .standard)[keyPath: key] } }, set: { value in
             submit(clips.compactMap { clip in
-                var channels = clip.channels ?? .init()
+                var channels = clip.channels ?? .standard
                 guard channels[keyPath: key] != value else { return nil }
                 channels[keyPath: key] = value
                 return .init(operation: .audioChannels, clip: clip.id, channels: channels)
@@ -1083,7 +1083,7 @@ private struct AudioClipOptions: View {
 
     private func fadeOptions(_ clip: Clip, targets: [Clip], left: Bool) -> some View {
         let title = left ? "Fade in" : "Fade out"
-        let fade = (left ? clip.fades?.fadeIn : clip.fades?.fadeOut) ?? .init()
+        let fade = (left ? clip.fades?.fadeIn : clip.fades?.fadeOut) ?? .standard
         let crossfade = fade.crossfade == true
         let index = left ? 0 : 1
         let crossfadeLimit = fadeLimits.indices.contains(index) ? fadeLimits[index] : 0
@@ -1092,7 +1092,7 @@ private struct AudioClipOptions: View {
         let effectiveFrames = min(fade.lengthFrames, limit)
         let duration = Double(effectiveFrames) * 1000 / rate
         let level = (Double(fade.midpoint) - 0.5) * 200
-        let midpoint = Double(fade.midpointPosition ?? 0.5)
+        let midpoint = Double(fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition)
         let position = (crossfade ? 1 - midpoint : midpoint) * 100
         let apply: (Edit.FadeChange) -> Void = { change in
             edit(.init(operation: .audioFades, clip: clip.id, left: left, clips: targets.map(\.id), fadeChange: change))

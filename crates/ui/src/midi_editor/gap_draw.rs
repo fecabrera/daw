@@ -190,7 +190,7 @@ impl DawUi {
                 pitch: track.midi_options.snap_pitch(pitch, 0..=127, bypass),
                 start_tick: 0,
                 length_ticks: 1,
-                velocity: 100,
+                velocity: self.midi_editor.draw_velocity,
             },
             preview: anchor..end,
         })

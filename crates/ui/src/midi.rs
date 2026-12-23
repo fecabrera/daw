@@ -18,8 +18,8 @@ impl Default for Preferences {
         Self {
             device: None,
             channel: None,
-            count_in_bars: 1,
-            count_in_enabled: true,
+            count_in_bars: daw_core::DEFAULT_COUNT_IN_BARS,
+            count_in_enabled: daw_core::DEFAULT_COUNT_IN_ENABLED,
             recording_offset_ms: 0,
         }
     }

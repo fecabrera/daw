@@ -85,6 +85,7 @@ struct SoundDeskWorkflowEvidence: View {
     @State private var windowReference = WindowReference()
     @State private var project: SoundDeskProject?
     @State private var playback: SoundDeskPlayback?
+    @State private var editorAuditionEnabled = SoundDeskDefaults.shared.editorAudition
     @State private var fixtureID = "demo"
     @State private var editorViewportFolder: URL?
     @State private var pageFrameEnabled = true
@@ -99,6 +100,7 @@ struct SoundDeskWorkflowEvidence: View {
         Group {
             if let playback, let project {
                 SoundDeskWorkspace(project: project, playback: playback, accent: accent, theme: theme,
+                             editorAuditionEnabled: $editorAuditionEnabled,
                              documentUpdate: nil, documentActivity: nil, documentExclusive: false,
                              sourceOperationRunning: false, sourceWarnings: [], sourceActionsAvailable: { _ in },
                              inputDevice: nil, midiConnected: false, recordingChanged: { _ in },

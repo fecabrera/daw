@@ -1,6 +1,8 @@
 use crate::dialogs::FooterAction;
 pub use daw_engine::CacheProfile;
-use egui::{Color32, Context, Rect, Stroke, Vec2};
+#[cfg(test)]
+use egui::Color32;
+use egui::{Context, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
 use std::{ffi::OsString, path::Path};
 
@@ -21,123 +23,8 @@ pub struct ProjectEditorViewports {
     baseline: daw_core::EditorViewports,
 }
 
-/// SoundDesk's accent and the saved Material Design color families.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum AccentColor {
-    #[default]
-    SoundDeskLime,
-    Red,
-    Pink,
-    Purple,
-    DeepPurple,
-    Indigo,
-    Blue,
-    LightBlue,
-    Cyan,
-    Teal,
-    Green,
-    LightGreen,
-    Lime,
-    Yellow,
-    Amber,
-    Orange,
-    DeepOrange,
-    Brown,
-    Grey,
-    BlueGrey,
-}
-
-impl AccentColor {
-    pub const ALL: [Self; 20] = [
-        Self::SoundDeskLime,
-        Self::Red,
-        Self::Pink,
-        Self::Purple,
-        Self::DeepPurple,
-        Self::Indigo,
-        Self::Blue,
-        Self::LightBlue,
-        Self::Cyan,
-        Self::Teal,
-        Self::Green,
-        Self::LightGreen,
-        Self::Lime,
-        Self::Yellow,
-        Self::Amber,
-        Self::Orange,
-        Self::DeepOrange,
-        Self::Brown,
-        Self::Grey,
-        Self::BlueGrey,
-    ];
-
-    pub(super) const CHOICES: [Self; 9] = [
-        Self::SoundDeskLime,
-        Self::Red,
-        Self::DeepOrange,
-        Self::Amber,
-        Self::Green,
-        Self::Indigo,
-        Self::DeepPurple,
-        Self::Pink,
-        Self::BlueGrey,
-    ];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::SoundDeskLime => "Lime",
-            Self::Red => "Red",
-            Self::Pink => "Pink",
-            Self::Purple => "Purple",
-            Self::DeepPurple => "Deep Purple",
-            Self::Indigo => "Indigo",
-            Self::Blue => "Blue",
-            Self::LightBlue => "Light Blue",
-            Self::Cyan => "Cyan",
-            Self::Teal => "Teal",
-            Self::Green => "Green",
-            Self::LightGreen => "Light Green",
-            Self::Lime => "Material Lime",
-            Self::Yellow => "Yellow",
-            Self::Amber => "Amber",
-            Self::Orange => "Orange",
-            Self::DeepOrange => "Deep Orange",
-            Self::Brown => "Brown",
-            Self::Grey => "Grey",
-            Self::BlueGrey => "Blue Grey",
-        }
-    }
-
-    /// Use the same color for the application accent and its Settings swatch.
-    pub const fn color(self) -> Color32 {
-        let hex = match self {
-            Self::SoundDeskLime => 0xc3e157,
-            Self::Red => 0xef5350,
-            Self::Pink => 0xec407a,
-            Self::Purple => 0xab47bc,
-            Self::DeepPurple => 0x7e57c2,
-            Self::Indigo => 0x5c6bc0,
-            Self::Blue => 0x42a5f5,
-            Self::LightBlue => 0x29b6f6,
-            Self::Cyan => 0x26c6da,
-            Self::Teal => 0x26a69a,
-            Self::Green => 0x66bb6a,
-            Self::LightGreen => 0x9ccc65,
-            Self::Lime => 0xd4e157,
-            Self::Yellow => 0xffee58,
-            Self::Amber => 0xffca28,
-            Self::Orange => 0xffa726,
-            Self::DeepOrange => 0xff7043,
-            Self::Brown => 0x8d6e63,
-            Self::Grey => 0xbdbdbd,
-            Self::BlueGrey => 0x78909c,
-        };
-        Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
-    }
-}
-
-pub use daw_theme::ColorTheme;
+pub use daw_theme::{AccentColor, ColorTheme};
+pub(super) use daw_theme::{PAGE_FRAME_CORNERS_RANGE, PAGE_FRAME_WIDTH_RANGE};
 
 /// Window presentation; Linux custom controls require a GTK host.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -157,9 +44,6 @@ impl TitlebarStyle {
         }
     }
 }
-
-pub(super) const PAGE_FRAME_WIDTH_RANGE: std::ops::RangeInclusive<u8> = 2..=20;
-pub(super) const PAGE_FRAME_CORNERS_RANGE: std::ops::RangeInclusive<u8> = 0..=20;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -213,9 +97,9 @@ impl Default for AppSettings {
             theme: Default::default(),
             custom_theme_id: None,
             titlebar: Default::default(),
-            page_frame: true,
-            page_frame_width: 8,
-            page_frame_corners: 10,
+            page_frame: daw_theme::DEFAULT_PAGE_FRAME_ENABLED,
+            page_frame_width: daw_theme::DEFAULT_PAGE_FRAME_WIDTH,
+            page_frame_corners: daw_theme::DEFAULT_PAGE_FRAME_CORNERS,
             playback_seek: Default::default(),
             seek_cache: Default::default(),
             mixer_fader_height_points: None,
@@ -267,11 +151,11 @@ impl AppSettings {
             .retain(|r| seen.insert((r.format, r.path.clone())));
         settings.midi.recording_offset_ms = settings.midi.recording_offset_ms.clamp(-200, 200);
         if settings.midi.count_in_bars == 0 {
-            settings.midi.count_in_bars = 1;
+            settings.midi.count_in_bars = daw_core::DEFAULT_COUNT_IN_BARS;
             settings.midi.count_in_enabled = false;
         }
         if !matches!(settings.midi.count_in_bars, 1 | 2 | 4) {
-            settings.midi.count_in_bars = 1;
+            settings.midi.count_in_bars = daw_core::DEFAULT_COUNT_IN_BARS;
         }
         if settings.midi.channel.is_some_and(|channel| channel > 15) {
             settings.midi.channel = None;

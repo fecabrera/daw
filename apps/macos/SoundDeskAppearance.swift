@@ -38,19 +38,30 @@ enum SoundDeskAccent: String, CaseIterable {
         }
     }
 
-    var color: Color {
-        switch self {
-        case .system: Color.controlAccent
-        case .lime: Color(soundDeskRGB: 0xc3e157)
-        case .red: Color(soundDeskRGB: 0xef5350)
-        case .deepOrange: Color(soundDeskRGB: 0xff7043)
-        case .amber: Color(soundDeskRGB: 0xffca28)
-        case .green: Color(soundDeskRGB: 0x66bb6a)
-        case .indigo: Color(soundDeskRGB: 0x5c6bc0)
-        case .deepPurple: Color(soundDeskRGB: 0x7e57c2)
-        case .pink: Color(soundDeskRGB: 0xec407a)
-        case .blueGrey: Color(soundDeskRGB: 0x78909c)
+    static var standard: Self {
+        let id = SoundDeskDefaults.shared.accent
+        guard let choice = allCases.first(where: { $0.sharedID == id }) else {
+            preconditionFailure("Unknown default accent: \(id)")
         }
+        return choice
+    }
+
+    private var sharedID: String {
+        switch self {
+        case .lime: "sound_desk_lime"
+        case .deepOrange: "deep_orange"
+        case .deepPurple: "deep_purple"
+        case .blueGrey: "blue_grey"
+        default: rawValue
+        }
+    }
+
+    var color: Color {
+        if self == .system { return .controlAccent }
+        guard let color = SoundDeskDefaults.shared.accentColors[sharedID] else {
+            preconditionFailure("Missing palette color for \(sharedID)")
+        }
+        return Color(soundDeskRGB: color)
     }
 }
 

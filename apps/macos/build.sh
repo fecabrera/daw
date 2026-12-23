@@ -65,6 +65,11 @@ compile() {
         -module-cache-path "$build_dir/module-cache" "$@"
 }
 
+build_audio_library() {
+    cargo build --manifest-path "$root_dir/Cargo.toml" --target-dir "$root_dir/target" \
+        --locked --profile "$cargo_profile" -p daw-macos-audio
+}
+
 compile_project_smoke() {
     compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
         "$source_dir/CatalogData.swift" "$source_dir/TrackKnob.swift" "$source_dir/EffectNumber.swift" \
@@ -79,12 +84,18 @@ compile_project_smoke() {
         "$source_dir/BeatValue.swift" "$source_dir/InlineNameField.swift" \
         "$source_dir/SoundDeskEditCommands.swift" \
         "$source_dir/TimelineClipCommand.swift" "$source_dir/MIDIPreferences.swift" \
-        "$source_dir/tests/ProjectSmoke.swift" \
+        "$source_dir/AudioPreferences.swift" "$source_dir/tests/ProjectSmoke.swift" \
+        -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
+        -L "$root_dir/target/$artifact_profile" -ldaw_macos_audio \
+        -Xlinker -rpath -Xlinker "$root_dir/target/$artifact_profile" \
         -o "$build_dir/project-smoke"
 }
 
 if [ "$build_mode" = "--check-effect-monitor" ]; then
     mkdir -p "$build_dir"
+    cargo_profile=test
+    artifact_profile=debug
+    build_audio_library
     compile_project_smoke
     exec "$build_dir/project-smoke" --effect-monitor
 fi
@@ -106,8 +117,7 @@ trap 'exit 1' HUP INT TERM
 
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Frameworks" \
     "$bundle/Contents/Resources/demo" "$bundle/Contents/Resources/audio" "$bundle/Contents/Resources/licenses"
-cargo build --manifest-path "$root_dir/Cargo.toml" --target-dir "$root_dir/target" \
-    --locked --profile "$cargo_profile" -p daw-macos-audio
+build_audio_library
 library=libdaw_macos_audio.dylib
 cp "$root_dir/target/$artifact_profile/$library" "$bundle/Contents/Frameworks/$library"
 install_name_tool -id "@rpath/$library" "$bundle/Contents/Frameworks/$library"

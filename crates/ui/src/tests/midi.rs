@@ -4258,6 +4258,7 @@ fn drawing_notes_previews_same_pitch_trims_and_commits_only_on_release() {
     let harmony = MidiNote {
         id: Id::new_v4(),
         pitch: 64,
+        velocity: 61,
         ..content.notes[0].clone()
     };
     content.notes.push(harmony.clone());
@@ -4270,6 +4271,9 @@ fn drawing_notes_previews_same_pitch_trims_and_commits_only_on_release() {
     frame(&mut app, &ctx, vec![]);
     let before = format!("{:?}", app.session.project);
     let old_asset = app.session.project.tracks[0].clips[0].asset_id;
+    let harmony_position = app.midi_editor.note_bounds[&harmony.id].center();
+    click_note_or_lane(&mut app, &ctx, harmony_position);
+    assert_eq!(app.midi_editor.draw_velocity, harmony.velocity);
     let grid = app.midi_editor.grid_bounds;
     let y = grid.top() + f32::from(127 - 60u8) * 18.0 + 9.0;
     let start = Pos2::new(grid.left() + 60.0, y);
@@ -4301,6 +4305,7 @@ fn drawing_notes_previews_same_pitch_trims_and_commits_only_on_release() {
         .find(|n| n.id != note_id && n.pitch == 60)
         .unwrap();
     assert_eq!((added.start_tick, added.length_ticks), (480, 960));
+    assert_eq!(added.velocity, harmony.velocity);
     assert_ne!(app.session.project.tracks[0].clips[0].asset_id, old_asset);
     assert_eq!(
         app.session
@@ -9165,13 +9170,17 @@ fn midi_velocity_slider_updates_selected_patterns_and_undoes_one_drag() {
     app.open_overview_fixture(clip, track, &ctx);
     frame(&mut app, &ctx, vec![]);
     assert!(app.midi_editor.velocity_bounds.is_positive());
-    let disabled_slider = app.midi_editor.velocity_bounds;
+    let draw_slider = app.midi_editor.velocity_bounds;
     click_note_or_lane(
         &mut app,
         &ctx,
-        disabled_slider.left_center() + Vec2::new(8.0, 0.0),
+        draw_slider.left_center() + Vec2::new(8.0, 0.0),
     );
     assert!(app.midi_editor.selected_notes().is_empty());
+    assert_ne!(
+        app.midi_editor.draw_velocity,
+        daw_core::DEFAULT_DRAW_VELOCITY
+    );
     assert_eq!(pattern_for_clip(&app, clip), &original);
     assert_eq!(pattern_for_clip(&app, second_id), &second_original);
     let first_bounds = app.midi_editor.track_note_bounds[&(clip, note)][0];

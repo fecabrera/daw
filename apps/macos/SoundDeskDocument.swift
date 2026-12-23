@@ -194,8 +194,8 @@ final class DisplaySnapshot {
 }
 
 struct ProjectQuality: Encodable {
-    static let rates: [UInt32] = [44_100, 48_000, 88_200, 96_000, 176_400, 192_000]
-    static let buffers: [UInt32] = [32, 64, 128, 256, 512, 1024, 2048, 4096]
+    static let rates = SoundDeskDefaults.shared.sampleRates
+    static let buffers = SoundDeskDefaults.shared.bufferSizes
     static let formats = ["i8", "i16", "i24", "i32", "i64", "u8", "u16", "u32", "u64", "f32", "f64"]
 
     var sampleRateHz: UInt32
@@ -204,8 +204,8 @@ struct ProjectQuality: Encodable {
 
     init(project: SoundDeskProject) {
         sampleRateHz = project.sampleRateHz
-        bufferSizeFrames = project.bufferSizeFrames ?? 512
-        outputSampleFormat = project.outputSampleFormat ?? "f32"
+        bufferSizeFrames = project.bufferSizeFrames ?? SoundDeskDefaults.shared.audioQuality.bufferSizeFrames
+        outputSampleFormat = project.outputSampleFormat ?? SoundDeskDefaults.shared.audioQuality.outputSampleFormat
     }
 
     static func rateLabel(_ rate: UInt32) -> String {
@@ -364,24 +364,20 @@ struct ExportBounds: Encodable, Equatable {
 }
 
 struct ExportSettings {
-    enum Format: String, CaseIterable, Encodable {
-        case wav, mp3, aac
-        var title: String { rawValue.uppercased() }
-    }
+    typealias Format = SoundDeskDefaults.ExportFormat
 
-    var format = Format.wav
-    var wavEncoding: UInt32 = 24
-    var mp3Bitrate: UInt32 = 192
-    var aacBitrate: UInt32 = 192
-    var sampleRateHz: UInt32?
-    var mono = false
-    var includeTail = true
+    var format = SoundDeskDefaults.shared.exportFormat
+    var wavEncoding = SoundDeskDefaults.shared.wavEncoding
+    var mp3Bitrate = SoundDeskDefaults.shared.mp3Bitrate
+    var aacBitrate = SoundDeskDefaults.shared.aacBitrate
+    var sampleRateHz = SoundDeskDefaults.shared.exportSampleRate
+    var mono = SoundDeskDefaults.shared.exportMono
+    var includeTail = SoundDeskDefaults.shared.exportIncludeTail
 
-    var rates: [UInt32] { format == .wav ? ProjectQuality.rates : [44_100, 48_000] }
+    var rates: [UInt32] { SoundDeskDefaults.shared.exportRates[format.rawValue]! }
 
     func outputRate(_ projectRate: UInt32) -> UInt32 {
-        if let sampleRateHz, rates.contains(sampleRateHz) { return sampleRateHz }
-        return rates.contains(projectRate) ? projectRate : 48_000
+        format.rawValue.withCString { timeline_audio_export_sample_rate($0, projectRate, sampleRateHz ?? 0) }
     }
 
     func options(bounds: ExportBounds, projectRate: UInt32) -> ExportOptions {
@@ -396,12 +392,12 @@ struct ExportSettings {
 }
 
 struct ExportOptions: Encodable {
-    var format = ExportSettings.Format.wav
-    var quality: UInt32 = 24
+    let format: ExportSettings.Format
+    let quality: UInt32
     let sampleRateHz: UInt32
-    var mono = false
+    let mono: Bool
     let bounds: ExportBounds
-    var includeTail = true
+    let includeTail: Bool
 
     var fileType: UTType { UTType(filenameExtension: format.rawValue) ?? .audio }
 

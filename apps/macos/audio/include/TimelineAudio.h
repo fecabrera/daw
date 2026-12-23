@@ -101,6 +101,8 @@ bool timeline_audio_seek(TimelineAudio *audio, uint64_t frame);
 bool timeline_audio_set_tempo(TimelineAudio *audio, uint64_t frame, float bpm);
 bool timeline_audio_edit_arrangement(TimelineAudio *audio, const char *request);
 char *timeline_audio_library_catalog(void);
+char *timeline_audio_application_defaults(void);
+uint32_t timeline_audio_export_sample_rate(const char *format, uint32_t project_rate, uint32_t explicit_rate);
 bool timeline_audio_can_transfer_effect(const TimelineAudio *audio, const char *request);
 bool timeline_audio_add_catalog_units(TimelineAudio *audio, const char *request);
 bool timeline_audio_can_drop_components(const TimelineAudio *audio, const char *request);

@@ -5,7 +5,7 @@ struct MIDIPreferences: Codable, Equatable, Sendable {
     var channel: Int?
     var recordingOffsetMs = 0
 
-    enum NoteSplit: String, CaseIterable, Codable {
+    enum NoteSplit: String, CaseIterable, Codable, Sendable {
         case split
         case preserveFirst = "preserve_first"
 
@@ -17,7 +17,7 @@ struct MIDIPreferences: Codable, Equatable, Sendable {
         }
     }
 
-    enum CountIn: Int, CaseIterable {
+    enum CountIn: Int, CaseIterable, Decodable, Sendable {
         case one = 1, two = 2, four = 4
 
         var label: String { self == .one ? "1 bar" : "\(rawValue) bars" }

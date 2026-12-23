@@ -305,8 +305,8 @@ struct SoundDeskSettings: View {
                     .toggleStyle(.switch)
                 frameSlider("Tint strength", value: $pageFrame.tintStrength, range: 0...100, unit: .percent)
                     .disabled(!pageFrame.tinted)
-                frameSlider("Frame width", value: $pageFrame.width, range: 2...20, unit: .points)
-                frameSlider("Page corners", value: $pageFrame.corners, range: 0...20, unit: .points)
+                frameSlider("Frame width", value: $pageFrame.width, range: SoundDeskDefaults.shared.pageFrameWidthRange, unit: .points)
+                frameSlider("Page corners", value: $pageFrame.corners, range: SoundDeskDefaults.shared.pageFrameCornerRange, unit: .points)
                 Picker("In full screen", selection: $pageFrame.fullScreen) {
                     ForEach(SoundDeskPageFrame.FullScreen.allCases, id: \.self) { option in
                         Text(option.label).tag(option)

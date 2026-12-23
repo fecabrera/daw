@@ -244,6 +244,7 @@ struct SoundDeskWorkspace: View {
     let playback: SoundDeskPlayback
     let accent: Color
     let theme: SoundDeskTheme
+    @Binding var editorAuditionEnabled: Bool
     let documentUpdate: SoundDeskDocumentUpdate?
     let documentActivity: String?
     let documentExclusive: Bool
@@ -459,13 +460,13 @@ struct SoundDeskWorkspace: View {
     @State private var collapsedTracks: Set<UUID> = []
     @State private var loopEnabled = false
     @State private var metronomeEnabled = false
-    @AppStorage("countInEnabled") private var countInEnabled = true
-    @AppStorage("countInBars") private var countInBars = MIDIPreferences.CountIn.one
-    @AppStorage("midiNoteSplit") private var midiNoteSplit = MIDIPreferences.NoteSplit.split
+    @AppStorage("countInEnabled") private var countInEnabled = SoundDeskDefaults.shared.countInEnabled
+    @AppStorage("countInBars") private var countInBars = SoundDeskDefaults.shared.countInBars
+    @AppStorage("midiNoteSplit") private var midiNoteSplit = SoundDeskDefaults.shared.midiNoteSplit
     @State private var loopRange: ClosedRange<UInt64> = 0...1
-    @State private var zoom: Double = 70
+    @State private var zoom = SoundDeskDefaults.shared.timelineDisplay.horizontalZoom
     @State private var fittingArrangement = false
-    @State private var trackSize: Double = 2
+    @State private var trackSize = SoundDeskDefaults.shared.timelineDisplay.trackHeight.value
     @State private var viewportWidth: CGFloat = 1
     @State private var workspaceHeight: CGFloat = 1
     @State private var verticalOffset: CGFloat = 0
@@ -1541,7 +1542,9 @@ struct SoundDeskWorkspace: View {
     var body: some View {
         GeometryReader { space in
             let maximum = max(140, min(space.size.height - 155, space.size.height * 0.64))
-            let stored = savedEditorHeight > 0 ? savedEditorHeight : project.display?.timelineEditorHeightPoints ?? 280
+            let initialHeight = project.display?.timelineEditorHeightPoints
+                ?? SoundDeskDefaults.shared.timelineDisplay.timelineEditorHeightPoints
+            let stored = savedEditorHeight > 0 ? savedEditorHeight : initialHeight
             let preferred = min(maximum, max(140, stored))
             let height = min(maximum, max(140, preferred - (editorResizeCancelled ? 0 : editorResize ?? 0)))
             VStack(spacing: 0) {
@@ -1969,7 +1972,7 @@ struct SoundDeskWorkspace: View {
                         scrollPosition.scrollTo(x: 0)
                     } else {
                         switchWorkspace(page == "mixer" ? .mixer : page == "instrument" ? .instrument : .timeline)
-                        if page == "timeline" { trackSize = project.display?.trackHeight?.value ?? 2 }
+                        if page == "timeline" { trackSize = project.display?.trackHeight?.value ?? SoundDeskDefaults.shared.timelineDisplay.trackHeight.value }
                     }
                 }, saveProject: projectActions.saveProject, showMIDIVelocityLane: {
                     switchWorkspace(.timeline)
@@ -3665,6 +3668,7 @@ struct SoundDeskWorkspace: View {
             editMIDIInput: editMIDIInput, midiOptions: catalogLibrary.midiOptions(for: track?.midiOptions),
             scales: catalogLibrary.midiScales,
             projectID: currentProject.projectId, editTrack: { requestTrackEdit($0) },
+            auditionEnabled: $editorAuditionEnabled,
             audition: { playback.auditionEditor($0) }, releaseAudition: { playback.releaseEditorAudition() },
             beatSample: loadBeatSample, beatSampleTarget: beatSampleTarget,
             beatRowFrame: { id, frame in beatEditorDropGeometry.rows[id] = frame },
@@ -4498,21 +4502,24 @@ struct SoundDeskWorkspace: View {
     }
 
     private var savedDisplay: SoundDeskProject.Display {
-        let vertical = workspace == .timeline ? Double(verticalOffset) : displaySnapshot.display?.verticalScrollPoints ?? 0
+        let defaults = SoundDeskDefaults.shared.timelineDisplay
+        let vertical = workspace == .timeline ? Double(verticalOffset)
+            : displaySnapshot.display?.verticalScrollPoints ?? defaults.verticalScrollPoints
         return .init(trackHeight: .init(trackSize), horizontalZoom: zoom,
                      horizontalScrollSeconds: Double(horizontalOffset) / zoom, verticalScrollPoints: vertical,
                      arrangementExpanded: arrangementExpanded,
-                     timelineEditorHeightPoints: savedEditorHeight > 0 ? savedEditorHeight : 300,
+                     timelineEditorHeightPoints: savedEditorHeight > 0 ? savedEditorHeight : defaults.timelineEditorHeightPoints,
                      editorViewports: editorViewports)
     }
 
     private func restoreDisplay(_ display: SoundDeskProject.Display?) {
+        let defaults = SoundDeskDefaults.shared.timelineDisplay
         zoom = project.initialZoom
-        trackSize = display?.trackHeight?.value ?? 2
-        savedEditorHeight = display?.timelineEditorHeightPoints ?? 300
-        arrangementExpanded = display?.arrangementExpanded == true
-        horizontalOffset = min(CGFloat.greatestFiniteMagnitude, (display?.horizontalScrollSeconds ?? 0) * zoom)
-        verticalOffset = display?.verticalScrollPoints ?? 0
+        trackSize = display?.trackHeight?.value ?? defaults.trackHeight.value
+        savedEditorHeight = display?.timelineEditorHeightPoints ?? defaults.timelineEditorHeightPoints
+        arrangementExpanded = display?.arrangementExpanded ?? defaults.arrangementExpanded
+        horizontalOffset = min(CGFloat.greatestFiniteMagnitude, (display?.horizontalScrollSeconds ?? defaults.horizontalScrollSeconds) * zoom)
+        verticalOffset = display?.verticalScrollPoints ?? defaults.verticalScrollPoints
         scrollPosition = ScrollPosition(x: horizontalOffset)
         verticalScrollPosition = ScrollPosition(y: verticalOffset)
     }
@@ -6578,7 +6585,7 @@ struct SoundDeskWorkspace: View {
             Self.paintWaveform(owner, bounds: bounds, ink: ink, context: context) { progress in
                 let position = geometry.left ? progress : 1 - progress
                 return timeline_audio_fade_gain(Float(position), geometry.fade.midpoint,
-                                                geometry.fade.midpointPosition ?? 0.5, false)
+                                                geometry.fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition, false)
             }
         }
         if let other, let neighbor {
@@ -6586,7 +6593,7 @@ struct SoundDeskWorkspace: View {
             Self.paintWaveform(other, bounds: bounds, ink: ink, context: context) { progress in
                 let position = geometry.left ? progress : 1 - progress
                 return timeline_audio_fade_gain(Float(position), geometry.fade.midpoint,
-                                                geometry.fade.midpointPosition ?? 0.5, true)
+                                                geometry.fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition, true)
             }
         }
     }
@@ -6641,7 +6648,7 @@ struct SoundDeskWorkspace: View {
         func gain(_ fade: SoundDeskProject.Clip.Fade, position: Double) -> Float {
             guard fade.lengthFrames > 0, fade.crossfade != true else { return 1 }
             return timeline_audio_fade_gain(Float(position / Double(fade.lengthFrames)), fade.midpoint,
-                                           fade.midpointPosition ?? 0.5, false)
+                                           fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition, false)
         }
         return min(gain(fades.fadeIn, position: local),
                    gain(fades.fadeOut, position: max(0, Double(clip.lengthFrames - 1) - local)))

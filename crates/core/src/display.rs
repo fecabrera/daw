@@ -1,6 +1,8 @@
 //! Saved presentation metadata; this does not change rendering or edit history.
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+pub const DEFAULT_EDITOR_AUDITION: bool = false;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum TrackHeight {
     Compact,

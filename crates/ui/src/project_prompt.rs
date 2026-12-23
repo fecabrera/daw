@@ -960,11 +960,11 @@ mod tests {
                 );
             }
         };
-        check_width(&app, &shapes, &["WAV", "PCM 24-bit", "Stereo", "96 kHz"]);
+        check_width(&app, &shapes, &["WAV", "PCM 24-bit", "Stereo", "44.1 kHz"]);
         let wav_height = app.desktop_window_size(window)[1];
         app.export_dialog.as_mut().unwrap().request.settings.format = ExportFormat::Mp3;
         let shapes = child_frame(&mut app, &root, &child, window, vec![], false);
-        check_width(&app, &shapes, &["MP3", "Stereo", "48 kHz", "192 kbps"]);
+        check_width(&app, &shapes, &["MP3", "Stereo", "44.1 kHz", "192 kbps"]);
         let draft = app.export_dialog.as_mut().unwrap();
         draft.request.settings.channels = daw_media::ExportChannels::Mono;
         draft.request.settings.sample_rate_hz = Some(44_100);

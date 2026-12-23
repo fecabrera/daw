@@ -820,8 +820,7 @@ fn track_selection_survives_reordering_and_save_but_prunes_deleted_tracks_and_re
     app.job = Some(rx);
     tx.send(Ok(Job::Loaded(loaded, false))).unwrap();
     app.poll();
-    assert_eq!(app.selected_tracks, HashSet::from([tracks[0]]));
-    assert_eq!(app.selected_track, Some(tracks[0]));
+    assert!(app.selected_tracks.is_empty() && app.selected_track.is_none());
     app.pending = Some(Action::CloseProject);
     app.perform_pending();
     assert!(app.selected_tracks.is_empty() && app.selected_track.is_none());

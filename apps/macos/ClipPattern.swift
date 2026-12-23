@@ -53,9 +53,10 @@ struct MIDIGapDraw {
     private let anchorSnap: Double?
     private let subdivision: Double
     private let pitch: UInt8
+    private let velocity: UInt8
 
     init?(frame: Double, clips: [SoundDeskProject.Clip], clock: ProjectClock, scale: Double,
-          bypass: Bool, pitch: UInt8) {
+          bypass: Bool, pitch: UInt8, velocity: UInt8 = UInt8(SoundDeskDefaults.shared.midiDrawVelocity)) {
         var lower = 0.0
         var upper = Double(UInt64.max).nextDown
         for clip in clips {
@@ -79,6 +80,7 @@ struct MIDIGapDraw {
         subdivision = max(1, (clock.gridSubdivisionQuarters(at: anchor, scale: scale)
                               * Double(ProjectClock.ticksPerQuarter)).rounded())
         self.pitch = pitch
+        self.velocity = velocity
     }
 
     func preview(endingAt frame: Double?, scale: Double, bypass: Bool) -> Preview? {
@@ -97,7 +99,7 @@ struct MIDIGapDraw {
         guard length >= 1, end > start, end <= gap.upperBound,
               let first = UInt64(exactly: start), let last = UInt64(exactly: end) else { return nil }
         return .init(start: first, end: last, note: .init(id: id, startTick: 0, lengthTicks: UInt32(length),
-                                                           pitch: pitch, velocity: 100),
+                                                           pitch: pitch, velocity: velocity),
                      snap: target == nil && !bypass ? anchorSnap : target?.target)
     }
 }

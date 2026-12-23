@@ -14,14 +14,14 @@ struct TimelineFadeGeometry {
     var handle: CGPoint { CGPoint(x: edge + direction * duration, y: titleHeight + 4) }
     var zero: CGFloat { crossfade ? handle.x : edge }
     var full: CGFloat { crossfade ? edge : handle.x }
-    var shape: CGPoint { point(at: CGFloat(fade.midpointPosition ?? 0.5)) }
+    var shape: CGPoint { point(at: CGFloat(fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition)) }
 
     static func edges(for clip: SoundDeskProject.Clip, titleHeight: CGFloat, height: CGFloat,
                       pointsPerFrame: Double) -> [Self] {
         [
-            .init(fade: clip.fades?.fadeIn ?? .init(), left: true, edge: 0,
+            .init(fade: clip.fades?.fadeIn ?? .standard, left: true, edge: 0,
                   titleHeight: titleHeight, bodyHeight: max(1, height - titleHeight), pointsPerFrame: pointsPerFrame),
-            .init(fade: clip.fades?.fadeOut ?? .init(), left: false, edge: Double(clip.lengthFrames) * pointsPerFrame,
+            .init(fade: clip.fades?.fadeOut ?? .standard, left: false, edge: Double(clip.lengthFrames) * pointsPerFrame,
                   titleHeight: titleHeight, bodyHeight: max(1, height - titleHeight), pointsPerFrame: pointsPerFrame),
         ]
     }
@@ -67,13 +67,13 @@ struct TimelineFadeGeometry {
     }
 
     func point(at progress: CGFloat, opposing: Bool = false) -> CGPoint {
-        let gain = timeline_audio_fade_gain(Float(progress), fade.midpoint, fade.midpointPosition ?? 0.5, opposing)
+        let gain = timeline_audio_fade_gain(Float(progress), fade.midpoint, fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition, opposing)
         return CGPoint(x: zero + (full - zero) * progress,
                        y: titleHeight + bodyHeight * CGFloat(1 - gain))
     }
 
     func curvePoints(opposing: Bool = false) -> [CGPoint] {
-        let midpoint = CGFloat(fade.midpointPosition ?? 0.5)
+        let midpoint = CGFloat(fade.midpointPosition ?? SoundDeskDefaults.shared.fadeMidpointPosition)
         return (0...32).map { index in
             let progress = index <= 16
                 ? midpoint * CGFloat(index) / 16

@@ -73,6 +73,10 @@ pub struct ExportRegion {
     pub include_tail: bool,
 }
 
+impl ExportRegion {
+    pub const DEFAULT_INCLUDE_TAIL: bool = true;
+}
+
 /// A portable folder name, shared by the naming dialog and project creation.
 pub fn project_folder_name(name: &str) -> Result<&str> {
     let name = name.trim();

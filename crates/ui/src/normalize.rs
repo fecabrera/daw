@@ -10,10 +10,11 @@ pub(super) struct Draft {
 }
 impl Draft {
     pub(super) fn new(clips: Vec<Id>) -> Self {
+        let options = NormalizeOptions::default();
         Self {
             clips,
-            options: NormalizeOptions::default(),
-            target: "-1.0".into(),
+            target: format!("{:.1}", options.target),
+            options,
         }
     }
     fn show(&mut self, ctx: &egui::Context, surface: Option<&mut egui::Ui>) -> Option<bool> {

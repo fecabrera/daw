@@ -267,7 +267,7 @@ impl DawUi {
                 .iter()
                 .find(|note| selected.contains(&(*clip, note.id)))
         });
-        let mut velocity = note.map_or(100, |note| note.velocity);
+        let mut velocity = note.map_or(self.midi_editor.draw_velocity, |note| note.velocity);
         let original_velocity = i16::from(velocity);
         let (minimum, maximum) = patterns
             .iter()
@@ -283,8 +283,8 @@ impl DawUi {
             });
         let response = drag::guarded(
             ui,
-            note.is_some() && self.editing_enabled_with_midi_selection(true),
-            note.is_some() && self.edit_environment_available() && !self.drag_feedback.active(),
+            self.editing_enabled_with_midi_selection(true),
+            self.edit_environment_available() && !self.drag_feedback.active(),
             |ui| {
                 clip_settings::option_row(
                     ui,
@@ -304,7 +304,11 @@ impl DawUi {
                                 ui,
                                 width,
                                 1.0..=127.0,
-                                "Velocity",
+                                if note.is_some() {
+                                    "Selected note velocity"
+                                } else {
+                                    "Draw velocity"
+                                },
                                 Some(1.0),
                                 false,
                                 |next| {
@@ -337,6 +341,10 @@ impl DawUi {
             self.midi_editor.velocity_bounds = response.rect;
         }
         if response.changed() {
+            if note.is_none() {
+                self.midi_editor.draw_velocity = velocity;
+                return;
+            }
             // Clamp the shared offset, rather than individual notes, so no
             // velocity differences are lost at either MIDI boundary.
             let delta = (i16::from(velocity) - original_velocity).clamp(1 - minimum, 127 - maximum);

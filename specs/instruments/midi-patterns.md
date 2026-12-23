@@ -46,11 +46,15 @@ cells between input events. Preview changes during the stroke. Release to
 commit one source edit per changed clip in a single undo step, or press Escape
 to cancel. Keep the notes’ selection, pitch, timing, and IDs.
 
-## Selected-note velocity control
+<a id="selected-note-velocity-control"></a>
+
+## MIDI velocity control
 
 Show a horizontal Velocity slider in MIDI options for the current MIDI track.
-Keep its row visible but disabled with a default readout of 100 when no valid
-notes are selected. Use the standard ControlPanel field row with Small text,
+With no notes selected, it sets the velocity of new notes, including notes drawn
+in empty space. Start at 100 and pick up the velocity of a clicked note.
+Changing the draw velocity leaves the project unchanged until a note is drawn.
+Use the standard ControlPanel field row with Small text,
 label at the left and slider at the right. Reuse horizontal zoom's 4-point rail
 without trailing fill, circular handle and 14-point interaction height. Use Small
 text for the 32-point numeric input. Reserve the input and standard control gap
@@ -537,7 +541,7 @@ Loop gestures do not select clips or notes, seek the playhead, refit content, or
 
 ## Editor note audition
 
-Place a shared circular 16×16 Lucide Headphones toggle centered horizontally and vertically in the blank gutter left of the lower MIDI ruler. Keep it absent from audio editors, off by default, and in UI state rather than project data. Reuse the existing circular button’s on/off painting, tooltip and accessible state. Register clipped piano-key press regions with pitch labels. Enabled key presses audition the absolute pitch; existing-note presses while playback is stopped audition the pitch with clip transpose clamped to MIDI bounds. Drawing starts preview on press using its snapped pitch, while project edits still commit on release. For note-body moves while playback is stopped, audition the anchor note’s final preview pitch after group bounds and scale snapping, including Shift bypass. Track its last preview pitch and request a replacement only when that pitch changes. Do not retrigger for repeated frames, timing-only movement or edge resizing. Keep the preview scope through the drag’s own commit and optional sample preparation, without restarting on release. Mouse release anywhere sends note-off; a quick click retains the previous one-beat gate capped at 500 ms. Longer presses sustain until release, without a fixed hold limit. Retain the normal one-second release/effect tail and five-millisecond boundary fades.
+Place a shared circular 16×16 Lucide Headphones toggle centered horizontally and vertically in the blank gutter left of the lower MIDI ruler. Keep it absent from Audio editors. MIDI and Beat share one application toggle, which starts off and stays out of project data. Reuse the existing circular button’s on/off painting, tooltip and accessible state. Register clipped piano-key press regions with pitch labels. Enabled key presses audition the absolute pitch; existing-note presses while playback is stopped audition the pitch with clip transpose clamped to MIDI bounds. Drawing starts preview on press using its snapped pitch, while project edits still commit on release. For note-body moves while playback is stopped, audition the anchor note’s final preview pitch after group bounds and scale snapping, including Shift bypass. Track its last preview pitch and request a replacement only when that pitch changes. Do not retrigger for repeated frames, timing-only movement or edge resizing. Keep the preview scope through the drag’s own commit and optional sample preparation, without restarting on release. Mouse release anywhere sends note-off; a quick click retains the previous one-beat gate capped at 500 ms. Longer presses sustain until release, without a fixed hold limit. Retain the normal one-second release/effect tail and five-millisecond boundary fades.
 
 Reuse the chord preview request worker, output mixer and stale-result scope. Chords keep their existing finite buffer path and duration. `Session::held_note_audition` prepares isolated instrument/bus/Master processing and required sample pitches on the worker. All MIDI/chord and beat previews use one isolated-session builder. Retain the complete routing/owner graph, including Returns, ancestors and sidechain/provider owners. Clear scheduled clips on every track and reset track solos and unrelated beat-subtrack solos. Retain local mute, the previewed beat instrument’s subtrack gating and normal send routing. Unrelated sounding or soloed tracks must not leak into the preview or gate it. `NoteAudition` retains one Renderer and renders bounded device-sized chunks; it must not repeat PCM, restart the source, or allocate a complete held-note recording. The renderer’s audition entry point bypasses clip scheduling after voice/bank preparation and starts one unknown-duration note through the normal per-note/shared controls. Release uses the same normal note-off stages. Keep envelope Note-mode fallback timing, continuous modulation context, sampler behavior and all six project rates shared.
 

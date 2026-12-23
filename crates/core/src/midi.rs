@@ -5,6 +5,9 @@ use crate::{
 use serde::{Deserialize, Serialize};
 
 pub const MIDI_TICKS_PER_BEAT: u32 = 960;
+pub const DEFAULT_DRAW_VELOCITY: u8 = 100;
+pub const DEFAULT_COUNT_IN_BARS: u8 = 1;
+pub const DEFAULT_COUNT_IN_ENABLED: bool = true;
 
 /// Effective MIDI key after a clip transpose, shared by preparation and scheduling.
 pub fn transposed_midi_pitch(pitch: u8, transpose: i8) -> u8 {

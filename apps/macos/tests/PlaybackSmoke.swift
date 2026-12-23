@@ -43,6 +43,7 @@ struct PlaybackSmoke {
             }
             return
         }
+        try checkExportDefaults()
         try checkCrossfadeShading()
         try checkThemeCatalog()
         try await checkSeparationValidationShutdown()
@@ -187,6 +188,17 @@ struct PlaybackSmoke {
         try await checkOpenedProjectWaveforms(manifest, project: project, original: original)
         try check(Data(contentsOf: manifest) == original, "Playback must preserve the project manifest")
         print("Timeline playback smoke checks passed.")
+    }
+
+    private static func checkExportDefaults() throws {
+        var settings = ExportSettings()
+        try check(settings.outputRate(96_000) == 96_000, "Default WAV export to the project rate")
+        settings.format = .aac
+        try check(settings.outputRate(96_000) == 48_000, "Use the supported fallback for AAC")
+        settings.sampleRateHz = 44_100
+        try check(settings.outputRate(96_000) == 44_100, "Reuse the accepted export rate")
+        settings.format = .wav
+        try check(settings.outputRate(192_000) == 44_100, "Reuse the export rate across projects")
     }
 
     private static func checkThemeCatalog() throws {
@@ -709,16 +721,18 @@ struct PlaybackSmoke {
                   "Export endpoint edits keep a positive range")
 
         let audio = folder.appending(path: "Export.wav")
+        var exportSettings = ExportSettings()
+        exportSettings.includeTail = false
         _ = try await playback.document(.init(operation: .export, path: audio.path, overwrite: false,
-                                              options: .init(sampleRateHz: 44_100, bounds: bounds, includeTail: false)))
+                                              options: exportSettings.options(bounds: bounds, projectRate: 44_100)))
         let file = try AVAudioFile(forReading: audio)
         try check(file.length == Int64(bounds.endFrame - bounds.startFrame) && file.fileFormat.sampleRate == 44_100,
                   "Export writes the edited interval as a readable WAV")
         let invalid = folder.appending(path: "Empty.wav")
         do {
+            let invalidBounds = ExportBounds(startFrame: 100, endFrame: 100)
             _ = try await playback.document(.init(operation: .export, path: invalid.path, overwrite: false,
-                                                   options: .init(sampleRateHz: 44_100,
-                                                                  bounds: .init(startFrame: 100, endFrame: 100))))
+                                                   options: ExportSettings().options(bounds: invalidBounds, projectRate: 44_100)))
             throw Failure(message: "Export accepted an empty interval")
         } catch let error as AudioPreferences.Error {
             try check(error.message.contains("positive length") && !FileManager.default.fileExists(atPath: invalid.path),

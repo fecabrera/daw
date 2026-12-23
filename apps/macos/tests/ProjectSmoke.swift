@@ -11,6 +11,11 @@ struct ProjectSmoke {
                 themes: URL(filePath: CommandLine.arguments[3], directoryHint: .isDirectory))
             return
         }
+        let defaults = SoundDeskDefaults.shared
+        precondition(SoundDeskAccent.standard == .lime)
+        precondition(defaults.pageFrameWidthRange.contains(defaults.pageFrameWidth))
+        precondition(defaults.pageFrameCornerRange.contains(defaults.pageFrameCorners))
+        precondition(defaults.clipChannels.left && defaults.clipChannels.right)
         try checkEffectMonitoringRequests()
         if CommandLine.arguments.dropFirst().first == "--effect-monitor" {
             print("Timeline effect monitoring checks passed.")
@@ -384,10 +389,10 @@ struct ProjectSmoke {
         precondition(phasedCells.prefix(6).allSatisfy(\.ghost))
         precondition(phasedCells.filter { !$0.ghost }.map(\.tick) == Array(stride(from: 240, through: 1920, by: 240)))
         let gap = MIDIGapDraw(frame: 72_000, clips: [trimmedBeat], clock: slowClock,
-                                     scale: 192, bypass: true, pitch: 64)
+                                     scale: 192, bypass: true, pitch: 64, velocity: 63)
         let backwards = gap?.preview(endingAt: 0, scale: 192, bypass: true)
         precondition(backwards?.start == trimmedBeat.endFrame && backwards?.end == 72_000 &&
-                     backwards?.note.startTick == 0 && backwards?.note.pitch == 64)
+                     backwards?.note.startTick == 0 && backwards?.note.pitch == 64 && backwards?.note.velocity == 63)
         var nextClip = midiClip
         nextClip.startFrame = 81_000
         let boundedGap = MIDIGapDraw(frame: 72_000, clips: [trimmedBeat, nextClip], clock: slowClock,

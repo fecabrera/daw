@@ -1206,6 +1206,7 @@ pub struct DawUi {
 }
 impl Default for DawUi {
     fn default() -> Self {
+        let display = daw_core::ProjectDisplay::default();
         Self {
             hosting: Default::default(),
             midi: Default::default(),
@@ -1315,8 +1316,8 @@ impl Default for DawUi {
             time_drag: None,
             selection_drag: [None, None],
             selection_preview: None,
-            zoom: 70.0,
-            scroll: 0.0,
+            zoom: display.horizontal_zoom,
+            scroll: display.horizontal_scroll_seconds,
             drag: None,
             content_clip_drag: false,
             track_drag: None,
@@ -1378,7 +1379,7 @@ impl Default for DawUi {
             project_name_dialog: None,
             overwrite: None,
             export_settings: ExportSettings::default(),
-            export_include_tail: true,
+            export_include_tail: daw_project::ExportRegion::DEFAULT_INCLUDE_TAIL,
             export_dialog: None,
             export_status: None,
             collection_status: None,
@@ -1657,6 +1658,7 @@ impl DawUi {
                 self.history = None;
                 self.saved_navigation_revision = self.navigation_revision;
                 self.midi_editor.cancel();
+                self.midi_editor.reset_draw_velocity();
                 self.midi_editor.reset_editor_viewports();
                 self.instrument_ui = Default::default();
                 self.instrument_subview = Default::default();
@@ -1907,6 +1909,8 @@ impl DawUi {
             return;
         }
         let export_dialog::Request { settings, region } = request;
+        self.export_settings = settings;
+        self.export_include_tail = region.include_tail;
         let retained = self
             .history
             .as_ref()
@@ -1949,8 +1953,6 @@ impl DawUi {
         );
     }
     fn export_to(&mut self, path: PathBuf, request: export_dialog::Request) {
-        self.export_settings = request.settings;
-        self.export_include_tail = request.region.include_tail;
         if path.exists() {
             self.project_prompt_window.begin();
             self.overwrite = Some((path, request));
@@ -2176,6 +2178,7 @@ impl DawUi {
             self.scroll = 0.0;
             self.playhead_follow = Default::default();
             self.midi_editor.cancel();
+            self.midi_editor.reset_draw_velocity();
             self.midi_editor.reset_editor_viewports();
             self.instrument_ui = Default::default();
             self.instrument_subview = Default::default();
@@ -2198,15 +2201,15 @@ impl DawUi {
             self.midi_editor.restore_viewports(saved);
         }
         self.prune_clip_selection();
-        self.selected_track = if self.master_selected || self.beat_subtrack_parent().is_some() {
-            None
-        } else {
-            self.selected_track
-                .filter(|id| self.session.project.tracks.iter().any(|t| t.id == *id))
-                .or_else(|| self.session.project.tracks.first().map(|t| t.id))
-        };
         self.prune_track_selection();
         if dirty {
+            if self.selected_track.is_none()
+                && !self.master_selected
+                && self.beat_subtrack_parent().is_none()
+            {
+                self.selected_track = self.session.project.tracks.first().map(|track| track.id);
+                self.prune_track_selection();
+            }
             self.mark_dirty();
         } else {
             self.dirty = false;
@@ -3759,10 +3762,7 @@ impl DawUi {
             FileAction::Export => {
                 self.project_prompt_window.begin();
                 self.export_dialog = Some(export_dialog::Draft::new(
-                    self.export_request(ExportSettings {
-                        sample_rate_hz: None,
-                        ..self.export_settings
-                    }),
+                    self.export_request(self.export_settings),
                     self.session.project.end(),
                 ));
             }
@@ -11939,7 +11939,7 @@ mod tests {
             let request = app.export_request(settings);
             app.export_to(output.clone(), request);
             assert_eq!(app.overwrite, Some((output.clone(), request)));
-            assert_eq!(app.export_settings, settings);
+            assert_eq!(app.export_settings, ExportSettings::default());
             assert!(app.job.is_none());
             assert_eq!(std::fs::read(&output).unwrap(), b"existing");
             app.overwrite = None;
@@ -11987,6 +11987,10 @@ mod tests {
                     }
                 );
             }
+            app.export_status = None;
+            app.perform_file_action(FileAction::Export);
+            let reopened = app.export_dialog.take().unwrap();
+            assert_eq!(reopened.request.settings, settings);
             assert!(!app.dirty);
             std::fs::remove_file(output).unwrap();
         }

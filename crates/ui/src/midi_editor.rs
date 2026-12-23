@@ -97,6 +97,7 @@ struct NoteDraw {
     origin: Pos2,
     start_tick: u32,
     pitch: u8,
+    velocity: u8,
     note: Id,
     pattern: MidiPattern,
     original: MidiPattern,
@@ -167,6 +168,7 @@ pub(super) struct MidiEditor {
     pending_pitches: Vec<LivePitchPreview>,
     draw: Option<NoteDraw>,
     gap_draw: Option<gap_draw::GapDraw>,
+    pub(super) draw_velocity: u8,
     pub(super) audition_enabled: bool,
     #[cfg(test)]
     pub(super) audition_bounds: Rect,
@@ -243,6 +245,10 @@ impl MidiEditor {
             }
             _ => {}
         }
+    }
+
+    pub(super) fn reset_draw_velocity(&mut self) {
+        self.draw_velocity = daw_core::DEFAULT_DRAW_VELOCITY;
     }
 
     pub(super) fn reset_editor_viewports(&mut self) {
@@ -376,7 +382,8 @@ impl Default for MidiEditor {
             pending_pitches: Vec::new(),
             draw: None,
             gap_draw: None,
-            audition_enabled: false,
+            draw_velocity: daw_core::DEFAULT_DRAW_VELOCITY,
+            audition_enabled: daw_core::DEFAULT_EDITOR_AUDITION,
             #[cfg(test)]
             audition_bounds: Rect::NOTHING,
             zoom: 240.0,
@@ -1740,6 +1747,7 @@ impl DawUi {
                     self.audition_clip_note(clip.id, note.pitch);
                 }
                 if response.clicked() && !self.midi_editor.dragging() {
+                    self.midi_editor.draw_velocity = note.velocity;
                     if ui.input(|i| i.modifiers.shift) {
                         // Selecting a different pattern must retain the other selected notes.
                         self.select_clip(clip.id, track.id, false);
@@ -1914,6 +1922,7 @@ impl DawUi {
                     origin: pointer,
                     start_tick: start_tick.clamp(min_tick, max_tick - 1),
                     pitch,
+                    velocity: self.midi_editor.draw_velocity,
                     note,
                     pattern: pattern.clone(),
                     original: pattern.clone(),
@@ -2226,7 +2235,7 @@ impl DawUi {
                 start_tick: start,
                 length_ticks: end - start,
                 pitch: draw.pitch,
-                velocity: 100,
+                velocity: draw.velocity,
             }) {
                 draw.pattern = next;
             }

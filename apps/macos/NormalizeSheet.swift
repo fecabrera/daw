@@ -3,9 +3,9 @@ import SwiftUI
 struct NormalizeSheet: View {
     typealias Options = TimelineClipCommandRequest.Normalization
 
-    @State private var measure = Options.Measure.samplePeak
-    @State private var target = "-1.0"
-    @State private var allowIncrease = true
+    @State private var measure = SoundDeskDefaults.shared.normalizeMeasure
+    @State private var target = SoundDeskDefaults.shared.normalizeMeasure.defaultTarget
+    @State private var allowIncrease = SoundDeskDefaults.shared.normalizeAllowIncrease
 
     let cancel: () -> Void
     let normalize: (Options) -> Void

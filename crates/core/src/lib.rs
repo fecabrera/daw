@@ -4,7 +4,9 @@ pub use bounce::{
     RenderedFeed, RenderedReturnFeed,
 };
 mod display;
-pub use display::{EditorViewport, EditorViewports, ProjectDisplay, TrackHeight};
+pub use display::{
+    DEFAULT_EDITOR_AUDITION, EditorViewport, EditorViewports, ProjectDisplay, TrackHeight,
+};
 mod clip_channels;
 mod compound_audio;
 mod compound_routing;
@@ -108,7 +110,8 @@ pub use daw_unit_core::{
     Modulation, ModulationLaneKind, ModulationParameter, ModulationSourceId, ModulationValue,
 };
 pub use midi::{
-    MIDI_TICKS_PER_BEAT, MidiNote, MidiPattern, MidiPatternBounds, TrackKind, transposed_midi_pitch,
+    DEFAULT_COUNT_IN_BARS, DEFAULT_COUNT_IN_ENABLED, DEFAULT_DRAW_VELOCITY, MIDI_TICKS_PER_BEAT,
+    MidiNote, MidiPattern, MidiPatternBounds, TrackKind, transposed_midi_pitch,
 };
 pub use midi_options::{MidiMonitor, MidiOptions, MidiScale};
 mod audio_quality;

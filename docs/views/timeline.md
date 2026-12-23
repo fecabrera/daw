@@ -352,7 +352,10 @@ clicked clip belongs to it. Otherwise they use the clicked clip. See
 [audio merging](#merge-audio-clips), [MIDI merging](#merge-midi-clips),
 [beat merging](beat-editor.md#merge-beat-patterns), and
 [Normalize gain](../editing/normalize-gain.md).
-MIDI headers also show the selected-note **Velocity** and **Delete note** controls.
+In the MIDI Editor, use **Velocity** in MIDI Options to adjust selected notes.
+With no notes selected, it sets the velocity of new notes. Clicking a note
+also picks up its velocity for drawing. The MIDI and Beat headphone buttons
+share one audition setting.
 
 Choose **Reverse** from the **Clip** menu or an audio clip's context menu. It plays the audible slice of each selected audio clip backward, including its trims, time stretch, and repeats. Clip position, duration, transpose, and timeline fades stay in place. Reverse again to restore the original direction, or use Undo to revert the edit.
 

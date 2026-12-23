@@ -227,16 +227,20 @@ struct SoundDeskProject: Decodable, Sendable {
         }
 
         struct Fade: Codable, Sendable, Equatable {
-            var lengthFrames: UInt64 = 0
-            var midpoint: Float = 0.5
+            static var standard: Self { SoundDeskDefaults.shared.clipFade }
+
+            var lengthFrames: UInt64
+            var midpoint: Float
             var midpointPosition: Float?
             var crossfade: Bool?
         }
 
         struct Channels: Codable, Sendable, Equatable {
-            var left = true
-            var right = true
-            var inverted = false
+            static var standard: Self { SoundDeskDefaults.shared.clipChannels }
+
+            var left: Bool
+            var right: Bool
+            var inverted: Bool
             var swapped: Bool? = nil
 
             var isSwapped: Bool {
@@ -537,8 +541,9 @@ struct SoundDeskProject: Decodable, Sendable {
     var beatsPerBar: Int { Int(timeSignature?.numerator ?? 4) }
 
     var initialZoom: Double {
-        let value = display?.horizontalZoom ?? 70
-        return value.isFinite && value > 0 ? value : 70
+        let fallback = SoundDeskDefaults.shared.timelineDisplay.horizontalZoom
+        let value = display?.horizontalZoom ?? fallback
+        return value.isFinite && value > 0 ? value : fallback
     }
 
     static func load(_ url: URL, manifest: Data? = nil) async throws -> Self {

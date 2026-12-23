@@ -57,12 +57,13 @@ struct PianoRoll: View {
     let projectID: UUID?
     let options: SoundDeskProject.Track.MIDIInput?
     let editScale: (SoundDeskProject.Track.MIDIInput) -> Void
+    @Binding var auditionEnabled: Bool
     let audition: (SoundDeskPlayback.EditorAudition?) -> Void
     let releaseAudition: () -> Void
     let reportError: (String) -> Void
 
     @State private var selection: Set<NoteID> = []
-    @State private var drawVelocity = 100
+    @State private var drawVelocity = SoundDeskDefaults.shared.midiDrawVelocity
     @State private var velocityAdjustment: VelocityAdjustment?
     @State private var velocityStroke: VelocityStroke?
     @GestureState private var drawingVelocity = false
@@ -79,7 +80,6 @@ struct PianoRoll: View {
         get { savedViewport.noteHeight }
         nonmutating set { savedViewport.noteHeight = newValue }
     }
-    @State private var auditionEnabled = false
     @State private var auditionPitch: UInt8?
     @State private var auditioningPressedNote = false
     @AccessibilityFocusState(for: .voiceOver) private var focusedPianoKey: Int?
@@ -538,9 +538,8 @@ struct PianoRoll: View {
             trackingVelocity = false
             focusedPianoKey = nil
             clipShortcuts = false
-            drawVelocity = 100
+            drawVelocity = SoundDeskDefaults.shared.midiDrawVelocity
             draw = false
-            auditionEnabled = false
         }
         .onChange(of: clipControls.cancellation) { _, _ in _ = cancelEditorGesture() }
         .onChange(of: shiftHeld) { _, _ in updatePointerModifiers() }
@@ -1614,7 +1613,8 @@ struct PianoRoll: View {
         let pitch = pitchAt(point.y, bypass: bypass)
         let scale = unit * Double(sampleRate)
         guard let draft = MIDIGapDraw(frame: frame(point.x, unit), clips: track.clips, clock: clock,
-                                             scale: scale, bypass: bypass, pitch: UInt8(pitch)),
+                                             scale: scale, bypass: bypass, pitch: UInt8(pitch),
+                                             velocity: UInt8(drawVelocity)),
               let preview = draft.preview(endingAt: nil, scale: scale, bypass: bypass) else { return nil }
         updateNoteSnapFeedback(time: preview.snap, pitch: scaleSnapTarget(pitch, bypass: bypass))
         previewPitch(pitch, held: true)

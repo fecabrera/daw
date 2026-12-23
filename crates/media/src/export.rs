@@ -46,6 +46,14 @@ pub enum WavCodec {
 }
 impl WavCodec {
     pub const ALL: [Self; 3] = [Self::Pcm16, Self::Pcm24, Self::Float32];
+    pub const fn bits(self) -> u32 {
+        match self {
+            Self::Pcm16 => 16,
+            Self::Pcm24 => 24,
+            Self::Float32 => 32,
+        }
+    }
+
     pub fn label(self) -> &'static str {
         match self {
             Self::Pcm16 => "PCM 16-bit",
@@ -132,9 +140,10 @@ impl ExportSettings {
         if let Some(rate) = self.sample_rate_hz {
             return rate;
         }
-        match self.format {
-            ExportFormat::Wav => project_rate_hz,
-            ExportFormat::Mp3 | ExportFormat::Aac => project_rate_hz.min(SAMPLE_RATE),
+        if self.format.export_sample_rates().contains(&project_rate_hz) {
+            project_rate_hz
+        } else {
+            SAMPLE_RATE
         }
     }
 }
@@ -177,17 +186,16 @@ impl WavEncoder {
         sample_rate_hz: u32,
         channels: ExportChannels,
     ) -> Result<Self> {
-        let (bits_per_sample, sample_format) = match codec {
-            WavCodec::Pcm16 => (16, hound::SampleFormat::Int),
-            WavCodec::Pcm24 => (24, hound::SampleFormat::Int),
-            WavCodec::Float32 => (32, hound::SampleFormat::Float),
+        let sample_format = match codec {
+            WavCodec::Pcm16 | WavCodec::Pcm24 => hound::SampleFormat::Int,
+            WavCodec::Float32 => hound::SampleFormat::Float,
         };
         let writer = hound::WavWriter::create(
             path,
             hound::WavSpec {
                 channels: channels.count(),
                 sample_rate: sample_rate_hz,
-                bits_per_sample,
+                bits_per_sample: codec.bits() as u16,
                 sample_format,
             },
         )

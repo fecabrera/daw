@@ -108,7 +108,7 @@ struct SoundDeskApp: App {
     }
 
     @AppStorage("appearance") private var appearance = SoundDeskAppearance.system
-    @AppStorage("accentColor") private var accent = SoundDeskAccent.system
+    @AppStorage("accentColor") private var accent = SoundDeskAccent.standard
     @AppStorage("timelineTheme") private var theme = SoundDeskTheme.native
     @AppStorage("timelineCustomTheme") private var customTheme = ""
     @AppStorage("recentProjects") private var savedRecentProjects = Data()
@@ -124,15 +124,16 @@ struct SoundDeskApp: App {
     @AppStorage("pageFrameCorners") private var pageFrameCorners = SoundDeskPageFrame.Settings().corners
     @AppStorage("pageFrameFullScreen") private var pageFrameFullScreen = SoundDeskPageFrame.Settings().fullScreen
     @AppStorage("audioDevices") private var audioDevices = Data()
-    @AppStorage("defaultSampleRate") private var sampleRate = 48_000
-    @AppStorage("defaultBufferSize") private var bufferSize = 512
-    @AppStorage("playbackSeek") private var seekMode = TransportPreferences.Seek.fast
-    @AppStorage("playbackCache") private var seekCache = TransportPreferences.Cache.balanced
-    @AppStorage("defaultStretchEngine") private var stretchEngine = TransportPreferences.Stretch.rubberBand
+    @AppStorage("defaultSampleRate") private var sampleRate = Int(SoundDeskDefaults.shared.audioQuality.sampleRateHz)
+    @AppStorage("defaultBufferSize") private var bufferSize = Int(SoundDeskDefaults.shared.audioQuality.bufferSizeFrames)
+    @AppStorage("playbackSeek") private var seekMode = SoundDeskDefaults.shared.seek
+    @AppStorage("playbackCache") private var seekCache = SoundDeskDefaults.shared.seekCache
+    @AppStorage("defaultStretchEngine") private var stretchEngine = SoundDeskDefaults.shared.integratedStretch
+        ? TransportPreferences.Stretch.integrated : .rubberBand
     @AppStorage("midiInputPreferences") private var savedMIDI = Data()
-    @AppStorage("midiNoteSplit") private var midiNoteSplit = MIDIPreferences.NoteSplit.split
-    @AppStorage("countInBars") private var countInBars = MIDIPreferences.CountIn.one
-    @AppStorage("countInEnabled") private var countInEnabled = true
+    @AppStorage("midiNoteSplit") private var midiNoteSplit = SoundDeskDefaults.shared.midiNoteSplit
+    @AppStorage("countInBars") private var countInBars = SoundDeskDefaults.shared.countInBars
+    @AppStorage("countInEnabled") private var countInEnabled = SoundDeskDefaults.shared.countInEnabled
     @State private var separationPreferences = SeparationPreferences()
     @State private var separationReport: SeparationReport?
     @State private var midiStatus = MIDIPreferences.Status()
@@ -158,6 +159,7 @@ struct SoundDeskApp: App {
     @State private var exportSelection: ExportSelection?
     @State private var dialogExportSelection = ExportSelection()
     @State private var exportSettings = ExportSettings()
+    @State private var editorAuditionEnabled = SoundDeskDefaults.shared.editorAudition
     @State private var exportReport: ExportReport?
     @State private var displaySnapshot = DisplaySnapshot()
     @State private var pendingTransition: FileTransition?
@@ -280,6 +282,7 @@ struct SoundDeskApp: App {
             Group {
                 if let project {
                     SoundDeskWorkspace(project: project.timeline, playback: project.playback, accent: accent.color, theme: theme,
+                                 editorAuditionEnabled: $editorAuditionEnabled,
                                  documentUpdate: documentUpdate, documentActivity: documentActivity,
                                  documentExclusive: workspaceLocked, sourceOperationRunning: sourceReport != nil,
                                  sourceWarnings: sourceWarnings, sourceActionsAvailable: { sourceActionsReady = $0 },
@@ -724,8 +727,8 @@ struct SoundDeskApp: App {
     }
 
     private var qualityDefaults: AudioPreferences.Quality {
-        AudioPreferences.Quality(sampleRateHz: UInt32(exactly: sampleRate) ?? 48_000,
-                                         bufferSizeFrames: UInt32(exactly: bufferSize) ?? 512)
+        AudioPreferences.Quality(sampleRateHz: UInt32(exactly: sampleRate) ?? SoundDeskDefaults.shared.audioQuality.sampleRateHz,
+                                         bufferSizeFrames: UInt32(exactly: bufferSize) ?? SoundDeskDefaults.shared.audioQuality.bufferSizeFrames)
     }
 
     private var qualitySelection: Binding<AudioPreferences.Quality> {

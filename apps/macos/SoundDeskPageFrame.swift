@@ -19,11 +19,11 @@ struct SoundDeskPageFrame: ViewModifier {
     }
 
     struct Settings {
-        var enabled = true
+        var enabled = SoundDeskDefaults.shared.pageFrameEnabled
         var tinted = false
         var tintStrength = 18.0
-        var width = 8.0
-        var corners = 10.0
+        var width = SoundDeskDefaults.shared.pageFrameWidth
+        var corners = SoundDeskDefaults.shared.pageFrameCorners
         var fullScreen = FullScreen.keep
 
         func tint(using accent: Color) -> Color {
@@ -34,8 +34,8 @@ struct SoundDeskPageFrame: ViewModifier {
     struct Layout {
         var visible = false
         var fullScreen = false
-        var width = 8.0
-        var corners = 10.0
+        var width = SoundDeskDefaults.shared.pageFrameWidth
+        var corners = SoundDeskDefaults.shared.pageFrameCorners
 
         func topPadding(topBarHeight: Double?) -> Double {
             guard visible, let topBarHeight else { return 0 }

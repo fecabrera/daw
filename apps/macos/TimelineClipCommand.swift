@@ -76,7 +76,7 @@ struct TimelineClipCommandRequest: Encodable, Equatable {
     var midiNoteSplit: MIDIPreferences.NoteSplit? = nil
 
     struct Normalization: Encodable, Equatable {
-        enum Measure: String, CaseIterable, Encodable {
+        enum Measure: String, CaseIterable, Codable, Sendable {
             case samplePeak = "sample_peak"
             case truePeak = "true_peak"
             case integrated
@@ -97,7 +97,7 @@ struct TimelineClipCommandRequest: Encodable, Equatable {
                 }
             }
 
-            var defaultTarget: String { self == .integrated ? "-23.0" : "-1.0" }
+            var defaultTarget: String { String(SoundDeskDefaults.shared.normalizeTargets[rawValue]!) }
         }
 
         let measure: Measure

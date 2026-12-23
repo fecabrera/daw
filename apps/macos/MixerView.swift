@@ -6,7 +6,7 @@ import UIKit
 import SwiftUI
 
 enum MixerStripMetrics {
-    static let defaultFaderHeight = 150.0
+    static let defaultFaderHeight = SoundDeskDefaults.shared.mixerFaderHeight
     private static let defaultFaderSnapDistance = 6.0
     static let footerHeight: CGFloat = 34
     static let panHeight: CGFloat = 58

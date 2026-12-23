@@ -13,6 +13,133 @@ use std::{
     sync::OnceLock,
 };
 
+pub const DEFAULT_PAGE_FRAME_ENABLED: bool = true;
+pub const DEFAULT_PAGE_FRAME_WIDTH: u8 = 8;
+pub const DEFAULT_PAGE_FRAME_CORNERS: u8 = 10;
+pub const PAGE_FRAME_WIDTH_RANGE: std::ops::RangeInclusive<u8> = 2..=20;
+pub const PAGE_FRAME_CORNERS_RANGE: std::ops::RangeInclusive<u8> = 0..=20;
+pub const DEFAULT_MIXER_FADER_HEIGHT: u16 = 150;
+
+/// SoundDesk's accent and the saved Material Design color families.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AccentColor {
+    #[default]
+    SoundDeskLime,
+    Red,
+    Pink,
+    Purple,
+    DeepPurple,
+    Indigo,
+    Blue,
+    LightBlue,
+    Cyan,
+    Teal,
+    Green,
+    LightGreen,
+    Lime,
+    Yellow,
+    Amber,
+    Orange,
+    DeepOrange,
+    Brown,
+    Grey,
+    BlueGrey,
+}
+
+impl AccentColor {
+    pub const ALL: [Self; 20] = [
+        Self::SoundDeskLime,
+        Self::Red,
+        Self::Pink,
+        Self::Purple,
+        Self::DeepPurple,
+        Self::Indigo,
+        Self::Blue,
+        Self::LightBlue,
+        Self::Cyan,
+        Self::Teal,
+        Self::Green,
+        Self::LightGreen,
+        Self::Lime,
+        Self::Yellow,
+        Self::Amber,
+        Self::Orange,
+        Self::DeepOrange,
+        Self::Brown,
+        Self::Grey,
+        Self::BlueGrey,
+    ];
+
+    pub const CHOICES: [Self; 9] = [
+        Self::SoundDeskLime,
+        Self::Red,
+        Self::DeepOrange,
+        Self::Amber,
+        Self::Green,
+        Self::Indigo,
+        Self::DeepPurple,
+        Self::Pink,
+        Self::BlueGrey,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::SoundDeskLime => "Lime",
+            Self::Red => "Red",
+            Self::Pink => "Pink",
+            Self::Purple => "Purple",
+            Self::DeepPurple => "Deep Purple",
+            Self::Indigo => "Indigo",
+            Self::Blue => "Blue",
+            Self::LightBlue => "Light Blue",
+            Self::Cyan => "Cyan",
+            Self::Teal => "Teal",
+            Self::Green => "Green",
+            Self::LightGreen => "Light Green",
+            Self::Lime => "Material Lime",
+            Self::Yellow => "Yellow",
+            Self::Amber => "Amber",
+            Self::Orange => "Orange",
+            Self::DeepOrange => "Deep Orange",
+            Self::Brown => "Brown",
+            Self::Grey => "Grey",
+            Self::BlueGrey => "Blue Grey",
+        }
+    }
+
+    /// Use the same color for the application accent and its Settings swatch.
+    pub const fn rgb(self) -> u32 {
+        match self {
+            Self::SoundDeskLime => 0xc3e157,
+            Self::Red => 0xef5350,
+            Self::Pink => 0xec407a,
+            Self::Purple => 0xab47bc,
+            Self::DeepPurple => 0x7e57c2,
+            Self::Indigo => 0x5c6bc0,
+            Self::Blue => 0x42a5f5,
+            Self::LightBlue => 0x29b6f6,
+            Self::Cyan => 0x26c6da,
+            Self::Teal => 0x26a69a,
+            Self::Green => 0x66bb6a,
+            Self::LightGreen => 0x9ccc65,
+            Self::Lime => 0xd4e157,
+            Self::Yellow => 0xffee58,
+            Self::Amber => 0xffca28,
+            Self::Orange => 0xffa726,
+            Self::DeepOrange => 0xff7043,
+            Self::Brown => 0x8d6e63,
+            Self::Grey => 0xbdbdbd,
+            Self::BlueGrey => 0x78909c,
+        }
+    }
+
+    pub const fn color(self) -> ecolor::Color32 {
+        let hex = self.rgb();
+        ecolor::Color32::from_rgb((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ColorTheme {

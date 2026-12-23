@@ -16,9 +16,10 @@ pub struct NormalizeOptions {
 }
 impl Default for NormalizeOptions {
     fn default() -> Self {
+        let mode = NormalizeMode::default();
         Self {
-            mode: NormalizeMode::SamplePeak,
-            target: -1.0,
+            mode,
+            target: mode.default_target(),
             allow_increase: true,
         }
     }

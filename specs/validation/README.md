@@ -22,6 +22,26 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Shared desktop defaults
+
+The egui regressions cover retaining the accepted export rate, leaving track
+selection empty on open, setting Draw velocity with the MIDI Editor slider,
+and drawing with the velocity of a clicked note. The Swift sources type-check
+for macOS and the iPadOS simulator. The native smoke checks decode the Rust
+defaults, check the export rate fallback and reuse, and draw a note into a gap
+with the chosen velocity. The native project and playback smoke checks and
+workspace Clippy passed. The egui screenshot workflow passed. Its MIDI
+comparison shows the active Velocity slider with no notes selected, and its
+Beat capture matches the baseline. The iPad simulator workflow passed. The
+fresh iPad profile shows SoundDesk Lime in the MIDI Editor and Export Audio.
+The workspace debug and release suites passed. The egui suite passed 1,219
+tests in each profile. The CLI smoke, native effect monitoring, and all 22
+Audio Unit registration checks passed. The native macOS screenshot run
+captured the Audio, MIDI, and Beat editors and the project viewport handoffs.
+It stopped at keyboard input because the workflow window could not become
+key during this run. A foreground retry reached the same point. The separate
+egui handoff test passed with the native fixture.
+
 ## MIDI Editor Root on a default track
 
 The native playback smoke failed before the fix when selecting a Root on a
