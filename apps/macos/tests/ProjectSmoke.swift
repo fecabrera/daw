@@ -4,7 +4,27 @@ import SwiftUI
 
 @main
 struct ProjectSmoke {
+    private static func checkBeatVerticalRestore() {
+        var restore = BeatVerticalRestore()
+        precondition(restore.update(offset: 0, limit: 80) == .wait)
+        for target in [CGFloat(17), 72] {
+            restore.begin(at: target)
+            precondition(restore.update(offset: 0, limit: 0) == .wait)
+            precondition(restore.update(offset: 0, limit: target - 1) == .wait)
+            precondition(restore.update(offset: 0, limit: target) == .scrollTo(target))
+            // Retiling can publish geometry at the initial origin again.
+            precondition(restore.update(offset: 0, limit: target + 1) == .scrollTo(target))
+            precondition(restore.update(offset: target, limit: target + 1) == .accept(target))
+            precondition(restore.update(offset: 0, limit: target + 1) == .accept(0))
+            restore.end()
+        }
+        restore.begin(at: 72)
+        restore.beginUserScroll()
+        precondition(restore.update(offset: 4, limit: 36) == .accept(4))
+    }
+
     static func main() async throws {
+        checkBeatVerticalRestore()
         if CommandLine.arguments.dropFirst().first == "--workflow-screenshots" {
             try captureWorkflowScreenshots(
                 at: URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory),

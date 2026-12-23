@@ -349,14 +349,24 @@ struct SoundDeskWorkflowEvidence: View {
                 throw CocoaError(.fileReadCorruptFile)
             }
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
-            try await Task.sleep(for: .milliseconds(500))
-            let current = display.display?.editorViewports ?? .init()
-            let after = editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
-            let beatPosition = display.workflowBeatOffsetY
-            let visibleBeatPositionMatches = editor != "beat" || beatPosition.map {
-                abs($0 - (before.verticalScroll ?? 0)) < 1
-            } == true
-            guard display.workflowEditorKind == editor, let after, before.matches(after), visibleBeatPositionMatches else {
+            func displayedViewport() -> ProjectEditorViewport? {
+                let current = display.display?.editorViewports ?? .init()
+                return editor == "audio" ? current.audio : editor == "midi" ? current.midi : current.beat
+            }
+            func matchesViewport() -> Bool {
+                guard display.workflowEditorKind == editor, let after = displayedViewport(),
+                      before.matches(after) else { return false }
+                return editor != "beat" || display.workflowBeatOffsetY.map {
+                    abs($0 - (before.verticalScroll ?? 0)) < 1
+                } == true
+            }
+            let deadline = ContinuousClock.now + .seconds(5)
+            while !matchesViewport() && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            guard matchesViewport() else {
+                let after = displayedViewport()
+                let beatPosition = display.workflowBeatOffsetY
                 throw AudioPreferences.Error(message: "Project did not restore the \(editor) editor (\(suffix)). "
                     + "Expected \(before), displayed \(String(describing: after)), editor \(display.workflowEditorKind ?? "none"), "
                     + "visible Beat offset \(String(describing: beatPosition)).")

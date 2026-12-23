@@ -295,6 +295,20 @@ and clip geometry to support the requested offset. The native replay
 observed 17 points after reopening the Swift project and 72 points after
 opening the egui project.
 
+Runs `51148153388` and `51216051818` again decoded the 72-point offset
+from egui while reporting a visible offset of zero. Both macOS Build jobs
+were skipped after Test failed in workflow evidence collection.
+
+The Beat Editor now restores through its SwiftUI scroll position after the
+reported range can show the offset. The scrollbar styling attachment no
+longer sets the clip bounds. Project smoke checks the initial short layout,
+a second layout at the origin, and acceptance only after reaching the
+target. The local macOS workflow captured both the Swift and egui project
+reopens with legacy scrollbars. It then stopped when its window could not
+gain keyboard focus. The egui captures, reverse viewport handoff, and iPad
+simulator workflow passed. The iPad reopened the saved Beat viewport after
+relaunch and exported the same demo WAV as the desktop CLI.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

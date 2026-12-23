@@ -53,8 +53,9 @@ captures `-viewport-from-egui.png` from a project saved by egui. The egui
 handoff test opens the manifest saved by the native workflow.
 The macOS evidence app starts with legacy scrollbars and opens the egui
 project at the compact CI window size. Both native Beat reopen checks verify
-the visible vertical scroll position and the saved viewport values. The
-scroll view keeps the restore pending until its layout can show the offset.
+the visible vertical scroll position and the saved viewport values. The Beat
+Editor waits for SwiftUI to report enough scroll range before requesting the
+offset. The workflow waits for the visible position before taking the capture.
 
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the
