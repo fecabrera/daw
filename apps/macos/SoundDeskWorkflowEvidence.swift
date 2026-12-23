@@ -181,8 +181,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
-            NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
+            try await requireKeyWindow(window, for: "instrument component drops")
             display.workflowComponentCapture = (window, { name in
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT \(name).png")
@@ -528,7 +527,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
             scenario = .init(workspace: workspace, catalog: .effects)
             try await Task.sleep(for: .milliseconds(300))
-            try await requireKeyWindow(window, for: "\(workspace.rawValue) track keyboard navigation")
+            let keyboardStage = "\(workspace.rawValue) track keyboard navigation"
             if workspace == .timeline {
                 display.workflowTrackClick = nil
                 scenario?.editing = .revealTimelineTracks
@@ -538,6 +537,7 @@ struct SoundDeskWorkflowEvidence: View {
                     try await Task.sleep(for: .milliseconds(25))
                 }
                 guard let point = display.workflowTrackClick else { throw CocoaError(.featureUnsupported) }
+                try await requireKeyWindow(window, for: keyboardStage)
                 try clickTrackHeader(at: point, in: window)
             } else {
                 scenario?.editing = .focusTrack(topRows[0].id)
@@ -547,6 +547,7 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(250))
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
             for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
+                try await requireKeyWindow(window, for: keyboardStage)
                 let sent = ContinuousClock.now
                 try sendArrow(to: window, forward: forward, throughApp: workspace == .timeline)
                 let deadline = sent + .seconds(2)
@@ -747,7 +748,6 @@ struct SoundDeskWorkflowEvidence: View {
         guard remaining.count >= 4 else { throw CocoaError(.fileReadCorruptFile) }
         scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
         try await Task.sleep(for: .milliseconds(350))
-        try await requireKeyWindow(window, for: "MIDI note deletion")
         let keys: [(UInt16, String, NSEvent.ModifierFlags, Int)] = [
             (117, "\u{f728}", [.function, .numericPad], 2), (51, "\u{7f}", [], 1)
         ]
@@ -755,6 +755,7 @@ struct SoundDeskWorkflowEvidence: View {
             let selected = Set(remaining.prefix(count))
             scenario?.midiNoteDeletionSelection = selected
             try await Task.sleep(for: .milliseconds(250))
+            try await requireKeyWindow(window, for: "MIDI note deletion")
             guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                 characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code) else {

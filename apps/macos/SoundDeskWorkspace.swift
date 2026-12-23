@@ -2378,19 +2378,24 @@ struct SoundDeskWorkspace: View {
             workflowCatalogFolder = catalogLibrary.components.first { $0.entries.contains { $0.id == entry } }?.name
             for _ in 0..<60 {
                 try await Task.sleep(for: .milliseconds(50))
-                guard canEditTracks, let frame = frame(), let content = capture.window.contentView,
+                guard canEditTracks, let frame = frame()?.intersection(instrumentPanelFrame),
+                      !frame.isEmpty, let content = capture.window.contentView,
                       let monitor = CatalogDragInput.Monitor.workflowSource(in: content, entry: entry),
                       let row = monitor.rows[entry] else { continue }
                 let start = CGPoint(x: row.midX, y: row.midY)
                 let end = CGPoint(x: frame.midX - monitor.origin.x, y: frame.midY - monitor.origin.y)
                 try monitor.workflowEvent(.leftMouseDown, at: start)
-                try await Task.sleep(for: .milliseconds(50))
                 try monitor.workflowEvent(.leftMouseDragged, at: end)
-                try await Task.sleep(for: .milliseconds(150))
+                // SwiftUI needs a layout pass to paint the ghost before the screenshot.
+                if image != nil { try await Task.sleep(for: .milliseconds(150)) }
                 guard catalogDrag?.entries == [entry], catalogUnitTarget?.owner == expectedOwner,
                       catalogUnitTarget?.componentLane == (expectedOwner == nil ? nil : inLane),
                       pendingTimingEdit == nil else {
-                    throw AudioPreferences.Error(message: "Unexpected \(entry) drop preview at \(frame).")
+                    throw AudioPreferences.Error(message: "Unexpected \(entry) drop preview at \(frame) on \(instrumentPage). "
+                        + "Drag entries: \(catalogDrag?.entries ?? []). Key window: \(capture.window.isKeyWindow). "
+                        + "Expected owner: \(String(describing: expectedOwner)), lane: \(inLane). "
+                        + "Actual owner: \(String(describing: catalogUnitTarget?.owner)), "
+                        + "lane: \(String(describing: catalogUnitTarget?.componentLane)).")
                 }
                 if let image { try capture.save(image) }
                 let ghost = catalogComponentGhost
@@ -2410,7 +2415,8 @@ struct SoundDeskWorkspace: View {
                 .instrument?.layers?.first { $0.id == layer.id }?.oscillators?.count ?? 0
             instrumentPage = intoLane ? .layer(layer.id) : .all
             try await drag("daw.oscillator", to: {
-                intoLane ? instrumentEffectTabs.componentLanes[layer.id] : instrumentEffectTabs.frames[layer.id]
+                intoLane ? instrumentEffectTabs.componentLanes[layer.id]
+                    : instrumentEffectTabs.frames[layer.id]?.intersection(instrumentEffectTabs.viewport)
             }, expectedOwner: layer.id, inLane: intoLane,
                image: intoLane && layer.id == firstLayer.id ? "instrument-layer-component-ghost" : nil)
             for _ in 0..<60 {

@@ -357,12 +357,13 @@ struct CatalogDragInput: NSViewRepresentable {
         }
 
         func workflowEvent(_ type: NSEvent.EventType, at point: CGPoint) throws {
-            guard let event = NSEvent.mouseEvent(with: type, location: convert(point, to: nil), modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
-                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+            guard let window, let event = NSEvent.mouseEvent(with: type, location: convert(point, to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else {
                 throw CocoaError(.featureUnsupported)
             }
-            NSApp.postEvent(event, atStart: false)
+            // Deliver each input to the AppKit monitors before the workflow checks its result.
+            NSApp.sendEvent(event)
         }
 #endif
 

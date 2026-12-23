@@ -218,6 +218,21 @@ ghost and placement. The native bridge tests passed in debug and release.
 The macOS and egui screenshot workflows, egui instrument catalog tests,
 workspace formatting and strict Clippy passed.
 
+Hosted macOS run `51410921100` passed project and playback smoke and then
+stopped at the first Oscillator tab preview. A local AppKit probe confirmed
+that direct application dispatch delivers each mouse event to the local event
+monitor before returning. With that dispatch and a key window, the local
+evidence app passed the component drops and captured the final Instrument view.
+The three component ghost PNGs matched the prior successful replay byte for
+byte.
+
+The macOS screenshot workflow passed with the release Rust audio library.
+It produced 427 native and 436 egui screenshots and passed all 16 editing
+items in each app. The native run checked focus immediately before track
+header clicks and keyboard events. Project smoke, the native palette checks,
+and the Swift-to-egui viewport handoff passed. Hosted verification of these
+changes remains pending.
+
 ## Selected unit borders
 
 The egui paint test checks the inset accent stroke in light and dark themes
