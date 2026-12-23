@@ -50,6 +50,32 @@ fn wait_audio(app: &mut DawUi) {
 }
 
 #[test]
+fn media_worker_installation_wakes_the_existing_root_before_the_next_pass() {
+    let ctx = egui::Context::default();
+    let mut app = DawUi::default();
+    app.bind_root(&ctx);
+    for _ in 0..3 {
+        ctx.run_ui(egui::RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+    }
+
+    let (sender, receiver) = mpsc::channel();
+    let ui_thread = std::thread::current().id();
+    ctx.set_request_repaint_callback(move |request| {
+        if std::thread::current().id() != ui_thread {
+            let _ = sender.send(request.viewport_id);
+        }
+    });
+    app.queue_background_media();
+    assert_eq!(
+        receiver.recv_timeout(Duration::from_secs(30)).unwrap(),
+        egui::ViewportId::ROOT,
+    );
+    wait_audio(&mut app);
+}
+
+#[test]
 fn stretch_upgrade_opens_a_native_notice_after_preparation_and_other_prompts() {
     struct Folder(std::path::PathBuf);
     impl Drop for Folder {

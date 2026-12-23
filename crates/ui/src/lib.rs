@@ -1007,6 +1007,7 @@ struct LoopDrag {
 }
 
 pub struct DawUi {
+    root_context: Option<egui::Context>,
     hosting: hosting::State,
     midi: midi::State,
     midi_after_take: Option<Action>,
@@ -1208,6 +1209,7 @@ impl Default for DawUi {
     fn default() -> Self {
         let display = daw_core::ProjectDisplay::default();
         Self {
+            root_context: None,
             hosting: Default::default(),
             midi: Default::default(),
             midi_after_take: None,
@@ -2257,7 +2259,7 @@ impl DawUi {
                 self.audio_preparation.take().map(|(_, _, p)| p),
                 &self.settings.audio,
             ) {
-                Ok(o) => self.output = Some(o),
+                Ok(output) => self.install_output(output),
                 Err(e) => {
                     self.fail(e);
                     return;
@@ -2821,7 +2823,37 @@ impl DawUi {
             self.perform_clip_action(ClipAction::Merge, ctx);
         }
     }
+    fn root_waker(ctx: &egui::Context) -> impl Fn() + Send + Sync + 'static {
+        let ctx = ctx.clone();
+        move || ctx.request_repaint_of(egui::ViewportId::ROOT)
+    }
+
+    fn bind_root(&mut self, ctx: &egui::Context) {
+        if self.root_context.is_some() {
+            return;
+        }
+        self.root_context = Some(ctx.clone());
+        if let Some(output) = &self.output {
+            output.set_waker(Self::root_waker(ctx));
+        }
+        if let Some(worker) = &self.background_media.worker {
+            worker.set_waker(Self::root_waker(ctx));
+        }
+        self.bind_midi_wake();
+        // Polling this frame picks up results retained before a context existed.
+    }
+
+    fn install_output(&mut self, output: AudioOutput) {
+        if let Some(ctx) = &self.root_context {
+            output.set_waker(Self::root_waker(ctx));
+            // Construction may have published a reply before the wake was installed.
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+        self.output = Some(output);
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui) {
+        self.bind_root(ui.ctx());
         self.drag_feedback.update(ui.ctx());
         self.source_tempo.begin_frame();
         if self.view_mode != ViewMode::Timeline {
@@ -2881,14 +2913,6 @@ impl DawUi {
             self.instrument_ui.cancel();
         }
         let ctx = ui.ctx().clone();
-        if let Some(output) = &self.output {
-            let wake = ctx.clone();
-            output.set_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT));
-        }
-        if let Some(worker) = &self.background_media.worker {
-            let wake = ctx.clone();
-            worker.set_waker(move || wake.request_repaint_of(egui::ViewportId::ROOT));
-        }
         self.poll();
         if self.settings.auto_update && self.updater.is_none() {
             self.updater = Some(Self::app_updater());

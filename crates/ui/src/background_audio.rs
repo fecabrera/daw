@@ -33,7 +33,12 @@ impl DawUi {
         self.release_optional_memory_for_job();
         if self.background_media.worker.is_none() {
             match daw_project::BackgroundAudio::new() {
-                Ok(worker) => self.background_media.worker = Some(worker),
+                Ok(worker) => {
+                    if let Some(ctx) = &self.root_context {
+                        worker.set_waker(Self::root_waker(ctx));
+                    }
+                    self.background_media.worker = Some(worker);
+                }
                 Err(error) => {
                     self.background_media.error = Some(error.to_string());
                     self.background_media.required = true;

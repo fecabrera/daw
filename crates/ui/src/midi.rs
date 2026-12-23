@@ -173,6 +173,16 @@ impl DawUi {
     }
     pub fn enable_midi(&mut self, backend: Box<dyn crate::MidiBackend>, recovery_root: PathBuf) {
         self.midi.service = Some(Service::new(backend, recovery_root));
+        self.bind_midi_wake();
+        if let Some(ctx) = &self.root_context {
+            ctx.request_repaint_of(egui::ViewportId::ROOT);
+        }
+    }
+
+    pub(super) fn bind_midi_wake(&self) {
+        if let (Some(service), Some(ctx)) = (&self.midi.service, &self.root_context) {
+            service.rx.register(Self::root_waker(ctx));
+        }
     }
     pub(super) fn midi_send(&mut self, command: Command) -> bool {
         if let Some(service) = &self.midi.service {
@@ -270,13 +280,9 @@ impl DawUi {
         }
     }
     pub(super) fn poll_midi(&mut self, ctx: &egui::Context) {
-        let Some(service) = &self.midi.service else {
+        if self.midi.service.is_none() {
             return;
-        };
-        let context = ctx.clone();
-        service
-            .rx
-            .register(move || context.request_repaint_of(egui::ViewportId::ROOT));
+        }
         self.midi.repoll = false;
         let focused = ctx.input(|i| i.focused);
         if self.midi.focused
@@ -488,7 +494,7 @@ impl DawUi {
                 self.audio_preparation.take().map(|(_, _, p)| p),
                 &self.settings.audio,
             ) {
-                Ok(output) => self.output = Some(output),
+                Ok(output) => self.install_output(output),
                 Err(error) => {
                     self.fail(error);
                     self.settings.midi.device = None;

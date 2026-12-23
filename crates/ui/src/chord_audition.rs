@@ -413,7 +413,7 @@ impl DawUi {
                     self.audio_preparation.take().map(|(_, _, p)| p),
                     &self.settings.audio,
                 ) {
-                    Ok(output) => self.output = Some(output),
+                    Ok(output) => self.install_output(output),
                     Err(error) => {
                         self.chords.audition.cancel();
                         self.fail(error);

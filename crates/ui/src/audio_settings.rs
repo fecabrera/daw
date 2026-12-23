@@ -247,7 +247,7 @@ impl DawUi {
         match open(plan, &draft) {
             Ok(output) => {
                 self.session.project.transport.playhead_frame = frame;
-                self.output = Some(output);
+                self.install_output(output);
                 self.audio_preparation = None;
                 self.settings.audio = draft;
                 self.configure_audio_cache(false);
