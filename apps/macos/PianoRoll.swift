@@ -55,6 +55,7 @@ struct PianoRoll: View {
     let clipColor: (Clip) -> Color
     let scales: [CatalogLibrary.Scale]
     let projectID: UUID?
+    let options: SoundDeskProject.Track.MIDIInput?
     let editScale: (SoundDeskProject.Track.MIDIInput) -> Void
     let audition: (SoundDeskPlayback.EditorAudition?) -> Void
     let releaseAudition: () -> Void
@@ -83,7 +84,6 @@ struct PianoRoll: View {
     @State private var auditioningPressedNote = false
     @AccessibilityFocusState(for: .voiceOver) private var focusedPianoKey: Int?
     @Environment(\.appearsActive) private var appearsActive
-    private var options: SoundDeskProject.Track.MIDIInput { track.midiOptions ?? .init() }
 
     private var offset: CGPoint { savedViewport.offset }
     @State private var viewportAttached = false
@@ -688,26 +688,28 @@ struct PianoRoll: View {
             Rectangle().fill(border).frame(height: 1)
             ScrollView {
                 EditorOptionsGroup(title: "General", background: headerBackground, border: border) {
-                    EditorOptionRow(title: "Root", border: border, labelWidth: nil) {
-                        let names = ["Off", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
-                        EditorOptionMenu(title: "Root", selection: options.root ?? -1,
-                                         choices: names.enumerated().map { .init(id: $0.offset - 1, name: $0.element) }) { root in
-                            changeScale(\.root, to: root < 0 ? nil : root)
+                    if let options {
+                        EditorOptionRow(title: "Root", border: border, labelWidth: nil) {
+                            let names = ["Off", "C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"]
+                            EditorOptionMenu(title: "Root", selection: options.root ?? -1,
+                                             choices: names.enumerated().map { .init(id: $0.offset - 1, name: $0.element) }) { root in
+                                changeScale(\.root, to: root < 0 ? nil : root)
+                            }
+                            .disabled(!noteEditsAvailable || trackingVelocity)
                         }
-                        .disabled(!noteEditsAvailable || trackingVelocity)
-                    }
-                    EditorOptionRow(title: "Scale", border: border, labelWidth: nil, labelEnabled: options.root != nil) {
-                        EditorOptionMenu(title: "Scale", selection: options.scale,
-                                         choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
-                            changeScale(\.scale, to: scale)
+                        EditorOptionRow(title: "Scale", border: border, labelWidth: nil, labelEnabled: options.root != nil) {
+                            EditorOptionMenu(title: "Scale", selection: options.scale,
+                                             choices: scales.map { .init(id: $0.id, name: $0.name) }) { scale in
+                                changeScale(\.scale, to: scale)
+                            }
+                            .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
                         }
-                        .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
-                    }
-                    EditorOptionRow(title: nil, border: border) {
-                        Toggle("Snap to scale", isOn: Binding(get: { options.snap }, set: { snap in
-                            changeScale(\.snap, to: snap)
-                        }))
-                        .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
+                        EditorOptionRow(title: nil, border: border) {
+                            Toggle("Snap to scale", isOn: Binding(get: { options.snap }, set: { snap in
+                                changeScale(\.snap, to: snap)
+                            }))
+                            .disabled(options.root == nil || !noteEditsAvailable || trackingVelocity)
+                        }
                     }
                     velocityControl
                 }
@@ -723,8 +725,7 @@ struct PianoRoll: View {
 
     private func changeScale<Value: Equatable>(_ field: WritableKeyPath<SoundDeskProject.Track.MIDIInput, Value>,
                                                to value: Value) {
-        guard noteEditsAvailable, !trackingVelocity, options[keyPath: field] != value else { return }
-        var next = options
+        guard noteEditsAvailable, !trackingVelocity, var next = options, next[keyPath: field] != value else { return }
         next[keyPath: field] = value
         editScale(next)
     }
@@ -1712,7 +1713,7 @@ struct PianoRoll: View {
     }
 
     private func scaleSnapTarget(_ pitch: Int, bypass: Bool) -> Int? {
-        !bypass && options.snap && options.root != nil && inScale(pitch) ? pitch : nil
+        !bypass && options?.snap == true && options?.root != nil && inScale(pitch) ? pitch : nil
     }
 
     private func updateNoteSnapFeedback(time: Double?, pitch: Int?) {
@@ -1731,13 +1732,13 @@ struct PianoRoll: View {
     }
 
     private func inScale(_ pitch: Int) -> Bool {
-        guard let root = options.root else { return true }
+        guard let options, let root = options.root else { return true }
         let scale = scales.first { $0.id == options.scale }
         return scale?.degrees.contains((pitch - root + 12) % 12) ?? true
     }
 
     private func scaledPitch(_ pitch: Int, bounds: ClosedRange<Int> = 0...127, bypass: Bool) -> Int {
-        guard options.snap, options.root != nil, !bypass else { return pitch }
+        guard let options, options.snap, options.root != nil, !bypass else { return pitch }
         return bounds.lazy.filter(inScale).min { abs($0 - pitch) < abs($1 - pitch) } ?? pitch
     }
 

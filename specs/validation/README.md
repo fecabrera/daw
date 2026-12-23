@@ -33,6 +33,15 @@ back to Off. The native playback and project smoke checks, all three core MIDI
 options tests, all 109 egui MIDI tests, and the egui screenshot workflow passed.
 The native screenshot workflow stopped when its window could not receive key events.
 
+The Swift editor and MIDI Input menus now read the defaults from
+`daw_core::MidiOptions` through the native catalog. The bridge also decodes
+MIDI Options edits with that type. The native playback smoke verifies that
+a new track uses the catalog defaults and that sparse saved options follow
+the supplied defaults. The Rust bridge test verifies a Root-only command
+and preserves the channel and monitor. Native project and playback smoke,
+strict bridge Clippy, the core MIDI Options tests, and the 109 egui MIDI
+tests passed. The native screenshot workflow stopped at the key-window check.
+
 ## MIDI Editor keyboard shortcuts
 
 The Swift and egui MIDI Editors share Delete, Backspace, Cut, Copy, Paste,

@@ -270,9 +270,13 @@ struct PlaybackSmoke {
         let device = try await playback.setMIDI(.init(device: port))
         try check(device.error == nil, "Connect to all channels of the test device")
 
+        let midiCatalog = SoundDeskPlayback.catalogs()
+        guard let defaults = midiCatalog.midiOptionsDefaults else { throw Failure(message: "Missing Rust MIDI defaults") }
         func changeInput(_ id: UUID, channel: Int?, mode: SoundDeskProject.Track.MIDIInput.Monitor) async throws {
-            try check(playback.editTracks(.init(operation: .midiInput, trackId: id,
-                                                midiInput: .init(inputChannel: channel, monitor: mode))),
+            var options = defaults
+            options.inputChannel = channel
+            options.monitor = mode
+            try check(playback.editTracks(.init(operation: .midiInput, trackId: id, midiInput: options)),
                       "Queue per-track MIDI input edit")
             var reply: SoundDeskPlayback.TrackMoveReply?
             try await wait(for: "MIDI input edit", in: playback) {
@@ -280,7 +284,7 @@ struct PlaybackSmoke {
                 return reply != nil
             }
             let input = reply?.tracks?.first { $0.id == id }?.midiOptions
-            try check(reply?.error == nil && input?.inputChannel == channel && input?.mode == mode,
+            try check(reply?.error == nil && input?.inputChannel == channel && input?.monitor == mode,
                       "Publish the saved channel and monitor mode")
         }
 
@@ -395,7 +399,7 @@ struct PlaybackSmoke {
             let reopened = try await SoundDeskProject.load(manifest)
             let on = reopened.tracks.first { $0.id == tracks[0] }?.midiOptions
             let off = reopened.tracks.first { $0.id == tracks[1] }?.midiOptions
-            try check(on?.mode == .on && off?.mode == .off && on?.inputChannel == 3 && off?.inputChannel == 3,
+            try check(on?.monitor == .on && off?.monitor == .off && on?.inputChannel == 3 && off?.inputChannel == 3,
                       "Save and reopen the independent per-track MIDI choices")
         } else {
             throw Failure(message: "Missing saved MIDI routing project")
@@ -1840,6 +1844,11 @@ struct PlaybackSmoke {
             return trackReply != nil
         }
         guard let midi = trackReply?.selection?.first?.track else { throw Failure(message: "Missing MIDI track") }
+        let midiCatalog = SoundDeskPlayback.catalogs()
+        guard let defaults = midiCatalog.midiOptionsDefaults,
+              var options = midiCatalog.midiOptions(for: trackReply?.tracks?.first { $0.id == midi }?.midiOptions) else {
+            throw Failure(message: "Missing Rust MIDI defaults")
+        }
         func setScale(_ options: SoundDeskProject.Track.MIDIInput, _ stage: String) async throws
             -> SoundDeskProject.Track.MIDIInput? {
             try check(playback.editTracks(.init(operation: .midiScale, trackId: midi, midiInput: options)), stage)
@@ -1848,16 +1857,22 @@ struct PlaybackSmoke {
                 reply = playback.takeTrackMove()
                 return reply != nil
             }
-            return reply?.tracks?.first { $0.id == midi }?.midiOptions
+            guard let track = reply?.tracks?.first(where: { $0.id == midi }) else { return nil }
+            return midiCatalog.midiOptions(for: track.midiOptions)
         }
-        var options = trackReply?.tracks?.first { $0.id == midi }?.midiOptions ?? .init()
+        try check(options == defaults, "A new Swift MIDI track uses the options provided by Rust")
         options.root = 6
         let rootOnly = try await setScale(options, "Set only Root on a default MIDI track")
-        try check(rootOnly?.root == 6 && rootOnly?.scale == "major" && rootOnly?.snap == false,
-                  "A Root-only edit applies Major with snapping off")
-        let sparse = try JSONDecoder().decode(SoundDeskProject.Track.MIDIInput.self, from: Data("{\"root\":3}".utf8))
-        try check(sparse.root == 3 && sparse.scale == "major" && !sparse.snap,
-                  "Older MIDI options fill in missing scale and snapping")
+        try check(rootOnly == options, "A Root-only edit retains the Rust scale and snapping defaults")
+        let sparse = try JSONDecoder().decode(SoundDeskProject.Track.SavedMIDIOptions.self, from: Data("{\"root\":3}".utf8))
+        var alternateCatalog = midiCatalog
+        var alternate = defaults
+        alternate.scale = "lydian"
+        alternate.snap.toggle()
+        alternateCatalog.midiOptionsDefaults = alternate
+        alternate.root = 3
+        try check(alternateCatalog.midiOptions(for: sparse) == alternate,
+                  "Sparse saved options use the catalog defaults and retain the saved Root")
 
         options.scale = "dorian"
         options.snap = true

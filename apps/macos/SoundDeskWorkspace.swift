@@ -3457,10 +3457,12 @@ struct SoundDeskWorkspace: View {
     }
 
     private func midiInputChoices(_ track: SoundDeskProject.Track) -> some View {
-        MIDIInputChoices(options: track.midiOptions ?? .init(), edit: {
-            editMIDIInput(track.id, $0)
-        })
-        .disabled(!canEditTracks)
+        Group {
+            if let options = catalogLibrary.midiOptions(for: track.midiOptions) {
+                MIDIInputChoices(options: options, edit: { editMIDIInput(track.id, $0) })
+                    .disabled(!canEditTracks)
+            }
+        }
     }
 
     private func editMIDIInput(_ track: UUID, _ input: SoundDeskProject.Track.MIDIInput) {
@@ -3660,7 +3662,8 @@ struct SoundDeskWorkspace: View {
             editable: lowerEditorControlsAvailable(showingPendingBeatSteps: pendingBeatSteps != nil),
             showsClipOptions: visibleInspector != .clips,
             optionHeld: optionHeld, commandHeld: commandHeld,
-            editMIDIInput: editMIDIInput, scales: catalogLibrary.midiScales,
+            editMIDIInput: editMIDIInput, midiOptions: catalogLibrary.midiOptions(for: track?.midiOptions),
+            scales: catalogLibrary.midiScales,
             projectID: currentProject.projectId, editTrack: { requestTrackEdit($0) },
             audition: { playback.auditionEditor($0) }, releaseAudition: { playback.releaseEditorAudition() },
             beatSample: loadBeatSample, beatSampleTarget: beatSampleTarget,

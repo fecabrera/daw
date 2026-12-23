@@ -43,10 +43,23 @@ struct CatalogLibrary: Decodable {
         let degrees: [Int]
     }
 
+    var midiOptionsDefaults: SoundDeskProject.Track.MIDIInput?
     var midiScales: [Scale] = []
     var effects: [Folder] = []
     var components: [Folder] = []
     var chords: [Folder] = []
+
+    func midiOptions(for saved: SoundDeskProject.Track.SavedMIDIOptions?) -> SoundDeskProject.Track.MIDIInput? {
+        guard var options = midiOptionsDefaults else { return nil }
+        if let saved {
+            options.inputChannel = saved.inputChannel
+            options.monitor = saved.monitor ?? options.monitor
+            options.root = saved.root
+            options.scale = saved.scale ?? options.scale
+            options.snap = saved.snap ?? options.snap
+        }
+        return options
+    }
 
     static func dragSelection(from entry: String, selected: Set<String>, visible: [String]) -> [String] {
         guard visible.contains(entry) else { return [] }

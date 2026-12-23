@@ -71,6 +71,7 @@ struct LowerEditorPane: View {
     let optionHeld: Bool
     let commandHeld: Bool
     let editMIDIInput: (UUID, SoundDeskProject.Track.MIDIInput) -> Void
+    let midiOptions: SoundDeskProject.Track.MIDIInput?
     let scales: [CatalogLibrary.Scale]
     let projectID: UUID?
     let editTrack: (TrackEdit) -> Void
@@ -129,9 +130,9 @@ struct LowerEditorPane: View {
                     Text(clip?.name ?? track.name).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer()
-                if let track, track.kind == "midi" {
+                if let track, track.kind == "midi", let midiOptions {
                     Menu("MIDI Input") {
-                        MIDIInputChoices(options: track.midiOptions ?? .init()) {
+                        MIDIInputChoices(options: midiOptions) {
                             editMIDIInput(track.id, $0)
                         }
                     }
@@ -163,6 +164,7 @@ struct LowerEditorPane: View {
                                       noteClipboardFocused: $midiNoteClipboardFocused,
                                       clipCommand: audioCommand, canClipCommand: canAudioCommand,
                                       selectClip: select, clipColor: clipColor, scales: scales, projectID: projectID,
+                                      options: midiOptions,
                                       editScale: { editTrack(.init(operation: .midiScale, trackId: track.id, midiInput: $0)) },
                                       audition: audition, releaseAudition: releaseAudition, reportError: reportError)
                 } else {
@@ -282,7 +284,9 @@ struct MIDIInputChoices: View {
     var body: some View {
         Picker("Channel", selection: Binding(get: { options.inputChannel }, set: { channel in
             guard channel != options.inputChannel else { return }
-            edit(Input(inputChannel: channel, monitor: options.monitor))
+            var next = options
+            next.inputChannel = channel
+            edit(next)
         })) {
             Text("All Channels").tag(nil as Int?)
             ForEach(0..<16, id: \.self) { channel in
@@ -290,9 +294,11 @@ struct MIDIInputChoices: View {
             }
         }
         .pickerStyle(.menu)
-        Picker("Monitor", selection: Binding(get: { options.mode }, set: { mode in
-            guard mode != options.mode else { return }
-            edit(Input(inputChannel: options.inputChannel, monitor: mode))
+        Picker("Monitor", selection: Binding(get: { options.monitor }, set: { mode in
+            guard mode != options.monitor else { return }
+            var next = options
+            next.monitor = mode
+            edit(next)
         })) {
             ForEach(Input.Monitor.allCases, id: \.self) { mode in
                 Text(mode.label).tag(mode)

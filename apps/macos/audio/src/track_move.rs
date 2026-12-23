@@ -1,4 +1,4 @@
-use daw_core::{BeatEdit, Edit, Error, Id, MidiMonitor, Project, SendTap, TrackKind, TrackSend};
+use daw_core::{BeatEdit, Edit, Error, Id, MidiOptions, Project, SendTap, TrackKind, TrackSend};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -65,11 +65,11 @@ pub enum Request {
     },
     MidiInput {
         track_id: Id,
-        midi_input: MidiInput,
+        midi_input: MidiOptions,
     },
     MidiScale {
         track_id: Id,
-        midi_input: MidiScale,
+        midi_input: MidiOptions,
     },
     BeatPitch {
         track_id: Id,
@@ -84,20 +84,6 @@ pub enum Request {
     ReorderReturns {
         selection: Vec<Id>,
     },
-}
-
-#[derive(Deserialize)]
-pub struct MidiScale {
-    root: Option<u8>,
-    scale: daw_core::MidiScale,
-    snap: bool,
-}
-
-#[derive(Deserialize)]
-pub struct MidiInput {
-    input_channel: Option<u8>,
-    #[serde(default)]
-    monitor: MidiMonitor,
 }
 
 #[derive(Deserialize)]
@@ -535,6 +521,30 @@ fn moved_tracks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn root_only_request_uses_shared_midi_defaults_and_preserves_input_routing() {
+        let mut project = Project::default();
+        let track_id = project.add_midi_track().unwrap();
+        let mut expected = MidiOptions {
+            input_channel: Some(3),
+            monitor: daw_core::MidiMonitor::On,
+            ..Default::default()
+        };
+        project
+            .edit(Edit::SetMidiOptions {
+                track_id,
+                options: expected,
+            })
+            .unwrap();
+        let request: Request = serde_json::from_value(serde_json::json!({
+            "operation": "midi_scale", "track_id": track_id, "midi_input": { "root": 6 },
+        }))
+        .unwrap();
+        expected.root = Some(6);
+        let edited = request.apply(&project).unwrap().project;
+        assert_eq!(edited.tracks[0].midi_options, expected);
+    }
 
     #[test]
     fn selected_tracks_move_into_a_group_in_project_order() {

@@ -85,7 +85,12 @@ pub fn entries(registry: &daw_plugin_host::PluginRegistry) -> Value {
                 }),
         )
     });
+    let defaults = daw_core::MidiOptions::default();
+    let mut midi_options_defaults = json!(defaults);
+    // The project format omits the default monitor mode. Swift needs it for the input picker.
+    midi_options_defaults["monitor"] = json!(defaults.monitor);
     json!({
+        "midi_options_defaults": midi_options_defaults,
         "effects": effects.into_iter().chain(external(HostedRole::Effect)).collect::<Vec<_>>(),
         "components": components.into_iter().chain(external(HostedRole::Instrument)).collect::<Vec<_>>(),
         "midi_scales": daw_core::MidiScale::ALL.map(|scale| {
