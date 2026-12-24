@@ -222,6 +222,7 @@ impl DawUi {
             let held = meter.map_or([0.0; 2], |meter| meter.held_peaks());
             let (mut gain, mut pan, mut muted, mut soloed) =
                 (row.mix.gain_db, row.mix.pan, row.muted, row.soloed);
+            let preview = knobs::KnobPreviewScope::new(ui.ctx());
             let enabled =
                 ui.is_enabled() && self.edit_environment_available() && !self.beat_dragging();
             let mut name_response = None;
@@ -310,7 +311,20 @@ impl DawUi {
             {
                 self.begin_beat_rename(row.id, row.name.clone());
             }
-            if (gain, pan, muted, soloed) != (row.mix.gain_db, row.mix.pan, row.muted, row.soloed) {
+            if preview.has_draft() {
+                self.graph_preview.offer_knob(
+                    ui.ctx().cumulative_frame_nr(),
+                    graph_preview::Preview::MixKnob {
+                        owner: graph_preview::MixOwner::Beat {
+                            track: parent,
+                            row: row.id,
+                        },
+                        draft: mix_controls::MixValues::new(gain, pan, muted, soloed),
+                    },
+                );
+            } else if (gain, pan, muted, soloed)
+                != (row.mix.gain_db, row.mix.pan, row.muted, row.soloed)
+            {
                 self.edit_beat(
                     parent,
                     crate::mix_controls::MixValues::new(gain, pan, muted, soloed).beat_edit(row.id),

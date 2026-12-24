@@ -757,15 +757,25 @@ mod tests {
                     },
                 ],
             );
+            let before = settings;
+            let direction = if index == 1 || index == 3 { -1.0 } else { 1.0 };
+            let position = |step: f32| origin + egui::vec2(0.0, direction * (2000.0 + step));
             for step in 0..64 {
-                let direction = if index == 1 || index == 3 { -1.0 } else { 1.0 };
-                let pos = origin + egui::vec2(0.0, direction * (2000.0 + step as f32));
+                let pos = position(step as f32);
                 frame(&ctx, &mut settings, vec![egui::Event::PointerMoved(pos)]);
-                assert!(
-                    settings.valid(),
-                    "knob {index}, drag frame {step}: {settings:?}"
-                );
+                assert_eq!(settings, before, "knob {index}, drag frame {step}");
             }
+            frame(
+                &ctx,
+                &mut settings,
+                vec![egui::Event::PointerButton {
+                    pos: position(63.0),
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: Default::default(),
+                }],
+            );
+            assert!(settings.valid());
             let (actual, limit) = match index {
                 1 => (settings.high_pass_hz, settings.low_pass_hz - 0.1),
                 2 => (settings.low_pass_hz, settings.high_pass_hz + 0.1),

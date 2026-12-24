@@ -21,9 +21,7 @@ pub(super) fn glide_time(ui: &mut egui::Ui, millis: &mut u16) -> egui::Response 
     .stepped(1.0)
     .format(format)
     .value_label(format);
-    let (response, _) = rows::staged_input(ui, "glide-time", &mut value, |ui, draft| {
-        ui.add(knobs::Knob::new(draft, spec))
-    });
+    let response = ui.add(knobs::Knob::new(&mut value, spec));
     *millis = value as u16;
     response
 }

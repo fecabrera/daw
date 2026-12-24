@@ -22,6 +22,48 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Knob drag and release
+
+The shared egui knob tests cover fractional motion, Shift changes, release
+with pointer movement, Escape, and stable saved values during a drag. The
+sidechain test checks valid ordered limits after release. The workflow
+captures Oscillator Glide before the drag, during its preview, and after
+release. The preview and committed captures show the same value, and only
+the committed capture marks the project modified.
+
+Swift track knobs use the same drag handler as effect and instrument knobs.
+That handler retains the final draft while the project publishes the edit.
+Both apps use the playback control update path for live knob audition.
+The egui effect and instrument tests check the audition plan while the
+saved values are still unchanged. The output test changes gain twice,
+restores the original gain, and checks sample continuity without allocating
+on the callback or constructing a processor. An unchanged release target
+keeps the in-flight audio update. Compatible track gain, pan, and Master
+gain changes retarget the existing five-millisecond ramps. The macOS login
+window held keyboard focus during the native screenshot run, which blocked
+the visual check.
+The native playback smoke suite passed with the release audio library.
+
+Swift instrument, modulation, sidechain, and hosted plug-in dropdowns retain
+their enabled appearance while a knob edit is pending. Pointer input and
+selection callbacks check the pending state. Dropdowns still show their
+disabled appearance when editing is unavailable.
+
+The Swift project smoke checks, egui screenshot workflow, and audio ramp
+regression passed after this change. The egui Oscillator, Sampler, and
+Multiband EQ default screenshots matched their previous captures.
+Both native runs lost window focus during track keyboard navigation. The
+Swift-to-egui handoff passed in both runs. The native dropdown appearance
+during knob release still needs visual verification.
+
+A separate SwiftUI render check captured the Layers Add button, modulation
+power, and Add Modulation before and after the button fix. All three regions
+changed between the old idle and pending captures. The new pending capture
+matched the idle capture pixel for pixel. All three still dimmed when editing
+was unavailable, and only Add Modulation dimmed when no destination was
+available. The native screenshot workflow, Swift-to-egui handoff, and audio
+ramp regression passed after the button fix.
+
 ## Unit context menus
 
 The egui unit tests open the Oscillator menu, check its dividers, and

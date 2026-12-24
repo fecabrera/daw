@@ -847,7 +847,60 @@ fn capture_workflow_evidence() {
     }
     let gap = drop_app.master_bounds.top() - drop_app.lane_bounds[&last].bottom();
     assert!((gap - track_height).abs() <= 1.0, "Trailing space: {gap}");
+    capture_knob_release(scale, &output);
     units::capture_units(&ctx, &mut textures, &output);
+}
+
+fn capture_knob_release(scale: f32, output: &Path) {
+    let ctx = context();
+    ctx.set_pixels_per_point(scale);
+    let mut textures = HashMap::new();
+    let mut app = DawUi::default();
+    let track = app.session.project.add_midi_track().unwrap();
+    app.select_track(track, false);
+    app.set_view_mode(ViewMode::Instrument, &ctx);
+    app.set_instrument_subview(
+        crate::instrument_workspace::InstrumentSubview::Sources,
+        &ctx,
+    );
+    let glide = |app: &DawUi| {
+        app.session
+            .project
+            .instrument_settings(track)
+            .unwrap()
+            .layers[0]
+            .oscillator_glide
+    };
+    let initial = glide(&app);
+    capture(&mut app, &ctx, &mut textures, output, "knob-before-drag");
+    let knob = app.midi_editor.oscillator_glide_bounds;
+    assert!(knob.is_positive());
+    let start = knob.center();
+    let end = start - Vec2::Y * 20.0;
+    capture_ui_frames(
+        &ctx,
+        &mut textures,
+        output,
+        "knob-drag-preview",
+        [WIDTH, HEIGHT],
+        &mut |frame| match frame {
+            0 => vec![egui::Event::PointerMoved(start), button(start, true)],
+            1 => vec![egui::Event::PointerMoved(end)],
+            _ => Vec::new(),
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert_eq!(glide(&app), initial);
+    capture_ui_at_size(
+        &ctx,
+        &mut textures,
+        output,
+        "knob-drag-committed",
+        [WIDTH, HEIGHT],
+        vec![button(end, false)],
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert!(glide(&app).glide_time_ms > initial.glide_time_ms);
 }
 
 fn check_editing() {

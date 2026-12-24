@@ -535,6 +535,14 @@ fn clear_effects(project: &mut Project) {
     }
 }
 
+fn clear_mix_gain_pan(project: &mut Project) {
+    project.master.gain_db = 0.0;
+    for track in &mut project.tracks {
+        track.gain_db = 0.0;
+        track.pan = 0.0;
+    }
+}
+
 fn route_topology(a: &EffectSettings, b: &EffectSettings) -> bool {
     a.modulations().len() == b.modulations().len()
         && a.modulations().iter().zip(b.modulations()).all(|(a, b)| {
@@ -756,6 +764,8 @@ impl EffectUpdate {
         let mut b = desired.clone();
         clear_effects(&mut a.project);
         clear_effects(&mut b.project);
+        clear_mix_gain_pan(&mut a.project);
+        clear_mix_gain_pan(&mut b.project);
         if !a.same_processing_plan(&b) {
             return Err(EffectUpdateFallback::Arrangement);
         }
@@ -944,6 +954,8 @@ impl EffectUpdate {
         let mut b = desired.clone();
         clear_effects(&mut a.project);
         clear_effects(&mut b.project);
+        clear_mix_gain_pan(&mut a.project);
+        clear_mix_gain_pan(&mut b.project);
         if !a.same_processing_plan(&b) {
             return None;
         }
@@ -952,7 +964,17 @@ impl EffectUpdate {
             .all_effects()
             .map(|e| (e.id, &e.unit))
             .collect();
-        let mut changed = false;
+        let mut changed = hybrid.project.master.gain_db != desired.project.master.gain_db;
+        hybrid.project.master.gain_db = desired.project.master.gain_db;
+        for (track, next) in hybrid
+            .project
+            .tracks
+            .iter_mut()
+            .zip(&desired.project.tracks)
+        {
+            changed |= (track.gain_db, track.pan) != (next.gain_db, next.pan);
+            (track.gain_db, track.pan) = (next.gain_db, next.pan);
+        }
         let mut update = |effects: &mut Vec<EffectInstance>| {
             for effect in effects {
                 match settings.get(&effect.id) {
@@ -1190,6 +1212,11 @@ impl Renderer {
                 gain.target = *target;
                 gain.remaining = (self.plan.project.sample_rate_hz / 200).max(1);
             }
+        }
+        let master = daw_core::linear_gain(self.plan.project.master.gain_db);
+        if self.master_target != master {
+            self.master_target = master;
+            self.master_remaining = (self.plan.project.sample_rate_hz / 200).max(1);
         }
     }
 }

@@ -1169,6 +1169,7 @@ impl DawUi {
                         );
                         header.spacing_mut().item_spacing = Vec2::new(mix_controls::GROUP_GAP, 4.0);
                         let mut bus = row.mix;
+                        let knob_preview = knobs::KnobPreviewScope::new(ui.ctx());
                         let (mut muted, mut soloed) = (row.muted, row.soloed);
                         let levels = self
                             .beat_subtrack_meter(row.id, row.mix.id)
@@ -1250,7 +1251,23 @@ impl DawUi {
                         self.beat_header_menu(ui, track.id, row, &panel, rect);
                         #[cfg(not(test))]
                         let _ = (response, knobs, toggles);
-                        if bus != row.mix || muted != row.muted || soloed != row.soloed {
+                        if knob_preview.has_draft() {
+                            self.graph_preview.offer_knob(
+                                ui.ctx().cumulative_frame_nr(),
+                                graph_preview::Preview::MixKnob {
+                                    owner: graph_preview::MixOwner::Beat {
+                                        track: track.id,
+                                        row: row.id,
+                                    },
+                                    draft: mix_controls::MixValues::new(
+                                        bus.gain_db,
+                                        bus.pan,
+                                        muted,
+                                        soloed,
+                                    ),
+                                },
+                            );
+                        } else if bus != row.mix || muted != row.muted || soloed != row.soloed {
                             self.edit_beat(
                                 track.id,
                                 crate::mix_controls::MixValues::new(

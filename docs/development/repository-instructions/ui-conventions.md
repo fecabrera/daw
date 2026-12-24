@@ -41,6 +41,8 @@ and rounded white thumb. Keep the vertical gain fader and its dB scale in
 
 ### Knobs and shared widgets
 
+- A knob drag displays a draft and auditions compatible audio changes through the existing playback smoothing without writing the project value or adding history. Commit the final draft once on release. Preserve the active audio target and displayed value when they match the committed edit. Cancellation restores the original value and sound. Keep the surrounding controls visually steady while a released edit is pending.
+
 - Draw the base arc with the current theme's `input` color in both apps.
 
 - Apply Shift fine adjustment to subsequent pointer movement. A press or

@@ -177,6 +177,7 @@ struct EffectsLane: View {
             TimelineLaneAction(title: "Add Effect", enabled: editable) {
                 EffectCatalogMenu(folders: catalog) { add($0, nil) }
             }
+            .allowsHitTesting(!editPending)
             if let close {
                 TimelineLaneAction("Close Effects Lane", symbol: "xmark", action: close)
             }
@@ -419,6 +420,7 @@ struct EffectsLane: View {
                             edit(.init(operation: .power, id: effect.id, enabled: !enabled))
                         }
                         .disabled(!editable || ghost)
+                        .allowsHitTesting(!editPending)
                     }
                 }
                 .frame(width: Shell.leadingWidth, height: Shell.capHeight)
@@ -450,7 +452,7 @@ struct EffectsLane: View {
                 if plugin != nil {
                     HostedControls(values: unit.state, playback: sidechainPlayback, accent: accent,
                                        railColor: railColor, knobSession: knobSession,
-                                           background: headerBackground, editable: editable && !ghost,
+                                           background: headerBackground, editable: editable && !ghost, editPending: editPending,
                                            modulation: { target in ghost ? nil : monitors[effect.id]?.modulation?[target] })
                         .environment(\.soundDeskOpenModulation,
                                      editable && !ghost && !editPending && modulationOpen == false
@@ -491,6 +493,7 @@ struct EffectsLane: View {
                             edit(modulationEdit(.init(operation: .open, enabled: !modulationOpen)))
                         }
                         .disabled(!editable)
+                        .allowsHitTesting(!editPending)
                     }
                     Spacer(minLength: 0)
                 }
@@ -706,9 +709,10 @@ private struct EffectControls: View {
             bandBank
             if variableBands {
                 UnitAddStrip(title: type == "daw.multiband-eq" ? "Add EQ Band" : "Add Band") {
+                    guard acceptsEdits else { return }
                     edit(.init(operation: .addBand, id: effect.id))
                 }
-                .disabled(!acceptsEdits)
+                .allowsHitTesting(acceptsEdits)
             }
             ForEach(layout.after) { column in
                 strip(title: column.title, columns: column.rows, in: state, width: column.width)
@@ -1359,8 +1363,10 @@ private struct EffectControls: View {
     }
 
     private func effectPower(title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        StripPowerButton(title: title, enabled: enabled, action: action)
-            .allowsHitTesting(!editPending)
+        StripPowerButton(title: title, enabled: enabled) {
+            if acceptsEdits { action() }
+        }
+        .allowsHitTesting(!editPending)
     }
 
     private func bandReduction(_ band: UUID) -> some View {
@@ -1392,7 +1398,7 @@ private struct EffectControls: View {
         let name = fieldLabel(field)
         let factoryValue = defaultValue(for: field, band: band)
         let submit: (EffectValue) -> Void = { newValue in
-            guard newValue != value else { return }
+            guard acceptsEdits, newValue != value else { return }
             edit(.init(operation: .parameter, id: effect.id, band: band, bandId: bandId, field: field, value: newValue))
         }
         switch value {

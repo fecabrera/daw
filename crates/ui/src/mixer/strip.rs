@@ -306,7 +306,25 @@ impl DawUi {
             },
         );
         if !target.is_master() {
-            if knobs::pan_visible(&mut content, &mut pan).changed() {
+            let knob = knobs::pan_visible(&mut content, &mut pan);
+            if let Some(pan) = knobs::pending_value(&knob).filter(|pan| *pan != previous.pan) {
+                let owner = match target {
+                    StripTarget::Track(track) => graph_preview::MixOwner::Track(track.id),
+                    StripTarget::Beat { parent, row } => graph_preview::MixOwner::Beat {
+                        track: parent.id,
+                        row: row.id,
+                    },
+                    StripTarget::Master => unreachable!(),
+                };
+                self.graph_preview.offer_knob(
+                    ui.ctx().cumulative_frame_nr(),
+                    graph_preview::Preview::MixKnob {
+                        owner,
+                        draft: mix_controls::MixValues { pan, ..previous },
+                    },
+                );
+            }
+            if knob.changed() {
                 inputs.pan = format!("{pan:.2}");
             }
             if let Err(error) = mixer_numeric(&mut content, &mut inputs.pan, &mut pan, false, true)

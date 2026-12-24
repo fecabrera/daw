@@ -2273,9 +2273,17 @@ fn oscillator_glide_knob_commits_one_unit_edit_on_release() {
     );
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
     assert_eq!(saved(&app), OscillatorGlide::default());
+    let preview = app.graph_preview.published_plan(&app.session);
+    let auditioned = preview.project.tracks[0]
+        .instrument
+        .as_ref()
+        .unwrap()
+        .layers[0]
+        .oscillator_glide;
     frame(&mut app, &ctx, vec![button(end, false)]);
     let edited = saved(&app);
     assert!(edited.glide_time_ms > 0);
+    assert_eq!(edited, auditioned);
     app.perform_history_action(crate::HistoryAction::Undo, &ctx);
     assert_eq!(saved(&app), OscillatorGlide::default());
     app.perform_history_action(crate::HistoryAction::Redo, &ctx);

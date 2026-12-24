@@ -479,15 +479,23 @@ struct EffectKnobDrag<Value: Equatable>: ViewModifier {
                 draft = next
                 edit.preview(next == value ? nil : next)
             }
-            .onEnded { _ in
-                motion = .init()
-                defer { if !awaitingCommit { draft = nil } }
-                guard canDrag, !cancelled, let draft, draft != value else {
+            .onEnded { movement in
+                defer {
+                    motion = .init()
+                    if !awaitingCommit { draft = nil }
+                }
+                guard canDrag, !cancelled, let previous = draft else {
+                    edit.session.cancel(id)
+                    return
+                }
+                let final = changed(movement, previous, &motion)
+                guard final != value else {
                     edit.session.cancel(id)
                     return
                 }
                 guard edit.session.finish(id) else { return }
-                awaitingCommit = edit.commit(draft)
+                draft = final
+                awaitingCommit = edit.commit(final)
                 if !awaitingCommit { edit.preview(nil) }
             })
             .onChange(of: tracking) { _, active in
@@ -500,7 +508,12 @@ struct EffectKnobDrag<Value: Equatable>: ViewModifier {
             }
             .onChange(of: canDrag) { _, active in
                 if !active { edit.session.cancel(id) }
-                else if awaitingCommit { awaitingCommit = false; draft = nil }
+            }
+            .onChange(of: edit.pending) { wasPending, pending in
+                if wasPending && !pending && awaitingCommit {
+                    awaitingCommit = false
+                    draft = nil
+                }
             }
             .onChange(of: value) { _, _ in
                 edit.session.cancel(id)

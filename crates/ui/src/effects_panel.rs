@@ -1414,6 +1414,7 @@ impl DawUi {
             !matches!(target, Some(EffectTarget::Layer { .. })),
             |ui| {
                 for effect in effects.iter_mut() {
+                    let preview = crate::knobs::KnobPreviewScope::new(ui.ctx());
                     let selected_here = match target {
                         Some(EffectTarget::Layer { layer, .. }) => {
                             self.instrument_ui.effects_layer == Some(layer)
@@ -2195,6 +2196,23 @@ impl DawUi {
                             });
                         }
                     });
+                    if preview.has_draft()
+                        && let Some(target) = target
+                        && let Some(previous) = self
+                            .effect_chain(target)
+                            .and_then(|(chain, _)| chain.iter().find(|item| item.id == effect.id))
+                            .cloned()
+                    {
+                        let draft = std::mem::replace(effect, previous.clone());
+                        self.graph_preview.offer_knob(
+                            ui.ctx().cumulative_frame_nr(),
+                            crate::graph_preview::Preview::EffectKnob {
+                                target,
+                                previous: Box::new(previous),
+                                draft: Box::new(draft),
+                            },
+                        );
+                    }
                     let rect = unit.response.rect;
                     meters::unit_gap_level(
                         ui,

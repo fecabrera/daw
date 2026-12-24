@@ -136,6 +136,7 @@ struct HostedControls: View {
     let knobSession: EffectKnobSession
     let background: Color
     let editable: Bool
+    let editPending: Bool
     var modulation: (String) -> ModulationIndicator? = { _ in nil }
 
     @State private var error: String?
@@ -192,12 +193,12 @@ struct HostedControls: View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 4) {
                 Button("Open Editor", systemImage: "macwindow") {
-                    guard let id else { return }
+                    guard !editPending, let id else { return }
                     perform { try playback.openPluginEditor(id) }
                 }
                 .disabled(!editable || id == nil || inputs?.editor == false)
                 Button("Reload Plug-in", systemImage: "arrow.clockwise") {
-                    if let id, !playback.reloadPlugin(id) { error = "Could not reload the plug-in." }
+                    if !editPending, let id, !playback.reloadPlugin(id) { error = "Could not reload the plug-in." }
                 }
                 .labelStyle(.iconOnly)
                 .help("Reload last captured plug-in state")
@@ -259,6 +260,7 @@ struct HostedControls: View {
                             info: SoundDeskPlayback.PluginInputs) -> some View {
         let route = info.routes[port.key] ?? .init()
         func update(_ change: (inout SoundDeskPlayback.PluginInputs.Route) -> Void) {
+            guard editable, !editPending else { return }
             var next = route
             change(&next)
             if !playback.setPluginRoute(unit, key: port.key, route: next) {
@@ -288,7 +290,7 @@ struct HostedControls: View {
                 Toggle("Enabled", isOn: Binding(get: { route.enabled }, set: { enabled in update { $0.enabled = enabled } }))
                 EffectNumber(name: "Input Gain", value: route.gainDb, spec: .init(-120...24, step: 0.1),
                                      accent: accent, railColor: railColor, stripControl: true,
-                                     liveEdit: .init(session: knobSession, pending: false, preview: { _ in },
+                                     liveEdit: .init(session: knobSession, pending: editPending, preview: { _ in },
                                                      commit: { gain in update { $0.gainDb = gain }; return true })) {
                     gain in update { $0.gainDb = gain }
                 }
@@ -296,10 +298,13 @@ struct HostedControls: View {
             Divider()
         }
         .disabled(!editable)
+        .allowsHitTesting(!editPending)
     }
 
     private func parameterControl(_ parameter: Parameter, unit: UUID) -> some View {
         func set(_ value: Double, mode: UInt8) -> Bool {
+            // A cancelled preview still needs to restore the plugin parameter.
+            guard mode == 2 || (editable && !editPending) else { return false }
             do {
                 try playback.setPluginParameter(unit, parameter: parameter.id, value: value, mode: mode)
                 error = nil
@@ -315,7 +320,7 @@ struct HostedControls: View {
                                     spec: .init(parameter.range, reset: parameter.reset, step: parameter.step),
                                     accent: accent, railColor: railColor, stripControl: true,
                                     modulation: { parameter.target.flatMap(modulation) },
-                                    liveEdit: .init(session: knobSession, pending: false, preview: { value in
+                                    liveEdit: .init(session: knobSession, pending: editPending, preview: { value in
                                         _ = set(value ?? parameter.value, mode: value == nil ? 2 : 1)
                                     }, commit: { set($0, mode: 0) })) { _ = set($0, mode: 0) }
             .help(parameter.module.isEmpty ? parameter.name : parameter.module + " · " + parameter.name)

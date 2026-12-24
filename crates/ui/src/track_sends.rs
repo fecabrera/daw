@@ -5,6 +5,7 @@ use daw_core::{SendTap, TrackKind, TrackSend};
 impl DawUi {
     pub(super) fn timeline_send_knobs(&mut self, ui: &mut egui::Ui, source: &daw_core::Track) {
         let mut sends = source.sends.clone();
+        let preview = knobs::KnobPreviewScope::new(ui.ctx());
         let enabled = self.edit_shortcuts_available(ui.ctx());
         #[cfg(test)]
         let mut positions = Vec::new();
@@ -44,7 +45,15 @@ impl DawUi {
         #[cfg(test)]
         self.timeline_send_bounds
             .insert(source.id, (_scroll.inner_rect, positions));
-        if enabled && ui.is_enabled() && sends != source.sends {
+        if preview.has_draft() {
+            self.graph_preview.offer_knob(
+                ui.ctx().cumulative_frame_nr(),
+                graph_preview::Preview::SendKnob {
+                    track: source.id,
+                    draft: sends,
+                },
+            );
+        } else if enabled && ui.is_enabled() && sends != source.sends {
             self.edit(Edit::SetTrackSends {
                 track_id: source.id,
                 sends,
@@ -84,6 +93,7 @@ impl DawUi {
             })
             .collect();
         let mut sends = source.sends.clone();
+        let preview = knobs::KnobPreviewScope::new(ui.ctx());
         let mut remove = None;
         for send in &mut sends {
             ui.push_id(send.id, |ui| {
@@ -120,7 +130,15 @@ impl DawUi {
                 ui.close();
             }
         });
-        if new_return {
+        if preview.has_draft() {
+            self.graph_preview.offer_knob(
+                ui.ctx().cumulative_frame_nr(),
+                graph_preview::Preview::SendKnob {
+                    track: source.id,
+                    draft: sends,
+                },
+            );
+        } else if new_return {
             let id = Id::new_v4();
             sends.push(TrackSend::new(id));
             self.edit(Edit::Batch(vec![

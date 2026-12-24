@@ -49,8 +49,12 @@ struct EffectModulation: View {
                 .accessibilityHidden(true)
             HStack(spacing: Self.gap) {
                 if !routes.isEmpty { connections(routes) }
-                UnitAddStrip(title: "Add Modulation") { edit(.init(operation: .add)) }
-                    .disabled(!acceptsEdits || model.destinations.isEmpty)
+                UnitAddStrip(title: "Add Modulation") {
+                    guard !model.destinations.isEmpty else { return }
+                    submit(.init(operation: .add))
+                }
+                .disabled(model.destinations.isEmpty)
+                .allowsHitTesting(!editPending)
             }
             .padding(UnitStyle.inset)
         }
@@ -76,7 +80,7 @@ struct EffectModulation: View {
                         SidechainControls(route: route.id, source: source, settings: sidechain, background: background,
                                                   accent: accent, railColor: railColor, playback: sidechainPlayback,
                                                   live: monitorSidechain && model.sources.contains { $0.track == source && $0.available != false },
-                                                  editable: acceptsEdits,
+                                                  editable: editable,
                                                   liveEdit: liveEdit.map { .init(operation: .sidechain, id: route.id, settings: $0) }) {
                             edit(.init(operation: .sidechain, id: route.id, settings: $0))
                         }
@@ -89,8 +93,8 @@ struct EffectModulation: View {
                     Button("Move Modulation Right") { move(route.id, from: index, to: index + 1) }
                         .disabled(index + 1 == routes.count)
                     Divider()
-                    Button("Duplicate Modulation") { edit(.init(operation: .duplicate, id: route.id)) }
-                    Button("Remove Modulation", role: .destructive) { edit(.init(operation: .remove, id: route.id)) }
+                    Button("Duplicate Modulation") { submit(.init(operation: .duplicate, id: route.id)) }
+                    Button("Remove Modulation", role: .destructive) { submit(.init(operation: .remove, id: route.id)) }
                 }
             }
         }
@@ -114,25 +118,25 @@ struct EffectModulation: View {
         let amount = ModulationAmount(parameter: route.parameter, limit: destination?.limit ?? 1)
         return VStack(spacing: 0) {
             ModulationSelector(title: "Source", value: sourceLabel(route)) { sourceMenu(route) }
-                .disabled(!acceptsEdits)
+                .allowsHitTesting(!editPending)
             ModulationSelector(title: "Destination", value: destination.map { label($0.group, $0.label) } ?? "Unavailable") {
                 destinationMenu(route)
             }
-            .disabled(!acceptsEdits)
+            .allowsHitTesting(!editPending)
             EffectNumber(name: "Amount", value: route.amount, spec: amount.knob,
                                  accent: accent, railColor: railColor, readout: .modulationAmount(amount),
                                  stripControl: true,
                                  liveEdit: liveEdit.map { .init(operation: .amount, id: route.id, amount: $0) }) {
-                edit(.init(operation: .amount, id: route.id, amount: $0))
+                submit(.init(operation: .amount, id: route.id, amount: $0))
             }
             .frame(height: Self.rowHeight, alignment: .top)
             .disabled(destination == nil)
             Spacer(minLength: 0)
             HStack(spacing: 7) {
                 StripPowerButton(title: title, enabled: route.enabled) {
-                    edit(.init(operation: .power, id: route.id, enabled: !route.enabled))
+                    submit(.init(operation: .power, id: route.id, enabled: !route.enabled))
                 }
-                .disabled(!acceptsEdits)
+                .allowsHitTesting(!editPending)
                 .stripDragControl()
                 StripLabel(title: title, active: route.enabled)
             }
@@ -144,7 +148,7 @@ struct EffectModulation: View {
     }
 
     @ViewBuilder private func sourceMenu(_ route: ParameterModulation.Route) -> some View {
-        Button("None") { edit(.init(operation: .source, id: route.id)) }
+        Button("None") { submit(.init(operation: .source, id: route.id)) }
         let available = model.destinations.first { $0.destination == route.destination }?.sources ?? model.sources
         let providers = available.filter { $0.track == nil }
         let audio = ["Tracks", "Groups", "Returns"].flatMap { group in
@@ -182,7 +186,7 @@ struct EffectModulation: View {
     private func sourceButton(_ source: ParameterModulation.Source, title: String,
                               route: ParameterModulation.Route) -> some View {
         Button(title) {
-            edit(.init(operation: .source, id: route.id, source: source.source, track: source.track))
+            submit(.init(operation: .source, id: route.id, source: source.source, track: source.track))
         }
         .disabled(source.available == false)
     }
@@ -202,7 +206,14 @@ struct EffectModulation: View {
     }
 
     private func destinationButton(_ choice: ParameterModulation.Choice, route: ParameterModulation.Route) -> some View {
-        Button(choice.label) { edit(.init(operation: .assign, id: route.id, destination: choice.destination)) }
+        Button(choice.label) {
+            submit(.init(operation: .assign, id: route.id, destination: choice.destination))
+        }
+    }
+
+    private func submit(_ request: ModulationEdit) {
+        guard acceptsEdits else { return }
+        edit(request)
     }
 
     private func sourceLabel(_ route: ParameterModulation.Route) -> String {

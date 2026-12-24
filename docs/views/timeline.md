@@ -659,10 +659,10 @@ the new effects will land. Hold the pointer near a lane edge to scroll.
 On a compatible trackpad, knobs with preset choices or stepped values give
 a haptic tick when their value changes.
 
-Drag a knob to hear changes during playback. Curves, band thresholds, and
-crossover lines follow the relevant knobs as you drag. Release to apply the
-new value in one Undo step. Press Escape to restore the previous sound and
-value. Live audio preview also applies to knobs in the modulation controls.
+Drag a knob to preview its value and hear compatible parameter changes
+during playback. Curves, band thresholds, and crossover lines follow the
+relevant knobs as you drag. Release to apply one Undo step, or press
+Escape to restore the original value and sound.
 
 Drag an installed effect header from the effects lane onto another track’s header or clip lane to append it to that track’s effects. Audio tracks, MIDI tracks, and groups accept effects. Drop onto the fixed Master block to append effects to Master. Shift-click effects in the same lane first to move them together in chain order. Hold Option on macOS or Ctrl on Windows/Linux to copy the group. The modifier at release determines the action. The target row has an outline during a valid drag. Release to apply the change, or press Escape to cancel.
 

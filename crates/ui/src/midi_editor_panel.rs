@@ -417,6 +417,7 @@ impl DawUi {
                 });
                 if let Some(mut track) = track {
                     let mut arm = self.midi_arm(&track);
+                    let preview = knobs::KnobPreviewScope::new(header_rows.mix.ctx());
                     let (controls, buttons) = drag::guarded(
                         &mut header_rows.mix,
                         !self.midi_editor.editing_note(),
@@ -442,7 +443,15 @@ impl DawUi {
                     }
                     #[cfg(not(test))]
                     let _ = (controls, buttons);
-                    if let Some(current) = self
+                    if preview.has_draft() {
+                        self.graph_preview.offer_knob(
+                            ui.ctx().cumulative_frame_nr(),
+                            graph_preview::Preview::MixKnob {
+                                owner: graph_preview::MixOwner::Track(track.id),
+                                draft: mix_controls::MixValues::track(&track),
+                            },
+                        );
+                    } else if let Some(current) = self
                         .session
                         .project
                         .tracks

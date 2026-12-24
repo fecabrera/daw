@@ -3222,9 +3222,15 @@ impl DawUi {
             match graph_preview::State::plan(&self.session, wanted.as_ref()) {
                 Ok(plan) => {
                     let success = self.output.as_mut().is_none_or(|output| {
-                        output
-                            .sync_with_mode(plan, self.settings.playback_seek)
-                            .is_ok()
+                        if self.graph_preview.auditioning() && wanted.is_none() {
+                            output
+                                .sync_preview(plan, self.settings.playback_seek)
+                                .is_ok()
+                        } else {
+                            output
+                                .sync_with_mode(plan, self.settings.playback_seek)
+                                .is_ok()
+                        }
                     });
                     if success {
                         self.sync_needed = false;
@@ -4764,6 +4770,16 @@ impl DawUi {
                     }
                     let previous = self.session.project.master.gain_db;
                     let knob = knobs::header_gain(ui, &mut self.session.project.master.gain_db);
+                    if let Some(gain) = knobs::pending_value(&knob).filter(|gain| *gain != previous)
+                    {
+                        self.graph_preview.offer_knob(
+                            ui.ctx().cumulative_frame_nr(),
+                            graph_preview::Preview::MixKnob {
+                                owner: graph_preview::MixOwner::Master,
+                                draft: mix_controls::MixValues::new(gain, 0.0, false, false),
+                            },
+                        );
+                    }
                     if knob.changed() {
                         self.master_gain_input =
                             faders::format_gain(self.session.project.master.gain_db);
@@ -5839,6 +5855,7 @@ impl DawUi {
                                         }
                                         let mut gain = track.gain_db;
                                         let mut pan = track.pan;
+                                        let preview = knobs::KnobPreviewScope::new(ui.ctx());
                                         mix_controls::track_header_row(
                                             &mut header_rows.mix,
                                             (&mut gain, &mut pan),
@@ -5851,7 +5868,15 @@ impl DawUi {
                                         self.apply_midi_arm(track.id, arm);
                                         let mix =
                                             mix_controls::MixValues::new(gain, pan, mute, solo);
-                                        if mix != mix_controls::MixValues::track(&track) {
+                                        if preview.has_draft() {
+                                            self.graph_preview.offer_knob(
+                                                ui.ctx().cumulative_frame_nr(),
+                                                graph_preview::Preview::MixKnob {
+                                                    owner: graph_preview::MixOwner::Track(track.id),
+                                                    draft: mix,
+                                                },
+                                            );
+                                        } else if mix != mix_controls::MixValues::track(&track) {
                                             if let Some(t) = self
                                                 .session
                                                 .project

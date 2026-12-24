@@ -464,6 +464,7 @@ impl DawUi {
         let mut split_amplitude = None;
         let mut reorder_rows = Vec::new();
         let mut lane_rows = Vec::new();
+        let preview = crate::knobs::KnobPreviewScope::new(ui.ctx());
         let scroll = egui::ScrollArea::vertical()
             .auto_shrink([false, false])
             .id_salt(("instrument-layers", track.id, subview))
@@ -1077,7 +1078,20 @@ impl DawUi {
         if let Some(layer) = duplicate_layer {
             self.copy_layer(&mut settings, layer);
         }
-        self.commit_instrument_panel(&track, settings, previous_layer_selection, remove_layer);
+        if preview.has_draft() {
+            if let Some(previous) = self.session.project.instrument_snapshot(track.id) {
+                self.graph_preview.offer_knob(
+                    ui.ctx().cumulative_frame_nr(),
+                    crate::graph_preview::Preview::InstrumentKnob {
+                        track: track.id,
+                        previous: Box::new(previous),
+                        draft: Box::new(settings),
+                    },
+                );
+            }
+        } else {
+            self.commit_instrument_panel(&track, settings, previous_layer_selection, remove_layer);
+        }
     }
 
     fn instrument_mix_overview(

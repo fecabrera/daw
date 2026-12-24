@@ -1091,6 +1091,20 @@ impl AudioOutput {
     pub fn sync(&mut self, plan: RenderPlan) -> Result<(), String> {
         self.sync_with_mode(plan, PlaybackSeek::default())
     }
+    /// Retarget an audition, or publish the same target on release. An
+    /// unchanged target keeps its in-flight control update and smoothing.
+    pub fn sync_preview(&mut self, plan: RenderPlan, mode: PlaybackSeek) -> Result<(), String> {
+        if !self.preparation_failed
+            && self.effect_error.is_none()
+            && self.plan.external.offline == plan.external.offline
+            && self.plan.external.publish == plan.external.publish
+            && self.plan.same_processing_plan(&plan)
+        {
+            return Ok(());
+        }
+        self.sync_with_mode(plan, mode)
+    }
+
     pub fn sync_with_mode(&mut self, plan: RenderPlan, mode: PlaybackSeek) -> Result<(), String> {
         if plan.project.sample_rate_hz != self.project_rate_hz
             || plan.project.buffer_size_frames != self.buffer_size_frames

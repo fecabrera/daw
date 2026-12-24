@@ -58,9 +58,10 @@ struct TrackKnob: View {
     @Binding var value: Double
     var liveEdit: EffectKnobEdit<Double>?
     let onCommit: (Double) -> Void
-    @State private var dragStart: Double?
+    @State private var localSession = EffectKnobSession()
     @State private var draft: Double?
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.soundDeskKnobSession) private var workspaceSession
 
     static let slotSize = 28.0
     private static let controlSize = 22.0
@@ -72,28 +73,19 @@ struct TrackKnob: View {
         let face = KnobFace(position: position, zero: kind == .pan ? 0.5 : 0, accent: accent,
                                     railColor: railColor, size: Self.controlSize)
             .contentShape(Rectangle())
-        Group {
-            if let liveEdit {
-                face.modifier(EffectKnobDrag(draft: $draft, value: value, enabled: enabled, edit: liveEdit,
-                                                    changed: { movement, previous, _ in
-                    let raw = kind.position(value) - movement.translation.height / 96
-                    let snapped = ControlDetents.snappedPosition(raw, to: resetPosition, travel: 96)
-                    return adjustedValue(at: snapped, previous: previous)
-                }))
-            } else {
-                face.gesture(DragGesture(minimumDistance: 2)
-                    .onChanged {
-                        if dragStart == nil { dragStart = position }
-                        let raw = (dragStart ?? position) - $0.translation.height / 96
-                        let snapped = ControlDetents.snappedPosition(raw, to: resetPosition, travel: 96)
-                        value = adjustedValue(at: snapped, previous: value)
-                    }
-                    .onEnded { _ in
-                        dragStart = nil
-                        onCommit(value)
-                    })
-            }
-        }
+        let edit = liveEdit ?? .init(session: workspaceSession ?? localSession, pending: false, preview: { _ in }, commit: { next in
+            value = next
+            onCommit(next)
+            return true
+        })
+        return face.modifier(EffectKnobDrag(draft: $draft, value: value, enabled: enabled, edit: edit,
+                                            changed: { movement, previous, motion in
+            let fine = SoundDeskInput.event?.modifierFlags.contains(.shift) == true
+            guard let next = motion.position(at: movement.translation.height, fine: fine,
+                                             initial: kind.position(value), previous: kind.position(previous),
+                                             reset: resetPosition, stepped: false) else { return previous }
+            return adjustedValue(at: next, previous: previous)
+        }))
         .onTapGesture(count: 2) { commitPosition(resetPosition) }
         .help("\(kind.label): \(description)")
         .accessibilityElement(children: .ignore)
@@ -140,6 +132,7 @@ struct ModulationAction: Equatable {
 
 extension EnvironmentValues {
     @Entry var soundDeskOpenModulation: ModulationAction?
+    @Entry var soundDeskKnobSession: EffectKnobSession?
 }
 
 struct KnobFace: View {

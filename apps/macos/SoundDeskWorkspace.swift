@@ -1180,7 +1180,7 @@ struct SoundDeskWorkspace: View {
         } effects: {
             let target = CatalogUnitTarget(row: id)
             MixerEffectsStack(effects: mixerEffects(id, tracks: tracks), catalog: catalogLibrary.effects,
-                              accent: accent, editable: available && acceptsEdits && canEditTracks && catalogDrag == nil) { effect, enabled in
+                              accent: accent, editable: available) { effect, enabled in
                 guard canEditTracks, catalogDrag == nil else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
                                                       effect: .init(operation: .power, id: effect, enabled: enabled))))
@@ -1583,6 +1583,7 @@ struct SoundDeskWorkspace: View {
             }
         }
 #endif
+        .environment(\.soundDeskKnobSession, effectKnobSession)
         .onChange(of: editorResize == nil) { _, idle in
             if idle { editorResizeCancelled = false }
         }

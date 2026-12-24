@@ -360,7 +360,8 @@ struct InstrumentView<LayerEffects: View>: View {
                             .frame(width: 30, height: Self.tabHeight)
                     }
                     .buttonStyle(SoundDeskControlStyle(cornerRadius: 0, drawsSurface: false))
-                    .disabled(!acceptsEdits)
+                    .disabled(!editable)
+                    .allowsHitTesting(!editPending)
                     .accessibilityLabel("Add Layer")
                     .help("Add Layer")
                     .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { layerDropGeometry.addTab = $0 }
@@ -679,7 +680,7 @@ struct InstrumentView<LayerEffects: View>: View {
                      power: ["hosted", "enabled"], collapse: componentCollapse(component), component: component) {
                     HostedControls(values: hosted, playback: sidechainPlayback, accent: accent,
                                            railColor: railColor, knobSession: knobSession,
-                                           background: stripBackground, editable: acceptsEdits,
+                                           background: stripBackground, editable: editable, editPending: editPending,
                                            modulation: { target in
                         hosted["id"]?.choice.flatMap { hostedIndicator($0.lowercased(), target) }
                     })
@@ -826,7 +827,8 @@ struct InstrumentView<LayerEffects: View>: View {
         .controlSize(.small)
         .tint(.primary)
         .accessibilityLabel("Sample Source")
-        .disabled(!acceptsEdits)
+        .disabled(!editable)
+        .allowsHitTesting(!editPending)
     }
 
     private func sampleRegion(_ input: StateValues) -> SoundDeskProject.Clip? {
@@ -860,7 +862,8 @@ struct InstrumentView<LayerEffects: View>: View {
 #if os(macOS)
         .background(drawsSurface ? SoundDeskControlStyle.surface : Color.clear, in: .rect(cornerRadius: 4))
 #endif
-        .disabled(!acceptsEdits)
+        .disabled(!editable)
+        .allowsHitTesting(!editPending)
     }
 
     private func samplerRoot(_ owner: UUID, values: StateValues) -> some View {
@@ -947,7 +950,8 @@ struct InstrumentView<LayerEffects: View>: View {
         }
         .background(SoundDeskControlStyle.surface, in: .rect(cornerRadius: 4))
         .clipShape(.rect(cornerRadius: 4))
-        .disabled(!acceptsEdits)
+        .disabled(!editable)
+        .allowsHitTesting(!editPending)
     }
 
     @ViewBuilder private func granulizerColumns(_ owner: UUID, values: StateValues) -> some View {
@@ -1101,7 +1105,10 @@ struct InstrumentView<LayerEffects: View>: View {
     private func lane<Content: View>(_ title: String, icon: String, reveal: UUID? = nil, action: @escaping () -> Void,
                                      @ViewBuilder body: @escaping () -> Content) -> some View {
         TimelineLaneFrame(title: title, icon: icon, background: background, border: border, reveal: reveal) {
-            TimelineLaneAction("Add \(title)", enabled: acceptsEdits, action: action)
+            TimelineLaneAction("Add \(title)", enabled: editable) {
+                if acceptsEdits { action() }
+            }
+            .allowsHitTesting(!editPending)
         } content: { _ in
             HStack(spacing: TimelineLaneMetrics.horizontalInset, content: body)
         }
@@ -1111,7 +1118,8 @@ struct InstrumentView<LayerEffects: View>: View {
                                                     @ViewBuilder menu: @escaping () -> MenuBody,
                                                     @ViewBuilder body: @escaping () -> Content) -> some View {
         TimelineLaneFrame(title: title, subtitle: subtitle, icon: icon, background: background, border: border, reveal: reveal) {
-            TimelineLaneAction(title: "Add Component", enabled: acceptsEdits, items: menu)
+            TimelineLaneAction(title: "Add Component", enabled: editable, items: menu)
+                .allowsHitTesting(!editPending)
         } content: { _ in
             HStack(spacing: TimelineLaneMetrics.horizontalInset, content: body)
         }
@@ -1137,11 +1145,16 @@ struct InstrumentView<LayerEffects: View>: View {
     }
 
     private func plus(_ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: "plus") }
-            .buttonStyle(.borderless)
-            .tint(.primary)
-            .disabled(!acceptsEdits)
-            .accessibilityLabel(name)
+        Button {
+            if acceptsEdits { action() }
+        } label: {
+            Image(systemName: "plus")
+        }
+        .buttonStyle(.borderless)
+        .tint(.primary)
+        .disabled(!editable)
+        .allowsHitTesting(!editPending)
+        .accessibilityLabel(name)
     }
 
     private func unit<Content: View>(_ name: String, owner: UUID, values: StateValues, power: [String], collapse: [String],
@@ -1165,7 +1178,8 @@ struct InstrumentView<LayerEffects: View>: View {
                                       on: enabled, color: UnitStyle.power) {
                     change(owner, power, .flag(!enabled))
                 }
-                .disabled(!acceptsEdits)
+                .disabled(!editable)
+                .allowsHitTesting(acceptsEdits)
                 UnitRailLabel(title: name, emphasized: selected)
                     .contentShape(Rectangle())
                     .gesture(TapGesture(count: 2).onEnded { change(owner, collapse, .flag(!collapsed)); selectedUnit = key },
@@ -1213,7 +1227,8 @@ struct InstrumentView<LayerEffects: View>: View {
                                 submit(.init(operation: .modulation, owner: owner, component: component,
                                              modulation: .init(operation: .open, enabled: !open)))
                             }
-                            .disabled(!acceptsEdits)
+                            .disabled(!editable)
+                            .allowsHitTesting(acceptsEdits)
                         }
                     }
             }
@@ -1272,7 +1287,11 @@ struct InstrumentView<LayerEffects: View>: View {
     }
 
     private func addStrip(_ name: String, action: @escaping () -> Void) -> some View {
-        UnitAddStrip(title: name, action: action).disabled(!acceptsEdits)
+        UnitAddStrip(title: name) {
+            if acceptsEdits { action() }
+        }
+        .disabled(!editable)
+        .allowsHitTesting(acceptsEdits)
     }
 
     private func numeric(_ name: String, owner: UUID, path: [String], values: StateValues,
@@ -1351,7 +1370,8 @@ struct InstrumentView<LayerEffects: View>: View {
                 .tint(.primary)
                 .controlSize(.small)
             }
-            .disabled(!acceptsEdits)
+            .disabled(!editable)
+            .allowsHitTesting(!editPending)
         }
     }
 
@@ -1367,7 +1387,8 @@ struct InstrumentView<LayerEffects: View>: View {
                                                       fill: SoundDeskAccent.blueGrey.color.opacity(0.28)),
                                      trailing: segment("S", action: "Solo", field: "soloed",
                                                        fill: MixToggle.soloFill))
-            .disabled(!acceptsEdits)
+            .disabled(!editable)
+            .allowsHitTesting(!editPending)
     }
 
     private func toggle(_ name: String, owner: UUID, path: [String], values: StateValues) -> some View {
@@ -1376,7 +1397,8 @@ struct InstrumentView<LayerEffects: View>: View {
             .toggleStyle(.button)
             .tint(.primary)
             .controlSize(.small)
-            .disabled(!acceptsEdits)
+            .disabled(!editable)
+            .allowsHitTesting(!editPending)
     }
 
     private func submit(_ edit: InstrumentEdit) {
@@ -1501,7 +1523,8 @@ private extension InstrumentView {
         return column(width: 157, footer: {
             HStack(spacing: 7) {
                 StripPowerButton(title: name, enabled: enabled) { change(owner, path + ["muted"], .flag(enabled)) }
-                    .disabled(!acceptsEdits)
+                    .disabled(!editable)
+                    .allowsHitTesting(acceptsEdits)
                     .stripDragControl()
                 StripLabel(title: name, active: enabled)
             }
@@ -1568,7 +1591,8 @@ private extension InstrumentView {
                 }
             }
         }
-        .disabled(!acceptsEdits)
+        .disabled(!editable)
+        .allowsHitTesting(!editPending)
         .stripDragControl()
     }
 
@@ -1590,7 +1614,8 @@ private extension InstrumentView {
         return column(width: 86, footer: {
             HStack(spacing: 7) {
                 StripPowerButton(title: title, enabled: enabled) { change(owner, path + ["enabled"], .flag(!enabled)) }
-                    .disabled(!acceptsEdits)
+                    .disabled(!editable)
+                    .allowsHitTesting(!editPending)
                     .stripDragControl()
                 if renamedMacro == macro.id {
                     InlineNameField(label: "Macro Name", name: title, fontSize: 11) { name in

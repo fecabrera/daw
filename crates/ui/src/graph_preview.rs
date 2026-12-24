@@ -45,6 +45,31 @@ pub(super) enum Preview {
     Effect(EffectPreview),
     Envelope(EnvelopePreview),
     Unison(UnisonPreview),
+    EffectKnob {
+        target: EffectChainTarget,
+        previous: Box<daw_core::EffectInstance>,
+        draft: Box<daw_core::EffectInstance>,
+    },
+    InstrumentKnob {
+        track: Id,
+        previous: Box<daw_core::InstrumentSettings>,
+        draft: Box<daw_core::InstrumentSettings>,
+    },
+    MixKnob {
+        owner: MixOwner,
+        draft: super::mix_controls::MixValues,
+    },
+    SendKnob {
+        track: Id,
+        draft: Vec<daw_core::TrackSend>,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum MixOwner {
+    Master,
+    Track(Id),
+    Beat { track: Id, row: Id },
 }
 #[derive(Default)]
 pub(super) struct State {
@@ -53,6 +78,10 @@ pub(super) struct State {
     output_present: bool,
 }
 impl State {
+    pub fn offer_knob(&mut self, frame: u64, preview: Preview) {
+        self.offered = Some((frame, preview));
+    }
+
     pub fn offer(
         &mut self,
         frame: u64,
@@ -209,6 +238,19 @@ impl State {
             return None;
         }
         let p = match preview {
+            Preview::MixKnob { .. } | Preview::SendKnob { .. } => return Some(preview.clone()),
+            Preview::EffectKnob {
+                target, previous, ..
+            } => {
+                let (chain, _) = project.effect_chain(*target)?;
+                return chain.contains(previous.as_ref()).then(|| preview.clone());
+            }
+            Preview::InstrumentKnob {
+                track, previous, ..
+            } => {
+                let instrument = project.instrument_snapshot(*track)?;
+                return (&instrument == previous.as_ref()).then(|| preview.clone());
+            }
             Preview::Effect(p) if p.project == project.project_id => p,
             Preview::Envelope(p) if p.project == project.project_id => {
                 let instrument = project.instrument_settings(p.track)?;
@@ -262,6 +304,9 @@ impl State {
     pub fn needs_sync(&self, wanted: &Option<Preview>, output: bool) -> bool {
         self.published != *wanted || (wanted.is_some() && self.output_present != output)
     }
+    pub fn auditioning(&self) -> bool {
+        self.published.is_some() && self.output_present
+    }
     pub fn synced(&mut self, wanted: Option<Preview>, output: bool) {
         self.published = wanted;
         self.output_present = output;
@@ -275,6 +320,56 @@ impl State {
         preview: Option<&Preview>,
     ) -> Result<daw_engine::RenderPlan, String> {
         let mut plan = session.plan();
+        if let Some(Preview::MixKnob { owner, draft }) = preview {
+            match *owner {
+                MixOwner::Master => plan.project.master.gain_db = draft.gain,
+                MixOwner::Track(id) => {
+                    if let Some(track) = plan.project.tracks.iter_mut().find(|track| track.id == id)
+                    {
+                        draft.apply(track);
+                    }
+                }
+                MixOwner::Beat { track, row } => plan
+                    .project
+                    .edit(Edit::Beat {
+                        track_id: track,
+                        edit: draft.beat_edit(row),
+                    })
+                    .map_err(|error| error.to_string())?,
+            }
+        }
+        if let Some(Preview::SendKnob { track, draft }) = preview {
+            plan.project
+                .edit(Edit::SetTrackSends {
+                    track_id: *track,
+                    sends: draft.clone(),
+                })
+                .map_err(|error| error.to_string())?;
+        }
+        if let Some(Preview::EffectKnob { target, draft, .. }) = preview {
+            let (chain, compact) = plan
+                .project
+                .effect_chain(*target)
+                .ok_or("Effect preview owner is unavailable")?;
+            let mut chain = chain.to_vec();
+            if let Some(effect) = chain.iter_mut().find(|effect| effect.id == draft.id) {
+                *effect = draft.as_ref().clone();
+                plan.project
+                    .edit(target.edit(chain, compact))
+                    .map_err(|error| error.to_string())?;
+            }
+        }
+        if let Some(Preview::InstrumentKnob { track, draft, .. }) = preview {
+            plan.project
+                .edit(Edit::SetInstrument {
+                    track_id: *track,
+                    instrument: Some(draft.as_ref().clone()),
+                })
+                .map_err(|error| error.to_string())?;
+            if session.sampler_preparation_needed(&plan.project) {
+                return Ok(session.plan());
+            }
+        }
         if let Some(Preview::Effect(p)) = preview {
             let (chain, compact) = plan
                 .project

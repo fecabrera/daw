@@ -1235,6 +1235,56 @@ fn mix_edits_do_not_delay_silence_after_pause_or_stop() {
 }
 
 #[test]
+fn knob_auditions_ramp_from_the_playing_value_and_release_keeps_the_target() {
+    let original = tests::transport_plan();
+    let mut renderer = daw_engine::Renderer::new(original.clone());
+    renderer.play();
+    for _ in 0..480 {
+        realtime(|| renderer.next_sample());
+    }
+    let mut last = realtime(|| renderer.next_sample())[0];
+    assert!((last - 0.25).abs() < 0.001);
+
+    let mut apply = |plan: &RenderPlan, samples: usize| {
+        let mut update = daw_engine::EffectUpdate::prepare(&renderer.plan, plan.clone()).unwrap();
+        assert_eq!(update.prepared_processors(), 0);
+        realtime(|| renderer.apply_effect_update(&mut update));
+        for _ in 0..samples {
+            let next = realtime(|| renderer.next_sample())[0];
+            assert!(
+                (last - next).abs() < 0.003,
+                "gain jumped from {last} to {next}"
+            );
+            last = next;
+        }
+        last
+    };
+
+    let mut first = original.clone();
+    first.project.tracks[0].gain_db = -6.0;
+    let on_first_ramp = apply(&first, 64);
+    assert!(on_first_ramp < 0.25);
+    let mut final_value = original.clone();
+    final_value.project.tracks[0].gain_db = -12.0;
+    let settled = apply(&final_value, 480);
+    assert!((settled - 0.25 * 10_f32.powf(-12.0 / 20.0)).abs() < 0.001);
+    let restored = apply(&original, 480);
+    assert!((restored - 0.25).abs() < 0.001);
+
+    let (mut output, _) = controlled_output_for_plan(48_000, original);
+    output
+        .sync_with_mode(final_value.clone(), PlaybackSeek::Fast)
+        .unwrap();
+    let revision = output.requested_revision();
+    let pending = output.plan.clone();
+    output
+        .sync_preview(final_value, PlaybackSeek::Fast)
+        .unwrap();
+    assert_eq!(output.requested_revision(), revision);
+    assert!(Arc::ptr_eq(&output.plan, &pending));
+}
+
+#[test]
 fn mix_edits_keep_the_callback_pause_frame_across_a_loop_wrap() {
     let apply_requested_plan = |output: &mut AudioOutput, callback: &mut Callback| {
         let revision = output.requested_revision();

@@ -540,6 +540,56 @@ impl Widget for Knob<'_> {
     }
 }
 
+/// Let this view pass a knob draft through its disposable settings copy. The
+/// owner must use the copy for audition and keep it out of project history.
+pub struct KnobPreviewScope {
+    ctx: egui::Context,
+    outer: Option<bool>,
+}
+
+impl KnobPreviewScope {
+    fn key() -> egui::Id {
+        egui::Id::new("knob-preview-scope")
+    }
+
+    pub fn new(ctx: &egui::Context) -> Self {
+        let outer = ctx.data_mut(|data| {
+            let outer = data.get_temp::<bool>(Self::key());
+            data.insert_temp(Self::key(), false);
+            outer
+        });
+        Self {
+            ctx: ctx.clone(),
+            outer,
+        }
+    }
+
+    pub fn has_draft(&self) -> bool {
+        self.ctx
+            .data(|data| data.get_temp::<bool>(Self::key()) == Some(true))
+    }
+}
+
+impl Drop for KnobPreviewScope {
+    fn drop(&mut self) {
+        self.ctx.data_mut(|data| {
+            if let Some(outer) = self.outer {
+                data.insert_temp(Self::key(), outer);
+            } else {
+                data.remove::<bool>(Self::key());
+            }
+        });
+    }
+}
+
+/// Read the visible drag value without applying it to the knob's bound value.
+pub fn pending_value(response: &Response) -> Option<f32> {
+    response.ctx.data(|data| {
+        data.get_temp::<KnobDrag>(response.id.with("knob-drag"))
+            .map(|drag| drag.value)
+    })
+}
+
 fn gain_spec() -> KnobSpec {
     KnobSpec::new(
         "Gain",
@@ -896,6 +946,14 @@ pub fn modulation_marker_rect(knob: Rect) -> Rect {
     )
 }
 
+#[derive(Clone, Copy)]
+struct KnobDrag {
+    saved: f32,
+    position: f32,
+    value: f32,
+    frame: u64,
+}
+
 fn base_knob(
     ui: &mut Ui,
     value: &mut f32,
@@ -975,7 +1033,16 @@ fn base_knob(
             spec.normalized(*range.end()),
         ]
     });
-    if !marker_press && ui.is_enabled() && ui.input(|input| input.focused) {
+    let frame = ui.ctx().cumulative_frame_nr();
+    let mut draft = ui.ctx().data(|data| data.get_temp::<KnobDrag>(drag_id));
+    let cancelled = marker_press
+        || !ui.is_enabled()
+        || ui.input(|input| !input.focused || input.key_pressed(egui::Key::Escape));
+    if cancelled || draft.is_some_and(|drag| drag.saved != previous || frame > drag.frame + 1) {
+        draft = None;
+    }
+    let released = response.drag_stopped_by(egui::PointerButton::Primary);
+    if !cancelled {
         if response.clicked()
             || response.drag_started()
             || (response.is_pointer_button_down_on()
@@ -983,11 +1050,18 @@ fn base_knob(
         {
             response.request_focus();
         }
-        if response.drag_started() {
-            ui.ctx()
-                .data_mut(|data| data.insert_temp(drag_id, spec.normalized(*value)));
+        if response.drag_started_by(egui::PointerButton::Primary) {
+            draft = Some(KnobDrag {
+                saved: previous,
+                position: spec.normalized(previous),
+                value: previous,
+                frame,
+            });
         }
-        if response.dragged() {
+        if let Some(drag) = &mut draft
+            && (response.dragged() || released)
+        {
+            drag.frame = frame;
             let fine = ui.input(|input| {
                 if input.modifiers.shift {
                     spec.fine_drag_sensitivity
@@ -995,26 +1069,32 @@ fn base_knob(
                     1.0
                 }
             });
-            let delta = response.drag_delta();
-            let normalized = ui.ctx().data_mut(|data| {
-                let current = data
-                    .get_temp::<f32>(drag_id)
-                    .unwrap_or_else(|| spec.normalized(*value));
-                let next = spec.drag_position(
-                    current + (delta.x - delta.y) * fine * spec.drag_factor() / 150.0,
-                );
-                let next = edit_positions.map_or(next, |[min, max]| next.clamp(min, max));
-                // Keep fractional movement between frames so stepped knobs respond to slow drags.
-                data.insert_temp(drag_id, next);
-                next
-            });
-            // Return the exact cutoff at the clamp. Log scale round trips can
-            // otherwise land a few millihertz before the selected boundary.
-            *value = match edit_range.as_ref().zip(edit_positions) {
-                Some((range, [min, _])) if normalized == min => *range.start(),
-                Some((range, [_, max])) if normalized == max => *range.end(),
-                _ => limit(spec.value(normalized)),
+            let delta = if released {
+                let delta = ui.input(|input| input.pointer.delta());
+                let scale = ui
+                    .ctx()
+                    .layer_transform_from_global(response.layer_id)
+                    .map_or(1.0, |transform| transform.scaling);
+                delta * scale
+            } else {
+                response.drag_delta()
             };
+            if delta != Vec2::ZERO {
+                let normalized = spec.drag_position(
+                    drag.position + (delta.x - delta.y) * fine * spec.drag_factor() / 150.0,
+                );
+                drag.position =
+                    edit_positions.map_or(normalized, |[min, max]| normalized.clamp(min, max));
+                // Use exact bounds rather than round-tripping an ordered cutoff.
+                drag.value = match edit_range.as_ref().zip(edit_positions) {
+                    Some((range, [min, _])) if drag.position == min => *range.start(),
+                    Some((range, [_, max])) if drag.position == max => *range.end(),
+                    _ => limit(spec.value(drag.position)),
+                };
+            }
+        }
+        if released && let Some(drag) = draft.take() {
+            *value = drag.value;
         }
         if ui.memory(|memory| memory.has_focus(response.id)) {
             ui.memory_mut(|memory| {
@@ -1028,7 +1108,7 @@ fn base_knob(
                 );
             });
         }
-        if response.has_focus() {
+        if response.has_focus() && draft.is_none() {
             let change = ui.input(|input| {
                 f32::from(
                     input.key_pressed(egui::Key::ArrowUp)
@@ -1041,23 +1121,37 @@ fn base_knob(
             if change != 0.0 {
                 let adjusted = spec.keyboard_value(*value, change);
                 *value = limit(spec.value(spec.normalized(adjusted)));
-                ui.ctx()
-                    .data_mut(|data| data.insert_temp(drag_id, spec.normalized(*value)));
             }
         }
         if response.double_clicked() {
             *value = limit(spec.reset);
-            ui.ctx().data_mut(|data| data.remove::<f32>(drag_id));
+            draft = None;
         }
     }
-    if response.drag_stopped() || !ui.input(|input| input.pointer.primary_down() && input.focused) {
-        ui.ctx().data_mut(|data| data.remove::<f32>(drag_id));
+    if !response.dragged() || !ui.input(|input| input.pointer.primary_down()) {
+        draft = None;
+    }
+    ui.ctx().data_mut(|data| {
+        if let Some(draft) = draft {
+            data.insert_temp(drag_id, draft);
+        } else {
+            data.remove::<KnobDrag>(drag_id);
+        }
+    });
+    let displayed = draft.map_or(*value, |drag| drag.value);
+    if draft.is_some() && displayed != previous {
+        ui.ctx().data_mut(|data| {
+            if data.get_temp::<bool>(KnobPreviewScope::key()).is_some() {
+                data.insert_temp(KnobPreviewScope::key(), true);
+                *value = displayed;
+            }
+        });
     }
     if *value != previous {
         response.mark_changed();
     }
     response
-        .widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*value), spec.name));
+        .widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(displayed), spec.name));
 
     if ui.is_rect_visible(rect) {
         // Transform only paint commands. A child UI scope would change subsequent widget IDs
@@ -1082,7 +1176,7 @@ fn base_knob(
             } else {
                 (0.75 * PI, 1.5 * PI)
             };
-            let normalized = spec.normalized(*value);
+            let normalized = spec.normalized(displayed);
             let point = |fraction: f32, radius: f32| {
                 let angle = start + fraction * sweep;
                 center + Vec2::angled(angle) * radius
@@ -1153,7 +1247,7 @@ fn base_knob(
                             .into_iter()
                             .map(|p| center + p * DIAGRAM_SIZE)
                             .collect();
-                        let color = if choice == *value {
+                        let color = if choice == displayed {
                             theme::accent(ui.ctx())
                         } else {
                             theme::palette(ui.ctx()).secondary
@@ -1198,9 +1292,9 @@ fn base_knob(
             }
             if let Some(label) = spec
                 .drive
-                .then(|| spec.drive_label(*value))
-                .or_else(|| spec.value_label.map(|format| format(*value)))
-                .or_else(|| frequency.map(|scale| scale.format(*value)))
+                .then(|| spec.drive_label(displayed))
+                .or_else(|| spec.value_label.map(|format| format(displayed)))
+                .or_else(|| frequency.map(|scale| scale.format(displayed)))
             {
                 painter.text(
                     center - Vec2::new(0.0, OUTER_RADIUS + 2.0),
@@ -1282,7 +1376,7 @@ fn base_knob(
                         align,
                         *label,
                         font.clone(),
-                        if choice == *value {
+                        if choice == displayed {
                             theme::accent(ui.ctx())
                         } else {
                             theme::palette(ui.ctx()).secondary
@@ -1315,13 +1409,16 @@ fn base_knob(
             );
         }
     }
-    let tooltip_value = value_text.map(str::to_owned).unwrap_or_else(|| {
-        if spec.drive {
-            spec.drive_label(*value)
-        } else {
-            frequency.map_or_else(|| (spec.format)(*value), |scale| scale.format(*value))
-        }
-    });
+    let tooltip_value = value_text
+        .filter(|_| displayed == previous)
+        .map(str::to_owned)
+        .unwrap_or_else(|| {
+            if spec.drive {
+                spec.drive_label(displayed)
+            } else {
+                frequency.map_or_else(|| (spec.format)(displayed), |scale| scale.format(displayed))
+            }
+        });
     let tooltip_ui = |ui: &mut Ui| {
         let [name, value] = [
             format!("{}:", tooltip_name.unwrap_or(spec.name)),
@@ -1345,7 +1442,7 @@ fn base_knob(
             });
         });
     };
-    if !marker_press && ui.is_enabled() && ui.input(|input| input.focused) && response.dragged() {
+    if draft.is_some() {
         response.show_tooltip_ui(tooltip_ui);
         response
     } else {
@@ -1488,10 +1585,25 @@ mod tests {
                 events,
                 ..Default::default()
             },
-            |ui| rect = ui.add_enabled(enabled, Knob::new(value, spec)).rect,
+            |ui| {
+                let response = ui.add_enabled(enabled, Knob::new(value, spec));
+                ui.data_mut(|data| data.insert_temp(egui::Id::new("test-knob"), response.id));
+                rect = response.rect;
+            },
         );
         output.textures_delta.clear();
         rect
+    }
+
+    fn preview(ctx: &egui::Context) -> f32 {
+        ctx.data(|data| {
+            let id = data
+                .get_temp::<egui::Id>(egui::Id::new("test-knob"))
+                .unwrap();
+            data.get_temp::<KnobDrag>(id.with("knob-drag"))
+                .unwrap()
+                .value
+        })
     }
 
     pub fn pointer(pos: Pos2, pressed: bool) -> egui::Event {
@@ -1591,8 +1703,8 @@ mod tests {
                     None,
                 );
                 assert!(knob_tooltips(&shapes, spec.name).is_empty());
+                let mut previous = value;
                 for offset in [90.0, 35.0] {
-                    let previous = value;
                     let outside = point + Vec2::new(offset, 0.0);
                     assert!(!rect.contains(outside));
                     tooltip_frame(
@@ -1604,17 +1716,23 @@ mod tests {
                         true,
                         None,
                     );
-                    assert_ne!(value, previous);
+                    assert_eq!(value, spec.reset);
                     // Allow egui's popup sizing pass, without waiting for the hover delay.
                     let (response, shapes) =
                         tooltip_frame(&ctx, &mut value, spec, vec![], true, true, None);
                     assert!(response.dragged());
+                    let current = ctx.data(|data| {
+                        data.get_temp::<KnobDrag>(response.id.with("knob-drag"))
+                            .unwrap()
+                            .value
+                    });
+                    assert_ne!(current, previous);
                     assert_eq!(
                         knob_tooltips(&shapes, spec.name),
-                        [format!("{}: {}", spec.name, (spec.format)(value))]
+                        [format!("{}: {}", spec.name, (spec.format)(current))]
                     );
+                    previous = current;
                 }
-                let previous = value;
                 let (_, shapes) = tooltip_frame(
                     &ctx,
                     &mut value,
@@ -1944,7 +2062,7 @@ mod tests {
                 spec,
                 true,
             );
-            changes.push(value);
+            changes.push(preview(&ctx));
             assert_eq!(spec.value(0.0), daw_unit_core::SILENT_GAIN_DB);
             assert_eq!(spec.value(0.5), 0.0);
             assert_eq!(spec.value(1.0), 12.0);
@@ -2008,17 +2126,16 @@ mod tests {
             vec![egui::Event::PointerMoved(point - Vec2::new(0.0, 10.0))],
             Default::default(),
         );
-        assert!(
-            value < 0.0 && crate::gain::linear_gain(value) > 0.0,
-            "gain={value}"
-        );
+        let audible = preview(&ctx);
+        assert!(audible < 0.0 && crate::gain::linear_gain(audible) > 0.0);
+        assert_eq!(value, daw_unit_core::SILENT_GAIN_DB);
         frame(
             &ctx,
             &mut value,
             vec![egui::Event::PointerMoved(point + Vec2::new(0.0, 200.0))],
             Default::default(),
         );
-        assert_eq!(value, daw_unit_core::SILENT_GAIN_DB);
+        assert_eq!(preview(&ctx), daw_unit_core::SILENT_GAIN_DB);
         let mut previous = -1.0;
         for index in 0..=1000 {
             let position = index as f32 / 1000.0;
@@ -2053,14 +2170,70 @@ mod tests {
                 vec![egui::Event::PointerMoved(end)],
                 modifiers,
             );
-            assert!(value > 0.0);
-            let dragged = value;
+            let dragged = preview(&ctx);
+            assert!(dragged > 0.0);
             frame(&ctx, &mut value, vec![], modifiers);
-            assert_eq!(value, dragged);
+            assert_eq!(preview(&ctx), dragged);
+            assert_eq!(value, 0.0);
             frame(&ctx, &mut value, vec![pointer(end, false)], modifiers);
+            assert_eq!(value, dragged);
             results.push(value);
         }
         assert!(results[1] < results[0]);
+    }
+
+    #[test]
+    fn knob_release_applies_the_last_movement_and_escape_discards_the_preview() {
+        for cancel in [false, true] {
+            let ctx = egui::Context::default();
+            let mut saved = 0.0;
+            let input = egui::Modifiers::NONE;
+            let start = frame(&ctx, &mut saved, vec![], input).center();
+            frame(
+                &ctx,
+                &mut saved,
+                vec![egui::Event::PointerMoved(start), pointer(start, true)],
+                input,
+            );
+            let held = start - Vec2::Y * 15.0;
+            frame(
+                &ctx,
+                &mut saved,
+                vec![egui::Event::PointerMoved(held)],
+                input,
+            );
+            let draft = preview(&ctx);
+            assert_eq!(saved, 0.0);
+            if cancel {
+                frame(
+                    &ctx,
+                    &mut saved,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Escape,
+                        physical_key: None,
+                        pressed: true,
+                        repeat: false,
+                        modifiers: input,
+                    }],
+                    input,
+                );
+            }
+            let release = held - Vec2::Y * 15.0;
+            frame(
+                &ctx,
+                &mut saved,
+                vec![egui::Event::PointerMoved(release), pointer(release, false)],
+                input,
+            );
+            if cancel {
+                assert_eq!(saved, 0.0);
+            } else {
+                assert!(saved > draft);
+            }
+            let committed = saved;
+            frame(&ctx, &mut saved, vec![], input);
+            assert_eq!(saved, committed);
+        }
     }
 
     #[test]
@@ -2100,9 +2273,9 @@ mod tests {
                     spec,
                     true,
                 );
-                let before = value;
+                let before = preview(&ctx);
                 spec_frame(&ctx, &mut value, vec![], fine, spec, true);
-                assert_eq!(value, before, "pressing Shift must not jump");
+                assert_eq!(preview(&ctx), before, "pressing Shift must not jump");
                 let point = point - Vec2::new(0.0, 1.0);
                 spec_frame(
                     &ctx,
@@ -2112,13 +2285,17 @@ mod tests {
                     spec,
                     true,
                 );
-                let fine_delta = spec.normalized(value) - spec.normalized(before);
-                assert!(value > before);
-                let before = value;
+                let fine_delta = spec.normalized(preview(&ctx)) - spec.normalized(before);
+                assert!(preview(&ctx) > before);
+                let before = preview(&ctx);
                 spec_frame(&ctx, &mut value, vec![], fine, spec, true);
-                assert_eq!(value, before, "idle frames must not repeat movement");
+                assert_eq!(
+                    preview(&ctx),
+                    before,
+                    "idle frames must not repeat movement"
+                );
                 spec_frame(&ctx, &mut value, vec![], normal, spec, true);
-                assert_eq!(value, before, "releasing Shift must not jump");
+                assert_eq!(preview(&ctx), before, "releasing Shift must not jump");
                 let point = point - Vec2::new(0.0, 1.0);
                 spec_frame(
                     &ctx,
@@ -2128,7 +2305,7 @@ mod tests {
                     spec,
                     true,
                 );
-                let normal_delta = spec.normalized(value) - spec.normalized(before);
+                let normal_delta = spec.normalized(preview(&ctx)) - spec.normalized(before);
                 assert!((fine_delta / normal_delta - 0.01).abs() < 0.0001);
                 spec_frame(
                     &ctx,
@@ -2187,15 +2364,16 @@ mod tests {
                 spec,
                 true,
             );
-            assert_eq!(value.fract(), 0.0);
+            assert_eq!(value, 0.0);
         }
         assert_eq!(
-            value, 1.0,
+            preview(&ctx),
+            1.0,
             "small per-frame drags must accumulate across a detent"
         );
         let fine = egui::Modifiers::SHIFT;
         spec_frame(&ctx, &mut value, vec![], fine, spec, true);
-        assert_eq!(value, 1.0);
+        assert_eq!(preview(&ctx), 1.0);
         let end = start - Vec2::new(0.0, 70.0);
         spec_frame(
             &ctx,
@@ -2205,7 +2383,7 @@ mod tests {
             spec,
             true,
         );
-        assert_eq!(value, 1.0);
+        assert_eq!(preview(&ctx), 1.0);
         spec_frame(
             &ctx,
             &mut value,
@@ -2348,11 +2526,15 @@ mod tests {
                 spec,
                 true,
             );
-            assert_eq!(value, index.rem_euclid(choices) as f32);
+            assert_eq!(preview(&ctx), index.rem_euclid(choices) as f32);
         }
         let pos = point + Vec2::new(0.0, 300.0);
         spec_frame(&ctx, &mut value, vec![], egui::Modifiers::SHIFT, spec, true);
-        assert_eq!(value, 0.0, "changing Shift must not jump to another choice");
+        assert_eq!(
+            preview(&ctx),
+            0.0,
+            "changing Shift must not jump to another choice"
+        );
         let end = pos - Vec2::Y * (10.0 * step_distance);
         spec_frame(
             &ctx,
@@ -2362,7 +2544,7 @@ mod tests {
             spec,
             true,
         );
-        assert_eq!(value, 1.0);
+        assert_eq!(preview(&ctx), 1.0);
         spec_frame(
             &ctx,
             &mut value,

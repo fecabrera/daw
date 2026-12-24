@@ -764,7 +764,7 @@ impl Playback {
             if cancelled() {
                 return Err("Timeline edit cancelled".into());
             }
-            return self.commit(candidate);
+            return self.commit_audition(candidate, request.finishes_preview());
         }
         let project = &self.session.project;
         let edited = project
@@ -785,8 +785,20 @@ impl Playback {
     }
 
     fn publish(&mut self, candidate: Session) -> Result<(), String> {
+        self.publish_audition(candidate, false)
+    }
+
+    fn publish_audition(
+        &mut self,
+        candidate: Session,
+        finishing_preview: bool,
+    ) -> Result<(), String> {
         if let Some(output) = &mut self.output {
-            output.sync_with_mode(candidate.plan(), self.preferences.seek)?;
+            if finishing_preview {
+                output.sync_preview(candidate.plan(), self.preferences.seek)?;
+            } else {
+                output.sync_with_mode(candidate.plan(), self.preferences.seek)?;
+            }
         }
         self.effect_band_solos
             .retain(|&(effect, band)| effect_plots::can_solo(&candidate.project, effect, band));
@@ -975,17 +987,27 @@ impl Playback {
     }
 
     fn commit(&mut self, candidate: Session) -> Result<(), String> {
+        self.commit_audition(candidate, false)
+    }
+
+    fn commit_audition(
+        &mut self,
+        candidate: Session,
+        finishing_preview: bool,
+    ) -> Result<(), String> {
         let retain_audition = self
             .catalog_audition
             .retain_released_draw(&self.session.project, &candidate.project);
         if !retain_audition {
             self.request_catalog_audition(None);
         }
-        let result = self.publish(candidate).and_then(|()| {
-            self.history
-                .record(&self.session)
-                .map_err(|error| error.to_string())
-        });
+        let result = self
+            .publish_audition(candidate, finishing_preview)
+            .and_then(|()| {
+                self.history
+                    .record(&self.session)
+                    .map_err(|error| error.to_string())
+            });
         if retain_audition && result.is_err() {
             self.request_catalog_audition(None);
         }
@@ -1350,7 +1372,7 @@ fn run(
             note_pitch.rollback_release(playback.output.as_ref());
         }
         if !recording.busy() && Instant::now() >= next_effect_preview {
-            next_effect_preview = Instant::now() + Duration::from_millis(33);
+            next_effect_preview = Instant::now() + Duration::from_millis(16);
             let preview = shared.effect_preview.lock().unwrap().take();
             match preview {
                 Some(EffectPreview::Update(request)) => {

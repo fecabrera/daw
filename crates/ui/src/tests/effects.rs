@@ -1386,8 +1386,15 @@ fn eq_knobs_edit_saved_parameters_and_multiple_instances_have_distinct_identity(
             vec![egui::Event::PointerMoved(point), button(point, true)],
         );
         frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        assert_eq!(eq_settings(&app).bands[0], before);
+        let preview = app.graph_preview.published_plan(&app.session);
+        let daw_core::EffectSettings::Eq3(auditioned) = &preview.project.tracks[0].effects[0].unit
+        else {
+            panic!("missing EQ audition");
+        };
         frame(&mut app, &ctx, vec![button(end, false)]);
         let after = eq_settings(&app).bands[0];
+        assert_eq!(after, auditioned.bands[0]);
         let values = |band: daw_core::EqBandSettings| [band.gain_db, band.frequency_hz, band.q];
         assert!(
             values(after)[row] > values(before)[row],

@@ -62,6 +62,7 @@ struct SidechainControls: View {
                 StripPowerButton(title: "Filter", enabled: filterOn) { change("filter", to: .flag(!filterOn)) }
                     .stripDragControl()
                     .disabled(!editable)
+                    .allowsHitTesting(!liveEdit.pending)
                 StripLabel(title: "Filter", active: filterOn)
             }
         }) {
@@ -159,11 +160,13 @@ struct SidechainControls: View {
             }
         }
         .disabled(!editable)
+        .allowsHitTesting(!liveEdit.pending)
     }
 
     private func numberValue(_ field: String, default value: Double) -> Double { settings[field]?.number ?? value }
 
     private func change(_ field: String, to value: EffectValue) {
+        guard editable, !liveEdit.pending else { return }
         let next = updated(field, to: value)
         if next != settings { edit(next) }
     }
