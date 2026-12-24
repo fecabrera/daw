@@ -1837,6 +1837,12 @@ struct SoundDeskWorkspace: View {
                     timelineInspector = .clips
                     return
                 }
+                if let location = scenario.trackRenameLocation, let row = track.beat?.subtracks.first {
+                    let id = SoundDeskProject.Row.ID(track: track.id, subtrack: row.id)
+                    selectBeatEditorSubtrack(row.id, on: track, extend: false)
+                    startTrackRename(id, name: row.name, in: location)
+                    return
+                }
                 if timelineInspector == .clips { timelineInspector = nil }
                 showLowerEditor(for: clip, track: .init(track: track.id))
                 if scenario.moveEditorViewport {
@@ -1850,11 +1856,6 @@ struct SoundDeskWorkspace: View {
                 if track.kind == "beat" {
                     collapsedTracks.remove(track.id)
                     verticalScrollPosition.scrollTo(edge: .bottom)
-                    if let location = scenario.trackRenameLocation, let row = track.beat?.subtracks.first {
-                        let id = SoundDeskProject.Row.ID(track: track.id, subtrack: row.id)
-                        selectBeatEditorSubtrack(row.id, on: track, extend: false)
-                        startTrackRename(id, name: row.name, in: location)
-                    }
                 }
                 return
             }
@@ -2379,8 +2380,13 @@ struct SoundDeskWorkspace: View {
         func drag(_ entry: String, to frame: () -> CGRect?, expectedOwner: UUID?, inLane: Bool,
                   image: String? = nil) async throws {
             workflowCatalogFolder = catalogLibrary.components.first { $0.entries.contains { $0.id == entry } }?.name
+            var retriedFocusLoss = false
             for _ in 0..<60 {
                 try await Task.sleep(for: .milliseconds(50))
+                if !capture.window.isKeyWindow {
+                    try await capture.requireKey()
+                    continue
+                }
                 guard canEditTracks, let frame = frame()?.intersection(instrumentPanelFrame),
                       !frame.isEmpty, let content = capture.window.contentView,
                       let monitor = CatalogDragInput.Monitor.workflowSource(in: content, entry: entry),
@@ -2391,6 +2397,11 @@ struct SoundDeskWorkspace: View {
                 try monitor.workflowEvent(.leftMouseDragged, at: end)
                 // SwiftUI needs a layout pass to paint the ghost before the screenshot.
                 if image != nil { try await Task.sleep(for: .milliseconds(150)) }
+                // AppKit cancels the gesture when the window loses focus. Retry only before release.
+                if !capture.window.isKeyWindow, catalogDrag == nil, pendingTimingEdit == nil, !retriedFocusLoss {
+                    retriedFocusLoss = true
+                    continue
+                }
                 guard catalogDrag?.entries == [entry], catalogUnitTarget?.owner == expectedOwner,
                       catalogUnitTarget?.componentLane == (expectedOwner == nil ? nil : inLane),
                       pendingTimingEdit == nil else {

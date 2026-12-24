@@ -189,7 +189,9 @@ struct SoundDeskWorkflowEvidence: View {
                 throw CocoaError(.featureUnsupported)
             }
             try await requireKeyWindow(window, for: "instrument component drops")
-            display.workflowComponentCapture = (window, { name in
+            display.workflowComponentCapture = (window, {
+                try await requireKeyWindow(window, for: "instrument component drops")
+            }, { name in
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT \(name).png")
             })
@@ -928,15 +930,9 @@ struct SoundDeskWorkflowEvidence: View {
             (TrackNameEdit.Location.trackHeader, "timeline", "Timeline renamed"),
             (.beatEditor, "beat-editor", "Beat editor renamed")
         ] {
+            try await requireKeyWindow(window, for: "\(stage) subtrack rename")
             scenario?.trackRenameLocation = location
-            try await Task.sleep(for: .milliseconds(350))
-            guard let content = window.contentView else { throw CocoaError(.fileReadUnknown) }
-            let fields = subtrackNameFields(in: content)
-            guard fields.count == 1, let field = fields.first,
-                  let editor = field.currentEditor() as? NSTextView,
-                  let delegate = field.delegate as? InlineNameField.Coordinator else {
-                throw AudioPreferences.Error(message: "Expected one focused subtrack name field in \(stage). Found \(fields.count).")
-            }
+            let (field, editor, delegate) = try await awaitSubtrackNameField(in: window, stage: stage)
             let image = "subtrack-rename-\(stage).png"
             try save(window, to: output.appending(path: image))
             print("SCREENSHOT \(image)")
@@ -956,6 +952,25 @@ struct SoundDeskWorkflowEvidence: View {
             scenario?.trackRenameLocation = nil
             try await Task.sleep(for: .milliseconds(200))
         }
+    }
+
+    private func awaitSubtrackNameField(in window: NSWindow, stage: String) async throws
+        -> (InlineNameField.NameField, NSTextView, InlineNameField.Coordinator) {
+        let deadline = ContinuousClock.now + .seconds(5)
+        var fields: [InlineNameField.NameField] = []
+        repeat {
+            fields = window.contentView.map { subtrackNameFields(in: $0) } ?? []
+            if window.isKeyWindow, fields.count == 1, let field = fields.first,
+               let editor = field.currentEditor() as? NSTextView, window.firstResponder === editor,
+               let delegate = field.delegate as? InlineNameField.Coordinator {
+                return (field, editor, delegate)
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        } while ContinuousClock.now < deadline
+        throw AudioPreferences.Error(message: "Subtrack rename in \(stage) did not focus one field. "
+            + "Visible fields: \(fields.count). Key window: \(window.isKeyWindow). "
+            + "Field editor present: \(fields.first?.currentEditor() != nil). "
+            + "First responder: \(String(describing: window.firstResponder)).")
     }
 
     private func subtrackNameFields(in view: NSView) -> [InlineNameField.NameField] {

@@ -386,6 +386,17 @@ The run produced 427 screenshots, passed all 16 editing checks, and verified
 both viewport handoff directions. The local replay used screenshot-only mode.
 Hosted verification of the change remains pending.
 
+Hosted run `51621274446` passed project and playback smoke, both viewport
+restoration captures, and the Timeline subtrack rename. It then found one
+Beat Editor name field and failed the field editor readiness check. The
+rename workflow now keeps the open Beat Editor in place when it starts a
+rename and waits for AppKit to focus the single name field before editing.
+Both local replays that reached the rename passed it with the hosted
+fixtures. The capture also restores focus before each catalog drag and
+retries once if AppKit cancels the drag before release. The local replays
+stopped later at MIDI Delete and Timeline keyboard navigation, respectively.
+The Swift-to-egui viewport check passed. Hosted verification remains pending.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without
