@@ -49,6 +49,72 @@ impl PowerMenu {
     }
 }
 
+pub(super) fn show_controls(
+    ui: &mut egui::Ui,
+    power: Option<&PowerMenu>,
+    collapsed: Option<&mut bool>,
+) {
+    if let Some(power) = power {
+        power.show(ui);
+    } else {
+        ui.add_enabled(false, egui::Button::new("Disable"));
+    }
+    let is_collapsed = collapsed.as_deref().copied().unwrap_or(false);
+    if ui
+        .add_enabled(
+            collapsed.is_some() && ui.input(|input| input.focused),
+            egui::Button::new(if is_collapsed { "Expand" } else { "Collapse" }),
+        )
+        .clicked()
+        && let Some(collapsed) = collapsed
+    {
+        *collapsed = !is_collapsed;
+        ui.close();
+    }
+}
+
+pub(super) fn remove_item(ui: &mut egui::Ui, enabled: bool) -> bool {
+    crate::menus::separator(ui);
+    if ui
+        .add_enabled(
+            enabled && ui.input(|input| input.focused),
+            egui::Button::new("Remove"),
+        )
+        .clicked()
+    {
+        ui.close();
+        return true;
+    }
+    false
+}
+
+pub(super) fn replace_source_item(ui: &mut egui::Ui, current: &str) -> Option<&'static str> {
+    use daw_core::instrument_catalog::{Category, ENTRIES};
+    crate::menus::separator(ui);
+    let mut replacement = None;
+    crate::menus::submenu(ui, "Replace with", |ui| {
+        for entry in ENTRIES
+            .iter()
+            .filter(|entry| entry.category == Category::Sources)
+        {
+            if ui
+                .add_enabled(
+                    current != entry.type_id && ui.input(|input| input.focused),
+                    egui::Button::new(entry.name),
+                )
+                .clicked()
+            {
+                replacement = Some(entry.type_id);
+                ui.close();
+            }
+        }
+    });
+    if replacement.is_some() {
+        ui.close();
+    }
+    replacement
+}
+
 pub(super) fn layer_enabled(
     owner: &mut InstrumentLayerSettings,
     unit: InstrumentComponent,

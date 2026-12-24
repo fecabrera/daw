@@ -737,16 +737,31 @@ impl DawUi {
                                                                     Some(self.inline_layer_effect(ui,track.id,layer.id,effect,(height,compact),&modulation_sources))
                                                                 }
                                                                 daw_core::InstrumentComponent::Hosted => {
-                                                                    if layer.hosted.as_ref().is_some_and(|s|s.settings().is_none()) {
-                                                                        let result=crate::hosted_panel::missing(ui,compact,height);
-                                                                        self.start_installed_component_drag(ui,&result.header,&[result.power.rect],track.id,layer.id,component);
-                                                                        Some(result.response.rect)
-                                                                    } else {layer.hosted.as_mut().and_then(daw_core::HostedSource::settings_mut).map(|settings| {
-                                                                        let unit=settings.id;
-                                                                        let result = crate::hosted_panel::show(ui, settings, compact, height, &modulation_sources,|parameter|self.output.as_ref().and_then(|o|o.modulation_snapshot(daw_engine::ModulationTarget::Hosted {unit,parameter})));
-                                                                        self.start_installed_component_drag(ui, &result.header, &[result.power.rect], track.id, layer.id, component);
-                                                                        result.response.rect
-                                                                    })}
+                                                                    let result = if let Some(settings) = layer.hosted.as_mut().and_then(daw_core::HostedSource::settings_mut) {
+                                                                        let unit = settings.id;
+                                                                        crate::hosted_panel::show(ui, settings, compact, height, &modulation_sources,|parameter|self.output.as_ref().and_then(|o|o.modulation_snapshot(daw_engine::ModulationTarget::Hosted {unit,parameter})))
+                                                                    } else {
+                                                                        crate::hosted_panel::missing(ui,compact,height)
+                                                                    };
+                                                                    self.start_installed_component_drag(ui, &result.header, &[result.power.rect], track.id, layer.id, component);
+                                                                    let mut replacement = None;
+                                                                    let power = crate::unit_power::PowerMenu::from_ui(ui);
+                                                                    let remove = crate::menus::ContextMenu::new(&result.header).show(|ui| {
+                                                                        let hosted = layer.hosted.as_mut().and_then(daw_core::HostedSource::settings_mut);
+                                                                        crate::unit_power::show_controls(ui, power.as_ref().filter(|_| hosted.is_some()), hosted.map(|settings| &mut settings.collapsed));
+                                                                        replacement = crate::unit_power::replace_source_item(ui, "hosted");
+                                                                        crate::unit_power::remove_item(ui, true)
+                                                                    }).is_some_and(|menu| menu.inner);
+                                                                    if power.as_ref().is_some_and(|menu| menu.action().is_some()) {
+                                                                        crate::unit_power::schedule_focus(ui, &result.header);
+                                                                    }
+                                                                    if remove {
+                                                                        layer.remove_components(&[component]);
+                                                                    }
+                                                                    if let Some(source) = replacement {
+                                                                        daw_core::instrument_catalog::replace_layer_source(layer, source);
+                                                                    }
+                                                                    Some(result.response.rect)
                                                                 }
                                                                 daw_core::InstrumentComponent::Noise => Some(self.noise_unit(ui, track.id, layer, &modulation_sources, height, compact)),
                                                                 daw_core::InstrumentComponent::Sampler => Some(self.sampler_unit(ui, &track, layer, &modulation_sources, height, compact)),
@@ -2005,33 +2020,15 @@ impl DawUi {
         );
 
         let mut remove_unit = false;
-        let mut replace_source = false;
-        let mut replace_granular = false;
+        let mut replacement = None;
         let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
         crate::menus::ContextMenu::new(&result.header).show(|ui| {
-            if let Some(menu) = &power_menu {
-                menu.show(ui);
-                crate::menus::separator(ui);
-            }
-            if ui
-                .add_enabled(
-                    result.header.enabled() && self.edit_environment_available(),
-                    egui::Button::new("Remove oscillator"),
-                )
-                .clicked()
-            {
-                remove_unit = true;
-                ui.close();
-            }
-            if ui.button("Replace source with Granulizer").clicked() {
-                replace_source = true;
-                replace_granular = true;
-                ui.close();
-            }
-            if ui.button("Replace source with Sampler").clicked() {
-                replace_source = true;
-                ui.close();
-            }
+            crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(collapsed));
+            replacement = crate::unit_power::replace_source_item(ui, "daw.oscillator");
+            remove_unit = crate::unit_power::remove_item(
+                ui,
+                result.header.enabled() && self.edit_environment_available(),
+            );
         });
         if power_menu
             .as_ref()
@@ -2049,14 +2046,8 @@ impl DawUi {
         if remove_unit {
             layer.remove_components(&[daw_core::InstrumentComponent::Oscillators]);
         }
-        if replace_source {
-            layer.clear_sources();
-            layer.sampler = Some(if replace_granular {
-                daw_core::SamplerSettings::granular()
-            } else {
-                Default::default()
-            });
-            layer.component_order.retain(|c| !c.is_source());
+        if let Some(source) = replacement {
+            daw_core::instrument_catalog::replace_layer_source(layer, source);
         }
         #[cfg(test)]
         {

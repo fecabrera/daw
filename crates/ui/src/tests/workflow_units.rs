@@ -317,6 +317,58 @@ fn capture_fixtures(
                 app.instrument_ui.layer_page = scenario.layer;
             }
             capture_case(&mut app, ctx, textures, output, &scenario.image);
+            if scenario.image.ends_with("/default.png") {
+                let unit = match fixture.unit.as_str() {
+                    "component-oscillator" => daw_core::InstrumentComponent::Oscillators,
+                    "component-amplitude-envelope" => daw_core::InstrumentComponent::Amplitude,
+                    _ => continue,
+                };
+                let menu_ctx = super::super::context();
+                menu_ctx.set_pixels_per_point(ctx.pixels_per_point());
+                let mut menu_textures = HashMap::new();
+                let name = format!("{}-context-menu", fixture.unit);
+                capture_case(
+                    &mut app,
+                    &menu_ctx,
+                    &mut menu_textures,
+                    output,
+                    &format!("{name}-closed.png"),
+                );
+                let (_, _, header) = app
+                    .instrument_ui
+                    .component_bounds
+                    .iter()
+                    .rev()
+                    .find(|(owner, component, _)| {
+                        Some(*owner) == scenario.layer && *component == unit
+                    })
+                    .expect("visible unit header");
+                let pos = super::super::unit_title_point(*header);
+                capture_ui_frames(
+                    &menu_ctx,
+                    &mut menu_textures,
+                    output,
+                    &name,
+                    [1600, HEIGHT],
+                    &mut |frame| {
+                        if frame < 2 {
+                            vec![
+                                egui::Event::PointerMoved(pos),
+                                egui::Event::PointerButton {
+                                    pos,
+                                    button: egui::PointerButton::Secondary,
+                                    pressed: frame == 0,
+                                    modifiers: Default::default(),
+                                },
+                            ]
+                        } else {
+                            Vec::new()
+                        }
+                    },
+                    |ui| show_capture_app(&mut app, ui),
+                );
+                assert!(egui::Popup::is_any_open(&menu_ctx), "{name} at {pos:?}");
+            }
         }
     }
 }

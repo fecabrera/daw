@@ -260,6 +260,14 @@ impl DawUi {
                                     false,
                                     false,
                                 );
+                                let title_rect = Rect::from_min_max(clip_rect.min, egui::pos2(clip_rect.right(), body.top()));
+                                let sample_title = ui.interact(title_rect, ui.id().with("sample-title"), Sense::click());
+                                crate::menus::ContextMenu::new(&sample_title).show(|ui| {
+                                    if ui.add_enabled(audio_ready, egui::Button::new("Choose Sample…")).clicked() {
+                                        choose = true;
+                                        ui.close();
+                                    }
+                                });
                                 let audio = self.session.audio_for_clip(&clip);
                                 if let Some(audio) = audio {
                                     waveforms::paint_background(&body_painter, body, audio, colors);
@@ -484,43 +492,20 @@ impl DawUi {
             InstrumentComponent::Sampler,
         );
         let mut remove = false;
-        let mut replace = false;
-        let mut switch = false;
+        let mut replacement = None;
         let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
         crate::menus::ContextMenu::new(&result.header).show(|ui| {
             if !audio_ready {
                 ui.disable();
             }
-            if let Some(menu) = &power_menu {
-                menu.show(ui);
-            }
-            if ui.button("Choose sample…").clicked() {
-                choose = true;
-                ui.close();
-            }
-            crate::menus::separator(ui);
-            if ui
-                .button(format!("Remove {}", s.name().to_lowercase()))
-                .clicked()
-            {
-                remove = true;
-                ui.close();
-            }
-            if ui
-                .button(if s.granulizer.is_some() {
-                    "Replace source with Sampler"
-                } else {
-                    "Replace source with Granulizer"
-                })
-                .clicked()
-            {
-                switch = true;
-                ui.close();
-            }
-            if ui.button("Replace source with Oscillator").clicked() {
-                replace = true;
-                ui.close();
-            }
+            crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(&mut s.collapsed));
+            let current = if s.granulizer.is_some() {
+                "daw.granulizer"
+            } else {
+                "daw.sampler"
+            };
+            replacement = crate::unit_power::replace_source_item(ui, current);
+            remove = crate::unit_power::remove_item(ui, true);
         });
         if power_menu
             .as_ref()
@@ -528,30 +513,11 @@ impl DawUi {
         {
             crate::unit_power::schedule_focus(ui, &result.header);
         }
-        if switch {
-            s.granulizer = if s.granulizer.is_some() {
-                None
-            } else {
-                Some(Default::default())
-            };
-            s.version = if s.granulizer.is_some() { 2 } else { 1 };
-            s.modulations
-                .retain(|r| r.parameter == daw_core::ModulationParameter::SamplerGain);
-            s.mode = SamplerMode::Off;
-            s.trigger = if s.granulizer.is_some() {
-                SamplerTrigger::Gate
-            } else {
-                SamplerTrigger::OneShot
-            };
+        if remove {
+            layer.remove_components(&[InstrumentComponent::Sampler]);
         }
-        if remove || replace {
-            layer.sampler = None;
-            layer.prune_component_order();
-        }
-        if replace {
-            layer.clear_sources();
-            layer.oscillators.push(Default::default());
-            layer.component_order.retain(|c| !c.is_source());
+        if let Some(source) = replacement {
+            daw_core::instrument_catalog::replace_layer_source(layer, source);
         }
         // The full expanded body is a drop target; compact/collapsed units retain a target.
         self.instrument_ui.samplers.push(bounds);

@@ -18,6 +18,13 @@ pub enum Request {
         owner: Id,
         component: InstrumentComponent,
     },
+    ReplaceSource {
+        owner: Id,
+        type_id: String,
+    },
+    SplitAmplitudeEnvelope {
+        owner: Id,
+    },
     RemoveComponents {
         owner: Id,
         components: Vec<InstrumentComponent>,
@@ -170,6 +177,47 @@ mod component_drop_tests {
     use super::*;
 
     #[test]
+    fn unit_menu_edits_replace_sources_and_split_amplitude_envelopes() {
+        let mut project = Project::default();
+        let track = project.add_midi_track().unwrap();
+        let snapshot = project.instrument_snapshot(track).unwrap();
+        let owner = snapshot.layers[0].id;
+        let replace_source = |type_id| {
+            serde_json::from_value::<Request>(serde_json::json!({
+                "operation": "replace_source", "owner": owner, "type_id": type_id,
+            }))
+            .unwrap()
+            .edit(&project, track)
+        };
+        assert!(replace_source("daw.oscillator").is_err());
+        assert!(replace_source("daw.envelope").is_err());
+        let replacement = replace_source("daw.noise").unwrap();
+        project = project.edited(replacement).unwrap();
+        let snapshot = project.instrument_snapshot(track).unwrap();
+        assert_eq!(
+            snapshot.layers[0].visible_components(),
+            [InstrumentComponent::Noise, InstrumentComponent::Amplitude]
+        );
+        let split = serde_json::from_value::<Request>(serde_json::json!({
+            "operation": "split_amplitude_envelope", "owner": owner,
+        }))
+        .unwrap();
+        project = project
+            .edited(split.edit(&project, track).unwrap())
+            .unwrap();
+        let snapshot = project.instrument_snapshot(track).unwrap();
+        assert!(snapshot.layers[0].amplitude.contour.is_none());
+        assert!(
+            snapshot
+                .envelope_lane
+                .envelopes
+                .iter()
+                .any(|envelope| envelope.present)
+        );
+        assert!(split.edit(&project, track).is_err());
+    }
+
+    #[test]
     fn drop_before_existing_module_accounts_for_pinned_and_merged_units() {
         use InstrumentComponent::{Amplitude, Envelope, Macros, Oscillators};
 
@@ -311,6 +359,25 @@ impl Request {
                         })
                 };
                 changed.filter(|changed| *changed).ok_or_else(unavailable)?;
+            }
+            Self::ReplaceSource { owner, type_id } => {
+                let layer = instrument
+                    .layers
+                    .iter_mut()
+                    .find(|layer| layer.id == *owner)
+                    .ok_or_else(unavailable)?;
+                if !daw_core::instrument_catalog::replace_layer_source(layer, type_id) {
+                    return Err(unavailable());
+                }
+            }
+            Self::SplitAmplitudeEnvelope { owner } => {
+                let midi = project
+                    .tracks
+                    .iter()
+                    .any(|node| node.id == track && node.kind == daw_core::TrackKind::Midi);
+                if !midi || !instrument.split_amplitude_envelope(*owner) {
+                    return Err(unavailable());
+                }
             }
             Self::RemoveComponents { owner, components } => {
                 let changed = if let Some(bus) = instrument.bus_mut(*owner) {

@@ -2175,23 +2175,22 @@ impl DawUi {
                             )
                             .show(|ui| {
                                 let bright = self.effects_keep_brightness(ui.ctx());
-                                drag::guarded(
-                                    ui,
-                                    self.effects_drag.is_none() && supported,
-                                    bright && supported,
-                                    |ui| menu.show(ui),
-                                );
+                                drag::guarded(ui, self.effects_drag.is_none(), bright, |ui| {
+                                    crate::unit_power::show_controls(
+                                        ui,
+                                        supported.then_some(&menu),
+                                        effect.unit.collapsed_mut(),
+                                    )
+                                });
                                 if menu.action().is_some() {
                                     crate::unit_power::schedule_focus(ui, &header);
                                 }
                                 if drag::guarded(ui, self.effects_drag.is_none(), bright, |ui| {
-                                    ui.button("Remove effect")
+                                    crate::unit_power::remove_item(ui, true)
                                 })
                                 .inner
-                                .clicked()
                                 {
                                     remove = Some(effect.id);
-                                    ui.close();
                                 }
                             });
                         }

@@ -109,6 +109,8 @@ struct InstrumentEdit: Encodable, Equatable {
         case removeLayers = "remove_layers"
         case placeLayers = "place_layers"
         case removeComponent = "remove_component"
+        case replaceSource = "replace_source"
+        case splitAmplitudeEnvelope = "split_amplitude_envelope"
         case transferComponents = "transfer_components"
         case removeComponents = "remove_components"
         case moveStrip = "move_strip", removeMacro = "remove_macro"
@@ -144,6 +146,7 @@ struct InstrumentEdit: Encodable, Equatable {
     var before: UUID?
     var duplicate: Bool?
     var component: Component?
+    var typeId: String?
     var components: [Component]?
     var transfer: ComponentDrop?
     var path: [String]?

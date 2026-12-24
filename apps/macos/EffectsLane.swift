@@ -286,7 +286,7 @@ struct EffectsLane: View {
         let chain = HStack(alignment: .top, spacing: 0) {
             ForEach(Array(effects.enumerated()), id: \.element.id) { index, effect in
                 HStack(spacing: 0) {
-                    effectCard(effect, index: index)
+                    effectCard(effect)
                     SoundDeskLiveView { outputMeter(effect, monitor: monitors[effect.id]) }
                 }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { effectWidths[effect.id] = $0 }
@@ -315,7 +315,7 @@ struct EffectsLane: View {
             if ready, let insertion {
                 let ghost = HStack(spacing: 0) {
                     ForEach(incoming) { effect in
-                        effectCard(effect, index: insertion.index, ghost: true)
+                        effectCard(effect, ghost: true)
                             .unitDragGhost()
                             .padding(.trailing, TimelineLaneMetrics.horizontalInset)
                     }
@@ -397,7 +397,7 @@ struct EffectsLane: View {
         }
     }
 
-    private func effectCard(_ effect: SoundDeskProject.Effect, index: Int, ghost: Bool = false) -> some View {
+    private func effectCard(_ effect: SoundDeskProject.Effect, ghost: Bool = false) -> some View {
         let unit = effect.unit
         let entry = catalog.lazy.flatMap(\.entries).first { $0.id == unit.typeId }
         let plugin = unit.state["plugin"]?.object?["name"]?.choice
@@ -405,8 +405,6 @@ struct EffectsLane: View {
         let enabled = unit.state["enabled"]?.flag
         let known = entry != nil || plugin != nil
         let collapsed = unit.state["collapsed"]?.flag ?? false
-        let captured = unit.state["state"]?.object?["revision"]?.number
-        let recallable = captured != nil && captured == (unit.state["edit_revision"]?.number ?? 0)
         let selected = ghost || selection.contains(effect.id)
         let modulationOpen = unit.state["modulation_open"]?.flag
         let modulationEdit: (ModulationEdit) -> EffectEdit = {
@@ -440,8 +438,13 @@ struct EffectsLane: View {
             .focused($focus, equals: .effect(effect.id))
             .onUnitArrowPress(navigateSelection)
             .contextMenu {
-                effectMenu(effect, title: title, index: index, canDuplicate: known && (plugin == nil || recallable),
-                           collapsed: known ? collapsed : nil)
+                unitContextMenu(enabled: known ? enabled : nil, collapsed: known ? collapsed : nil,
+                                editable: editable && !ghost,
+                                power: { edit(.init(operation: .power, id: effect.id, enabled: $0)) },
+                                collapse: { edit(.init(operation: .collapse, id: effect.id, enabled: $0)) },
+                                remove: { edit(.init(operation: .remove, id: effect.id)) }) {
+                    EmptyView()
+                }
             }
             if !collapsed {
                 if plugin != nil {
@@ -522,34 +525,25 @@ struct EffectsLane: View {
         .frame(height: TimelineLaneMetrics.unitHeight)
     }
 
-    @ViewBuilder private func effectMenu(_ effect: SoundDeskProject.Effect, title: String, index: Int,
-                                         canDuplicate: Bool, collapsed: Bool?) -> some View {
-        if let collapsed {
-            Button(collapsed ? "Expand" : "Collapse") {
-                edit(.init(operation: .collapse, id: effect.id, enabled: !collapsed))
-            }
-            .disabled(!editable)
-        }
-        Menu("Insert Effect Before") {
-            EffectCatalogMenu(folders: catalog) { add($0, effect.id) }
-        }.disabled(!editable)
-        Divider()
-        Button("Move Left") { moveEffect(from: index, to: index - 1) }
-            .disabled(!editable || index == 0)
-        Button("Move Right") { moveEffect(from: index, to: index + 1) }
-            .disabled(!editable || index == effects.count - 1)
-        Button("Duplicate") { edit(.init(operation: .duplicate, id: effect.id)) }
-            .disabled(!editable || !canDuplicate)
-        Divider()
-        Button("Remove \(title)", role: .destructive) { edit(.init(operation: .remove, id: effect.id)) }
-            .disabled(!editable)
-    }
+}
 
-    private func moveEffect(from source: Int, to target: Int) {
-        guard acceptsEdits, source != target, effects.indices.contains(source), effects.indices.contains(target) else { return }
-        let boundary = target > source ? target + 1 : target
-        let before = effects.indices.contains(boundary) ? effects[boundary].id : nil
-        edit(.init(operation: .move, id: effects[source].id, before: before))
+@MainActor @ViewBuilder
+func unitContextMenu<Extra: View>(enabled: Bool?, collapsed: Bool?, editable: Bool,
+                                  power: @escaping (Bool) -> Void, collapse: @escaping (Bool) -> Void,
+                                  remove: (() -> Void)?, @ViewBuilder extra: () -> Extra) -> some View {
+    Button(enabled == false ? "Enable" : "Disable") {
+        if let enabled { power(!enabled) }
+    }
+    .disabled(!editable || enabled == nil)
+    Button(collapsed == true ? "Expand" : "Collapse") {
+        if let collapsed { collapse(!collapsed) }
+    }
+    .disabled(!editable || collapsed == nil)
+    extra()
+    if let remove {
+        Divider()
+        Button("Remove", role: .destructive, action: remove)
+            .disabled(!editable)
     }
 }
 

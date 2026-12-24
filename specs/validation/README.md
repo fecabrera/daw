@@ -22,6 +22,23 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Unit context menus
+
+The egui unit tests open the Oscillator menu, check its dividers, and
+replace Oscillator with Noise through **Replace with**. Undo restores the
+original source. The Amplitude Envelope test checks that the split keeps
+the contour and its modulation connections and can be undone in one step.
+The native bridge test applies the same replacement and split to a MIDI
+track and rejects replacement with the installed type.
+
+The egui and Native Preview screenshot workflows passed on macOS ARM64.
+Native Preview reopened the egui editor viewports, and egui reopened the
+Swift editor viewports. The egui workflow captures Oscillator and
+Amplitude Envelope with their menus closed and open. Native Preview
+window captures exclude native context menus. The supplied Oscillator
+screenshot records the old Swift menu. A matching capture of the updated
+Swift menu remains unverified.
+
 ## Idle repaint and native display publication
 
 Repaint deadline checks failed on the original code with a resident disk

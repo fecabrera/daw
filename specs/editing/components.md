@@ -14,6 +14,8 @@ loads onto layer tabs, strips, component lanes, and existing sampler units.
 
 Drag unused space inside an individual oscillator strip to transfer that oscillator. Waveform, pitch, gain, source power, unit power, mode selectors, and modulation controls keep their existing gestures. Double-clicking a unit header still collapses or expands it.
 
+Right-click a unit header to open its menu. The first two actions are **Disable** or **Enable**, then **Collapse** or **Expand**, according to the unit state. **Remove** follows a divider. Amplitude Envelope adds **Split into Amplitude and Envelope** between dividers. Source units add **Replace with** between dividers. That submenu lists the built-in sources and disables the installed type.
+
 ## Destination rules
 
 | Component | Drop behavior |
@@ -204,7 +206,7 @@ Macro headers use these same installed-component gestures. The module moves all 
 
 ## Sampler source ownership — 2026-10-17
 
-The component catalog also exposes [Sampler](../instruments/sampler.md). Each regular layer accepts one Oscillator component or one Sampler component. Oscillator retains multiple internal strips. Sampler stays first, cannot enter Main, and replaces the previous source on catalog addition; adding Oscillator to Oscillator appends a strip. Incompatible installed source moves/copies remain rejected. Source headers provide an explicit Replace source action. Existing group selection, insertion, copy IDs, removal keys, and cancellation apply. Sampler copies share immutable audio and receive new sampler IDs. Sampler removal discards its source settings and prunes its saved order entry; other retained components keep their restoration behavior.
+The component catalog also exposes [Sampler](../instruments/sampler.md). Each regular layer accepts one Oscillator component or one Sampler component. Oscillator retains multiple internal strips. Sampler stays first, cannot enter Main, and replaces the previous source on catalog addition; adding Oscillator to Oscillator appends a strip. Incompatible installed source moves/copies remain rejected. Existing group selection, insertion, copy IDs, removal keys, and cancellation apply. Sampler copies share immutable audio and receive new sampler IDs. Sampler removal discards its source settings and prunes its saved order entry; other retained components keep their restoration behavior.
 
 ## Granulizer sample-source slot
 

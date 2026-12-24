@@ -2015,7 +2015,7 @@ pub(super) fn layer_and_envelope_removal_keep_other_layers_and_guard_the_last_la
         } else {
             header
         };
-        let remove = menu(&mut app, &ctx, header, "Remove envelope");
+        let remove = menu(&mut app, &ctx, header, "Remove");
         let before = app.session.project.tracks[0].instrument.clone().unwrap();
         frame(
             &mut app,

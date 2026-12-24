@@ -1156,6 +1156,9 @@ struct InstrumentView<LayerEffects: View>: View {
         let openPath = modulationParent + [oscillator ? "oscillator_modulation_open" : "modulation_open"]
         let modulationRoutes = modulationParent + [oscillator ? "oscillator_modulations" : "modulations"]
         let open = value(at: openPath, in: values)?.flag
+        let remove: (() -> Void)? = component.map { component in
+            { submit(.init(operation: .removeComponent, owner: owner, component: component)) }
+        }
         return HStack(spacing: 0) {
             VStack(spacing: 0) {
                 UnitDotButton(title: "\(enabled ? "Bypass" : "Enable") \(name)",
@@ -1172,12 +1175,20 @@ struct InstrumentView<LayerEffects: View>: View {
             .frame(width: Shell.leadingWidth)
             .background(border)
             .contextMenu {
-                Button(enabled ? "Disable" : "Enable") { change(owner, power, .flag(!enabled)) }
-                Button(collapsed ? "Expand" : "Collapse") { change(owner, collapse, .flag(!collapsed)) }
-                if let component {
-                    Divider()
-                    Button("Remove \(name)", role: .destructive) {
-                        submit(.init(operation: .removeComponent, owner: owner, component: component))
+                unitContextMenu(enabled: enabled, collapsed: collapsed, editable: acceptsEdits,
+                                power: { change(owner, power, .flag($0)) },
+                                collapse: { change(owner, collapse, .flag($0)) },
+                                remove: remove) {
+                    if component?.kind == "amplitude", values["amplitude"]?.object?["contour"]?.object != nil {
+                        Divider()
+                        Button("Split into Amplitude and Envelope") {
+                            submit(.init(operation: .splitAmplitudeEnvelope, owner: owner))
+                        }
+                        .disabled(!acceptsEdits || !midi)
+                    }
+                    if let component, component.isSource {
+                        Divider()
+                        sourceReplacementMenu(component, owner: owner, values: values)
                     }
                 }
             }
@@ -1208,6 +1219,24 @@ struct InstrumentView<LayerEffects: View>: View {
             }
         }
         .unitShell(background: stripBackground, border: border, selection: selected ? accent : nil)
+    }
+
+    private func sourceReplacementMenu(_ component: Component, owner: UUID, values: StateValues) -> some View {
+        let current: String? = switch component.kind {
+        case "oscillators": "daw.oscillator"
+        case "sampler": values["sampler"]?.object?["granulizer"]?.object == nil ? "daw.sampler" : "daw.granulizer"
+        case "noise": "daw.noise"
+        default: nil
+        }
+        return Menu("Replace with") {
+            ForEach(components.first { $0.name == "Sources" }?.entries ?? []) { entry in
+                Button(entry.name) {
+                    submit(.init(operation: .replaceSource, owner: owner, typeId: entry.id))
+                }
+                .disabled(entry.id == current)
+            }
+        }
+        .disabled(!acceptsEdits)
     }
 
     private func componentModulation(_ component: InstrumentEdit.Component, owner: UUID,

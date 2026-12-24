@@ -18,7 +18,7 @@ Oscillator generates tones and noise for MIDI notes. Add it from Sources in the 
 
 ### Add and adjust sources
 
-Use Plus inside the unit, before Out, to add another oscillator. Each source has independent controls and power. Drag unused strip space to reorder sources. To move a source to the first position, drop it on the left half of the first strip. The insertion line stays within the oscillator unit’s height. Right-click a source strip or one of its knobs and choose **Remove oscillator** to remove that source. Right-click the Oscillator header and choose **Remove oscillator** to remove the whole unit. Removing the last source leaves the layer silent.
+Use Plus inside the unit, before Out, to add another oscillator. Each source has independent controls and power. Drag unused strip space to reorder sources. To move a source to the first position, drop it on the left half of the first strip. The insertion line stays within the oscillator unit’s height. Right-click a source strip or one of its knobs and choose **Remove oscillator** to remove that source. Right-click the Oscillator header and choose **Remove** to remove the whole unit. Removing the last source leaves the layer silent.
 
 Open **Basic** for Sine, Saw, Square, or Triangle. Open **Noise** for White, Pink, or Brown noise. You can mix tones and noise in the same Oscillator unit by choosing a waveform on each strip. The graph above the dropdown shows one cycle for a Basic waveform or a fixed illustration for noise. A powered-off source shows the graph in grey.
 

@@ -210,12 +210,9 @@ pub(super) fn unit(
     modulation_panel::toggle(ui, &result, lfo.collapsed, &mut lfo.modulation_open);
     let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
     crate::menus::ContextMenu::new(&result.header).show(|ui| {
-        if let Some(menu) = &power_menu {
-            menu.show(ui);
-        }
-        if ui.button("Remove LFO").clicked() {
+        crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(&mut lfo.collapsed));
+        if crate::unit_power::remove_item(ui, true) {
             lfo.present = false;
-            ui.close();
         }
     });
     if power_menu

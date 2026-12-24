@@ -252,12 +252,9 @@ pub(super) fn unit(
     modulation_panel::toggle(ui, &result, module.collapsed, &mut module.modulation_open);
     let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
     crate::menus::ContextMenu::new(&result.header).show(|ui| {
-        if let Some(menu) = &power_menu {
-            menu.show(ui);
-        }
-        if installed && ui.button("Remove Macro component").clicked() {
+        crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(&mut module.collapsed));
+        if crate::unit_power::remove_item(ui, installed) {
             module.present = false;
-            ui.close();
         }
     });
     if power_menu

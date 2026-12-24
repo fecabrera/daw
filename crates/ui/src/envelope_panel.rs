@@ -87,12 +87,9 @@ pub(super) fn unit(
     );
     let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
     crate::menus::ContextMenu::new(&result.header).show(|ui| {
-        if let Some(menu) = &power_menu {
-            menu.show(ui);
-        }
-        if ui.button("Remove envelope").clicked() {
+        crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(&mut envelope.collapsed));
+        if crate::unit_power::remove_item(ui, true) {
             envelope.present = false;
-            ui.close();
         }
     });
     if power_menu

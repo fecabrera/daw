@@ -220,15 +220,12 @@ impl DawUi {
             InstrumentComponent::Noise,
         );
         let mut remove = false;
+        let mut replacement = None;
         let power = crate::unit_power::PowerMenu::from_ui(ui);
         crate::menus::ContextMenu::new(&result.header).show(|ui| {
-            if let Some(power) = &power {
-                power.show(ui);
-            }
-            if ui.button("Remove noise").clicked() {
-                remove = true;
-                ui.close();
-            }
+            crate::unit_power::show_controls(ui, power.as_ref(), Some(&mut noise.collapsed));
+            replacement = crate::unit_power::replace_source_item(ui, "daw.noise");
+            remove = crate::unit_power::remove_item(ui, true);
         });
         if power.as_ref().is_some_and(|p| p.action().is_some()) {
             crate::unit_power::schedule_focus(ui, &result.header);
@@ -243,8 +240,10 @@ impl DawUi {
             strips,
         });
         if remove {
-            layer.noise = None;
-            layer.prune_component_order();
+            layer.remove_components(&[InstrumentComponent::Noise]);
+        }
+        if let Some(source) = replacement {
+            daw_core::instrument_catalog::replace_layer_source(layer, source);
         }
         result.response.rect
     }

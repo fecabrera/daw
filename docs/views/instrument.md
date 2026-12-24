@@ -7,6 +7,8 @@ The bottom **Effects lane** toggle shares its open or closed state with the othe
 
 An instrument creates audio from MIDI notes. Effects change audio from an instrument layer, a track, or the project Master. Use Instrument to build a MIDI instrument, and use the Effects catalog in Timeline, Instrument or Mixer to add effects.
 
+Right-click a unit's name rail to open its menu. Use **Disable** or **Enable** to change its power state, **Collapse** or **Expand** to change its panel, and **Remove** to remove it. For a source unit, use **Replace with** to choose a different built-in source. The current type is greyed out. Use **Split into Amplitude and Envelope** on an Amplitude Envelope to move its contour into the Envelopes lane.
+
 In the native macOS app, open **Instrument** between **Timeline** and
 **Mixer**, or press Command+2. Select a MIDI track or beat subtrack. In the
 layer button group, use **All** for layer mix controls and Macros. Choose

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Use the same unit context menus in both desktop apps. The power and panel actions show Enable or Expand when applicable, source units offer a Replace with submenu, and both apps can split Amplitude Envelope from its menu.
+
 ## [0.2.2] - 2026-12-24
 
 ### Added

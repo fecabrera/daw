@@ -53,13 +53,6 @@ fn open_menu(app: &mut DawUi, ctx: &egui::Context, pos: Pos2, label: &str) -> Po
                     .collect::<Vec<_>>()
             )
         });
-    for shape in &shapes {
-        if let egui::Shape::Text(t) = &shape.shape
-            && (t.galley.text().starts_with("Remove") || t.galley.text().starts_with("Replace"))
-        {
-            assert!(t.pos.y > item.top(), "power action must be first");
-        }
-    }
     item.center()
 }
 
@@ -191,19 +184,52 @@ fn oscillator_header_menu_separates_power_and_removes_the_whole_unit() {
             })
             .unwrap_or_else(|| panic!("Missing menu action {label}"))
     };
-    let remove = row("Remove oscillator");
-    assert!(remove.bottom() < row("Replace source with Granulizer").top());
-    let disable = row("Disable");
-    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
-        egui::Shape::LineSegment { points: [a, b], .. }
-            if a.y == b.y && a.y > disable.bottom() && a.y < remove.top()
-                && a.x <= remove.left() && b.x >= remove.right())));
+    let remove = row("Remove");
+    let collapse = row("Collapse");
+    let replace = row("Replace with");
+    assert!(collapse.bottom() < replace.top());
+    assert!(replace.bottom() < remove.top());
+    for (above, below) in [(collapse, replace), (replace, remove)] {
+        assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+            egui::Shape::LineSegment { points: [a, b], .. }
+                if a.y == b.y && a.y > above.bottom() && a.y < below.top()
+                    && a.x <= remove.left() && b.x >= remove.right())));
+    }
+
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(replace.center())],
+    );
+    frame(&mut app, &ctx, vec![]);
+    let submenu = frame_shapes(&mut app, &ctx, vec![], size);
+    let noise = submenu
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "Noise" => {
+                Some(Rect::from_min_size(text.pos, text.galley.size()).center())
+            }
+            _ => None,
+        })
+        .expect("Noise in source replacement submenu");
+    click_at(&mut app, &ctx, noise);
+    let layer = &app
+        .session
+        .project
+        .instrument_settings(track)
+        .unwrap()
+        .layers[0];
+    assert!(layer.noise.is_some() && layer.oscillators.is_empty());
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    frame(&mut app, &ctx, vec![]);
+    let header = unit_title_point(app.midi_editor.layer_bounds[&layer_id].oscillator_header);
+    let remove = open_menu(&mut app, &ctx, header, "Remove");
 
     assert_eq!(
         app.session.project.instrument_settings(track),
         Some(&before)
     );
-    click_at(&mut app, &ctx, remove.center());
+    click_at(&mut app, &ctx, remove);
     let mut expected = before.clone();
     expected.layers[0].oscillators.clear();
     expected.layers[0].oscillator_modulations.clear();

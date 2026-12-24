@@ -27,6 +27,8 @@ Native Preview when both apps expose the UI. Use the same fixture settings for
 both apps. Confirm the report contains the new screenshots and keep the
 generated files outside the checkout.
 
+In the egui evidence, compare the closed and open context menu captures for Oscillator and Amplitude Envelope. The Oscillator menu shows **Replace with**, and the Amplitude Envelope menu shows **Split into Amplitude and Envelope**. The Native Preview window captures exclude macOS context menus.
+
 Compare `timeline-audio-editor.png` in egui, Native Preview, and iPad evidence
 for the clip tint, title, outline, and peak columns. The desktop repeat captures
 show the dimmed repeat with its header, border, and grid visible in both channels.

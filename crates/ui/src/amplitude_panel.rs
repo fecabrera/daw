@@ -125,28 +125,22 @@ pub(super) fn unit(
         .inner;
     let power_menu = crate::unit_power::PowerMenu::from_ui(ui);
     let menu = crate::menus::ContextMenu::new(&result.header).show(|ui| {
-        if let Some(menu) = &power_menu {
-            menu.show(ui);
-        }
-        if settings.contour.is_some()
-            && ui
+        crate::unit_power::show_controls(ui, power_menu.as_ref(), Some(&mut settings.collapsed));
+        if settings.contour.is_some() {
+            crate::menus::separator(ui);
+            if ui
                 .add_enabled(
                     can_split && ui.input(|input| input.focused),
                     egui::Button::new("Split into Amplitude and Envelope"),
                 )
                 .clicked()
-        {
-            ui.close();
-            return true;
+            {
+                ui.close();
+                return true;
+            }
         }
-        let remove = if settings.contour.is_some() {
-            "Remove amplitude envelope"
-        } else {
-            "Remove amplitude"
-        };
-        if ui.button(remove).clicked() {
+        if crate::unit_power::remove_item(ui, true) {
             settings.present = false;
-            ui.close();
         }
         false
     });

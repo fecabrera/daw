@@ -1069,8 +1069,28 @@ fn capture_ui_at_size(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
     name: &str,
-    [logical_width, logical_height]: [usize; 2],
+    size: [usize; 2],
     mut events: Vec<egui::Event>,
+    draw: impl FnMut(&mut egui::Ui),
+) {
+    capture_ui_frames(
+        ctx,
+        textures,
+        output,
+        name,
+        size,
+        &mut |_| std::mem::take(&mut events),
+        draw,
+    );
+}
+
+fn capture_ui_frames(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+    name: &str,
+    [logical_width, logical_height]: [usize; 2],
+    events: &mut dyn FnMut(usize) -> Vec<egui::Event>,
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
     for settle in 0..3 {
@@ -1082,7 +1102,7 @@ fn capture_ui_at_size(
                     Vec2::new(logical_width as f32, logical_height as f32),
                 )),
                 time: Some(time),
-                events: std::mem::take(&mut events),
+                events: events(settle),
                 ..Default::default()
             },
             &mut draw,

@@ -184,6 +184,54 @@ pub fn add_components(settings: &mut crate::InstrumentSettings, layer_id: Id, ty
     add_registered(&ENTRIES, settings, layer_id, types);
 }
 
+/// Replace an installed source using the registered Sources menu.
+pub fn replace_layer_source(layer: &mut crate::InstrumentLayerSettings, type_id: &str) -> bool {
+    let Some(entry) = ENTRIES
+        .iter()
+        .find(|entry| entry.source && entry.type_id == type_id)
+    else {
+        return false;
+    };
+    let current = if !layer.oscillators.is_empty() {
+        "daw.oscillator"
+    } else if let Some(sampler) = &layer.sampler {
+        if sampler.granulizer.is_some() {
+            "daw.granulizer"
+        } else {
+            "daw.sampler"
+        }
+    } else if layer.noise.is_some() {
+        "daw.noise"
+    } else if layer.hosted.is_some() {
+        "hosted"
+    } else {
+        return false;
+    };
+    if current == type_id {
+        return false;
+    }
+    if let Some(sampler) = &mut layer.sampler
+        && matches!(type_id, "daw.sampler" | "daw.granulizer")
+    {
+        let granular = type_id == "daw.granulizer";
+        sampler.granulizer = granular.then(crate::GranulizerSettings::default);
+        sampler.version = if granular { 2 } else { 1 };
+        sampler
+            .modulations
+            .retain(|route| route.parameter == crate::ModulationParameter::SamplerGain);
+        sampler.mode = crate::SamplerMode::Off;
+        sampler.trigger = if granular {
+            crate::SamplerTrigger::Gate
+        } else {
+            crate::SamplerTrigger::OneShot
+        };
+    } else {
+        layer.clear_sources();
+        (entry.add_layer)(layer);
+    }
+    true
+}
+
 fn add_registered(
     entries: &[Entry],
     settings: &mut crate::InstrumentSettings,
