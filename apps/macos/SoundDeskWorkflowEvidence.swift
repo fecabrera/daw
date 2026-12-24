@@ -136,6 +136,13 @@ struct SoundDeskWorkflowEvidence: View {
 
     @MainActor
     private func capture() async {
+        // Use a dispatch deadline so a stalled capture cannot spend the CI job budget.
+        let deadline = DispatchWorkItem {
+            FileHandle.standardError.write(Data("Native workflow capture failed: Screenshot capture exceeded 15 minutes.\n".utf8))
+            exit(EXIT_FAILURE)
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(900), execute: deadline)
+        defer { deadline.cancel() }
         do {
             guard let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_SCREENSHOTS"],
                   let manifest = Bundle.main.url(forResource: "project", withExtension: "json", subdirectory: "demo") else {
@@ -186,6 +193,7 @@ struct SoundDeskWorkflowEvidence: View {
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT \(name).png")
             })
+            logStage("Instrument component drops")
             scenario = .init(workspace: .instrument, catalog: .components, componentCatalogDrop: midi.id)
             for _ in 0..<480 where display.workflowComponentDrop == nil {
                 try await Task.sleep(for: .milliseconds(50))
@@ -291,21 +299,27 @@ struct SoundDeskWorkflowEvidence: View {
             let portableManifest = URL(filePath: portableFolder).appending(path: "project.json")
             let fixtures = URL(filePath: fixtureRoot, directoryHint: .isDirectory)
             try Data(contentsOf: portableManifest).write(to: fixtures.appending(path: "editor-viewports-swift.json"), options: .atomic)
+            logStage("Restore viewports saved by Swift")
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: portableManifest, expected: expected, suffix: "project-reopened")
             let originalSize = window.contentView?.frame.size ?? window.frame.size
             window.setContentSize(NSSize(width: 1024, height: 674))
+            logStage("Restore viewports saved by egui")
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
             window.setContentSize(originalSize)
             scenario = nil
+            logStage("Restore the editing fixture")
             self.project = try await playback.loadDocument()
             self.playback = playback
             fixtureID = "demo"
             try await Task.sleep(for: .milliseconds(350))
+            logStage("Rename Beat subtracks")
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
+            logStage("Delete MIDI notes")
             try await checkMIDINoteDeletion(window, playback: playback, clip: clip.id)
+            logStage("Run the editing checklist")
             try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
@@ -327,6 +341,10 @@ struct SoundDeskWorkflowEvidence: View {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
             exit(EXIT_FAILURE)
         }
+    }
+
+    private func logStage(_ name: String) {
+        FileHandle.standardError.write(Data("Native workflow stage: \(name)\n".utf8))
     }
 
     @MainActor
@@ -1095,6 +1113,7 @@ struct SoundDeskWorkflowEvidence: View {
         let root = URL(filePath: path, directoryHint: .isDirectory)
         let fixtures = try JSONDecoder().decode([UnitFixture].self, from: Data(contentsOf: root.appending(path: "index.json")))
         for fixture in fixtures {
+            logStage("Capture \(fixture.unit)")
             let manifest = root.appending(path: fixture.unit).appending(path: "project.json")
             let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
             let project = try await playback.loadDocument()

@@ -1925,6 +1925,8 @@ struct SoundDeskWorkspace: View {
         .onDisappear {
             if playback.status.recording { playback.panicMIDI() }
         }
+#if !WORKFLOW_EVIDENCE
+        // Screenshot fixtures use the default mono input. Playback smoke checks real devices.
         .task(id: inputDevice) {
             recordingInputChannels = 1
             let catalog = try? await AudioPreferences.Catalog.load()
@@ -1932,6 +1934,7 @@ struct SoundDeskWorkspace: View {
             let device = inputDevice ?? catalog.defaultInput
             recordingInputChannels = catalog.inputChannels.first { $0.device == device }?.channels ?? 1
         }
+#endif
 #if targetEnvironment(simulator)
         .task {
             if CommandLine.arguments.contains("--workflow-editor-reopen") {

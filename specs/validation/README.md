@@ -372,6 +372,20 @@ All nine runner tests and the local egui evidence run passed with a simulated
 Actions output file. The file contained one report path, and that path
 resolved to the completed evidence directory.
 
+Hosted run `51469474331` passed macOS Test and both Swift smoke checks.
+Native capture saved all three viewport screenshots from the egui project
+and stopped before the first Beat subtrack rename screenshot. A local
+process sample from a similar stall showed several workspace audio device
+queries blocked inside Core Audio. The evidence workspace uses its default
+mono input without those queries. The capture app now logs major stages and
+exits after 15 minutes if capture does not finish.
+
+The local native replay used the egui fixture artifact from that hosted run.
+Project smoke and screenshot collection passed in 5 minutes 26 seconds.
+The run produced 427 screenshots, passed all 16 editing checks, and verified
+both viewport handoff directions. The local replay used screenshot-only mode.
+Hosted verification of the change remains pending.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

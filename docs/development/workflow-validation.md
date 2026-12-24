@@ -91,6 +91,9 @@ disabled and runs the playback smoke check before recording native screenshots.
 Launch Services starts the evidence app in the foreground so AppKit can
 route keyboard events through its key window. The evidence report includes
 the capture failure alongside any missing screenshots and checklist results.
+Screenshot workspaces use the default mono input without enumerating audio
+devices on each project open. The playback smoke check covers real devices.
+The screenshot app logs its stage and exits if capture takes 15 minutes.
 Native evidence uses the release Rust audio library. The test-profile library
 crashed in CoreAudio device enumeration during local playback validation.
 Both macOS packages use the same job SDK for Cargo. The Native Preview
