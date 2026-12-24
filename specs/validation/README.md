@@ -362,6 +362,16 @@ passed all 16 editing items and both handoffs. It stalled while collecting
 unit screenshots, with audio initialization threads waiting in Core Audio.
 Hosted verification of the split and local playback smoke remain pending.
 
+In hosted run `51462672033`, Linux and Windows passed Test through egui
+evidence collection, but the artifact upload used a deleted unit test
+directory. The nested workflow runner tests inherited `GITHUB_OUTPUT`
+and wrote their own report paths. Local reproduction confirmed the extra
+output entries. The runner test subprocess now receives no step output
+file, and the split test runs with its own temporary output file.
+All nine runner tests and the local egui evidence run passed with a simulated
+Actions output file. The file contained one report path, and that path
+resolved to the completed evidence directory.
+
 ## Editor viewports after project reopen
 
 The egui regression changed the three editor views, closed the project without

@@ -353,8 +353,12 @@ def main():
     if github_output := os.environ.get("GITHUB_OUTPUT"):
         with open(github_output, "a", encoding="utf-8") as output:
             print(f"directory={evidence.output}", file=output)
+    # The runner tests exercise main() with temporary report directories.
+    runner_test_env = os.environ.copy()
+    runner_test_env.pop("GITHUB_OUTPUT", None)
     evidence.run("runner-tests", "Workflow evidence runner tests",
-                 [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_check_workflows.py"])
+                 [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_check_workflows.py"],
+                 env=runner_test_env)
     with tempfile.TemporaryDirectory(prefix="sounddesk-scratch-", dir=parent) as scratch:
         # Keep DAW settings and test fixtures away from the user's normal profile.
         local = str(Path(scratch) / "settings")

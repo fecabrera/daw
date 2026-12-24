@@ -122,6 +122,7 @@ class WorkflowEvidenceTest(unittest.TestCase):
             exported = root / "exported"
             ci_logs = root / "ci"
             ci_logs.mkdir()
+            github_output = root / "github-output"
             image = "units/effect-filter/default.png"
             captures = []
             commands = {}
@@ -148,12 +149,15 @@ class WorkflowEvidenceTest(unittest.TestCase):
 
             def run(evidence, key, label, command, *, env=None):
                 commands[key] = command
-                if key == "swift-editor-handoff":
+                if key == "runner-tests":
+                    self.assertNotIn("GITHUB_OUTPUT", env)
+                elif key == "swift-editor-handoff":
                     self.assertEqual(Path(env["DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST"]).read_text(), "swift project")
                 return True
 
             with patch("check_workflows.sys.platform", "darwin"), patch("check_workflows.display_scale", return_value=1), \
-                 patch.object(Evidence, "captures", capture), patch.object(Evidence, "run", run):
+                 patch.object(Evidence, "captures", capture), patch.object(Evidence, "run", run), \
+                 patch.dict("os.environ", {"GITHUB_OUTPUT": str(github_output)}):
                 base = ["check_workflows.py", "--output-root", str(root)]
                 with patch.dict("os.environ", {"DAW_WORKFLOW_CI_STEPS": '{"nextest_setup":{"outcome":"success"}}'}), \
                      patch.object(sys, "argv", base + ["--ci-logs", str(ci_logs), "--export-egui-fixtures", str(exported)]):
@@ -166,6 +170,9 @@ class WorkflowEvidenceTest(unittest.TestCase):
                     self.assertIn("swift_project_restores_editor_viewports_in_egui", commands["swift-editor-handoff"])
                     self.assertNotIn("formatting", commands)
                 self.assertFalse((exported / "editor-viewports-swift.json").exists())
+            directories = [Path(line.removeprefix("directory=")) for line in github_output.read_text().splitlines()]
+            self.assertEqual(len(directories), 2)
+            self.assertTrue(all((directory / "report.json").is_file() for directory in directories))
 
     def test_macos_display_scale_and_fallback(self):
         with patch("check_workflows.sys.platform", "darwin"), \
