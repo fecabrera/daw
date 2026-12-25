@@ -275,6 +275,31 @@ fn make_fixtures(root: &Path) -> Vec<Fixture> {
         fixtures.push(write_fixture(root, project, unit, entry.name, cases));
     }
 
+    let unit = "instrument-lanes";
+    let mut workspace = project("Instrument Lanes");
+    let track = add_track(&mut workspace, "Instrument", Page::Layer);
+    let mut instrument: InstrumentSettings = OscillatorSettings::default().into();
+    instrument.layers[0].name = "Layer 1".into();
+    instrument.main.macro_module.add();
+    let layer = instrument.layers[0].id;
+    track.instrument = Some(instrument);
+    let track = track.id;
+    let cases = [
+        ("overview", Page::Main, None),
+        ("layer", Page::Layer, Some(layer)),
+        ("lfos-empty", Page::Lfos, None),
+        ("envelopes-empty", Page::Envelopes, None),
+    ]
+    .map(|(name, page, owner)| case(unit, name.into(), track, page, owner, Vec::new()))
+    .into();
+    fixtures.push(write_fixture(
+        root,
+        workspace,
+        unit.into(),
+        "Instrument Lanes",
+        cases,
+    ));
+
     serde_json::to_writer_pretty(
         fs::File::create(root.join("index.json")).unwrap(),
         &fixtures,

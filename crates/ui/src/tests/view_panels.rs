@@ -279,7 +279,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert_eq!(owner, layer);
     assert_eq!(
         viewport.right(),
-        app.instrument_catalog_bounds.layer_viewport.right()
+        app.instrument_catalog_bounds.layer_viewport.right() - 8.0
     );
     assert!(viewport.right() <= panel.left());
 
@@ -378,7 +378,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
         let pan_top = gain_top + knobs::CHOICE_SIZE + gap;
         assert!(gain.top() >= gain_top && gain.bottom() <= gain_top + knobs::CHOICE_SIZE);
         assert!(pan.top() >= pan_top && pan.bottom() <= pan_top + knobs::CHOICE_SIZE);
-        assert_eq!(mute.top(), pan_top + knobs::CHOICE_SIZE + gap);
+        assert!(mute.top() >= pan_top + knobs::CHOICE_SIZE + gap);
         assert_eq!(mute.y_range(), bounds.name.y_range());
         assert_eq!(solo.y_range(), bounds.name.y_range());
         assert_eq!(bounds.name.right() + gap, mute.left());
@@ -416,7 +416,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert_eq!(fills, [theme::palette(&ctx).panel]);
     let add_width = icons::COMPACT_BUTTON_SIZE + 2.0 * f32::from(daw_unit_ui::layout::PANEL_MARGIN);
     let end_header = Rect::from_min_size(
-        second_header.right_top() + Vec2::X * (add_width + edge),
+        second_header.right_top() + Vec2::X * (add_width + 2.0 * edge + panels::UNIT_STRIP_WIDTH),
         Vec2::new(panels::HEADER_HEIGHT, second_header.height()),
     );
     let backing = Rect::from_min_max(group_header.right_top(), end_header.left_bottom());
@@ -443,7 +443,7 @@ fn instrument_tabs_partition_units_and_keep_the_mixer_independent() {
     assert!(app.effects_bounds.strip.is_positive());
     assert_eq!(app.effects_bounds.chain.len(), 1);
     let effect_shell = panels::unit_shell_rect(app.effects_bounds.chain[0].1);
-    assert!(first_header.height() < effect_shell.height());
+    assert_eq!(first_header.height(), effect_shell.height());
     let layer_card = daw_unit_ui::layout::unit_strip_rect(first_header);
     assert!(effect_shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Rect(rect) if effect_shell.contains_rect(rect.rect)
@@ -473,7 +473,8 @@ fn instrument_all_add_strip_appends_a_layer_on_release() {
     let track = app.session.project.tracks[0].id;
     let last = app.midi_editor.layer_bounds[&original.last().unwrap().id].row;
     let add_width = icons::COMPACT_BUTTON_SIZE + 2.0 * f32::from(daw_unit_ui::layout::PANEL_MARGIN);
-    let add = Rect::from_min_size(last.right_top(), Vec2::new(add_width, last.height()));
+    let add = app.instrument_ui.layer_add_strip.unwrap();
+    assert_eq!(add.width(), add_width);
     assert!(shapes.iter().any(|shape| matches!(&shape.shape,
         egui::Shape::Circle(circle) if circle.center == add.center()
             && circle.radius * 2.0 + circle.stroke.width == icons::COMPACT_BUTTON_SIZE
@@ -552,21 +553,19 @@ fn instrument_layer_and_effects_titles_do_not_select_the_layer() {
     instrument.layers[0]
         .effects
         .push(daw_core::EffectInstance::drive());
-    let layer = instrument.layers[0].id;
     let ctx = context();
     app.select_track(track, false);
     app.set_view_mode(ViewMode::Instrument, &ctx);
     app.set_effects_lane_visible(false);
     app.set_instrument_subview(InstrumentSubview::Layer, &ctx);
     frame(&mut app, &ctx, vec![]);
-    let title = app.midi_editor.layer_bounds[&layer].label;
-    for point in [
-        title.center(),
-        Pos2::new(
-            title.center().x,
-            app.instrument_ui.effect_slots[0].2.center().y,
-        ),
-    ] {
+    for point in app
+        .instrument_catalog_bounds
+        .lane_headers
+        .iter()
+        .map(|(_, header, _)| header.center())
+        .collect::<Vec<_>>()
+    {
         app.instrument_ui.clear_layer_selection();
         super::instrument_catalog::click(&mut app, &ctx, point, false);
         assert!(app.instrument_ui.selected_layers.is_empty());
@@ -1831,7 +1830,7 @@ fn instrument_tab_groups_match_toolbar_spacing_and_round_outer_corners() {
         assert_eq!(gap, all.left() - column.right());
         assert_eq!(tab.left() - all.right(), crate::rows::GROUP_DIVIDER_WIDTH);
         assert_eq!(gap, tab.top() - column.top());
-        for (label, bounds) in [("All", all), ("1", tab)] {
+        for (label, bounds) in [("All", all), ("L1", tab)] {
             assert!(
                 shapes
                     .iter()

@@ -85,7 +85,7 @@ horizontal slider and Fit All Clips are available in Timeline.
 
 ## Instrument tabs
 
-**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. Scroll horizontally when the headers do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. The footers in **All** show **L1**, **L2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The **Add Layer** button stays visible as the last segment of the group.
+**All** is the first tab in the layer group. It shows rounded layer strips on a shared backing, with the same spacing as the strips in an effect unit. A vertical **Layers** label marks the start of the row. The Output strip at the right controls the combined layers. Scroll horizontally when the strips do not fit. Double-click a layer header or click its numbered tab to edit that layer’s sources, processors, and effects. Layer tabs show each layer’s current position. The footers in **All** show **L1**, **L2**, and so on. Moving, adding, or removing layers updates the numbering. Instrument opens on **All** by default. Scroll the layer group horizontally when its tabs do not fit. The **Add Layer** button stays visible as the last segment of the group.
 
 On macOS, drag a numbered tab in the Instrument header to reorder its layer.
 In **All**, you can also drag a layer label or unused strip space. Shift-click
@@ -94,7 +94,7 @@ order while you drag in **All**, and each new position gives haptic feedback.
 Release to apply the order, press Escape to cancel, or hold Option at release
 to copy the dragged layers.
 
-**LFOs** and **Envelopes** stay visible beside the layer tabs. In **All**, the shared Macro unit sits below Layers and starts empty. Use its Plus button to add the first Macro. Layers with Macros have their own rows below the shared unit. Drop a Macro on a numbered layer tab to add it to that layer.
+**LFOs** and **Envelopes** stay visible beside the layer tabs. In **All**, the shared Macro unit sits below Layers and starts empty. Use Plus in the Macros header to add the first Macro. Layers with Macros have their own rows below the shared unit. Drop a Macro on a numbered layer tab to add it to that layer.
 
 ## Instrument components
 
@@ -121,7 +121,7 @@ With an audio track, group, Master, or no track selected, the instrument workspa
 
 A new MIDI track starts with a sine-wave Oscillator and an enabled Amplitude Envelope in Layer 1. Play MIDI notes or add them to a pattern to hear it. A layer can contain one of Oscillator, Sampler, Granulizer, or Noise. Add components from the Instrument catalog by double-clicking an entry, selecting it and pressing Enter, or dragging it onto a compatible lane.
 
-The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add Macros in **All**, sources and processors on a numbered tab, and LFOs or envelopes on their matching tabs.
+Use Plus in a lane header to add a component or effect to that lane. The LFOs and Envelopes headers keep their Add controls when empty. The Instrument components catalog keeps the same folders and entries as you switch tabs. Dimmed entries are unavailable on the current tab. Add shared Macros in **All**. Add sources, processors, and layer Macros on a numbered tab. Add LFOs and envelopes on their matching tabs.
 
 ### Select layers and use their menus
 

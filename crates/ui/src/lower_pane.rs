@@ -1,5 +1,5 @@
-//! Shared frameless shell for the Timeline editor and the lower Effects Lane.
-use crate::{fonts, icons, theme};
+//! Shared chrome for editor, effects, and instrument lanes.
+use crate::{drag, fonts, icons, menus, theme};
 use egui::{Align, Layout, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
 
 pub(super) const GAP: f32 = 6.0;
@@ -14,9 +14,25 @@ pub(super) const fn chrome_height(framed: bool) -> f32 {
 }
 
 pub(super) fn frame(ui: &Ui, strip: Rect, framed: bool) -> (Rect, Rect) {
+    paint_frame(ui, strip, framed, 0.0)
+}
+
+pub(super) fn card(ui: &Ui, bounds: Rect) -> (Rect, Rect) {
+    paint_frame(ui, bounds, true, 8.0)
+}
+
+fn paint_frame(ui: &Ui, strip: Rect, framed: bool, radius: f32) -> (Rect, Rect) {
     let palette = theme::palette(ui.ctx());
     let painter = ui.painter_at(strip);
-    painter.rect_filled(strip, 0.0, theme::workspace_chrome(ui.ctx()));
+    painter.rect_filled(strip, radius, theme::workspace_chrome(ui.ctx()));
+    if radius > 0.0 {
+        painter.rect_stroke(
+            strip,
+            radius,
+            Stroke::new(1.0, palette.border),
+            egui::StrokeKind::Inside,
+        );
+    }
     if !framed {
         painter.hline(
             strip.x_range(),
@@ -41,7 +57,49 @@ pub(super) fn frame(ui: &Ui, strip: Rect, framed: bool) -> (Rect, Rect) {
     (header, content)
 }
 
-pub(super) fn actions(ui: &mut Ui, header: Rect, id: &str) -> Ui {
+pub(super) fn unit_scroll(id: impl egui::AsIdSalt) -> egui::ScrollArea {
+    egui::ScrollArea::horizontal()
+        .id_salt(id)
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: egui::scroll_area::DragScroll::Never,
+            ..Default::default()
+        })
+}
+
+pub(super) fn add_button(ui: &mut Ui, label: &str, enabled: bool, bright: bool) -> egui::Response {
+    drag::guarded(ui, enabled, bright, |ui| {
+        icons::borderless_toggle(
+            ui,
+            icons::Lucide::Plus,
+            label,
+            false,
+            Vec2::splat(icons::TOOLBAR_BUTTON_SIZE),
+        )
+    })
+    .inner
+}
+
+pub(super) fn add_menu<T>(
+    button: &egui::Response,
+    enabled: bool,
+    contents: impl FnOnce(&mut Ui) -> Option<T>,
+) -> Option<T> {
+    let menu = egui::Popup::menu(button).style(menus::popup_style(&button.ctx));
+    let menu = if enabled {
+        menu
+    } else {
+        menu.open_memory(Some(egui::SetOpenCommand::Bool(false)))
+    };
+    let selected = menu
+        .show(|ui| menus::layout(ui, menus::MIN_WIDTH, contents))
+        .and_then(|result| result.inner);
+    if selected.is_some() {
+        egui::Popup::close_id(&button.ctx, egui::Popup::default_response_id(button));
+    }
+    selected
+}
+
+pub(super) fn actions(ui: &mut Ui, header: Rect, id: impl egui::AsIdSalt) -> Ui {
     let mut actions = ui.new_child(
         UiBuilder::new()
             .id_salt(id)

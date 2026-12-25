@@ -267,7 +267,7 @@ impl DawUi {
                 .iter()
                 .enumerate()
                 .map(|(index, layer)| {
-                    let label = (index + 1).to_string();
+                    let label = format!("L{}", index + 1);
                     let result = ui
                         .push_id(*layer, |ui| {
                             Self::instrument_tab(

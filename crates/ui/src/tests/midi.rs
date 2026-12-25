@@ -754,10 +754,7 @@ fn layer_mix_controls_stack_and_edit_only_their_layer() {
         assert_eq!(bounds.name.right() + gap, mute.left());
         let row_step = knobs::CHOICE_SIZE + gap;
         assert_eq!(pan.center().y - gain.center().y, row_step);
-        assert_eq!(
-            mute.center().y - pan.center().y,
-            (knobs::CHOICE_SIZE + icons::COMPACT_BUTTON_SIZE) * 0.5 + gap
-        );
+        assert!(mute.top() - pan.bottom() >= gap);
         for label in ["0.0 dB", "−∞", "+12"] {
             assert!(
                 shapes.iter().any(|shape| matches!(&shape.shape,
@@ -785,7 +782,7 @@ fn layer_mix_controls_stack_and_edit_only_their_layer() {
             assert_eq!(controls[1].y_range(), solo.y_range());
         }
         assert_eq!(gain.size(), Vec2::splat(knobs::CHOICE_SIZE));
-        assert_eq!(pan.size(), Vec2::splat(knobs::SIZE));
+        assert_eq!(pan.size(), Vec2::splat(knobs::CHOICE_SIZE));
         let point = mute.center();
         app.dirty = false;
         frame(
@@ -902,7 +899,7 @@ fn layer_labels_follow_positions_and_double_click_opens_the_numbered_tab() {
         )));
         let tab = app.instrument_catalog_bounds.layer_tabs[&layer.id];
         assert!(shapes.iter().any(|shape| matches!(&shape.shape,
-            egui::Shape::Text(text) if text.galley.text() == (index + 1).to_string()
+            egui::Shape::Text(text) if text.galley.text() == format!("L{}", index + 1)
                 && tab.contains(text.visual_bounding_rect().center())
         )));
     }

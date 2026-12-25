@@ -6,20 +6,6 @@ use egui::{Ui, Vec2};
 
 const STRIP_PADDING: i8 = daw_unit_ui::layout::PANEL_MARGIN;
 
-pub(super) fn lane_height(module: &MacroModuleSettings) -> f32 {
-    if module.present
-        && module.modulation_open
-        && !module.collapsed
-        && module.controls.iter().any(|control| control.present)
-    {
-        return panels::unit_height(false);
-    }
-    knobs::CHOICE_SIZE
-        + f32::from(theme::TOOLBAR_PADDING)
-        + icons::COMPACT_BUTTON_SIZE
-        + 2.0 * (f32::from(STRIP_PADDING) + panels::UNIT_VERTICAL_MARGIN)
-}
-
 pub(super) struct Controls<'a> {
     pub layer: Id,
     pub sources: &'a [modulation_panel::Source],

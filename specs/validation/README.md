@@ -8,7 +8,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | --- | --- |
 | macOS Timeline Preview | [SwiftUI Timeline Preview](#swiftui-timeline-preview-2026-12-09) |
 | Timeline and MIDI | [Minimum Timeline track height](#minimum-timeline-track-height), [MIDI Velocity lane](#midi-velocity-lane), [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
-| Workspace panels | [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views), [iPad catalog drops](#ipad-catalog-drops) |
+| Workspace panels | [Instrument lane parity](#instrument-lane-parity), [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views), [iPad catalog drops](#ipad-catalog-drops) |
 | Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Open recent projects](#open-recent-projects-2026-12-15), [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
@@ -21,6 +21,28 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Instrument lane parity
+
+The Instrument overview now uses the Effects Lane header, Add control, and
+unit scroll area. The Output strip shares the layer strip's meter and knobs.
+The numbered layer page has separate Layer and Layer Effects frames. The LFOs
+and Envelopes frames retain their headers and Add controls when empty.
+
+Compare the previous `instrument-components.png` and unit screenshots with
+the updated overview, numbered layer, and empty provider views in the
+[Instrument lanes workflow](../../docs/development/workflow-validation.md#platform-runs).
+The egui tests check header placement in light and dark themes, separate LFO
+and Envelope destinations, the first Macro addition, and existing layer
+selection, drag, and Undo behavior.
+
+All 1,223 egui library tests passed in debug and release, and all 96 shared
+unit UI release tests passed. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+Workspace formatting and strict Clippy passed.
+The final egui screenshot run captured all four views. Native Preview captured
+the same fixtures on retry and passed the project handoff check. The first
+native run stopped at Mixer keyboard selection before the lane captures.
 
 ## Playback updates during edits
 

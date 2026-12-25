@@ -61,8 +61,18 @@ corners. Keep the action popup outside the styled button scope.
 All framed dropdowns and send-row destination groups follow the shared
 [default control surface](dropdowns.md#default-framed-control-surfaces).
 
-## Layer header typography
+## Instrument lanes
 
-The shared Layer and Effects title panel uses the unit left header's width and
-typography. Center each title, rotated to read from bottom to top. Use the shared
-title renderer to fit longer labels in compact rows.
+Both desktop apps use the Effects Lane header and unit strip conventions for
+Instrument. Stack framed lanes below the tabs. Keep each lane header above its
+horizontal unit scroll region. The header owns the title, optional layer name,
+and trailing Add action. Keep the header and full lane body when the lane is
+empty.
+
+All shows Layers and Output in one mix lane, followed by the shared Macros and
+any layer Macro lanes. A numbered tab shows Layer and Layer Effects. LFOs and
+Envelopes each show one instrument-wide lane. Modulators saved on an individual
+layer appear with that layer's components. Add acts on the lane that owns its
+header. A Layer
+Effects addition uses the Effects Lane catalog and the selected layer’s effect
+chain.

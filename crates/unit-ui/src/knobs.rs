@@ -688,6 +688,16 @@ pub fn pan(ui: &mut Ui, value: &mut f32) -> Response {
     pan_scaled(ui, value, 1.0)
 }
 
+/// Pan with a value and left/right endpoints for a unit strip.
+pub fn pan_with_markers(ui: &mut Ui, value: &mut f32) -> Response {
+    ui.add(Knob::new(
+        value,
+        pan_spec()
+            .value_label(|value| format!("{value:.2}"))
+            .endpoint_labels("L", "R"),
+    ))
+}
+
 /// Scale the pan control while retaining its shared scale, reset and input behavior.
 pub fn pan_scaled(ui: &mut Ui, value: &mut f32, scale: f32) -> Response {
     ui.add(Knob::new(value, pan_spec().display_scale(scale)))

@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Use the same unit context menus in both desktop apps. The power and panel actions show Enable or Expand when applicable, source units offer a Replace with submenu, and both apps can split Amplitude Envelope from its menu.
 
+- Match the Swift Instrument layout in the cross-platform app. Instrument lanes have titled headers with Add controls, and All shows the Output gain, pan, and meter beside the layer strips.
+
 ### Fixed
 
 - Keep playback running through display-only edits, compatible mixer and layer controls, and eligible velocity edits in upcoming MIDI clips. Keep held notes and effect tails during these edits.

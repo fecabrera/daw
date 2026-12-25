@@ -915,13 +915,12 @@ impl DawUi {
         })
         .inner;
         let add_enabled = actions_enabled && target.is_some();
-        let add = drag::guarded(
+        let add = lower_pane::add_button(
             &mut actions,
+            "Add Effect",
             add_enabled,
             bright && target.is_some(),
-            |ui| icons::borderless_toggle(ui, icons::Lucide::Plus, "Add Effect", false, size),
-        )
-        .inner;
+        );
         let toggle = lane_toolbar::compact_button(
             &mut actions,
             compact,
@@ -962,24 +961,7 @@ impl DawUi {
             "Effects Lane",
             name,
         );
-        let menu = egui::Popup::menu(&add).style(menus::popup_style(ui.ctx()));
-        let menu = if add_enabled {
-            menu
-        } else {
-            menu.open_memory(Some(egui::SetOpenCommand::Bool(false)))
-        };
-        if let Some(item) = menu
-            .show(|ui| {
-                menus::layout(ui, menus::MIN_WIDTH, |ui| {
-                    self.effects_catalog
-                        .add_menu(ui, |id| self.can_install_external_effect(id))
-                })
-            })
-            .and_then(|action| action.inner)
-        {
-            egui::Popup::close_id(ui.ctx(), egui::Popup::default_response_id(&add));
-            self.apply_effects_menu_action(item.into(), target, effects, ui.ctx());
-        }
+        self.effect_lane_add_menu(ui, &add, add_enabled, target, effects);
         if close.clicked() {
             self.toggle_view_panel(ViewPanel::EffectsLane, ui.ctx());
         }
@@ -989,6 +971,22 @@ impl DawUi {
             self.effects_bounds.lane_compact = toggle.rect;
             self.effects_bounds.lane_add = add.rect;
             self.effects_bounds.lane_close = close.rect;
+        }
+    }
+
+    pub(super) fn effect_lane_add_menu(
+        &mut self,
+        ui: &egui::Ui,
+        button: &egui::Response,
+        enabled: bool,
+        target: Option<EffectTarget>,
+        effects: &mut Vec<daw_core::EffectInstance>,
+    ) {
+        if let Some(item) = lower_pane::add_menu(button, enabled, |ui| {
+            self.effects_catalog
+                .add_menu(ui, |id| self.can_install_external_effect(id))
+        }) {
+            self.apply_effects_menu_action(item.into(), target, effects, ui.ctx());
         }
     }
 
@@ -1066,13 +1064,8 @@ impl DawUi {
         }
         let bright = self.effects_keep_brightness(lane.ctx());
         let scrolled = drag::guarded(&mut lane, allowed, bright, |ui| {
-            egui::ScrollArea::horizontal()
-                .id_salt("effect-chain")
+            lower_pane::unit_scroll("effect-chain")
                 .auto_shrink([false, false])
-                .scroll_source(egui::scroll_area::ScrollSource {
-                    drag: egui::scroll_area::DragScroll::Never,
-                    ..Default::default()
-                })
                 .show(ui, |ui| {
                     self.scroll_effect_drag(ui);
                     crate::strip_reorder::scroll(ui);

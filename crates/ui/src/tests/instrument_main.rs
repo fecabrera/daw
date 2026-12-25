@@ -23,75 +23,85 @@ fn setup(theme: settings::ColorTheme) -> (DawUi, egui::Context, Id) {
     (app, ctx, track)
 }
 #[test]
-fn modulation_lanes_start_at_the_left_edge_without_title_panels() {
+fn instrument_lanes_use_the_shared_header_and_keep_the_add_action_pinned() {
     use crate::instrument_workspace::InstrumentSubview;
 
     for theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         let (mut app, ctx, track) = setup(theme);
+        let layer = &mut app
+            .session
+            .project
+            .instrument_settings_mut(track)
+            .unwrap()
+            .layers[0];
+        let local = daw_core::EnvelopeInstance::default();
+        let (layer_id, envelope_id) = (layer.id, local.id);
+        layer.envelopes.push(local);
         let size = Vec2::new(1280.0, 950.0);
-        app.set_instrument_subview(InstrumentSubview::Layer, &ctx);
-        let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-        let title_clip = |shapes: &[egui::epaint::ClippedShape], title: &str| {
-            let (text, clip) = shapes
-                .iter()
-                .find_map(|item| match &item.shape {
-                    egui::Shape::Text(text)
-                        if text.galley.text() == title
-                            && text.angle == -std::f32::consts::FRAC_PI_2 =>
-                    {
-                        Some((text, item.clip_rect))
-                    }
-                    _ => None,
-                })
-                .unwrap_or_else(|| panic!("missing vertical title {title}"));
-            assert!(clip.contains_rect(text.visual_bounding_rect()));
-            clip
-        };
-        let (layer, lfo, envelope) = {
-            let settings = app.session.project.instrument_settings(track).unwrap();
-            (
-                settings.layers[0].id,
-                settings.lfo_lane.id,
-                settings.envelope_lane.id,
-            )
-        };
-        let label = app.midi_editor.layer_bounds[&layer].label;
-        assert_eq!(label.width(), panels::UNIT_LEFT_HEADER_WIDTH);
-        assert_eq!(title_clip(&shapes, "Layer"), label.shrink(1.0));
-        assert_eq!(
-            title_clip(&shapes, "Effects").x_range(),
-            label.shrink(1.0).x_range()
-        );
-        for (subview, owner, title) in [
-            (InstrumentSubview::Lfos, lfo, "LFOs"),
-            (InstrumentSubview::Envelopes, envelope, "Envelopes"),
+        for (subview, titles) in [
+            (InstrumentSubview::Layer, &["Layer", "Layer Effects"][..]),
+            (InstrumentSubview::Lfos, &["LFOs"][..]),
+            (InstrumentSubview::Envelopes, &["Envelopes"][..]),
         ] {
             app.set_instrument_subview(subview, &ctx);
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-            let bounds = &app.instrument_ui.modulation_lane_bounds[&owner];
-            let viewport = app
-                .instrument_ui
-                .component_viewports
-                .iter()
-                .find(|(id, _)| *id == owner)
-                .unwrap()
-                .1;
-            assert_eq!(viewport.left(), bounds.row.left());
-            assert_eq!(viewport.right(), bounds.row.right());
-            assert_eq!(bounds.row.height(), panels::unit_height(false));
-            assert_eq!(bounds.toolbar, Rect::NOTHING);
-            assert_eq!(bounds.collapse, Rect::NOTHING);
-            let header_bottom = app.instrument_catalog_bounds.track_column.top() + toolbars::HEIGHT;
-            assert_eq!(bounds.row.top(), header_bottom);
-            assert!(shapes.iter().any(|item| matches!(&item.shape,
-                egui::Shape::LineSegment { points, stroke }
-                if stroke.color == theme::palette(&ctx).border
-                    && points[0] == Pos2::new(bounds.row.left(), header_bottom - 0.5)
-                    && points[1] == Pos2::new(bounds.row.right(), header_bottom - 0.5))));
-            assert!(!shapes.iter().any(|item| matches!(&item.shape,
-                egui::Shape::Text(text) if text.galley.text() == title && text.angle != 0.0)));
+            let lanes = &app.instrument_catalog_bounds.lane_headers;
+            assert_eq!(lanes.len(), titles.len());
+            assert_eq!(
+                app.instrument_ui
+                    .component_slots
+                    .iter()
+                    .any(|(owner, component, _)| {
+                        *owner == layer_id
+                            && *component == daw_core::InstrumentComponent::Envelope(envelope_id)
+                    }),
+                subview == InstrumentSubview::Layer
+            );
+            for ((title, header, add), expected) in lanes.iter().zip(titles) {
+                assert_eq!(title, expected);
+                assert!(header.contains_rect(*add));
+                assert!(add.right() > header.center().x);
+                assert!(shapes.iter().any(|item| matches!(&item.shape,
+                    egui::Shape::Text(text) if text.galley.text() == title
+                        && text.angle == 0.0 && header.contains(text.visual_bounding_rect().center())
+                )));
+            }
         }
         assert!(!app.dirty);
+        let before = app
+            .session
+            .project
+            .instrument_settings(track)
+            .unwrap()
+            .clone();
+        for (subview, label) in [
+            (InstrumentSubview::Lfos, "LFO"),
+            (InstrumentSubview::Envelopes, "Envelope"),
+        ] {
+            app.set_instrument_subview(subview, &ctx);
+            frame(&mut app, &ctx, vec![]);
+            let add = app.instrument_catalog_bounds.lane_headers[0].2.center();
+            click(&mut app, &ctx, add, false);
+            let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+            let option = shapes
+                .iter()
+                .rev()
+                .find_map(|item| match &item.shape {
+                    egui::Shape::Text(text) if text.galley.text() == label && text.angle == 0.0 => {
+                        Some(text.visual_bounding_rect().center())
+                    }
+                    _ => None,
+                })
+                .expect("lane Add menu option");
+            click(&mut app, &ctx, option, false);
+        }
+        let after = app.session.project.instrument_settings(track).unwrap();
+        assert_eq!(after.layers, before.layers);
+        assert_eq!(after.lfo_lane.lfos.len(), before.lfo_lane.lfos.len() + 1);
+        assert_eq!(
+            after.envelope_lane.envelopes.len(),
+            before.envelope_lane.envelopes.len() + 1
+        );
     }
 }
 
@@ -117,7 +127,15 @@ fn all_shows_empty_shared_macro_unit_below_layers_and_plus_adds_the_first_macro(
     assert_eq!(app.session.project, before);
     assert!(!app.dirty);
 
-    click(&mut app, &ctx, shell.center(), false);
+    let add = app
+        .instrument_catalog_bounds
+        .lane_headers
+        .iter()
+        .find(|(title, _, _)| title == "Macros")
+        .unwrap()
+        .2
+        .center();
+    click(&mut app, &ctx, add, false);
     let module = &app
         .session
         .project
@@ -211,11 +229,7 @@ fn macros_lane_has_one_knob_row_and_uses_full_width() {
             let shapes = frame_shapes(&mut app, &ctx, vec![], size);
             let bounds = &app.instrument_ui.macro_bounds;
             let full_height = panels::unit_height(false);
-            let expected = if routes_open {
-                full_height
-            } else {
-                full_height - 2.0 * (knobs::CHOICE_SIZE + f32::from(theme::TOOLBAR_PADDING))
-            };
+            let expected = full_height;
             assert_eq!(bounds.row.height(), expected);
             assert_eq!(
                 bounds.macro_unit.height(),
@@ -226,11 +240,9 @@ fn macros_lane_has_one_knob_row_and_uses_full_width() {
             let viewport = app.instrument_ui.component_viewports[0].1;
             assert_eq!(viewport.x_range(), bounds.row.x_range());
             let padding = bounds.left_padding();
-            assert!(!shapes.iter().any(|item| match &item.shape {
-                egui::Shape::Rect(shape) => padding.contains_rect(shape.rect),
-                egui::Shape::Circle(shape) => padding.contains(shape.center),
-                _ => false,
-            }));
+            assert!(bounds.macro_unit.left() >= padding.right());
+            assert!(shapes.iter().any(|item| matches!(&item.shape,
+                egui::Shape::Text(text) if text.galley.text() == "Output" && text.angle == 0.0)));
             assert!(
                 app.instrument_ui
                     .component_slots

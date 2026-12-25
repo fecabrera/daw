@@ -139,9 +139,8 @@ impl DawUi {
                     toolbar.left()
                 };
 
-                let components = egui::ScrollArea::horizontal()
+                let components = lower_pane::unit_scroll(("main-units", subview))
                     .max_width((content_right - ui.next_widget_position().x).max(0.0))
-                    .id_salt(("main-units", subview))
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         panels::unit_row(ui, true, |ui| {
@@ -216,7 +215,9 @@ impl DawUi {
                 self.instrument_ui.component_viewports.push((bus.id,viewport));
             });
         });
-        panels::ControlPanel::row_dividers(ui, rect, top_divider, false);
+        if !subview.uses_track_column() {
+            panels::ControlPanel::row_dividers(ui, rect, top_divider, false);
+        }
         ui.advance_cursor_after_rect(rect);
         #[cfg(test)]
         {

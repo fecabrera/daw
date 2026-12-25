@@ -39,6 +39,7 @@ pub(crate) struct Bounds {
     pub drop_bounds: Rect,
     pub layer_viewport: Rect,
     pub layer_scroll: f32,
+    pub lane_headers: Vec<(String, Rect, Rect)>,
 }
 
 #[cfg(test)]
@@ -60,6 +61,7 @@ impl Default for Bounds {
             drop_bounds: Rect::NOTHING,
             layer_viewport: Rect::NOTHING,
             layer_scroll: 0.0,
+            lane_headers: Vec::new(),
         }
     }
 }
