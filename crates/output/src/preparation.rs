@@ -465,6 +465,7 @@ impl Worker {
                                     continue;
                                 }
                             };
+                            status.performance.renderer_constructed();
                             let mut renderer = renderer;
                             if let Some(previous) = layout_base {
                                 let prepared = match live_effect.map(|effect| effect.kind) {
@@ -516,6 +517,7 @@ impl Worker {
                                         continue;
                                     }
                                 };
+                            status.performance.renderer_constructed();
                             renderer.preparation_lead = lead;
                             renderer.requested_at = requested_at;
                             renderer.loop_edit_base = loop_edit_base;
@@ -541,7 +543,11 @@ impl Worker {
                                 let state = worker.0.lock().unwrap();
                                 state.closed || state.revision != revision
                             }) {
-                                Ok(true) => {}
+                                Ok(true) => {
+                                    status
+                                        .performance
+                                        .replay(transport.frame, transport.frame, 0)
+                                }
                                 Ok(false) => continue,
                                 Err(error) => {
                                     publish_error(&worker, revision, error);
@@ -603,7 +609,13 @@ impl Worker {
                                 continue;
                             };
                             let cache = cache.as_ref().expect("cache used for preparation");
-                            status.performance.cache(cache.memory_usage());
+                            let usage = cache.memory_usage();
+                            status.performance.replay(
+                                transport.frame,
+                                usage.replayed_frames,
+                                cache.preparation_stats().reused_prefix_frames,
+                            );
+                            status.performance.cache(usage);
                             renderer.renderer = prepared;
                         }
                         if !transport.playing {
@@ -728,6 +740,9 @@ impl Worker {
                                 break;
                             }
                         }
+                        status
+                            .performance
+                            .caught_up(clock.saturating_sub(anchor.clock));
                         if renderer.activate_at.is_none() {
                             continue;
                         }

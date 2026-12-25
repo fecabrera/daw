@@ -721,6 +721,9 @@ pub struct AudioOutput {
     pending_controls: Option<effect_updates::Ready>,
     effect_error: Option<String>,
     active_plan: Option<Arc<RenderPlan>>,
+    // A display-only model can follow a pending publication or an active one.
+    // The acknowledged processing plan retains its own identity.
+    presentation_revision: Option<u64>,
     active_revision: u64,
     active_publication: u64,
     next_publication: u64,
@@ -900,6 +903,7 @@ impl AudioOutput {
             pending_controls: None,
             effect_error: None,
             active_plan: None,
+            presentation_revision: None,
             active_revision: 0,
             active_publication: 0,
             next_publication: status.processing_publication.load(Ordering::Acquire),
@@ -1113,6 +1117,17 @@ impl AudioOutput {
             return Err("Recreate output after changing project audio settings".into());
         }
         self.drain();
+        if !self.preparation_failed
+            && self.effect_error.is_none()
+            && self.saturator_flight.is_none()
+            && self.plan.same_live_presentation(&plan)
+        {
+            self.plan = Arc::new(plan);
+            self.presentation_revision = Some(self.prepare_revision);
+            self.status.performance.presentation_edit();
+            return Ok(());
+        }
+        self.presentation_revision = None;
         let transport = self.pending_transport();
         if let Some(flight) = &self.saturator_flight
             && (self.plan.midi_output_saturator_edit(&plan)
@@ -1705,11 +1720,12 @@ impl AudioOutput {
     }
     /// Publication receipt for hosts that stage an atomic model transaction.
     pub fn current_plan_published(&self) -> bool {
-        self.active_plan
-            .as_ref()
-            .is_some_and(|p| Arc::ptr_eq(p, &self.plan))
-            && self.active_publication == self.status.processing_publication.load(Ordering::Acquire)
+        self.active_publication == self.status.processing_publication.load(Ordering::Acquire)
             && self.prepare_revision == self.status.applied_revision.load(Ordering::Acquire)
+            && self.active_plan.as_ref().is_some_and(|p| {
+                Arc::ptr_eq(p, &self.plan)
+                    || self.presentation_revision == Some(self.prepare_revision)
+            })
     }
     pub fn requested_revision(&self) -> u64 {
         self.prepare_revision
@@ -1756,6 +1772,7 @@ impl AudioOutput {
         self.acknowledge_processing();
         let mut retry = false;
         let mut retry_controls = false;
+        let mut rebuild = false;
         while let Ok(old) = self.retired_effects.pop() {
             // A callback may have applied a candidate after the first status read.
             // Unique publication IDs keep a rejected sibling from erasing its ACK record.
@@ -1763,14 +1780,23 @@ impl AudioOutput {
             if !old.applied {
                 self.forget_publication(old.publication);
                 retry |= old.complete && old.revision == self.prepare_revision;
-                retry_controls |= !old.complete && old.revision == self.prepare_revision;
+                retry_controls |= !old.complete
+                    && !old.update.needs_live_admission()
+                    && old.revision == self.prepare_revision;
+                rebuild |= old.complete
+                    && old.revision == self.prepare_revision
+                    && old.update.needs_live_admission();
             } else if old.publication != self.active_publication {
                 self.forget_publication(old.publication);
             }
         }
         if retry && self.status.applied_revision.load(Ordering::Acquire) != self.prepare_revision {
             self.status.performance.effect_rebase();
-            self.prepare_effects();
+            if rebuild {
+                self.prepare_dispatched(self.pending_transport());
+            } else {
+                self.prepare_effects();
+            }
         } else if retry_controls
             && self.status.applied_revision.load(Ordering::Acquire) != self.prepare_revision
         {
@@ -2065,6 +2091,17 @@ impl Callback {
                         && next.base_revision == self.renderer.revision
                         && next.base_publication == self.renderer.publication
                     {
+                        // Transport preparations also change the requested revision.
+                        // The worker's plan is still current, but its input frontier can
+                        // expire while publication waits for a callback or retirement space.
+                        let admitted = self.renderer.can_apply_effect_update(&next.update);
+                        if next.update.is_future_schedule() {
+                            self.status.performance.future_schedule(admitted);
+                        }
+                        if !admitted {
+                            let _ = self.effect_retired.push(next);
+                            continue;
+                        }
                         self.renderer.apply_effect_update(&mut next.update);
                         std::mem::swap(&mut self.renderer.modulation, &mut next.modulation);
                         let bytes = self.renderer.owned_memory_bytes();
@@ -2219,10 +2256,12 @@ impl Callback {
                 LiveEffectKind::UnverifiedRemoval => false,
             }
         {
+            self.status.performance.state_transferred();
             return true;
         }
         if next.can_inherit_without_preroll(&self.renderer) {
             next.inherit(&mut self.renderer);
+            self.status.performance.state_transferred();
             return true;
         }
         false

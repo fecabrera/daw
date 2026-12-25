@@ -42,6 +42,9 @@ impl DawUi {
         if self.reject_pending_audio_transform() {
             return true;
         }
+        if let Some(output) = &self.output {
+            output.status.performance.media_preparation_requested();
+        }
         let mut session = self.session.clone();
         session.project = project.clone();
         let layer_selection = self

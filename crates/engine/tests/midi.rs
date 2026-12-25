@@ -4039,14 +4039,17 @@ fn sampler_gain_power_presentation_and_voice_positions_survive_compatible_update
         .as_mut()
         .unwrap()
         .enabled = false;
-    let mut muted = Renderer::new(next_plan);
+    let mut update = daw_engine::EffectUpdate::prepare(&next.plan, next_plan.clone()).unwrap();
+    assert!(next.can_apply_effect_update(&update));
+    assert_eq!(update.prepared_processors(), 0);
     ALLOCATIONS.with(|c| c.set(0));
     TRACK_ALLOCATIONS.with(|c| c.set(true));
-    muted.inherit(&mut next);
+    next.apply_effect_update(&mut update);
     for _ in 0..512 {
-        assert!(muted.next_sample().iter().all(|v| v.is_finite()));
+        assert!(next.next_sample().iter().all(|v| v.is_finite()));
     }
-    assert_eq!(muted.next_sample(), [0.0; 2]);
+    assert_eq!(next.next_sample(), [0.0; 2]);
+    assert!(next.modulation_snapshot(target).unwrap()[0] > 2500.0);
     TRACK_ALLOCATIONS.with(|c| c.set(false));
     assert_eq!(ALLOCATIONS.with(Cell::get), 0);
 }

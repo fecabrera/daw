@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep playback running through display-only edits, compatible mixer and layer controls, and eligible velocity edits in upcoming MIDI clips. Keep held notes and effect tails during these edits.
+- Apply compatible Oscillator and Noise layer edits during playback without replaying audio up to the playhead. Held notes continue through the edit.
 - Preview knob values and compatible audio changes while dragging. Apply one edit on release and keep the final value visible and audible as the edit is applied. Keep Swift unit dropdowns, power buttons, and Add buttons steady while the edit is pending.
 
 ## [0.2.2] - 2026-12-24

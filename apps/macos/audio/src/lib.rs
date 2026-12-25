@@ -758,9 +758,16 @@ impl Playback {
                 .project
                 .edit(edit)
                 .map_err(|error| error.to_string())?;
-            candidate
-                .prepare_project_audio(cancelled, &|_, _| {})
-                .map_err(|error| error.to_string())?;
+            if !request.edits_components()
+                || self.session.audio_preparation_needed(&candidate.project)
+            {
+                if let Some(output) = &self.output {
+                    output.status.performance.media_preparation_requested();
+                }
+                candidate
+                    .prepare_project_audio(cancelled, &|_, _| {})
+                    .map_err(|error| error.to_string())?;
+            }
             if cancelled() {
                 return Err("Timeline edit cancelled".into());
             }

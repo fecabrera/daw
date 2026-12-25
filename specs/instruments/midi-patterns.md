@@ -647,6 +647,8 @@ For Basic waveforms, the portable oscillator prepares one backend per internal v
 
 Source and Out Cents compose with coarse Pitch and shared Pitch modulation. Pitch routes remain addressed by source UUID and apply equally to all internal voices. Cents and Width are typed modulation destinations through the [shared oscillator contract](../modulation/oscillator-pitch.md#cents-and-width-modulation--2026-11-09); Detune remains a base control. Continuous edits use 5 ms ramps and compatible phase/history transfer without callback allocation. Unison voice-count changes use prepared renderer replacement and the existing output transition. Reset and seek retain deterministic phases. The legacy mono source adapter averages the stereo output; the stereo source API and modulation destination expose stereo.
 
+Oscillator and Noise source additions, removals, and replacements can reuse the active notes when the note schedule, layer layout, and processing delays remain compatible. The worker prepares the new source before the handoff. Retain the running envelopes and the phases of unchanged oscillators. Apply the existing output transition to changes in source structure. Sample-bank changes and hosted configurations use their existing preparation and publication paths.
+
 
 ### Oscillator glide
 

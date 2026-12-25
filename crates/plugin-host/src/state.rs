@@ -14,6 +14,16 @@ pub struct StateBank {
     blobs: HashMap<String, Arc<[u8]>>,
 }
 impl StateBank {
+    pub fn shares_storage(&self, other: &Self) -> bool {
+        self.blobs.len() == other.blobs.len()
+            && self.blobs.iter().all(|(key, value)| {
+                other
+                    .blobs
+                    .get(key)
+                    .is_some_and(|other| Arc::ptr_eq(value, other))
+            })
+    }
+
     fn insert(&mut self, bytes: Vec<u8>) -> Result<HostedStateBlob> {
         if bytes.len() > MAX_HOSTED_STATE_BYTES {
             return Err(Error::Invalid("Plugin state exceeds 16 MiB".into()));

@@ -379,6 +379,59 @@ fn modulated_note_plan() -> RenderPlan {
 }
 
 #[test]
+fn procedural_layer_source_edits_sound_on_a_held_note_without_replay() {
+    use daw_core::{
+        InstrumentLayerSettings, NoiseSettings, OscillatorSettings, OscillatorUnison, Waveform,
+    };
+
+    fn layer(plan: &mut RenderPlan) -> &mut InstrumentLayerSettings {
+        &mut plan.project.tracks[0].instrument.as_mut().unwrap().layers[0]
+    }
+
+    let mut plan = modulated_note_plan();
+    plan.project.transport.r#loop.enabled = false;
+    layer(&mut plan).oscillators[0].muted = true;
+
+    let mut bindings = preparation::Bindings::prepare(&plan, &Default::default());
+    let mut active = PreparedRenderer::new(plan.clone(), &bindings.tracks);
+    bindings.attach(&mut active);
+    active.play();
+    realtime(|| {
+        for _ in 0..8192 {
+            assert_eq!(active.next_sample(), [0.0; 2]);
+        }
+    });
+
+    let mut publish = |plan: &RenderPlan| {
+        bindings = preparation::Bindings::prepare(plan, &bindings);
+        let mut next = PreparedRenderer::new(plan.clone(), &bindings.tracks);
+        bindings.attach(&mut next);
+        assert!(next.can_inherit_without_preroll(&active));
+        let transport = active.transport_state();
+        realtime(|| next.inherit(&mut active));
+        assert_eq!(next.transport_state(), transport);
+        realtime(|| {
+            for _ in 0..512 {
+                next.next_sample();
+            }
+            assert!((0..128).any(|_| next.next_sample()[0].abs() > 0.001));
+        });
+        active = next;
+    };
+    layer(&mut plan)
+        .oscillators
+        .push(OscillatorSettings::default());
+    publish(&plan);
+    layer(&mut plan).oscillators[1].waveform = Waveform::Square;
+    publish(&plan);
+    layer(&mut plan).oscillators[1].unison = OscillatorUnison::Two;
+    publish(&plan);
+    layer(&mut plan).oscillators.clear();
+    layer(&mut plan).noise = Some(NoiseSettings::default());
+    publish(&plan);
+}
+
+#[test]
 fn oscillator_gain_preparation_keeps_live_gap_meter_readings() {
     let mut plan = modulated_note_plan();
     let track = &mut plan.project.tracks[0];
@@ -1092,6 +1145,7 @@ pub(super) fn controlled_output_for_plan(rate: u32, plan: RenderPlan) -> (AudioO
         pending_controls: None,
         effect_error: None,
         active_plan: None,
+        presentation_revision: None,
         active_revision: 0,
         active_publication: 0,
         next_publication: 0,
@@ -1921,4 +1975,202 @@ fn paused_seek_is_silent_and_play_reconstructs_exact_history_before_resuming() {
     realtime(|| callback.update());
     assert!(callback.renderer.playing);
     assert!(output.preparation.take().is_none());
+}
+
+#[test]
+fn presentation_edits_adopt_the_model_without_issuing_an_audio_revision() {
+    let plan = modulated_note_plan();
+    let (mut output, mut callback) = controlled_output_for_plan(48_000, plan.clone());
+    output.active_plan = Some(output.plan.clone());
+    callback.renderer.play();
+    output.status.publish_transport(&callback.renderer);
+
+    let mut edited = plan.clone();
+    edited.project.tracks[0].name = "Renamed track".into();
+    edited.project.tracks[0].clips[0].name = "Renamed clip".into();
+    edited.project.tracks[0].clips[0].color = Some(daw_core::RgbColor {
+        r: 12,
+        g: 24,
+        b: 36,
+    });
+    edited.project.tracks[0].midi_options.root = Some(5);
+    output
+        .sync_with_mode(edited.clone(), PlaybackSeek::Exact)
+        .unwrap();
+    assert_eq!(output.requested_revision(), 0);
+    assert_eq!(output.plan.project, edited.project);
+    assert!(output.current_plan_published());
+    output
+        .sync_with_mode(plan.clone(), PlaybackSeek::Fast)
+        .unwrap();
+    assert_eq!(output.requested_revision(), 0);
+    assert_eq!(output.plan.project, plan.project);
+
+    let mut pending = plan.clone();
+    pending.project.tracks[0].muted = true;
+    output.sync(pending.clone()).unwrap();
+    let requested = output.requested_revision();
+    pending.project.tracks[0].clips[0].name = "Rename during pending edit".into();
+    output.sync(pending.clone()).unwrap();
+    assert_eq!(output.requested_revision(), requested);
+    assert_eq!(output.applied_revision(), 0);
+    assert!(!output.current_plan_published());
+    assert_eq!(output.plan.project, pending.project);
+    assert_eq!(output.status.performance.snapshot().presentation_edits, 3);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !output.current_plan_published() {
+        output.drain();
+        realtime(|| callback.update());
+        assert!(
+            Instant::now() < deadline,
+            "pending mixer edit never published"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(output.applied_revision(), requested);
+    assert!(callback.renderer.plan.project.tracks[0].muted);
+    assert_eq!(output.plan.project, pending.project);
+    pending
+        .project
+        .master
+        .effects
+        .push(daw_core::EffectInstance::drive());
+    output.sync(pending).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !output.current_plan_published() {
+        output.drain();
+        realtime(|| callback.update());
+        assert!(
+            Instant::now() < deadline,
+            "metadata blocked the active effect update"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert_eq!(
+        output.status.performance.snapshot().renderer_constructions,
+        0
+    );
+}
+
+fn future_velocity_plans() -> (RenderPlan, RenderPlan, u64) {
+    let mut base = modulated_note_plan();
+    base.project.transport.r#loop.enabled = false;
+    let earlier_asset = base.project.tracks[0].clips[0].asset_id;
+    let earlier = base
+        .project
+        .assets
+        .iter_mut()
+        .find(|asset| asset.id == earlier_asset)
+        .unwrap()
+        .midi_pattern
+        .as_mut()
+        .unwrap();
+    earlier.notes[0].length_ticks = 3800;
+    earlier.notes.push(daw_core::MidiNote {
+        id: Id::new_v4(),
+        start_tick: 2400,
+        length_ticks: 900,
+        pitch: 55,
+        velocity: 85,
+    });
+    let track = base.project.tracks[0].id;
+    let frame = 96_000;
+    let clip = base.project.add_midi_pattern(track, frame).unwrap();
+    let asset = base.project.tracks[0]
+        .clips
+        .iter()
+        .find(|c| c.id == clip)
+        .unwrap()
+        .asset_id;
+    let pattern = base
+        .project
+        .assets
+        .iter_mut()
+        .find(|a| a.id == asset)
+        .unwrap()
+        .midi_pattern
+        .as_mut()
+        .unwrap();
+    pattern.notes.push(daw_core::MidiNote {
+        id: Id::new_v4(),
+        start_tick: 0,
+        length_ticks: 480,
+        pitch: 48,
+        velocity: 35,
+    });
+    let mut edited = base.clone();
+    edited
+        .project
+        .assets
+        .iter_mut()
+        .find(|a| a.id == asset)
+        .unwrap()
+        .midi_pattern
+        .as_mut()
+        .unwrap()
+        .notes[0]
+        .velocity = 110;
+    (base, edited, frame)
+}
+
+#[test]
+fn future_velocity_publishes_without_a_renderer_and_keeps_the_unchanged_prefix() {
+    for (mode, prefix) in [(PlaybackSeek::Fast, 512), (PlaybackSeek::Exact, 83_000)] {
+        let (base, edited, first) = future_velocity_plans();
+        let (mut output, mut callback) = controlled_output_for_plan(48_000, base.clone());
+        output.active_plan = Some(output.plan.clone());
+        callback.renderer.play();
+        let mut reference = daw_engine::Renderer::new(edited.clone());
+        reference.play();
+        realtime(|| {
+            for _ in 0..prefix {
+                assert_eq!(callback.next_project_sample(), reference.next_sample());
+            }
+        });
+        output.sync_with_mode(edited, mode).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while output.applied_revision() != output.requested_revision() {
+            output.drain();
+            realtime(|| callback.update());
+            assert!(Instant::now() < deadline, "future velocity never published");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        realtime(|| {
+            for _ in prefix..first + 640 {
+                assert_eq!(callback.next_project_sample(), reference.next_sample());
+            }
+        });
+        let perf = output.status.performance.snapshot();
+        assert_eq!(perf.future_schedule_updates, 1);
+        assert_eq!(perf.renderer_constructions, 0);
+    }
+}
+
+#[test]
+fn future_velocity_at_the_input_frontier_requests_reconstruction() {
+    let (base, edited, first) = future_velocity_plans();
+    let (mut output, mut callback) = controlled_output_for_plan(48_000, base);
+    output.active_plan = Some(output.plan.clone());
+    callback.renderer.play();
+    output.sync_with_mode(edited, PlaybackSeek::Exact).unwrap();
+    let revision = output.requested_revision();
+    realtime(|| {
+        for _ in 0..first {
+            callback.next_project_sample();
+        }
+    });
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while output.status.performance.snapshot().future_schedule_misses == 0 {
+        output.drain();
+        realtime(|| callback.update());
+        assert!(
+            Instant::now() < deadline,
+            "expired schedule candidate never checked"
+        );
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    output.drain();
+    assert_ne!(output.requested_revision(), revision);
+    assert_ne!(output.applied_revision(), output.requested_revision());
+    assert!(callback.renderer.playing);
 }

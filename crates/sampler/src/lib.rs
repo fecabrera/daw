@@ -111,8 +111,14 @@ impl Sampler {
         if let (Some(current), Some(next)) = (&mut self.granular, &next.granular) {
             current.retarget(next);
         }
-        if self.target != next.target {
-            self.target = next.target;
+        self.set_gain_target(next.target);
+    }
+    pub fn gain_target(settings: &SamplerSettings) -> f32 {
+        gain(settings)
+    }
+    pub fn set_gain_target(&mut self, target: f32) {
+        if self.target != target {
+            self.target = target;
             self.remaining = self.fade_frames;
         }
     }

@@ -99,7 +99,7 @@ impl Worker {
                     let complete = if controls {
                         !request.partial_only
                             && update.as_ref().is_some_and(|update| {
-                                update.plan().same_processing_plan(
+                                update.plan().same_live_presentation(
                                     &request.desired.as_ref().clone().prepare_beats(),
                                 )
                             })

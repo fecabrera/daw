@@ -380,9 +380,16 @@ pub struct EffectUpdate {
     chains: Vec<ChainUpdate>,
     effect_tracks: HashMap<Id, Option<usize>>,
     gain_targets: Vec<[f32; 4]>,
+    send_targets: Option<super::send_routing::SendTargets>,
+    live_edit: Option<LiveEdit>,
     end_frame: u64,
     prepared_processors: usize,
     fingerprint: u64,
+}
+
+enum LiveEdit {
+    Mix(super::live_edits::MixTargets),
+    FutureVelocity(super::live_edits::FutureVelocity),
 }
 
 struct MacroValueUpdate {
@@ -676,6 +683,8 @@ impl EffectUpdate {
             chains: Vec::new(),
             effect_tracks: HashMap::new(),
             gain_targets: Vec::new(),
+            send_targets: None,
+            live_edit: None,
             end_frame: 0,
             prepared_processors: 0,
             fingerprint: 0,
@@ -754,19 +763,41 @@ impl EffectUpdate {
         {
             return Ok(update);
         }
+        if let Some(edit) = super::live_edits::MixTargets::prepare(previous, &desired)
+            .map(LiveEdit::Mix)
+            .or_else(|| {
+                super::live_edits::FutureVelocity::prepare(previous, &desired)
+                    .map(LiveEdit::FutureVelocity)
+            })
+        {
+            let mut update = Self::control_values(desired, Vec::new());
+            update.live_edit = Some(edit);
+            return Ok(update);
+        }
         if !previous.project.hosted_units().is_empty() || !desired.project.hosted_units().is_empty()
         {
             return Err(EffectUpdateFallback::Arrangement);
         }
         let previous = previous.clone().prepare_beats();
         let desired = desired.prepare_beats();
+        let captured_sends = !previous.project.rendered_return_routes().is_empty();
+        if captured_sends
+            && previous
+                .project
+                .tracks
+                .iter()
+                .zip(&desired.project.tracks)
+                .any(|(old, new)| (old.gain_db, old.pan) != (new.gain_db, new.pan))
+        {
+            return Err(EffectUpdateFallback::Arrangement);
+        }
         let mut a = previous.clone();
         let mut b = desired.clone();
         clear_effects(&mut a.project);
         clear_effects(&mut b.project);
         clear_mix_gain_pan(&mut a.project);
         clear_mix_gain_pan(&mut b.project);
-        if !a.same_processing_plan(&b) {
+        if !a.same_live_presentation(&b) {
             return Err(EffectUpdateFallback::Arrangement);
         }
         let old = owners(&previous.project);
@@ -899,27 +930,10 @@ impl EffectUpdate {
                 effects.iter().map(move |e| (e.id, track))
             })
             .collect();
-        let audible = desired.project.track_mix_audible();
-        let gain_targets = desired
-            .project
-            .tracks
-            .iter()
-            .enumerate()
-            .map(|(i, t)| {
-                let [mono, stereo] = super::track_processing::track_pan_coefficients(t);
-                let gate = if audible[i] {
-                    daw_core::linear_gain(t.gain_db)
-                } else {
-                    0.0
-                };
-                [
-                    mono[0] * gate,
-                    mono[1] * gate,
-                    stereo[0] * gate,
-                    stereo[1] * gate,
-                ]
-            })
-            .collect();
+        let gain_targets = super::live_edits::dry_gains(&desired.project);
+        let send_targets = (!captured_sends
+            && desired.project.tracks.iter().any(|t| !t.sends.is_empty()))
+        .then(|| super::send_routing::SendTargets::new(&desired.project));
         let end_frame = desired.project.end().max(
             desired
                 .beat_tracks
@@ -935,6 +949,8 @@ impl EffectUpdate {
             chains,
             effect_tracks,
             gain_targets,
+            send_targets,
+            live_edit: None,
             end_frame,
             prepared_processors,
         })
@@ -948,6 +964,11 @@ impl EffectUpdate {
         {
             return Some(update);
         }
+        if let Some(edit) = super::live_edits::MixTargets::prepare(previous, desired) {
+            let mut update = Self::control_values(desired.clone(), Vec::new());
+            update.live_edit = Some(LiveEdit::Mix(edit));
+            return Some(update);
+        }
         let mut hybrid = previous.clone().prepare_beats();
         let desired = desired.clone().prepare_beats();
         let mut a = hybrid.clone();
@@ -956,7 +977,7 @@ impl EffectUpdate {
         clear_effects(&mut b.project);
         clear_mix_gain_pan(&mut a.project);
         clear_mix_gain_pan(&mut b.project);
-        if !a.same_processing_plan(&b) {
+        if !a.same_live_presentation(&b) {
             return None;
         }
         let settings: HashMap<_, _> = desired
@@ -1054,8 +1075,24 @@ impl EffectUpdate {
         }
     }
 
+    pub fn is_future_schedule(&self) -> bool {
+        matches!(self.live_edit, Some(LiveEdit::FutureVelocity(_)))
+    }
+
+    pub fn needs_live_admission(&self) -> bool {
+        self.live_edit.is_some()
+    }
+
     pub fn heap_bytes(&self) -> u64 {
         self.plan.model_bytes()
+            + self
+                .send_targets
+                .as_ref()
+                .map_or(0, super::send_routing::SendTargets::heap_bytes)
+            + self.live_edit.as_ref().map_or(0, |edit| match edit {
+                LiveEdit::Mix(targets) => targets.heap_bytes(),
+                LiveEdit::FutureVelocity(patch) => patch.heap_bytes(),
+            })
             + self
                 .control_values
                 .as_ref()
@@ -1128,7 +1165,28 @@ impl Renderer {
     /// Apply only after the host verifies the transaction's base processing revision.
     /// All destinations are allocated and all references validated by prepare().
     /// Old owners stay in the transaction until the host retires it off audio.
+    pub fn can_apply_effect_update(&self, update: &EffectUpdate) -> bool {
+        match &update.live_edit {
+            Some(LiveEdit::Mix(targets)) => targets.admissible(self),
+            Some(LiveEdit::FutureVelocity(patch)) => patch.admissible(self),
+            None => true,
+        }
+    }
+
     pub fn apply_effect_update(&mut self, update: &mut EffectUpdate) {
+        if let Some(edit) = &update.live_edit {
+            match edit {
+                LiveEdit::Mix(targets) => {
+                    targets.apply(self, &update.plan.project);
+                    std::mem::swap(&mut self.plan, &mut update.plan);
+                }
+                LiveEdit::FutureVelocity(patch) => {
+                    std::mem::swap(&mut self.plan, &mut update.plan);
+                    patch.apply(self);
+                }
+            }
+            return;
+        }
         if let Some(values) = &update.control_values {
             for value in values {
                 if let Some(runtime) = &mut self.midi[value.track] {
@@ -1207,16 +1265,11 @@ impl Renderer {
                 runtime.refresh_effect_metadata(&self.plan.project.tracks[i]);
             }
         }
-        for (gain, target) in self.gains.iter_mut().zip(&update.gain_targets) {
-            if gain.target != *target {
-                gain.target = *target;
-                gain.remaining = (self.plan.project.sample_rate_hz / 200).max(1);
-            }
-        }
         let master = daw_core::linear_gain(self.plan.project.master.gain_db);
-        if self.master_target != master {
-            self.master_target = master;
-            self.master_remaining = (self.plan.project.sample_rate_hz / 200).max(1);
+        let fade = (self.plan.project.sample_rate_hz / 200).max(1);
+        super::live_edits::apply_dry_gains(self, &update.gain_targets, master, fade);
+        if let Some(sends) = &update.send_targets {
+            self.buses.sends.apply_targets(sends);
         }
     }
 }

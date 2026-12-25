@@ -46,6 +46,9 @@ impl DawUi {
                 }
             }
         }
+        if let Some(output) = &self.output {
+            output.status.performance.media_preparation_requested();
+        }
         self.background_media
             .worker
             .as_ref()

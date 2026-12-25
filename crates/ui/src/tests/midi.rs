@@ -8319,6 +8319,16 @@ fn per_track_midi_options_mark_dirty_support_history_and_switch_without_inheriti
     assert!(!app.sync_needed);
     assert!(app.job.is_none());
     assert_eq!(app.editor_midi_options().root, Some(7));
+    app.edit(Edit::SetMidiOptions {
+        track_id: second,
+        options: daw_core::MidiOptions {
+            root: Some(7),
+            input_channel: Some(3),
+            ..second_options
+        },
+    });
+    assert!(app.sync_needed);
+    assert!(app.job.is_none());
 }
 
 #[test]

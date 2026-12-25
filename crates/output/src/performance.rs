@@ -4,6 +4,16 @@ use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 #[derive(Default)]
 pub struct Performance {
     callbacks: AtomicU64,
+    presentation_edits: AtomicU64,
+    renderer_constructions: AtomicU64,
+    state_transfers: AtomicU64,
+    future_schedule_updates: AtomicU64,
+    future_schedule_misses: AtomicU64,
+    catch_up_frames: AtomicU64,
+    donated_prefix_frames: AtomicU64,
+    last_replay_start_frame: AtomicU64,
+    history_replay_frames: AtomicU64,
+    media_preparation_requests: AtomicU64,
     effect_updates: AtomicU64,
     effect_processors_prepared: AtomicU64,
     effect_rebases: AtomicU64,
@@ -21,6 +31,16 @@ pub struct Performance {
 #[derive(Clone, Debug)]
 pub struct PerformanceSnapshot {
     pub callbacks: u64,
+    pub presentation_edits: u64,
+    pub renderer_constructions: u64,
+    pub state_transfers: u64,
+    pub future_schedule_updates: u64,
+    pub future_schedule_misses: u64,
+    pub catch_up_frames: u64,
+    pub donated_prefix_frames: u64,
+    pub last_replay_start_frame: u64,
+    pub history_replay_frames: u64,
+    pub media_preparation_requests: u64,
     pub effect_updates: u64,
     pub effect_processors_prepared: u64,
     pub effect_rebases: u64,
@@ -115,6 +135,16 @@ impl Performance {
     pub fn snapshot(&self) -> PerformanceSnapshot {
         PerformanceSnapshot {
             callbacks: self.callbacks.load(Relaxed),
+            catch_up_frames: self.catch_up_frames.load(Relaxed),
+            donated_prefix_frames: self.donated_prefix_frames.load(Relaxed),
+            last_replay_start_frame: self.last_replay_start_frame.load(Relaxed),
+            history_replay_frames: self.history_replay_frames.load(Relaxed),
+            media_preparation_requests: self.media_preparation_requests.load(Relaxed),
+            presentation_edits: self.presentation_edits.load(Relaxed),
+            renderer_constructions: self.renderer_constructions.load(Relaxed),
+            state_transfers: self.state_transfers.load(Relaxed),
+            future_schedule_updates: self.future_schedule_updates.load(Relaxed),
+            future_schedule_misses: self.future_schedule_misses.load(Relaxed),
             effect_updates: self.effect_updates.load(Relaxed),
             effect_processors_prepared: self.effect_processors_prepared.load(Relaxed),
             effect_rebases: self.effect_rebases.load(Relaxed),
@@ -132,6 +162,35 @@ impl Performance {
             device_failures: self.device_failures.load(Relaxed),
             duration_buckets: std::array::from_fn(|i| self.buckets[i].load(Relaxed)),
         }
+    }
+    pub fn media_preparation_requested(&self) {
+        self.media_preparation_requests.fetch_add(1, Relaxed);
+    }
+    pub(super) fn replay(&self, destination: u64, replayed: u64, donated: u64) {
+        self.history_replay_frames.fetch_add(replayed, Relaxed);
+        self.last_replay_start_frame
+            .store(destination.saturating_sub(replayed), Relaxed);
+        self.donated_prefix_frames.fetch_add(donated, Relaxed);
+    }
+    pub(super) fn caught_up(&self, frames: u64) {
+        self.catch_up_frames.fetch_add(frames, Relaxed);
+    }
+    pub(super) fn presentation_edit(&self) {
+        self.presentation_edits.fetch_add(1, Relaxed);
+    }
+    pub(super) fn renderer_constructed(&self) {
+        self.renderer_constructions.fetch_add(1, Relaxed);
+    }
+    pub(super) fn state_transferred(&self) {
+        self.state_transfers.fetch_add(1, Relaxed);
+    }
+    pub(super) fn future_schedule(&self, applied: bool) {
+        let counter = if applied {
+            &self.future_schedule_updates
+        } else {
+            &self.future_schedule_misses
+        };
+        counter.fetch_add(1, Relaxed);
     }
     pub(super) fn callback(&self, ns: u64, frames: usize, device_rate: u32) {
         self.callbacks.fetch_add(1, Relaxed);

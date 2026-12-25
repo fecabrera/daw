@@ -286,3 +286,56 @@ fn disabling_a_feed_preserves_the_returns_existing_tail() {
         "existing Return history must remain audible after the feed ramp ends"
     );
 }
+
+#[test]
+fn live_same_route_mix_controls_match_pre_and_post_fader_references() {
+    let mut plan = audio(48_000, 1);
+    let return_id = plan.project.add_return_track().unwrap();
+    connect(&mut plan, 0, return_id, SendTap::PostFader);
+    let mut live = Renderer::new(plan.clone());
+    live.play();
+    for _ in 0..512 {
+        live.next_sample();
+    }
+    for (tap, enabled, mute) in [
+        (SendTap::PostFader, true, false),
+        (SendTap::PreFader, true, true),
+        (SendTap::PreFader, false, true),
+        (SendTap::PostFader, true, false),
+    ] {
+        let mut desired = plan.clone();
+        let track = &mut desired.project.tracks[0];
+        track.pan = 0.4;
+        track.gain_db = -7.0;
+        track.muted = mute;
+        track.sends[0].tap = tap;
+        track.sends[0].enabled = enabled;
+        track.sends[0].gain_db = -3.0;
+        desired.project.tracks[1].soloed = !mute;
+        let mut update = daw_engine::EffectUpdate::prepare(&plan, desired.clone()).unwrap();
+        assert_eq!(update.prepared_processors(), 0);
+        assert!(live.can_apply_effect_update(&update));
+        let start = live.playhead;
+        live.apply_effect_update(&mut update);
+        assert_eq!(start, live.playhead);
+        let reference = render(desired.clone());
+        for _ in 0..256 {
+            live.next_sample();
+        }
+        let offset = live.playhead as usize;
+        let actual: Vec<_> = (0..128).map(|_| live.next_sample()).collect();
+        close(&actual, &reference[offset..offset + actual.len()]);
+        plan = desired;
+    }
+}
+
+#[test]
+fn changing_the_send_destination_requires_graph_preparation() {
+    let mut plan = audio(48_000, 1);
+    let first = plan.project.add_return_track().unwrap();
+    let second = plan.project.add_return_track().unwrap();
+    connect(&mut plan, 0, first, SendTap::PreFader);
+    let mut next = plan.clone();
+    next.project.tracks[0].sends[0].return_id = second;
+    assert!(daw_engine::EffectUpdate::prepare(&plan, next).is_none());
+}

@@ -311,6 +311,10 @@ impl UnitRequest {
                 })
     }
 
+    pub(super) fn edits_components(&self) -> bool {
+        self.kind == UnitKind::Components
+    }
+
     pub fn supports_live_preview(&self) -> bool {
         self.instrument
             .as_ref()

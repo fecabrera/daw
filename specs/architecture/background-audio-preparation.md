@@ -51,6 +51,8 @@ Separate the **editor revision** (the latest validated project shown and saved) 
 
 Live note drags can temporarily retune the current renderer. Once a drag is released and its edit requires audio, restore the transient mailbox to that renderer's complete prepared pitch. Keep the new editor pitch visible and pending. Repeated pending edits, pause and failure cannot make a newer editor pitch the playback rollback value. Restoration must preserve a newer active drag; complete schedule publication acknowledges only the corresponding generation. See [live note pitch editing](../instruments/midi-patterns.md#live-note-pitch-editing).
 
+Once a complete playable session is available, shared output checks whether an edit changes playback. It can adopt reviewed presentation changes, retarget compatible controls in place, or update velocity in a wholly future MIDI clip. These choices preserve editor history and Save. See the [shared playback update contract](performance.md) for eligibility, publication, and recovery.
+
 Immediate editor publication uses the normal post-edit clip/track selection cleanup. Remove deleted identities, preserve surviving selections, and keep audio completion independent of selection.
 
 If preparation fails after the editor opens, retain the new model with a clear failure state; do not resurrect the previous project. A malformed manifest fails before replacing the workspace. Source absence retains its established warning behavior; an unavailable pitch caused by unfinished preparation is a different state.

@@ -15,6 +15,7 @@ mod send_routing;
 pub use beat::BeatVoicePlan;
 mod cache_policy;
 pub use cache_policy::{CachePolicy, CacheProfile};
+mod live_edits;
 mod memory;
 pub use memory::{RendererMemory, prepared_model_bytes};
 mod audio_sidechain;
@@ -329,6 +330,31 @@ enum StateHandoff {
     Remove,
     Move,
 }
+fn source_fingerprint(
+    plan: &RenderPlan,
+    midi: &[Option<midi::MidiTrackRuntime>],
+    audio_tracks: &[schedule::AudioTrack],
+) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hash = std::collections::hash_map::DefaultHasher::new();
+    plan.project.sample_rate_hz.hash(&mut hash);
+    for (index, (track, runtime)) in plan.project.tracks.iter().zip(midi).enumerate() {
+        track.id.hash(&mut hash);
+        track.group_id.hash(&mut hash);
+        for send in &track.sends {
+            send.id.hash(&mut hash);
+            send.return_id.hash(&mut hash);
+        }
+        if let Some(runtime) = runtime {
+            Some(runtime.fingerprint()).hash(&mut hash);
+        } else {
+            None::<u64>.hash(&mut hash);
+            audio_tracks[index].source_identity().hash(&mut hash);
+        }
+    }
+    hash.finish()
+}
+
 impl Renderer {
     /// Worker-only built-in snapshot. Native processing state must be rebuilt
     /// independently and replayed, so hosted graphs have no clone operation.
@@ -531,23 +557,7 @@ impl Renderer {
         // Prepare source identity off the callback. Mixer/source control changes need only
         // parameter ramps; restarting the output transition would modulate a held sample.
         use std::hash::{Hash, Hasher};
-        let mut hash = std::collections::hash_map::DefaultHasher::new();
-        plan.project.sample_rate_hz.hash(&mut hash);
-        for (index, (track, runtime)) in plan.project.tracks.iter().zip(&midi).enumerate() {
-            track.id.hash(&mut hash);
-            track.group_id.hash(&mut hash);
-            for send in &track.sends {
-                send.id.hash(&mut hash);
-                send.return_id.hash(&mut hash);
-            }
-            if let Some(runtime) = runtime {
-                Some(runtime.fingerprint()).hash(&mut hash);
-            } else {
-                None::<u64>.hash(&mut hash);
-                audio_tracks[index].source_identity().hash(&mut hash);
-            }
-        }
-        let source_fingerprint = hash.finish();
+        let source_fingerprint = source_fingerprint(&plan, &midi, &audio_tracks);
         let mut rendered_hash = std::collections::hash_map::DefaultHasher::new();
         for asset in &plan.project.assets {
             if let Some(source) = &asset.rendered_audio {
@@ -1008,6 +1018,18 @@ impl Renderer {
             })
     }
 
+    fn can_reuse_midi(
+        &self,
+        old: &Self,
+        next: &midi::MidiTrackRuntime,
+        previous: &midi::MidiTrackRuntime,
+    ) -> bool {
+        next.compatible(previous)
+            || (self.hosted.is_none()
+                && old.hosted.is_none()
+                && next.compatible_procedural_edit(previous))
+    }
+
     /// The native host checks this before callback inheritance. Incompatible latency
     /// needs worker pre-roll; direct/offline users retain synchronous inheritance.
     pub fn can_inherit_without_preroll(&self, old: &Self) -> bool {
@@ -1028,7 +1050,8 @@ impl Renderer {
                         .and_then(|&i| old.midi[i].as_ref())
                         .is_none_or(|previous| {
                             next.effect_latency_compatible(previous)
-                                && (!next.needs_envelope_history() || next.compatible(previous))
+                                && (!next.needs_envelope_history()
+                                    || self.can_reuse_midi(old, next, previous))
                         })
                 })
             })
@@ -1596,6 +1619,7 @@ impl Renderer {
                 }
             }
         }
+        let reuse_procedural = self.hosted.is_none() && old.hosted.is_none();
         for (index, runtime) in self.midi.iter_mut().enumerate() {
             let track = &self.plan.project.tracks[index];
             let Some(&previous) = old.track_index.get(&track.id) else {
@@ -1606,7 +1630,10 @@ impl Renderer {
                 continue;
             };
             next.live_route(previous_runtime.live_enabled());
-            if resize_delays || next.compatible(previous_runtime) {
+            if resize_delays
+                || next.compatible(previous_runtime)
+                || (reuse_procedural && next.compatible_procedural_edit(previous_runtime))
+            {
                 if resize_delays {
                     previous_runtime.inherit_live_edit_delays(next, removal, resize_clocks);
                 }

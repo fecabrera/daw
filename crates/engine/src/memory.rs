@@ -17,6 +17,62 @@ impl RendererMemory {
     }
 }
 impl RenderPlan {
+    /// Live publication equivalence. The exact-history cache uses its own comparison.
+    pub fn same_live_presentation(&self, other: &Self) -> bool {
+        self.same_live_edit_plan(other, |_| {})
+    }
+
+    pub(super) fn same_live_edit_plan(
+        &self,
+        other: &Self,
+        normalize: impl FnOnce(&mut Project),
+    ) -> bool {
+        self.external.offline == other.external.offline
+            && self.external.publish == other.external.publish
+            && self.external.states.shares_storage(&other.external.states)
+            && match (&self.external.host, &other.external.host) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+            && self.same_checkpoint_plan(other, |project| {
+                normalize(project);
+                project.display.clone_from(&self.project.display);
+                project.name.clone_from(&self.project.name);
+                project.master.effects_compact = self.project.master.effects_compact;
+                for (track, old) in project.tracks.iter_mut().zip(&self.project.tracks) {
+                    track.name.clone_from(&old.name);
+                    track.color = old.color;
+                    track.effects_compact = old.effects_compact;
+                    track.midi_options.root = old.midi_options.root;
+                    track.midi_options.scale = old.midi_options.scale;
+                    track.midi_options.snap = old.midi_options.snap;
+                    if let (Some(instrument), Some(old)) = (&mut track.instrument, &old.instrument)
+                    {
+                        for (layer, old) in instrument.layers.iter_mut().zip(&old.layers) {
+                            layer.name.clone_from(&old.name);
+                            layer.collapsed = old.collapsed;
+                            layer.oscillator_collapsed = old.oscillator_collapsed;
+                            layer.oscillator_modulation_open = old.oscillator_modulation_open;
+                            layer.component_order.clone_from(&old.component_order);
+                        }
+                        for (lane, old) in [
+                            (&mut instrument.main, &old.main),
+                            (&mut *instrument.lfo_lane, &*old.lfo_lane),
+                            (&mut *instrument.envelope_lane, &*old.envelope_lane),
+                        ] {
+                            lane.collapsed = old.collapsed;
+                            lane.component_order.clone_from(&old.component_order);
+                        }
+                    }
+                    for (clip, old) in track.clips.iter_mut().zip(&old.clips) {
+                        clip.name.clone_from(&old.name);
+                        clip.color = old.color;
+                    }
+                }
+            })
+    }
+
     /// Strict checkpoint compatibility. Only the requested playhead may differ;
     /// every processing setting and prepared media allocation must match.
     pub fn same_processing_plan(&self, other: &Self) -> bool {
@@ -29,7 +85,7 @@ impl RenderPlan {
             && next.project.hosted_units().is_empty()
             && self.external.offline == next.external.offline
             && self.external.publish == next.external.publish
-            && self.same_checkpoint_plan(next, |project| {
+            && self.same_live_edit_plan(next, |project| {
                 project
                     .transport
                     .r#loop

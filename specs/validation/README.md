@@ -14,13 +14,54 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
-| Mixer | [Mixer output section resize](#mixer-output-section-resize) |
+| Mixer | [Playback updates during edits](#playback-updates-during-edits), [Mixer output section resize](#mixer-output-section-resize) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
 | Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Playback updates during edits
+
+Shared output fixtures verify that presentation edits preserve pending audio
+publication and allow a later effect edit to reuse the active renderer. Fast
+and Exact fixtures compare samples through the unchanged MIDI prefix and the
+edited onset, including a publication while earlier notes are held or
+releasing. A separate fixture advances playback past the input frontier
+and verifies that the worker prepares a replacement while playback continues.
+The fixtures check renderer construction counts and callback allocation.
+
+Engine tests cover pre- and post-fader sends, return audibility, live input
+voice release, and same-bank Sampler power during a held note. The egui MIDI
+options test covers history and playback sync for a channel change. All 1,223
+egui library tests passed, with five evidence tests ignored in that run.
+Focused engine, output, and native bridge tests passed in debug and release.
+The release tests used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. Workspace formatting, strict Clippy,
+and the CLI checks passed. Swift project smoke and playback smoke with the
+release audio library passed. Both desktop screenshot workflows and both
+project handoff checks passed. These checks did not measure time savings or
+audible continuity on a real project.
+
+## Source edits during playback
+
+The shared output regression adds an oscillator, changes its waveform and
+unison, then replaces it with Noise during a held note. It checks that the
+prepared renderer inherits the current transport without replay, that the
+note remains audible after each edit, and that the handoff and playback
+allocate no memory on the callback. The macOS catalog bridge reuses
+prepared media for component changes when the project requires no new
+audio preparation.
+
+The focused engine, MIDI integration, output, and macOS bridge tests
+passed in debug and release. Workspace Clippy, both desktop screenshot
+workflows, and the project handoff checks also passed. The debug workspace
+suite reported gesture failures in five standalone plug-in editors with
+no dependency on the changed playback code. The Drive editor gesture
+failure also reproduced in a focused release run. The full release run
+was stopped after the affected release suites passed. A macOS Audio Unit
+registration check failed inside the sandbox and passed when run outside it.
 
 ## Knob drag and release
 

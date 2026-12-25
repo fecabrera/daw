@@ -622,6 +622,7 @@ impl TransportCache {
         mut cancelled: impl FnMut() -> bool,
     ) -> Option<Renderer> {
         self.stats.reused_prefix_frames = 0;
+        self.replayed_frames = 0;
         if self.base.hosted.is_some() {
             let mut renderer = Renderer::try_new(self.base.plan.clone()).ok()?;
             return renderer

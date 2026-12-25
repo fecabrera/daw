@@ -1,3 +1,7 @@
+mod live_edits;
+use live_edits::velocity_fingerprint;
+pub(super) use live_edits::{InstrumentMixTargets, VelocityPatch};
+
 use super::continuous_modulation::ProviderControl;
 use super::modulation::{Control, DetachedRelease, Route, SharedControls};
 use daw_core::{Clip, Id, Project, Track, TrackKind, linear_gain};
@@ -1091,6 +1095,8 @@ pub(crate) struct MidiTrackRuntime {
     clip_ranges: super::schedule::Ranges,
     sample_rate_hz: u32,
     fingerprint: u64,
+    voice_fingerprint: u64,
+    velocity_fingerprint: u64,
     held_sample: [f32; 2],
     last_clip: Option<Id>,
     destination_start: Option<(u64, DestinationNoteStart)>,
@@ -1469,6 +1475,8 @@ impl MidiTrackRuntime {
         for clip in &track.clips {
             let mut shape = clip.clone();
             shape.asset_id = Id::nil();
+            shape.name.clear();
+            shape.color = None;
             format!("{shape:?}").hash(&mut hash);
         }
         instrument.version.hash(&mut hash);
@@ -1477,10 +1485,12 @@ impl MidiTrackRuntime {
             project.transport.r#loop.end_frame.hash(&mut hash);
         }
         instrument.layers.len().hash(&mut hash);
-        // Stable layer IDs preserve independent controls and identify topology changes.
+        // Procedural sources can be replaced independently of the note schedule.
+        // Sample banks and layer ownership still constrain voice inheritance.
+        let mut procedural = std::collections::hash_map::DefaultHasher::new();
         for layer in &layers {
             layer.id.hash(&mut hash);
-            layer.noise.as_ref().map(|n| n.id).hash(&mut hash);
+            layer.noise.as_ref().map(|n| n.id).hash(&mut procedural);
             if let Some(s) = &layer.sampler {
                 s.id.hash(&mut hash);
                 s.root_note.hash(&mut hash);
@@ -1497,11 +1507,12 @@ impl MidiTrackRuntime {
             }
             let mut sources: Vec<_> = layer.oscillators.iter().collect();
             sources.sort_by_key(|s| s.id);
+            sources.len().hash(&mut procedural);
             for settings in sources {
-                settings.id.hash(&mut hash);
-                format!("{:?}", settings.waveform).hash(&mut hash);
+                settings.id.hash(&mut procedural);
+                format!("{:?}", settings.waveform).hash(&mut procedural);
                 if settings.waveform.noise_type().is_none() {
-                    settings.unison.hash(&mut hash);
+                    settings.unison.hash(&mut procedural);
                 }
             }
         }
@@ -1529,10 +1540,12 @@ impl MidiTrackRuntime {
                 let mut notes: Vec<_> = pattern.notes.iter().collect();
                 notes.sort_by_key(|n| (n.start_tick, n.id));
                 for n in notes {
-                    (n.id, n.start_tick, n.length_ticks, n.velocity).hash(&mut hash);
+                    (n.id, n.start_tick, n.length_ticks).hash(&mut hash);
                 }
             }
         }
+        let voice_fingerprint = hash.finish();
+        procedural.finish().hash(&mut hash);
         let lfo_notes = if instrument.lfo_destinations().next().is_none() {
             super::lfo::NoteSchedule::new(Vec::new())
         } else {
@@ -1712,6 +1725,8 @@ impl MidiTrackRuntime {
             live_tempo_bpm: project.tempo_bpm,
             clock,
             fingerprint: hash.finish(),
+            voice_fingerprint,
+            velocity_fingerprint: velocity_fingerprint(project, track),
             held_sample: [0.0; 2],
             live_voices: Vec::new(),
             live_enabled: false,
@@ -2035,6 +2050,10 @@ impl MidiTrackRuntime {
         }
     }
     pub fn compatible(&self, other: &Self) -> bool {
+        self.fingerprint() == other.fingerprint() && self.compatible_procedural_edit(other)
+    }
+
+    pub(super) fn compatible_procedural_edit(&self, other: &Self) -> bool {
         self.detached_releases.len() == other.detached_releases.len()
             && self
                 .detached_releases
@@ -2042,7 +2061,10 @@ impl MidiTrackRuntime {
                 .zip(other.detached_releases.first())
                 .is_none_or(|(old, new)| old.compatible(new))
             && self.effect_latency == other.effect_latency
-            && self.voice_state_compatible(other)
+            && self.voice_fingerprint == other.voice_fingerprint
+            && self.velocity_fingerprint == other.velocity_fingerprint
+            && self.voices.len() == other.voices.len()
+            && self.voice_layout_compatible(other)
             && self.parallel_latency == other.parallel_latency
             && self
                 .layer_effects
@@ -2062,8 +2084,11 @@ impl MidiTrackRuntime {
     }
 
     fn voice_state_compatible(&self, other: &Self) -> bool {
-        self.fingerprint == other.fingerprint
-            && self.amplitude_layout_compatible(other)
+        self.fingerprint() == other.fingerprint() && self.voice_layout_compatible(other)
+    }
+
+    fn voice_layout_compatible(&self, other: &Self) -> bool {
+        self.amplitude_layout_compatible(other)
             && self.layer_effects.len() == other.layer_effects.len()
             && self.control_modes().all(|a| {
                 other
@@ -2181,7 +2206,7 @@ impl MidiTrackRuntime {
             .chain(self.voices.first().into_iter().flat_map(|v| &v.controls))
     }
     pub fn fingerprint(&self) -> u64 {
-        self.fingerprint
+        self.fingerprint ^ self.velocity_fingerprint.rotate_left(17)
     }
     /// Retarget compatible voices before swapping them into the new renderer.
     /// All storage stays owned by the two prepared renderers; no DSP state is dropped here.
@@ -2219,6 +2244,7 @@ impl MidiTrackRuntime {
         self.effect_latency = prepared.effect_latency;
         self.has_bus_effects = prepared.has_bus_effects;
         self.envelope_history = prepared.envelope_history;
+        self.fingerprint = prepared.fingerprint;
         if self.main_target != prepared.main_target {
             self.main_target = prepared.main_target;
             self.main_remaining = fade_frames;
@@ -2311,10 +2337,14 @@ impl MidiTrackRuntime {
                     &mut layer.noise_routes,
                     &mut next_layer.noise_routes,
                 );
-                if let (Some(noise), Some(next)) = (&mut layer.noise, &next_layer.noise)
-                    && noise.compatible(next)
-                {
-                    noise.retarget(next);
+                match (&mut layer.noise, &mut next_layer.noise) {
+                    (Some(noise), Some(next)) if noise.compatible(next) => noise.retarget(next),
+                    (old, next) => {
+                        if let (Some(noise), Some(note)) = (next.as_mut(), voice.current) {
+                            noise.trigger(note.as_u128());
+                        }
+                        std::mem::swap(old, next);
+                    }
                 }
                 if layer.contour.is_some() != next_layer.contour.is_some() {
                     layer.amplitude.convert_contour(&next_layer.amplitude);
@@ -2359,7 +2389,9 @@ impl MidiTrackRuntime {
                     }
                 }
                 for target in &mut next_layer.sources {
-                    if let Some(source) = layer.sources.iter_mut().find(|s| s.id == target.id) {
+                    if let Some(source) = layer.sources.iter_mut().find(|source| {
+                        source.id == target.id && source.source.compatible(&target.source)
+                    }) {
                         daw_unit_core::retarget_modulation_routes(
                             &mut source.routes,
                             &mut target.routes,
@@ -2376,6 +2408,9 @@ impl MidiTrackRuntime {
                         }
                         std::mem::swap(source, target);
                     } else {
+                        if let Some(note) = voice.current {
+                            target.source.trigger(note.as_u128());
+                        }
                         target.frequency = note_frequency(voice.pitch, target.transpose);
                         target.frequency_target = target.frequency;
                         target.source.set_frequency(target.frequency);

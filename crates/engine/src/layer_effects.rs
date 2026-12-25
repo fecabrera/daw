@@ -61,8 +61,13 @@ impl LayerEffects {
                 _ => std::mem::swap(old, next),
             }
         }
-        if self.target != prepared.target {
-            self.target = prepared.target;
+        self.set_gain_target(prepared.target, fade, idle);
+        std::mem::swap(&mut self.chain, &mut prepared.chain);
+        std::mem::swap(&mut self.settings, &mut prepared.settings);
+    }
+    pub(super) fn set_gain_target(&mut self, target: [f32; 2], fade: u32, idle: bool) {
+        if self.target != target {
+            self.target = target;
             self.remaining = if idle {
                 self.gain = self.target;
                 0
@@ -70,8 +75,6 @@ impl LayerEffects {
                 fade
             };
         }
-        std::mem::swap(&mut self.chain, &mut prepared.chain);
-        std::mem::swap(&mut self.settings, &mut prepared.settings);
     }
     pub fn mix(&mut self, sample: [f32; 2]) -> [f32; 2] {
         if self.remaining > 0 {

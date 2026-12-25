@@ -10,13 +10,20 @@ struct SourceMix {
 }
 impl SourceMix {
     fn new(t: &daw_core::Track) -> Self {
+        let current = Self::targets(t);
+        Self {
+            values: current.map(Ramp::new),
+            current,
+        }
+    }
+    fn targets(t: &daw_core::Track) -> [f32; 8] {
         let gain = if t.gain_db <= daw_core::SILENT_GAIN_DB {
             0.0
         } else {
             linear_gain(t.gain_db)
         };
         let [mono, stereo] = super::track_processing::track_pan_coefficients(t);
-        let current = [
+        [
             mono[0],
             mono[1],
             stereo[0],
@@ -25,11 +32,7 @@ impl SourceMix {
             mono[1] * gain,
             stereo[0] * gain,
             stereo[1] * gain,
-        ];
-        Self {
-            values: current.map(Ramp::new),
-            current,
-        }
+        ]
     }
     fn advance(&mut self, live: bool) {
         self.current = self
@@ -37,6 +40,44 @@ impl SourceMix {
             .each_mut()
             .map(|r| if live { r.next_value() } else { r.target() });
     }
+}
+pub(super) struct SendTargets {
+    sources: Vec<[f32; 8]>,
+    edges: Vec<(f32, f32)>,
+}
+impl SendTargets {
+    pub(super) fn new(project: &Project) -> Self {
+        let audible = project.track_send_audible();
+        Self {
+            sources: project.tracks.iter().map(SourceMix::targets).collect(),
+            edges: project
+                .tracks
+                .iter()
+                .zip(audible)
+                .flat_map(|(track, audible)| {
+                    track
+                        .sends
+                        .iter()
+                        .map(move |send| edge_targets(send, audible))
+                })
+                .collect(),
+        }
+    }
+    pub(super) fn len(&self) -> usize {
+        self.sources.len() + self.edges.len()
+    }
+    pub(super) fn heap_bytes(&self) -> u64 {
+        daw_unit_core::memory::vec_bytes(&self.sources)
+            + daw_unit_core::memory::vec_bytes(&self.edges)
+    }
+}
+fn edge_targets(send: &daw_core::TrackSend, audible: bool) -> (f32, f32) {
+    let gain = if send.enabled && audible && send.gain_db > daw_core::SILENT_GAIN_DB {
+        linear_gain(send.gain_db)
+    } else {
+        0.0
+    };
+    (gain, f32::from(send.tap == SendTap::PostFader))
 }
 #[derive(Clone)]
 struct Edge {
@@ -62,6 +103,17 @@ pub(super) struct Sends {
     pre_taps: Vec<Option<super::captured_taps::Tap>>,
 }
 impl Sends {
+    pub(super) fn apply_targets(&mut self, targets: &SendTargets) {
+        for (source, values) in self.sources.iter_mut().zip(&targets.sources) {
+            for (ramp, target) in source.values.iter_mut().zip(*values) {
+                ramp.set(target, self.frames);
+            }
+        }
+        for (edge, &(level, post)) in self.edges.iter_mut().zip(&targets.edges) {
+            edge.level.set(level, self.frames);
+            edge.post.set(post, self.frames);
+        }
+    }
     pub fn new(plan: &RenderPlan, alignment: &latency::Alignment) -> Self {
         Self::prepare(
             plan,
@@ -121,11 +173,7 @@ impl Sends {
                 .iter()
                 .find(|s| s.id == id)
                 .unwrap();
-            let level = if s.enabled && audible[source] && s.gain_db > daw_core::SILENT_GAIN_DB {
-                linear_gain(s.gain_db)
-            } else {
-                0.0
-            };
+            let (level, post) = edge_targets(s, audible[source]);
             let i = sends.edges.len();
             sends.incoming[destination].push(i);
             sends.edges.push(Edge {
@@ -133,7 +181,7 @@ impl Sends {
                 delay: latency::Delay::new(id, delay),
                 pre_delay: latency::Delay::new(id, delay),
                 level: Ramp::new(level),
-                post: Ramp::new(f32::from(s.tap == SendTap::PostFader)),
+                post: Ramp::new(post),
             });
         }
         for &(source, destination) in captured {

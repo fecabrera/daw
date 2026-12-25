@@ -2357,10 +2357,20 @@ impl DawUi {
             return;
         }
         self.ensure_history();
-        let editor_options_only = matches!(
-            command,
-            Edit::SetMidiOptions { .. } | Edit::SetMarkers { .. }
-        );
+        let editor_options_only = match &command {
+            Edit::SetMarkers { .. } => true,
+            Edit::SetMidiOptions { track_id, options } => self
+                .session
+                .project
+                .tracks
+                .iter()
+                .find(|track| track.id == *track_id)
+                .is_some_and(|track| {
+                    track.midi_options.input_channel == options.input_channel
+                        && track.midi_options.monitor == options.monitor
+                }),
+            _ => false,
+        };
         match self.session.project.edited(command) {
             Ok(project) => {
                 if !editor_options_only && self.prepare_audio_edit(&project, None) {
