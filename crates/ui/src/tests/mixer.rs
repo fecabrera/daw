@@ -177,7 +177,6 @@ fn mixer_headers_keep_track_colors_and_use_theme_text_across_selection_states() 
         daw_core::LEGACY_CLIP_COLOR,
     ] {
         app.session.project.tracks[0].color = color;
-        let colors = theme::clip_colors(color, None);
         for color_theme in settings::ColorTheme::ALL {
             app.set_settings(
                 &ctx,
@@ -249,7 +248,7 @@ fn mixer_headers_keep_track_colors_and_use_theme_text_across_selection_states() 
                             && section.format.font_id.size == 11.0)
                 );
                 assert!(shapes.iter().any(|shape| matches!(&shape.shape,
-                    egui::Shape::Rect(rect) if rect.fill == colors.header
+                    egui::Shape::Rect(rect) if rect.fill == theme::mixer_track_header(&ctx, color)
                         && rect.rect.top() == strip.top()
                         && rect.rect.width() == strip.width()
                         && rect.rect.height() == 24.0
@@ -1921,6 +1920,11 @@ fn mixer_effect_stack_power_name_and_catalog_act_independently() {
             _ => None,
         })
         .expect("Drive is visible in the stack");
+    let palette = theme::palette(&ctx);
+    let power_pos = Pos2::new(strip.left() + 19.0, label.y);
+    let on = theme::blend(palette.button_background, theme::accent(&ctx), 21);
+    assert!(shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Rect(rect) if rect.fill == on && rect.rect.contains(power_pos))));
     let click = |app: &mut DawUi, point: Pos2| {
         frame(
             app,
@@ -1929,7 +1933,7 @@ fn mixer_effect_stack_power_name_and_catalog_act_independently() {
         );
         frame(app, &ctx, vec![button(point, false)]);
     };
-    click(&mut app, Pos2::new(strip.left() + 19.0, label.y));
+    click(&mut app, power_pos);
     assert_eq!(
         app.effect_chain(target).unwrap().0[0].unit.enabled(),
         Some(false)

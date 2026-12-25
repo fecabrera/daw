@@ -5781,6 +5781,10 @@ impl DawUi {
                                 ..Default::default()
                             }
                             .track_frame(ui.ctx(), self.track_selected(track.id))
+                            .fill(theme::track_panel_fill(
+                                ui.ctx(),
+                                self.track_selected(track.id),
+                            ))
                             .inner_margin(egui::Margin {
                                 left: 23,
                                 right: 7,
@@ -5791,7 +5795,7 @@ impl DawUi {
                                 panels::GroupPanel::track_color_strip(
                                     ui,
                                     panel,
-                                    theme::clip_colors(track.color, None).body,
+                                    theme::display_color(track.color),
                                 );
                                 ui.set_min_width(panel_width - 30.0);
                                 ui.set_min_height(content_height);
@@ -14542,7 +14546,7 @@ mod tests {
                 shapes
                     .iter()
                     .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
-                if rect.rect == stripe && rect.fill == theme::clip_colors(track_color, None).body))
+                if rect.rect == stripe && rect.fill == theme::display_color(track_color)))
             );
             assert!(
                 !shapes

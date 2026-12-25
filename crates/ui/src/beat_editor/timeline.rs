@@ -195,15 +195,8 @@ impl DawUi {
             header.set_clip_rect(panel.intersect(ui.clip_rect()));
             // Match the track frame's spacing before reserving the meter column.
             header.spacing_mut().item_spacing = Vec2::new(mix_controls::GROUP_GAP, 4.0);
-            ui.painter().rect_filled(
-                panel,
-                0.0,
-                if selected {
-                    theme::selected_track_header_background(ui.ctx())
-                } else {
-                    theme::palette(ui.ctx()).panel
-                },
-            );
+            ui.painter()
+                .rect_filled(panel, 0.0, theme::track_panel_fill(ui.ctx(), selected));
             if let Some(track) = self
                 .session
                 .project
@@ -211,11 +204,7 @@ impl DawUi {
                 .iter()
                 .find(|track| track.id == parent)
             {
-                panels::GroupPanel::track_color_strip(
-                    ui,
-                    panel,
-                    theme::clip_colors(track.color, None).body,
-                );
+                panels::GroupPanel::track_color_strip(ui, panel, theme::display_color(track.color));
             }
             let meter = self.beat_subtrack_meter(row.id, row.mix.id);
             let levels = meter.map_or([(0.0, false); 2], |meter| meter.levels());

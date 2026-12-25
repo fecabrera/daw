@@ -442,6 +442,8 @@ def main():
                                                           "page-frame-custom.png",
                                                           "settings-appearance.png")
                               + mixer_overflow + ("mixer-stack-overflow-hover.png",)
+                              + tuple(f"accent-{accent}-{view}.png"
+                                      for accent in ("lime", "red") for view in ("tracks", "mixer"))
                               + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
                                       for stage in ("before", "preview", "committed")), editing=True)
         if capture_native:

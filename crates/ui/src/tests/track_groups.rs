@@ -61,7 +61,7 @@ fn track_color_strips_cover_headers_and_only_the_group_nesting_gutter() {
                         Pos2::new(x, lane.top()),
                         Pos2::new(x + 16., lane.bottom()),
                     );
-                    let color = theme::clip_colors(track.color, None).body;
+                    let color = theme::display_color(track.color);
                     let stripe = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == header && r.fill == color)).unwrap();
                     let title = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == track.name)).unwrap();
                     assert!(
@@ -148,14 +148,14 @@ fn mixer_group_gutters_connect_ancestor_colors_and_keep_header_height_and_output
                         Pos2::new(strip.left(), top),
                         Vec2::new(strip.width(), 24.0),
                     );
-                    let header_color = theme::clip_colors(track.color, None).header;
+                    let header_color = theme::mixer_track_header(&ctx, track.color);
                     assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == header && r.fill == header_color)));
                     for (level, ancestor) in ancestors.into_iter().rev().take(3).enumerate() {
                         let gutter = Rect::from_min_size(
                             strip.min + Vec2::new(0.0, level as f32 * 12.0),
                             Vec2::new(strip.width(), 12.0),
                         );
-                        let color = theme::clip_colors(ancestor.color, None).header;
+                        let color = theme::mixer_track_header(&ctx, ancestor.color);
                         assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == gutter && r.fill == color)));
                         assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::LineSegment { points, .. }
                             if points[0].x == strip.left() + 0.5 && points[0].y < gutter.bottom() && points[1].y > gutter.top())));

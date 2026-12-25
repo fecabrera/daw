@@ -58,6 +58,29 @@ pub(super) fn selected_track_header_background(ctx: &Context) -> Color32 {
     }
 }
 
+pub(super) fn track_panel_fill(ctx: &Context, selected: bool) -> Color32 {
+    let panel = palette(ctx).panel;
+    if selected {
+        blend(panel, accent(ctx), 14)
+    } else {
+        panel
+    }
+}
+
+pub(super) fn mixer_track_header(ctx: &Context, color: daw_core::RgbColor) -> Color32 {
+    let weight = if ctx.global_style().visuals.dark_mode {
+        45
+    } else {
+        32
+    };
+    blend(palette(ctx).panel, display_color(color), weight)
+}
+
+pub(super) fn slider_rail(ctx: &Context) -> Color32 {
+    let palette = palette(ctx);
+    blend(palette.panel, palette.text, 13)
+}
+
 /// Related clip colors resolved together for clips and their drag previews.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClipColors {

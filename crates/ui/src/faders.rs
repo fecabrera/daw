@@ -1,4 +1,4 @@
-use crate::theme;
+use crate::{theme, toolbars};
 use daw_core::{SILENT_GAIN_DB, linear_gain};
 use egui::{Pos2, Response, Stroke, Ui, Vec2};
 
@@ -50,6 +50,7 @@ pub fn gain(ui: &mut Ui, value: &mut f32, height: f32) -> Response {
                 Vec2::new(SCALE_WIDTH + thickness, height),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
+                    ui.set_opacity(0.0);
                     ui.spacing_mut().item_spacing.x = 0.0;
                     ui.allocate_space(Vec2::new(SCALE_WIDTH, height));
                     ui.add(
@@ -107,17 +108,37 @@ pub fn gain(ui: &mut Ui, value: &mut f32, height: f32) -> Response {
     }
     response
         .widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), f64::from(*value), "Gain (dB)"));
+    let y = handle_y(response.rect, *value);
+    let rail = egui::Rect::from_center_size(
+        response.rect.center(),
+        Vec2::new(toolbars::SLIDER_RAIL_HEIGHT, response.rect.height()),
+    );
+    let fill = egui::Rect::from_min_max(Pos2::new(rail.left(), y), rail.max);
+    ui.painter()
+        .rect_filled(rail, 2.0, theme::slider_rail(ui.ctx()));
+    ui.painter().rect_filled(fill, 2.0, theme::accent(ui.ctx()));
+    let thumb = egui::Rect::from_center_size(
+        Pos2::new(response.rect.center().x, y),
+        toolbars::SLIDER_THUMB_SIZE.yx(),
+    );
+    toolbars::paint_slider_thumb(ui, thumb);
     if height >= 120.0 {
         paint_scale(ui, &response, height);
     }
     response.on_hover_text(format!("Gain: {} dB", format_gain(*value)))
 }
 
+fn handle_y(rect: egui::Rect, gain: f32) -> f32 {
+    let inset = rect.width() / 2.5 * HANDLE_ASPECT;
+    egui::lerp(
+        rect.bottom() - inset..=rect.top() + inset,
+        position_for_gain(gain),
+    )
+}
+
 fn paint_scale(ui: &Ui, response: &Response, height: f32) {
     let palette = theme::palette(ui.ctx());
-    let inset = response.rect.width() / 2.5 * HANDLE_ASPECT;
-    let rail = response.rect.shrink2(Vec2::new(0.0, inset));
-    let y_at = |db| egui::lerp(rail.bottom()..=rail.top(), position_for_gain(db));
+    let y_at = |db| handle_y(response.rect, db);
     let right = response.rect.left() - 3.0;
     for db in GAIN_MARKS {
         let y = y_at(db);

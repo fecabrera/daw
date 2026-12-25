@@ -158,7 +158,8 @@ fn beat_mixer_children_share_group_gutters_destinations_and_aligned_output_contr
             app.mixer_gutter_height(),
             2.0 * crate::mixer::GROUP_GUTTER_HEIGHT
         );
-        let parent_color = theme::clip_colors(
+        let parent_color = theme::mixer_track_header(
+            &ctx,
             app.session
                 .project
                 .tracks
@@ -166,9 +167,7 @@ fn beat_mixer_children_share_group_gutters_destinations_and_aligned_output_contr
                 .find(|t| t.id == parent)
                 .unwrap()
                 .color,
-            None,
-        )
-        .header;
+        );
         for id in rows {
             let strip = app.mixer_bounds[&id];
             let gutter = Rect::from_min_size(

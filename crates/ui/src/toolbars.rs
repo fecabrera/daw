@@ -1,5 +1,5 @@
 use crate::{fonts, theme};
-use egui::{Frame, InnerResponse, RichText, Ui, Vec2};
+use egui::{Frame, InnerResponse, RichText, Stroke, StrokeKind, Ui, Vec2};
 
 pub const CONTROL_HEIGHT: f32 = 22.0;
 pub(super) const SLIDER_RAIL_HEIGHT: f32 = 4.0;
@@ -9,6 +9,16 @@ pub const HEIGHT: f32 = CONTROL_HEIGHT + 2.0 * theme::TOOLBAR_PADDING as f32;
 const ZOOM_INSET: f32 = 8.0;
 const ZOOM_SPACING: f32 = 4.0;
 const CAPSULE_HEIGHT: f32 = crate::icons::TOOLBAR_BUTTON_SIZE;
+
+pub(super) fn paint_slider_thumb(ui: &Ui, rect: egui::Rect) {
+    ui.painter().rect(
+        rect,
+        7.0,
+        egui::Color32::WHITE,
+        Stroke::new(0.5, egui::Color32::BLACK.gamma_multiply(0.12)),
+        StrokeKind::Inside,
+    );
+}
 
 pub(super) fn capsule(ui: &Ui) -> Frame {
     Frame::new()
@@ -202,7 +212,6 @@ pub(super) fn compact_slider(
     mut get_set: impl FnMut(Option<f64>) -> f64,
 ) -> egui::Response {
     ui.push_id(label, |ui| {
-        let palette = theme::palette(ui.ctx());
         ui.spacing_mut().slider_width = width.max(SLIDER_THUMB_SIZE.x + 1.0);
         ui.spacing_mut().slider_rail_height = SLIDER_RAIL_HEIGHT;
         ui.spacing_mut().interact_size = Vec2::new(0.0, 17.5);
@@ -250,9 +259,9 @@ pub(super) fn compact_slider(
         );
         let painter = ui.painter();
         if handle_center.is_finite() {
-            painter.rect_filled(rail, 2.0, theme::blend(palette.input, palette.text, 38));
+            painter.rect_filled(rail, 2.0, theme::slider_rail(ui.ctx()));
             painter.rect_filled(active, 2.0, theme::accent(ui.ctx()));
-            painter.rect_filled(thumb, 7.0, egui::Color32::WHITE);
+            paint_slider_thumb(ui, thumb);
         }
         response.widget_info(|| egui::WidgetInfo::slider(ui.is_enabled(), value, label));
         response

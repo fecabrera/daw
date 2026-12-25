@@ -362,6 +362,30 @@ fn capture_workflow_evidence() {
     app.set_effects_lane_visible(true);
     app.session.project = original;
 
+    let saved_settings = app.settings();
+    let saved_track_size = app.timeline_track_size;
+    app.timeline_track_size = 2.0;
+    for (accent, name) in [
+        (settings::AccentColor::SoundDeskLime, "lime"),
+        (settings::AccentColor::Red, "red"),
+    ] {
+        let mut prefs = saved_settings.clone();
+        prefs.accent = accent;
+        app.set_settings(&ctx, prefs);
+        for (view, label) in [(ViewMode::Timeline, "tracks"), (ViewMode::Mixer, "mixer")] {
+            app.set_view_mode(view, &ctx);
+            capture(
+                &mut app,
+                &ctx,
+                &mut textures,
+                &output,
+                &format!("accent-{name}-{label}"),
+            );
+        }
+    }
+    app.set_settings(&ctx, saved_settings);
+    app.timeline_track_size = saved_track_size;
+
     capture(
         &mut app,
         &ctx,

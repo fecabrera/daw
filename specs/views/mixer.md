@@ -21,8 +21,10 @@ Timeline track and beat-subtrack name headers use the same font at their existin
 size. Inline rename fields keep their existing editing style.
 
 Master strip headers use the shared neutral `unit_header_fill` color in Mixer and
-Timeline’s Track mixer, at either selection state. Track/group/Return header
-colors retain their existing behavior. Mixer strip bodies use
+Timeline’s Track mixer, at either selection state. Tint track, group, and
+Return headers and their hierarchy gutters by mixing the stored track color
+with the strip background. Use 45% track color in dark themes and 32% in light
+themes. Mixer strip bodies use
 `selected_track_header_background` when selected and `palette.panel` otherwise.
 Track, group, beat subtrack, Return and Master header names and icons use standard
 palette text in Light mode and white in Dark and Silver. Apply the same colors at
@@ -77,7 +79,8 @@ and one above the Sends section. Use the send row's joined power and menu
 surface. Effects rows span the available width and have no level knob. Both
 **+ Effect** and **+ Send** fill the routing-row width. Provide separate
 targets for the power button, name, and replacement menu. The native
-menu uses the platform's up-and-down chevrons. Bound the Effects and Sends
+menu uses the platform's up-and-down chevrons. Use a neutral power glyph
+on an accent-tinted button surface when enabled. Bound the Effects and Sends
 sections to the vertical space available above the aligned output controls.
 Let a short section share its unused space with the other section. Keep
 each overflowing channel stack independently scrollable. Use the shared

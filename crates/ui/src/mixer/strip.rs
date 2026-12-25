@@ -118,7 +118,7 @@ impl DawUi {
         let header_fill = match target {
             StripTarget::Master => theme::unit_header_fill(ui.ctx(), false),
             StripTarget::Track(track) | StripTarget::Beat { parent: track, .. } => {
-                theme::clip_colors(track.color, None).header
+                theme::mixer_track_header(ui.ctx(), track.color)
             }
         };
         // The first three ancestor bands mirror Timeline's nesting cap. Paint
@@ -150,7 +150,7 @@ impl DawUi {
                     Vec2::new(rect.width(), GROUP_GUTTER_HEIGHT),
                 ),
                 0.0,
-                theme::clip_colors(group.color, None).header,
+                theme::mixer_track_header(ui.ctx(), group.color),
             );
         }
         ui.painter().rect_filled(

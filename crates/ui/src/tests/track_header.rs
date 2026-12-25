@@ -916,7 +916,7 @@ fn timeline_row_dividers_share_track_panel_bounds_at_different_scales_and_scroll
                         .iter()
                         .find_map(|shape| match &shape.shape {
                             egui::Shape::Rect(rect)
-                                if rect.fill == theme::selected_track_header_background(&ctx)
+                                if rect.fill == theme::track_panel_fill(&ctx, true)
                                     && rect.rect.right() == lane.left() - TRACK_LANE_GAP
                                     && rect.rect.center().y == lane.center().y =>
                             {
@@ -1094,7 +1094,14 @@ fn timeline_track_and_master_selection_uses_fill_without_outline() {
                 )
             };
             assert!(!shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == rect && r.stroke == theme::selection_outline(&ctx))));
-            assert!(shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == rect && r.fill == theme::selected_track_header_background(&ctx))));
+            let fill = if master {
+                theme::selected_track_header_background(&ctx)
+            } else {
+                theme::track_panel_fill(&ctx, true)
+            };
+            assert!(shapes.iter().any(
+                |s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == rect && r.fill == fill)
+            ));
             assert!(!app.dirty);
         }
     }

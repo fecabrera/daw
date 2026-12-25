@@ -22,6 +22,23 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Accent controls and track headers
+
+The egui workflow captures Lime and Red in the Timeline and Mixer. Compare
+the `accent-*-tracks.png` and `accent-*-mixer.png` screens with the Swift
+reference captures. The egui Mixer test checks that the enabled effect
+power button has an accent-tinted surface and keeps its toggle, menu and
+effect selection actions independent.
+
+The 1,223 egui library tests passed in debug and release. Strict workspace
+Clippy, the egui and Swift screenshot workflows, and the Swift-to-egui
+project handoff passed. The full workspace runs reported plug-in editor
+gesture failures.
+
+The signed macOS egui app reported applying the sRGB profile to its Metal
+surface. The Settings fallback smoke completed. Opening a separate native
+Settings window timed out on the local test host.
+
 ## Mixer stack overflow
 
 The egui overflow fixture opens the Effects Lane and gives one strip long

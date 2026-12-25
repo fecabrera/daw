@@ -876,7 +876,7 @@ fn return_selection_backgrounds_keep_shared_borders_and_pinned_dividers() {
                         Pos2::new(lane.left() - TRACK_LANE_GAP, lane.bottom()),
                     );
                     let Some(selected) = shapes.iter().enumerate().find(|(_, shape)| matches!(&shape.shape,
-                        egui::Shape::Rect(rect) if rect.rect == header && rect.fill == theme::selected_track_header_background(&ctx)
+                        egui::Shape::Rect(rect) if rect.rect == header && rect.fill == theme::track_panel_fill(&ctx, true)
                     )) else { continue; };
                     let clipped = header.intersect(selected.1.clip_rect);
                     if !clipped.is_positive() {

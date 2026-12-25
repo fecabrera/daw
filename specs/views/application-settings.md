@@ -231,7 +231,9 @@ Use the standard toolbar icon size for all three theme actions. Create
 the directory if needed before opening it in the desktop
 file manager. Show the current fallback and file diagnostics in Appearance.
 Apply the resolved palette to egui style, shared painting and native window
-appearance. Keep Dark and Silver Mixer header text white. Use Light palette text
+appearance. Mark the macOS Metal surface as sRGB so the display converts the
+accent and track colors in the same color space as SwiftUI. Keep Dark and
+Silver Mixer header text white. Use Light palette text
 for Light Mixer headers. Standalone plugin editors retain their appearance API.
 
 Native Preview uses the same catalog, validation, templates, and macOS Themes

@@ -390,17 +390,17 @@ pub(super) fn mixer_power_menu(
         let height = ui.spacing().interact_size.y;
         ui.spacing_mut().button_padding.x = 0.0;
         let active = enabled == Some(true);
-        let color = if active {
-            theme::accent(ui.ctx())
-        } else {
-            theme::palette(ui.ctx()).secondary
-        };
+        let palette = theme::palette(ui.ctx());
+        let fill = theme::blend(palette.button_background, theme::accent(ui.ctx()), 21);
         let power = ui
             .add_enabled_ui(enabled.is_some(), |ui| {
+                ui.visuals_mut().selection.bg_fill = fill;
                 ui.add_sized(
                     Vec2::splat(height),
-                    egui::Button::image(icons::Lucide::Power.size(12.0).color(color).image())
-                        .selected(active),
+                    egui::Button::image(
+                        icons::Lucide::Power.size(12.0).color(palette.text).image(),
+                    )
+                    .selected(active),
                 )
             })
             .inner;

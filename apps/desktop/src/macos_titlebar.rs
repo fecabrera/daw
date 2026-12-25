@@ -1,11 +1,13 @@
 use daw_ui::settings::TitlebarStyle;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSView, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility};
+use objc2_app_kit::{NSColorSpace, NSView, NSWindow, NSWindowStyleMask, NSWindowTitleVisibility};
+use objc2_quartz_core::CAMetalLayer;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// Change window chrome without recreating eframe's window or native adapters.
 pub struct Titlebar {
     window: Retained<NSWindow>,
+    view: Retained<NSView>,
     applied: Option<TitlebarStyle>,
     native_movable: bool,
 }
@@ -23,6 +25,7 @@ impl Titlebar {
         let mut titlebar = Self {
             native_movable: window.isMovable(),
             window,
+            view,
             applied: None,
         };
         titlebar.update(style);
@@ -46,7 +49,29 @@ impl Titlebar {
         self.applied = Some(style);
     }
 
+    fn apply_surface_color_space(&self) {
+        // WGPU can clear the Metal layer's color space when it configures the
+        // surface. Tag egui's sRGB output so Core Animation can match SwiftUI
+        // on displays with a different gamut.
+        if let Some(layer) = self.view.layer() {
+            let metal = layer.clone().downcast::<CAMetalLayer>().ok().or_else(|| {
+                // SAFETY: The view and layer tree belong to the AppKit main thread.
+                unsafe { layer.sublayers() }?
+                    .iter()
+                    .find_map(|layer| layer.downcast().ok())
+            });
+            if let Some(metal) = metal
+                && metal.colorspace().is_none()
+                && let Some(srgb) = NSColorSpace::sRGBColorSpace().CGColorSpace()
+            {
+                metal.setColorspace(Some(&srgb));
+                tracing::trace!("Applied the sRGB profile to the desktop Metal surface");
+            }
+        }
+    }
+
     pub fn prepare_input(&self) {
+        self.apply_surface_color_space();
         if self.applied == Some(TitlebarStyle::Custom) {
             // AppKit can start titlebar drags before egui sees the pointer press.
             self.window.setMovable(false);

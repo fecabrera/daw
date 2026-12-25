@@ -74,7 +74,7 @@ impl DawUi {
                     Pos2::new(panel.left() + width, panel.bottom()),
                 );
                 if gutter.intersects(clip) {
-                    painter.rect_filled(gutter, 0.0, theme::clip_colors(track.color, None).body);
+                    painter.rect_filled(gutter, 0.0, theme::display_color(track.color));
                     // Gutters paint after the rows; restore their closing edge
                     // so the fill cannot cover the last child's separator.
                     panels::ControlPanel::paint_row_dividers(&painter, gutter, false, true);
