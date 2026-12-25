@@ -2157,6 +2157,10 @@ impl Renderer {
     }
     /// Reset once per output buffer, outside the per-sample loop.
     pub fn reset_track_peaks(&mut self) {
+        self.master_effects.input_peak = [0.0; 2];
+        for chain in &mut self.effects {
+            chain.input_peak = [0.0; 2];
+        }
         for runtime in self.midi.iter_mut().flatten() {
             runtime.reset_layer_peaks();
         }
@@ -2171,6 +2175,35 @@ impl Renderer {
     /// Post-fader stereo peaks before master gain, in project track order.
     pub fn track_peaks(&self) -> impl Iterator<Item = [f32; 2]> + '_ {
         self.gains.iter().map(|g| g.peak)
+    }
+    /// Peaks at the entry to each installed or empty effect chain.
+    pub fn effect_input_peaks(
+        &self,
+    ) -> impl Iterator<Item = (daw_core::EffectChainTarget, [f32; 2])> + '_ {
+        use daw_core::EffectChainTarget::{Layer, Master, Track};
+        let tracks = &self.plan.project.tracks;
+        std::iter::once((Master, self.master_effects.input_peak))
+            .chain(
+                tracks
+                    .iter()
+                    .zip(&self.effects)
+                    .map(|(track, chain)| (Track(track.id), chain.input_peak)),
+            )
+            .chain(tracks.iter().zip(&self.midi).flat_map(|(track, runtime)| {
+                runtime.iter().flat_map(move |runtime| {
+                    runtime
+                        .layer_effect_input_peaks()
+                        .map(move |(layer, peak)| {
+                            (
+                                Layer {
+                                    track: track.id,
+                                    layer,
+                                },
+                                peak,
+                            )
+                        })
+                })
+            }))
     }
     /// Instrument bus peaks before track effects and track gain, keyed by stable owner IDs.
     pub fn layer_peaks(&self) -> impl Iterator<Item = ((Id, Id), [f32; 2])> + '_ {

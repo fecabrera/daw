@@ -162,6 +162,8 @@ char *timeline_audio_instrument_display(const TimelineAudio *audio, const char *
 void timeline_audio_monitor_instrument(const TimelineAudio *audio, const char *track);
 TimelineAudioLevels timeline_audio_layer_meter(const TimelineAudio *audio, const char *track, const char *layer);
 bool timeline_audio_reset_layer_meter(const TimelineAudio *audio, const char *track, const char *layer);
+TimelineAudioLevels timeline_audio_effect_input_meter(const TimelineAudio *audio, const char *track, const char *layer);
+bool timeline_audio_reset_effect_input_meter(const TimelineAudio *audio, const char *track, const char *layer);
 char *timeline_audio_take_error(TimelineAudio *audio);
 TimelineAudioPlotPosition timeline_audio_instrument_plot_position(const TimelineAudio *audio, const char *track,
                                                                 const char *id, uint8_t kind);

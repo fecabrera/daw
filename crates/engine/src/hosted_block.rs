@@ -424,6 +424,9 @@ impl Chain {
         taps: &Taps,
         realtime: bool,
     ) {
+        for &sample in audio.iter() {
+            chain.measure_input(sample);
+        }
         for stage in &mut self.stages {
             match stage {
                 Stage::Dry { delay, channels } => {

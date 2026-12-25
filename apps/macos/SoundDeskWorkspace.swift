@@ -2690,7 +2690,9 @@ struct SoundDeskWorkspace: View {
             effectMovePending: localMovePending,
             pendingBandMoves: pendingBandMoves,
             pendingModulationMoves: pendingModulationMoves,
-            dropArea: layer == nil ? effectsDropArea : instrumentEffectsDropArea, owner: row?.id, insertion: insertion, incoming: incoming,
+            dropArea: layer == nil ? effectsDropArea : instrumentEffectsDropArea, owner: row?.id,
+            input: destination == nil || effects.isEmpty ? nil : .init(track: track, layer: layer?.id),
+            insertion: insertion, incoming: incoming,
             catalogDragActive: installedInsertion != nil || dragInsertion != nil,
             updateDrop: {
                 if let catalogDrag { updateCatalogPreview(catalogDrag) }

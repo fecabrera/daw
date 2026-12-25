@@ -81,6 +81,7 @@ struct EffectsLane: View {
     let pendingModulationMoves: Set<UUID>
     let dropArea: EffectDropArea
     let owner: SoundDeskProject.Row.ID?
+    let input: InputTarget?
     let insertion: EffectInsertPosition?
     let incoming: [SoundDeskProject.Effect]
     let catalogDragActive: Bool
@@ -111,6 +112,11 @@ struct EffectsLane: View {
 
     private enum Focus: Hashable {
         case lane, effect(UUID)
+    }
+
+    struct InputTarget: Hashable {
+        let track: UUID?
+        let layer: UUID?
     }
 
     @FocusState private var focus: Focus?
@@ -173,7 +179,7 @@ struct EffectsLane: View {
             meterViewport.visible = EffectViewport(visible)
             dropArea.offset = visible.minX
             if catalogDragActive { updateDrop() }
-        }) {
+        }, leadingInset: input == nil ? TimelineLaneMetrics.horizontalInset : 0) {
             TimelineLaneAction(title: "Add Effect", enabled: editable) {
                 EffectCatalogMenu(folders: catalog) { add($0, nil) }
             }
@@ -182,7 +188,13 @@ struct EffectsLane: View {
                 TimelineLaneAction("Close Effects Lane", symbol: "xmark", action: close)
             }
         } content: { contentWidth in
-            effectChain(contentWidth: contentWidth)
+            HStack(spacing: 0) {
+                if let input {
+                    LaneInputMeter(target: input, playback: sidechainPlayback, playing: playing, rail: railColor)
+                        .id(input)
+                }
+                effectChain(contentWidth: contentWidth)
+            }
         }
 #if WORKFLOW_EVIDENCE
         .onChange(of: workflowEffectRequest, initial: true) { _, request in
@@ -510,24 +522,63 @@ struct EffectsLane: View {
         let metering = effect.unit.state["enabled"]?.flag != false
         let left = metering ? reading?.first ?? .init(value: 0) : .init(value: 0)
         let right = metering && reading?.count == 2 ? reading?[1] ?? .init(value: 0) : .init(value: 0)
+        return StereoLaneMeter(label: "Stereo effect output", left: left, right: right, rail: railColor) {
+            resetEffectOutput(effect.id)
+        }
+        .disabled(!metering || reading == nil)
+    }
+}
+
+private struct LaneInputMeter: View {
+    let target: EffectsLane.InputTarget
+    let playback: SoundDeskPlayback
+    let playing: Bool
+    let rail: Color
+    @State private var levels = SoundDeskPlayback.Levels()
+
+    var body: some View {
+        StereoLaneMeter(
+            label: "Stereo effect input",
+            left: .init(value: Double(levels.left), peak: Double(levels.heldLeft)),
+            right: .init(value: Double(levels.right), peak: Double(levels.heldRight)),
+            rail: rail
+        ) {
+            playback.resetEffectInputMeter(track: target.track, layer: target.layer)
+        }
+        .task(id: playing) {
+            while !Task.isCancelled {
+                let next = playback.effectInputMeter(track: target.track, layer: target.layer)
+                if levels != next { levels = next }
+                try? await Task.sleep(for: playing ? .milliseconds(33) : .milliseconds(140))
+            }
+        }
+    }
+}
+
+private struct StereoLaneMeter: View {
+    let label: String
+    let left: EffectTelemetry.Meter
+    let right: EffectTelemetry.Meter
+    let rail: Color
+    let reset: () -> Void
+
+    var body: some View {
         let value = "Left \(EffectMeter.levelDescription(left)) · Right \(EffectMeter.levelDescription(right))"
-        return Button { resetEffectOutput(effect.id) } label: {
+        Button(action: reset) {
             HStack(spacing: 2) {
-                EffectMeter(label: "Left", reading: left, scale: .level, rail: railColor, vertical: true)
-                EffectMeter(label: "Right", reading: right, scale: .level, rail: railColor, vertical: true)
+                EffectMeter(label: "Left", reading: left, scale: .level, rail: rail, vertical: true)
+                EffectMeter(label: "Right", reading: right, scale: .level, rail: rail, vertical: true)
             }
             .frame(width: 8, height: 64)
             .frame(width: TimelineLaneMetrics.horizontalInset)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Stereo effect output")
+        .accessibilityLabel(label)
         .accessibilityValue(value)
         .help(value + " · Click to reset peaks")
-        .disabled(!metering || reading == nil)
         .frame(height: TimelineLaneMetrics.unitHeight)
     }
-
 }
 
 @MainActor @ViewBuilder

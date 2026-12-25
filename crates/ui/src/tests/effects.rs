@@ -4253,6 +4253,20 @@ pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str
                 .collect::<Vec<_>>()
         };
         let capture_here = view == ViewMode::Timeline && !master;
+        let check_input = |app: &mut DawUi, expected_rails| {
+            let shapes = frame_shapes(app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+            let edge = app.effects_bounds.lane_viewport.left();
+            let rail_count = shapes.iter().filter(|shape| matches!(&shape.shape,
+                egui::Shape::Rect(rect) if rect.fill == theme::palette(&ctx).input
+                    && rect.rect.width() == 3.0 && rect.rect.height() == 64.0
+                    && rect.rect.left() >= edge && rect.rect.right() <= edge + panels::UNIT_GAP
+            )).count();
+            assert_eq!(
+                rail_count, expected_rails,
+                "input rails at the start of the lane"
+            );
+        };
+        check_input(&mut app, 0);
         if capture_here {
             capture(&mut app, "effects-lane-before");
             frame(&mut app, &ctx, vec![]);
@@ -4293,6 +4307,7 @@ pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str
             app.effect_chain(app.effects_target().unwrap()).unwrap().0[1].unit,
             daw_core::EffectSettings::DriveV2(_)
         ));
+        check_input(&mut app, 2);
         if capture_here {
             capture(&mut app, "effects-lane-added");
             frame(&mut app, &ctx, vec![]);
@@ -4358,6 +4373,7 @@ pub(super) fn check_effect_lane_editing(mut capture: impl FnMut(&mut DawUi, &str
                 .is_empty()
         );
         assert!(app.selected_effects.is_empty());
+        check_input(&mut app, 0);
         assert_eq!(
             serde_json::to_value(&app.session.project.tracks[0].clips).unwrap(),
             clips

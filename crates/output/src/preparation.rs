@@ -65,6 +65,7 @@ impl BeatPlans {
 pub(super) struct Bindings {
     pub tracks: HashMap<Id, Arc<StereoMeter>>,
     pub layers: layer_meters::Layers,
+    pub inputs: EffectInputs,
     pub effects: HashMap<Id, Arc<daw_unit_core::PeakMeter>>,
     pub exciter_solos: effect_audition::Solos,
     pub outputs: HashMap<Id, Arc<daw_unit_core::BandMeter<3>>>,
@@ -86,6 +87,7 @@ impl Bindings {
         bind_loudness_meters(renderer, &self.loudness);
         source_meters::bind(renderer, &self.sources);
         renderer.layer_meters = self.layers.clone();
+        renderer.effect_inputs = self.inputs.clone();
         renderer.bind_modulation(&self.modulation);
         renderer.bind_live_midi_pitches(&self.live_pitches);
     }
@@ -95,6 +97,7 @@ impl Bindings {
             previous,
             track_meters(plan, &previous.tracks),
             layer_meters::prepare(plan, &previous.layers),
+            effect_inputs(plan, &previous.inputs),
         )
     }
 
@@ -106,6 +109,7 @@ impl Bindings {
             previous,
             previous.tracks.clone(),
             previous.layers.clone(),
+            previous.inputs.clone(),
         )
     }
 
@@ -114,10 +118,12 @@ impl Bindings {
         previous: &Self,
         tracks: HashMap<Id, Arc<StereoMeter>>,
         layers: layer_meters::Layers,
+        inputs: EffectInputs,
     ) -> Self {
         Self {
             tracks,
             layers,
+            inputs,
             effects: effect_meters(plan, &previous.effects),
             exciter_solos: effect_audition::prepare(plan, &previous.exciter_solos),
             outputs: output_meters(plan, &previous.outputs),

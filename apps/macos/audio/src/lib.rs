@@ -131,6 +131,7 @@ enum Command {
     MasterGain(f32),
     ResetMeter(Option<Id>),
     ResetLayerMeter(Id, Id),
+    ResetEffectInputMeter(daw_core::EffectChainTarget),
     CatalogAudition(Option<catalog::Preview>),
     ReleaseAudition,
     Mix(Id, Option<Id>, u32, f32),
@@ -234,6 +235,7 @@ struct Reading {
     status: TimelineAudioStatus,
     meters: HashMap<Id, TimelineAudioLevels>,
     layer_meters: HashMap<(Id, Id), TimelineAudioLevels>,
+    effect_input_meters: HashMap<daw_core::EffectChainTarget, TimelineAudioLevels>,
     instrument_plots: HashMap<(Id, Id, u8), TimelineAudioPlotPosition>,
     instrument_display: Option<(Id, CString)>,
     master: TimelineAudioLevels,
@@ -510,6 +512,16 @@ impl Playback {
                     .output
                     .as_ref()
                     .and_then(|output| output.layer_meter(track, layer))
+                {
+                    meter.reset();
+                }
+                Ok(())
+            }
+            Command::ResetEffectInputMeter(target) => {
+                if let Some(meter) = self
+                    .output
+                    .as_ref()
+                    .and_then(|output| output.effect_input_meter(target))
                 {
                     meter.reset();
                 }
@@ -1118,6 +1130,7 @@ impl Playback {
         reading.master = TimelineAudioLevels::default();
         reading.meters.clear();
         reading.layer_meters.clear();
+        reading.effect_input_meters.clear();
         reading.instrument_plots.clear();
 
         let Some(output) = &mut self.output else {
@@ -1219,6 +1232,11 @@ impl Playback {
                 }
             }
         }
+        reading.effect_input_meters.extend(
+            output
+                .effect_input_meters()
+                .map(|(target, meter)| (target, TimelineAudioLevels::read(meter, metering))),
+        );
         for track in &self.session.project.tracks {
             if let Some(meter) = output.track_meter(track.id) {
                 reading
@@ -1488,6 +1506,10 @@ fn run(
             }
             std::mem::swap(&mut published.meters, &mut reading.meters);
             std::mem::swap(&mut published.layer_meters, &mut reading.layer_meters);
+            std::mem::swap(
+                &mut published.effect_input_meters,
+                &mut reading.effect_input_meters,
+            );
             std::mem::swap(
                 &mut published.instrument_plots,
                 &mut reading.instrument_plots,
@@ -2734,6 +2756,52 @@ unsafe fn instrument_meter_key(track: *const c_char, layer: *const c_char) -> Op
         Id::try_parse_ascii(unsafe { CStr::from_ptr(track) }.to_bytes()).ok()?,
         Id::try_parse_ascii(unsafe { CStr::from_ptr(layer) }.to_bytes()).ok()?,
     ))
+}
+
+unsafe fn effect_input_target(
+    track: *const c_char,
+    layer: *const c_char,
+) -> Option<daw_core::EffectChainTarget> {
+    use daw_core::EffectChainTarget::{Layer, Master, Track};
+    if !layer.is_null() {
+        unsafe { instrument_meter_key(track, layer) }.map(|(track, layer)| Layer { track, layer })
+    } else if track.is_null() {
+        Some(Master)
+    } else {
+        Id::try_parse_ascii(unsafe { CStr::from_ptr(track) }.to_bytes())
+            .ok()
+            .map(Track)
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_effect_input_meter(
+    audio: *const TimelineAudio,
+    track: *const c_char,
+    layer: *const c_char,
+) -> TimelineAudioLevels {
+    unsafe { effect_input_target(track, layer) }
+        .and_then(|target| {
+            unsafe { &*audio }
+                .shared
+                .reading
+                .lock()
+                .unwrap()
+                .effect_input_meters
+                .get(&target)
+                .copied()
+        })
+        .unwrap_or_default()
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_reset_effect_input_meter(
+    audio: *const TimelineAudio,
+    track: *const c_char,
+    layer: *const c_char,
+) -> bool {
+    unsafe { effect_input_target(track, layer) }
+        .is_some_and(|target| unsafe { &*audio }.send(Command::ResetEffectInputMeter(target)))
 }
 
 #[unsafe(no_mangle)]

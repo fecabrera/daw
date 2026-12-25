@@ -2619,7 +2619,8 @@ impl MidiTrackRuntime {
             }
         } else {
             sum = sum.map(|v| v * fade);
-            for bus in self.layer_effects.iter_mut().take(self.layer_samples.len()) {
+            for (bus, input) in self.layer_effects.iter_mut().zip(&self.layer_samples) {
+                bus.chain.measure_input(input.map(|value| value * fade));
                 bus.meter_sample = bus.meter_sample.map(|v| v * fade);
             }
         }
@@ -3902,7 +3903,13 @@ impl MidiTrackRuntime {
     pub fn reset_layer_peaks(&mut self) {
         for bus in &mut self.layer_effects {
             bus.peak = [0.0; 2];
+            bus.chain.input_peak = [0.0; 2];
         }
+    }
+    pub(super) fn layer_effect_input_peaks(&self) -> impl Iterator<Item = (Id, [f32; 2])> + '_ {
+        self.layer_effects
+            .iter()
+            .map(|bus| (bus.id, bus.chain.input_peak))
     }
     pub fn layer_peaks(&self) -> impl Iterator<Item = (Id, [f32; 2])> + '_ {
         self.layer_effects.iter().map(|bus| (bus.id, bus.peak))

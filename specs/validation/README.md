@@ -22,6 +22,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Effects Lane input meters
+
+Compare `effects-lane-before.png`, `effects-lane-added.png`, and
+`effects-lane-deleted.png`. The egui workflow checks that the two input rails
+appear after adding effects and disappear after deleting the last effect. The output tests use
+unequal channel levels and an effect that silences the output, then remove
+the effect and check that the input meter retains its identity. The layer
+test checks stereo input ahead of a hard-panned layer output.
+
+The engine, output, and egui library tests passed in debug and release.
+Strict Clippy passed for those crates and the macOS audio bridge.
+The egui and Swift screenshot workflows and the Swift-to-egui handoff passed.
+
 ## Accent controls and track headers
 
 The egui workflow captures Lime and Red in the Timeline and Mixer. Compare

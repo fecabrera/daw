@@ -256,6 +256,12 @@ pub fn paint_horizontal_gap_meter(ui: &Ui, bounds: Rect, current: [f32; 2], held
     }
 }
 
+pub fn paint_vertical_gap_meter(ui: &Ui, bounds: Rect, current: [f32; 2], held: [f32; 2]) {
+    for (channel, (level, peak)) in current.into_iter().zip(held).enumerate() {
+        paint_output_rail(ui, gap_rail(bounds, channel, true), level, peak, true, true);
+    }
+}
+
 /// Paint without allocating space, retaining unit geometry and lane padding.
 pub fn unit_gap_level(
     ui: &mut Ui,

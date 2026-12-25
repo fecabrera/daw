@@ -158,6 +158,7 @@ struct PreparedRenderer {
     requested_at: Option<std::time::Instant>,
     meters: Vec<Arc<StereoMeter>>,
     layer_meters: layer_meters::Layers,
+    effect_inputs: EffectInputs,
     modulation: Vec<(ModulationTarget, ModulationMeter)>,
 }
 #[derive(Clone, Copy)]
@@ -235,6 +236,7 @@ impl PreparedRenderer {
             requested_at: None,
             meters: handles,
             layer_meters: Default::default(),
+            effect_inputs: Default::default(),
             modulation: Vec::new(),
         })
     }
@@ -245,6 +247,11 @@ impl PreparedRenderer {
             .collect();
     }
     fn publish_track_peaks(&self, release: f32) {
+        for (target, peaks) in self.renderer.effect_input_peaks() {
+            if let Some(meter) = self.effect_inputs.get(&target) {
+                meter.publish_block_peaks(peaks, release);
+            }
+        }
         for (key, peaks) in self.renderer.layer_peaks() {
             if let Some(meter) = self.layer_meters.get(&key) {
                 meter.publish_block_peaks(peaks, release);
@@ -292,6 +299,28 @@ impl std::ops::DerefMut for PreparedRenderer {
         &mut self.renderer
     }
 }
+type EffectInputs = HashMap<daw_core::EffectChainTarget, Arc<StereoMeter>>;
+
+fn effect_inputs(plan: &RenderPlan, previous: &EffectInputs) -> EffectInputs {
+    use daw_core::EffectChainTarget::{Layer, Master, Track};
+    std::iter::once(Master)
+        .chain(plan.project.tracks.iter().map(|track| Track(track.id)))
+        .chain(
+            plan.project
+                .instrument_owners()
+                .flat_map(|(_, track, instrument)| {
+                    instrument
+                        .layers
+                        .iter()
+                        .map(|layer| layer.id)
+                        .chain([instrument.main.id])
+                        .map(move |layer| Layer { track, layer })
+                }),
+        )
+        .map(|target| (target, previous.get(&target).cloned().unwrap_or_default()))
+        .collect()
+}
+
 fn track_meters(
     plan: &RenderPlan,
     previous: &HashMap<Id, Arc<StereoMeter>>,
@@ -1340,6 +1369,18 @@ impl AudioOutput {
     }
     pub fn track_meter(&self, id: Id) -> Option<&StereoMeter> {
         self.bindings.tracks.get(&id).map(AsRef::as_ref)
+    }
+    pub fn effect_input_meter(&self, target: daw_core::EffectChainTarget) -> Option<&StereoMeter> {
+        self.bindings.inputs.get(&target).map(AsRef::as_ref)
+    }
+
+    pub fn effect_input_meters(
+        &self,
+    ) -> impl Iterator<Item = (daw_core::EffectChainTarget, &StereoMeter)> + '_ {
+        self.bindings
+            .inputs
+            .iter()
+            .map(|(&target, meter)| (target, meter.as_ref()))
     }
     /// Post-fader instrument bus monitor, scoped by track and layer/Output identity.
     pub fn layer_meter(&self, track: Id, layer: Id) -> Option<&StereoMeter> {
@@ -2630,6 +2671,56 @@ mod tests {
                 },
             )]),
         }
+    }
+
+    #[test]
+    fn effect_inputs_measure_stereo_before_processing_and_survive_empty_chains() {
+        use daw_core::{EffectChainTarget, EffectInstance, EffectSettings, SILENT_GAIN_DB};
+
+        let mut plan = transport_plan();
+        let id = plan.project.assets[0].id;
+        plan.audio.get_mut(&id).unwrap().samples = Arc::new(vec![[0.25, -0.5]; 48_000]);
+        let target = EffectChainTarget::Track(plan.project.tracks[0].id);
+        let mut mute = EffectInstance::drive_v2();
+        let EffectSettings::DriveV2(settings) = &mut mute.unit else {
+            unreachable!()
+        };
+        settings.level_db = SILENT_GAIN_DB;
+        plan.project.tracks[0].effects = vec![mute];
+        let bindings = preparation::Bindings::prepare(&plan, &Default::default());
+        let mut renderer = PreparedRenderer::new(plan.clone(), &bindings.tracks);
+        bindings.attach(&mut renderer);
+        renderer.play();
+        for _ in 0..1024 {
+            renderer.next_sample();
+        }
+        renderer.publish_track_peaks(0.0);
+        let input = &bindings.inputs[&target];
+        assert_eq!(input.levels().map(|v| v.0), [0.25, 0.5]);
+        assert_eq!(
+            bindings.inputs[&EffectChainTarget::Master].held_peaks(),
+            [0.0; 2]
+        );
+
+        plan.project.tracks[0].effects.clear();
+        let empty = preparation::Bindings::prepare(&plan, &bindings);
+        assert!(Arc::ptr_eq(&empty.inputs[&target], input));
+        let mut renderer = PreparedRenderer::new(plan, &empty.tracks);
+        empty.attach(&mut renderer);
+        renderer.play();
+        for _ in 0..1024 {
+            renderer.next_sample();
+        }
+        renderer.publish_track_peaks(0.0);
+        assert_eq!(input.levels().map(|v| v.0), [0.25, 0.5]);
+        assert_eq!(
+            empty.inputs[&EffectChainTarget::Master].held_peaks(),
+            [0.25, 0.5]
+        );
+        renderer.reset_track_peaks();
+        renderer.publish_track_peaks(0.0);
+        assert_eq!(input.levels().map(|v| v.0), [0.0; 2]);
+        assert_eq!(input.held_peaks(), [0.25, 0.5]);
     }
 
     #[test]

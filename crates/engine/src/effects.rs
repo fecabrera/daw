@@ -689,6 +689,8 @@ impl RuntimeEffect {
 
 #[derive(Clone)]
 pub(super) struct EffectChain {
+    pub(super) input_peak: [f32; 2],
+    analysis_suspended: bool,
     pub clock: Option<std::sync::Arc<daw_core::MusicalClock>>,
     index: std::collections::HashMap<Id, usize>,
     pub(super) mono: bool,
@@ -745,6 +747,8 @@ impl EffectChain {
 
         Self {
             clock: None,
+            input_peak: [0.0; 2],
+            analysis_suspended: false,
             index: effects.iter().enumerate().map(|(i, e)| (e.id, i)).collect(),
             mono: false,
             output_taps: effects
@@ -1198,6 +1202,7 @@ impl EffectChain {
         }
     }
     pub fn suspend_analysis(&mut self, value: bool) {
+        self.analysis_suspended = value;
         for (_, unit) in &mut self.units {
             if let Some(RuntimeEffect::Loudness(unit)) = unit {
                 unit.suspend(value);
@@ -1337,6 +1342,15 @@ impl EffectChain {
             _ => {}
         }
     }
+    pub(super) fn measure_input(&mut self, input: [f32; 2]) {
+        if self.analysis_suspended {
+            return;
+        }
+        for (peak, sample) in self.input_peak.iter_mut().zip(input) {
+            *peak = peak.max(sample.abs());
+        }
+    }
+
     pub fn sample(
         &mut self,
         input: [f32; 2],
@@ -1349,6 +1363,7 @@ impl EffectChain {
             Option<&daw_unit_core::ModulationSourceIndex>,
         ),
     ) -> ([f32; 2], bool) {
+        self.measure_input(input);
         if let Some(mono) = mono {
             self.mono = mono;
         }

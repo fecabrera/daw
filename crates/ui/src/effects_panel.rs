@@ -1372,6 +1372,45 @@ impl DawUi {
         }
     }
 
+    pub(super) fn effect_input_meter(&self, ui: &mut egui::Ui, target: EffectTarget, height: f32) {
+        let origin = ui.next_widget_position();
+        let bounds = Rect::from_center_size(
+            Pos2::new(origin.x - panels::UNIT_GAP * 0.5, origin.y + height * 0.5),
+            Vec2::new(daw_unit_ui::meters::GAP_METER_THICKNESS, height.min(64.0)),
+        );
+        if !ui.is_rect_visible(bounds) {
+            return;
+        }
+        let meter = self
+            .output
+            .as_ref()
+            .and_then(|output| output.effect_input_meter(target));
+        let (levels, held) = meter.map_or(([0.0; 2], [0.0; 2]), |meter| {
+            (meter.levels().map(|(level, _)| level), meter.held_peaks())
+        });
+        daw_unit_ui::meters::paint_vertical_gap_meter(ui, bounds, levels, held);
+        let response = ui.interact(
+            bounds,
+            ui.id().with(("effects-input", target)),
+            Sense::click(),
+        );
+        meters::reset_on_click(ui, meter, [response.clicked(), false]);
+        response.widget_info(|| {
+            egui::WidgetInfo::labeled(
+                egui::WidgetType::Button,
+                ui.is_enabled(),
+                "Stereo effect input. Click to reset both channel peaks",
+            )
+        });
+        response.on_hover_text(format!(
+            "Input L: {} dBFS · Peak: {} dBFS · R: {} dBFS · Peak: {} dBFS",
+            daw_unit_ui::meters::peak_text(levels[0]),
+            daw_unit_ui::meters::peak_text(held[0]),
+            daw_unit_ui::meters::peak_text(levels[1]),
+            daw_unit_ui::meters::peak_text(held[1]),
+        ));
+    }
+
     pub(super) fn effect_units(
         &mut self,
         ui: &mut egui::Ui,
@@ -1406,6 +1445,11 @@ impl DawUi {
             ui,
             !matches!(target, Some(EffectTarget::Layer { .. })),
             |ui| {
+                if !effects.is_empty()
+                    && let Some(target @ (EffectTarget::Track(_) | EffectTarget::Master)) = target
+                {
+                    self.effect_input_meter(ui, target, panels::unit_height(compact));
+                }
                 for effect in effects.iter_mut() {
                     let preview = crate::knobs::KnobPreviewScope::new(ui.ctx());
                     let selected_here = match target {

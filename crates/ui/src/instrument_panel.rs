@@ -822,6 +822,9 @@ impl DawUi {
                                                 self.scroll_effect_drag(ui);
                                                 crate::strip_reorder::scroll(ui);
                                                 panels::unit_row(ui, true, |ui| {
+                                                        if subview == InstrumentSubview::Effects && !layer.effects.is_empty() {
+                                                            self.effect_input_meter(ui, daw_core::EffectChainTarget::Layer { track: track.id, layer: owner }, height);
+                                                        }
                                                         if (!layer_page || subview == InstrumentSubview::Sources)
                                                             && (subview != InstrumentSubview::Sources || layer.oscillators.is_empty()) {
                                                             #[cfg(test)] {

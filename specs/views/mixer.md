@@ -201,6 +201,13 @@ The Effects Lane follows the selected Mixer channel. The Editor button
 returns to Timeline. Mixer exposes Command+3 and Timeline exposes
 Command+1 in the View menu.
 
+Show a stereo input meter in the leading gap of the Effects Lane and
+Layer Effects lane when the chain contains an effect. Use the
+same rails as the meters after each effect. Read the signal before the
+first processor and preserve independent left and right peak holds.
+Click the input meter to reset both holds. Keep the meter's position
+ahead of the first effect as the lane scrolls.
+
 Use 120-point strips with native fields, menus, and vertical sliders.
 Align pan, fader, stereo meters, and M/S/R across the source, Return, and
 Master banks. Snap fader drags at 0 dB only. Give a haptic tick when the

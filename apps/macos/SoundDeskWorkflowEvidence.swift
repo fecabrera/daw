@@ -755,6 +755,8 @@ struct SoundDeskWorkflowEvidence: View {
         print("EDITING PASS effects-reorder")
         scenario?.effects = .remove(effects[0].id)
         _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
+        scenario?.effects = .remove(effects[1].id)
+        _ = try await awaitProject("Effects Lane delete last effect") { chain($0).isEmpty }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
     }

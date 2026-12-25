@@ -136,8 +136,11 @@ mod tests {
             .unwrap();
         let meters = prepare(&plan, &Default::default());
         let tracks = track_meters(&plan, &Default::default());
+        let target = daw_core::EffectChainTarget::Layer { track, layer };
+        let inputs = effect_inputs(&plan, &Default::default());
         let mut renderer = PreparedRenderer::new(plan, &tracks);
         renderer.layer_meters = meters.clone();
+        renderer.effect_inputs = inputs.clone();
         renderer.play();
         for _ in 0..4096 {
             renderer.next_sample();
@@ -145,6 +148,12 @@ mod tests {
         renderer.publish_track_peaks(0.0);
         assert!(meters[&(track, layer)].levels()[0].0 > 0.0);
         assert_eq!(meters[&(track, layer)].levels()[1].0, 0.0);
+        assert!(
+            inputs[&target]
+                .levels()
+                .iter()
+                .all(|(level, _)| *level > 0.0)
+        );
         assert_eq!(
             meters[&(track, layer)].levels(),
             meters[&(track, output)].levels()

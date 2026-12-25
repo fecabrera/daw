@@ -975,6 +975,31 @@ final class SoundDeskPlayback {
         }
     }
 
+    func effectInputMeter(track: UUID?, layer: UUID?) -> Levels {
+        let reading = withEffectMeterTarget(track: track, layer: layer) {
+            timeline_audio_effect_input_meter(pointer, $0, $1)
+        }
+        return .init(left: reading.left, right: reading.right, heldLeft: reading.held_left,
+                     heldRight: reading.held_right, clipped: reading.clipped)
+    }
+
+    func resetEffectInputMeter(track: UUID?, layer: UUID?) {
+        _ = withEffectMeterTarget(track: track, layer: layer) {
+            timeline_audio_reset_effect_input_meter(pointer, $0, $1)
+        }
+    }
+
+    private func withEffectMeterTarget<T>(
+        track: UUID?, layer: UUID?,
+        _ body: (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> T
+    ) -> T {
+        guard let track else { return body(nil, nil) }
+        return track.uuidString.withCString { owner in
+            guard let layer else { return body(owner, nil) }
+            return layer.uuidString.withCString { body(owner, $0) }
+        }
+    }
+
     func takeError() -> String? {
         guard let error = timeline_audio_take_error(pointer) else { return nil }
         defer { timeline_audio_free_string(error) }

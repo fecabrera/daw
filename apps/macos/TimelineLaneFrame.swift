@@ -18,6 +18,7 @@ struct TimelineLaneFrame<Actions: View, Content: View>: View {
     var outlined = true
     var reveal: UUID?
     var onScroll: ((CGRect) -> Void)?
+    var leadingInset = TimelineLaneMetrics.horizontalInset
     @ViewBuilder let actions: () -> Actions
     @ViewBuilder let content: (CGFloat) -> Content
 
@@ -43,7 +44,8 @@ struct TimelineLaneFrame<Actions: View, Content: View>: View {
                         let contentWidth = max(0, viewport.size.width - 2 * TimelineLaneMetrics.horizontalInset)
                         content(contentWidth)
                             .frame(height: TimelineLaneMetrics.unitHeight, alignment: .topLeading)
-                            .padding(.horizontal, TimelineLaneMetrics.horizontalInset)
+                            .padding(.leading, leadingInset)
+                            .padding(.trailing, TimelineLaneMetrics.horizontalInset)
                             .padding(.vertical, TimelineLaneMetrics.verticalInset)
                     }
                     .scrollIndicators(.visible)
