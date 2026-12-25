@@ -14,13 +14,36 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
 | AUv2 | [Exports and Logic input binding](#native-auv2-exports-and-logic-input-binding--2026-11-14) |
-| Mixer | [Playback updates during edits](#playback-updates-during-edits), [Mixer output section resize](#mixer-output-section-resize) |
+| Mixer | [Mixer stack overflow](#mixer-stack-overflow), [Playback updates during edits](#playback-updates-during-edits), [Mixer output section resize](#mixer-output-section-resize) |
 | Timestretch | [Integrated revision 8](#integrated-time-stretch-revision-8--2026-11-24), [revision-7 listening decision](transient-lowend-r7.md#broader-listening-acceptance--2026-11-08) |
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
 | Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Mixer stack overflow
+
+The egui overflow fixture opens the Effects Lane and gives one strip long
+Effects and Sends stacks. The test scrolls each stack, verifies that its Add
+button is reachable, and checks that the other stack, channel headers, faders,
+and Master stay in place. The capture records the idle, hovered, and scrolled
+states. Compare those frames with the clipped headers in the original report.
+
+All 1,223 egui library tests passed in debug and release. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+Workspace formatting, strict Clippy, and the egui screenshot workflow passed.
+
+The native macOS fixture adds 14 effects and 10 sends to one strip. It
+checks that both stacks use overlay scrollbars and that scrolling either
+stack leaves the other stack and enclosing viewports in place. It also checks
+that the Effects viewport ends at the Sends divider. Its idle and
+scrolled captures show the two stacks in a compact Mixer. Compare both with
+the native screenshot in the original report.
+The native project smoke, screenshot workflow, Mixer effect reorder, and
+editor handoff checks passed. With macOS set to always show scrollbars, a
+horizontally overflowing channel bank can still sit slightly higher than
+Master.
 
 ## Instrument lane parity
 

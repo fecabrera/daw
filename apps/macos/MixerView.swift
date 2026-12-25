@@ -6,6 +6,7 @@ import UIKit
 import SwiftUI
 
 enum MixerStripMetrics {
+    static let stripWidth: CGFloat = 120
     static let defaultFaderHeight = SoundDeskDefaults.shared.mixerFaderHeight
     private static let defaultFaderSnapDistance = 6.0
     static let footerHeight: CGFloat = 34
@@ -21,10 +22,13 @@ enum MixerStripMetrics {
 
     static func sendRackHeight(_ count: Int) -> CGFloat { 37 + CGFloat(count) * 30 }
 
-    static func minimumHeight(gutter: CGFloat, fader: CGFloat, sends: Int, effects: Int) -> CGFloat {
-        let effectsHeight = CGFloat(effects) * (compactRowHeight + compactRowGap) + compactRowHeight
-        return gutter + MixerHeader.height + 2 * inputRowHeight + 2 * sectionPadding
-            + effectsHeight + 6 + 3 + sendRackHeight(sends) + outputHeight(fader: fader)
+    static func effectsHeight(_ count: Int) -> CGFloat {
+        CGFloat(count) * (compactRowHeight + compactRowGap) + compactRowHeight
+    }
+
+    static func fixedHeight(gutter: CGFloat, fader: CGFloat) -> CGFloat {
+        gutter + MixerHeader.height + 2 * inputRowHeight + 2 * sectionPadding
+            + 6 + 3 + outputHeight(fader: fader)
     }
 
     static func outputHeight(fader: CGFloat) -> CGFloat {
@@ -38,6 +42,44 @@ enum MixerStripMetrics {
     static func draggedFaderHeight(_ value: Double) -> Double {
         if abs(value - defaultFaderHeight) <= defaultFaderSnapDistance { return defaultFaderHeight }
         return boundedFaderHeight(value)
+    }
+}
+
+struct MixerStackLimits {
+    let effects: CGFloat
+    let sends: CGFloat
+
+    init(room: CGFloat, effects: Int, sends: Int) {
+        let minEffects = MixerStripMetrics.effectsHeight(0)
+        let minSends = MixerStripMetrics.sendRackHeight(0)
+        let extra = max(0, room - minEffects - minSends)
+        let desiredEffects = MixerStripMetrics.effectsHeight(effects)
+        self.sends = min(MixerStripMetrics.sendRackHeight(sends),
+                         minSends + max(extra / 2, extra - (desiredEffects - minEffects)))
+        self.effects = minEffects + extra - (self.sends - minSends)
+    }
+}
+
+private extension EnvironmentValues {
+    @Entry var mixerStackLimits: MixerStackLimits?
+}
+
+private struct MixerStackViewport<Content: View>: View {
+    let natural: CGFloat
+    let limit: CGFloat?
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        if let limit, natural > limit + 0.5 {
+            ScrollView(.vertical) {
+                content()
+                    .frame(maxWidth: .infinity)
+                    .background { OverlayScrollers(hoverEntireViewport: true).accessibilityHidden(true) }
+            }
+            .frame(height: limit)
+        } else {
+            content()
+        }
     }
 }
 
@@ -226,7 +268,7 @@ final class MixerDropArea {
 }
 
 struct MixerView<Strip: View>: View {
-    static var stripWidth: CGFloat { 120 }
+    static var stripWidth: CGFloat { MixerStripMetrics.stripWidth }
 
     private struct GutterTarget: Hashable {
         let slot: Int
@@ -280,9 +322,9 @@ struct MixerView<Strip: View>: View {
             let returns = returnsVisible ? rows.filter { returnIDs.contains($0.id.track) } : []
             let gutter = MixerHeader.inset(for: sources.map(\.depth).max() ?? 0)
             let fader = CGFloat(MixerStripMetrics.boundedFaderHeight(faderHeight))
-            let minimum = MixerStripMetrics.minimumHeight(gutter: gutter, fader: fader,
-                                                          sends: sendSlots, effects: effectSlots)
-            let height = max(space.size.height, minimum)
+            let fixed = MixerStripMetrics.fixedHeight(gutter: gutter, fader: fader)
+            let limits = MixerStackLimits(room: space.size.height - fixed, effects: effectSlots, sends: sendSlots)
+            let height = fixed + limits.effects + limits.sends
             let masterWidth = masterVisible ? Self.stripWidth : 0
             let available = max(0, space.size.width - masterWidth)
             let sourceReserve = sources.isEmpty ? 0 : min(Self.stripWidth, available * 0.5)
@@ -290,7 +332,7 @@ struct MixerView<Strip: View>: View {
             let sourceWidth = available - returnsWidth
 
             ScrollView(.vertical) {
-                HStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 0) {
                     sourceBank(sources, width: sourceWidth, height: height, fader: fader, gutter: gutter,
                                adjoiningBank: returnsWidth > 0 || masterVisible)
                     if returnsWidth > 0 {
@@ -305,15 +347,16 @@ struct MixerView<Strip: View>: View {
                     }
                 }
                 .frame(height: height)
+                .environment(\.mixerStackLimits, limits)
                 .overlay(alignment: .bottom) {
                     if !sources.isEmpty || !returns.isEmpty || masterVisible {
                         MixerResizeHandle(fader: fader, height: $faderHeight)
                     }
                 }
+                .background { OverlayScrollers().accessibilityHidden(true) }
             }
             .defaultScrollAnchor(verticalAnchor, for: .initialOffset)
             .defaultScrollAnchor(verticalAnchor, for: .sizeChanges)
-            .background { OverlayScrollers().accessibilityHidden(true) }
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.viewport = $0 }
         }
         .background(background)
@@ -410,10 +453,11 @@ struct MixerView<Strip: View>: View {
                     reorderSubtracks(source.track, order.selection.compactMap(\.subtrack), target)
                 }
             }
+            .background { OverlayScrollers().accessibilityHidden(true) }
         }
         .scrollPosition($sourceScroll)
-        .frame(width: width)
-        .background { OverlayScrollers().accessibilityHidden(true) }
+        .defaultScrollAnchor(.topLeading)
+        .frame(width: width, height: height)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.banks[.sources] = $0 }
         .onChange(of: ids) { _, _ in sourceDrag = nil }
         .onChange(of: editable && !catalogDragging) { _, active in
@@ -510,10 +554,11 @@ struct MixerView<Strip: View>: View {
                 order.insert(moved, at: target)
                 reorderReturns(order)
             }
+            .background { OverlayScrollers().accessibilityHidden(true) }
         }
         .scrollPosition($returnScroll)
-        .frame(width: width)
-        .background { OverlayScrollers().accessibilityHidden(true) }
+        .defaultScrollAnchor(.topLeading)
+        .frame(width: width, height: height)
         .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { dropArea.banks[.returns] = $0 }
         .onChange(of: ids) { _, _ in returnDrag = nil }
         .onChange(of: editPending) { _, pending in
@@ -602,6 +647,9 @@ struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: Vie
     let resetPeaks: () -> Void
     let select: () -> Void
     let sendSlots: Int
+    let effectCount: Int
+    let sendCount: Int
+    @Environment(\.mixerStackLimits) private var stackLimits
     @ViewBuilder let header: () -> Header
     @ViewBuilder let input: () -> Input
     @ViewBuilder let effects: () -> Effects
@@ -610,6 +658,8 @@ struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: Vie
     @ViewBuilder let footer: () -> Footer
 
     var body: some View {
+        let gutterInset = MixerHeader.inset(for: ancestors.count)
+        let effectsLimit = stackLimits.map { $0.effects + gutter + 6 - gutterInset }
         VStack(spacing: 0) {
             MixerGutters(colors: ancestors)
             header()
@@ -645,14 +695,22 @@ struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: Vie
                 Color.clear.frame(height: MixerStripMetrics.inputRowHeight).accessibilityHidden(true)
             }
             Rectangle().fill(border).frame(height: 1).padding(.top, MixerStripMetrics.sectionPadding)
-            effects().padding(.horizontal, 8).padding(.top, MixerStripMetrics.sectionPadding)
-            Spacer(minLength: max(6, gutter - MixerHeader.inset(for: ancestors.count)))
+            MixerStackViewport(natural: MixerStripMetrics.effectsHeight(effectCount), limit: effectsLimit) {
+                effects().padding(.horizontal, 8)
+            }
+            .padding(.top, MixerStripMetrics.sectionPadding)
+            Spacer(minLength: effectsLimit == nil ? max(6, gutter - gutterInset) : 0)
             Rectangle().fill(border).frame(height: 1)
             ZStack(alignment: .bottom) {
                 Color.clear.allowsHitTesting(false)
-                rack().padding(.horizontal, 7).padding(.vertical, MixerStripMetrics.sectionPadding)
+                let padding = 2 * MixerStripMetrics.sectionPadding
+                MixerStackViewport(natural: MixerStripMetrics.sendRackHeight(sendCount) - padding,
+                                   limit: stackLimits.map { $0.sends - padding }) {
+                    rack().padding(.horizontal, 7)
+                }
+                .padding(.vertical, MixerStripMetrics.sectionPadding)
             }
-            .frame(height: MixerStripMetrics.sendRackHeight(sendSlots))
+            .frame(height: stackLimits?.sends ?? MixerStripMetrics.sendRackHeight(sendSlots))
             Rectangle().fill(border).frame(height: 1)
             Color.clear.frame(height: MixerStripMetrics.panHeight).overlay { pan() }
             HStack(alignment: .bottom, spacing: 6) {

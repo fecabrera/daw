@@ -1105,6 +1105,8 @@ struct SoundDeskWorkspace: View {
         let gain = id.flatMap { trackGain[$0] } ?? row?.mix.gainDb ?? (row == nil ? masterGain ?? currentProject.master.gainDb : 0)
         let selected = id.map(selectedTracks.contains) ?? mixerMasterSelected
         let meter = id.map { $0.subtrack ?? $0.track }
+        let effects = mixerEffects(id, tracks: tracks)
+        let sends = id?.subtrack == nil && track?.kind != "return" ? track?.sends ?? [] : []
         let available = canEditTimelineControls && catalogDrag == nil
         let acceptsEdits = canEditTracks && catalogDrag == nil
         return MixerStrip(name: name, destination: destination, ancestors: ancestors,
@@ -1132,7 +1134,7 @@ struct SoundDeskWorkspace: View {
                                           if let id { selectTrackFromPanel(id, mixer: true) }
                                           else { selectMixerChannel(nil) }
                                       }
-                                  }, sendSlots: sendSlots) {
+                                  }, sendSlots: sendSlots, effectCount: effects.count, sendCount: sends.count) {
             if inspector {
                 Label(name, systemImage: row?.icon ?? "speaker.wave.2")
                     .font(.system(size: 11, weight: .semibold))
@@ -1179,7 +1181,7 @@ struct SoundDeskWorkspace: View {
             .allowsHitTesting(acceptsEdits)
         } effects: {
             let target = CatalogUnitTarget(row: id)
-            MixerEffectsStack(effects: mixerEffects(id, tracks: tracks), catalog: catalogLibrary.effects,
+            MixerEffectsStack(effects: effects, catalog: catalogLibrary.effects,
                               accent: accent, editable: available) { effect, enabled in
                 guard canEditTracks, catalogDrag == nil else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
@@ -1205,7 +1207,7 @@ struct SoundDeskWorkspace: View {
             .allowsHitTesting(acceptsEdits)
         } rack: {
             if let row, row.id.subtrack == nil, let track, track.kind != "return" {
-                MixerSendRack(sends: track.sends ?? [], returns: returns,
+                MixerSendRack(sends: sends, returns: returns,
                                       accent: accent, rail: levelRailColor) {
                     guard canEditTracks, catalogDrag == nil else { return }
                     requestTrackEdit(.init(operation: .send, trackId: row.id.track, send: $0))

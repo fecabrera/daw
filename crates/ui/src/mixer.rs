@@ -5,6 +5,7 @@ mod beat;
 mod drag_tracks;
 mod effects;
 mod strip;
+use effects::effects_stack_height;
 
 pub(super) const STRIP_WIDTH: f32 = 120.0;
 pub(super) const GROUP_GUTTER_HEIGHT: f32 = HEADER_HEIGHT / 2.0;
@@ -77,6 +78,34 @@ pub(super) fn input_menu(
                 .show(ui, items);
         });
     });
+}
+
+const MIXER_SEND_HEIGHT_TAG: &str = "mixer-send-height";
+
+fn bounded_send_height(room: f32, effects: f32, sends: f32) -> f32 {
+    let minimum = send_controls_height(0) + 2.0 * OUT_CONTROL_SPACING + STRIP_BORDER * 0.5;
+    let effects_minimum = effects_stack_height(0);
+    let extra = (room - minimum - effects_minimum).max(0.0);
+    // Let the other stack use all the space a short stack leaves available.
+    let send_extra = (extra * 0.5).max(extra - (effects - effects_minimum));
+    sends.min(minimum + send_extra)
+}
+
+fn scroll_stack(ui: &mut egui::Ui, content: impl FnOnce(&mut egui::Ui)) {
+    let height = ui.available_height();
+    let width = ui.available_width();
+    egui::ScrollArea::vertical()
+        .max_height(height)
+        .min_scrolled_height(0.0)
+        .auto_shrink([false, false])
+        .scroll_source(egui::scroll_area::ScrollSource {
+            drag: egui::scroll_area::DragScroll::Never,
+            ..Default::default()
+        })
+        .show(ui, |ui| {
+            ui.set_min_width(width);
+            content(ui);
+        });
 }
 
 fn send_controls_height(count: usize) -> f32 {
@@ -441,7 +470,14 @@ impl DawUi {
     }
 
     fn mixer_scroll_content(&mut self, ui: &mut egui::Ui) {
-        let height = self.mixer_height(ui);
+        let fixed = self.mixer_fixed_height(ui);
+        let effects = self.mixer_effects_height();
+        let send_height = bounded_send_height(
+            ui.available_height() - fixed,
+            effects,
+            self.mixer_send_height(),
+        );
+        let height = (fixed + send_height + effects_stack_height(0)).max(ui.available_height());
         egui::ScrollArea::vertical()
             .id_salt("mixer_vertical")
             .auto_shrink([false, false])
@@ -449,28 +485,37 @@ impl DawUi {
             .show(ui, |ui| {
                 let (rect, _) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
-                let mut body =
-                    ui.new_child(egui::UiBuilder::new().id_salt("mixer_body").max_rect(rect));
+                let mut body = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt("mixer_body")
+                        .max_rect(rect)
+                        .ui_stack_info(
+                            egui::UiStackInfo::default()
+                                .with_tag_value(MIXER_SEND_HEIGHT_TAG, send_height),
+                        ),
+                );
                 body.set_clip_rect(rect.intersect(ui.clip_rect()));
                 self.mixer_content(&mut body);
             });
     }
 
     pub(super) fn mixer_height(&self, ui: &mut egui::Ui) -> f32 {
+        (self.mixer_fixed_height(ui) + self.mixer_send_height() + self.mixer_effects_height())
+            .max(ui.available_height())
+    }
+
+    fn mixer_fixed_height(&self, ui: &mut egui::Ui) -> f32 {
         let output = Self::mixer_output_controls_height(
             self.fader_height_for_strip(),
             numeric_field_height(ui),
         );
         let routing = HEADER_HEIGHT + 2.0 * toolbars::CONTROL_HEIGHT + 3.0 * OUT_CONTROL_SPACING;
-        (routing
+        routing
             + output
             + OUT_CONTROL_SPACING
             + STRIP_BORDER * 0.5
             + STRIP_PADDING.y
-            + self.mixer_send_height()
-            + self.mixer_effects_height()
-            + self.mixer_gutter_height())
-        .max(ui.available_height())
+            + self.mixer_gutter_height()
     }
 
     fn fader_height_for_strip(&self) -> f32 {

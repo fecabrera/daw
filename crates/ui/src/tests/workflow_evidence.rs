@@ -804,6 +804,26 @@ fn capture_workflow_evidence() {
         }
     });
     println!("EDITING PASS mixer-track-drag");
+    super::track_sends::check_mixer_stack_overflow(|app, interaction, name| {
+        let screenshot = context();
+        screenshot.set_pixels_per_point(scale);
+        screenshot.memory_mut(|memory| *memory = interaction.memory(Clone::clone));
+        fonts::configure(&screenshot);
+        let events = interaction
+            .input(|input| input.pointer.latest_pos())
+            .map(egui::Event::PointerMoved)
+            .into_iter()
+            .collect();
+        capture_ui_at_size(
+            &screenshot,
+            &mut HashMap::new(),
+            &output,
+            name,
+            [1280, 950],
+            events,
+            |ui| show_capture_app(app, ui),
+        );
+    });
     let stack_ctx = context();
     stack_ctx.set_pixels_per_point(scale);
     let stack_result_ctx = context();

@@ -77,8 +77,14 @@ and one above the Sends section. Use the send row's joined power and menu
 surface. Effects rows span the available width and have no level knob. Both
 **+ Effect** and **+ Send** fill the routing-row width. Provide separate
 targets for the power button, name, and replacement menu. The native
-menu uses the platform's up-and-down chevrons. Scroll the mixer vertically if
-the stack and aligned output controls exceed the viewport.
+menu uses the platform's up-and-down chevrons. Bound the Effects and Sends
+sections to the vertical space available above the aligned output controls.
+Let a short section share its unused space with the other section. Keep
+each overflowing channel stack independently scrollable. Use the shared
+overlay rails, visible on hover or during scrolling. Keep Add buttons
+reachable through the scroll. End the overflowing Effects viewport at the
+Sends divider. The outer mixer can scroll if the fixed
+controls and minimum stack heights exceed the viewport.
 
 Show each strip's saved chain in processing order. This includes group, beat
 parent, beat subtrack, Return, and Master chains. The power button uses the

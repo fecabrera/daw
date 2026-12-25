@@ -188,6 +188,11 @@ struct SoundDeskWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
+            logStage("Capture Mixer stack overflow")
+            try await captureMixerStackOverflow(window, output: output, manifest: manifest, recovery: recovery)
+            self.project = try await playback.loadDocument()
+            self.playback = playback
+            fixtureID = "demo"
             try await requireKeyWindow(window, for: "instrument component drops")
             display.workflowComponentCapture = (window, {
                 try await requireKeyWindow(window, for: "instrument component drops")
@@ -984,8 +989,9 @@ struct SoundDeskWorkflowEvidence: View {
     private func captureMixerStack(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let originalSize = content.frame.size
-        // Exercise the scrollable layout from CI, including the open Effects Lane below it.
-        window.setContentSize(NSSize(width: 1024, height: 674))
+        // Keep the compact CI width and leave enough height for both drag endpoints
+        // with the Effects Lane open.
+        window.setContentSize(NSSize(width: 1024, height: 780))
         defer { window.setContentSize(originalSize) }
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
                                             recoveryRoot: recovery.appending(path: "mixer-effect-stack"))
@@ -1018,7 +1024,9 @@ struct SoundDeskWorkflowEvidence: View {
                 self.project = routed
                 self.playback = playback
                 fixtureID = "mixer-effect-stack"
-                scenario = .init(workspace: .mixer, catalog: .sources, showMixerEffectRows: true)
+                scenario = .init(workspace: .mixer, catalog: .sources,
+                                 mixerFaderHeight: 48,
+                                 showMixerEffectRows: true)
                 try await Task.sleep(for: .milliseconds(250))
                 try save(window, to: output.appending(path: "mixer-effect-stack.png"))
                 print("SCREENSHOT mixer-effect-stack.png")
@@ -1044,6 +1052,101 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(25))
         }
         throw AudioPreferences.Error(message: "Timed out installing the Mixer send fixture.")
+    }
+
+    @MainActor
+    private func captureMixerStackOverflow(_ window: NSWindow, output: URL, manifest: URL,
+                                           recovery: URL) async throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let originalSize = content.frame.size
+        defer { window.setContentSize(originalSize) }
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                             recoveryRoot: recovery.appending(path: "mixer-stack-overflow"))
+        let initial = try await playback.loadDocument()
+        guard let original = initial.tracks.first else { throw CocoaError(.fileReadCorruptFile) }
+        let track = original.id
+        let entries = Array(repeating: "daw.compressor", count: 14)
+        guard playback.changeTiming(.catalogUnits(.init(kind: .effects, entries: entries, track: track))) else {
+            throw AudioPreferences.Error(message: "Could not add the overflow effects.")
+        }
+        var ready = false
+        for _ in 0..<400 {
+            if let reply = await playback.takeTimingEdit() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                ready = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard ready else { throw AudioPreferences.Error(message: "Timed out adding the overflow effects.") }
+        for _ in 0..<10 {
+            try await editTrack(.init(operation: .send, trackId: track, send: .init(operation: .add)), using: playback)
+        }
+        let project = try await playback.loadDocument()
+        guard let source = project.tracks.first(where: { $0.id == track }),
+              source.effects?.count == (original.effects?.count ?? 0) + entries.count,
+              source.sends?.count == (original.sends?.count ?? 0) + 10 else {
+            throw AudioPreferences.Error(message: "The Mixer overflow fixture needs populated effects and sends.")
+        }
+        self.project = project
+        fixtureID = "mixer-stack-overflow"
+        scenario = .init(workspace: .mixer, catalog: .sources, showMixerEffectRows: true)
+        window.setContentSize(NSSize(width: 1200, height: 800))
+        try await Task.sleep(for: .milliseconds(350))
+        content.layoutSubtreeIfNeeded()
+        func overflow(in view: NSView) -> [NSScrollView] {
+            let children = view.subviews.flatMap { overflow(in: $0) }
+            guard let scroll = view as? NSScrollView,
+                  scroll.hasVerticalScroller, scroll.bounds.width < MixerStripMetrics.stripWidth + 1,
+                  let document = scroll.documentView,
+                  document.bounds.height > scroll.documentVisibleRect.height + 1 else { return children }
+            return [scroll] + children
+        }
+        let stacks = overflow(in: content)
+        guard stacks.count == 2 else {
+            throw AudioPreferences.Error(message: "Expected two bounded Mixer stacks. Found \(stacks.count).")
+        }
+        guard stacks.allSatisfy({ $0.scrollerStyle == .overlay }) else {
+            throw AudioPreferences.Error(message: "Mixer stack scroller styles: \(stacks.map { $0.scrollerStyle.rawValue }).")
+        }
+        let stackFrames = stacks.map { $0.convert($0.bounds, to: nil) }.sorted { $0.midY > $1.midY }
+        let dividerGap = stackFrames[0].minY - stackFrames[1].maxY
+        guard abs(dividerGap - (MixerStripMetrics.sectionPadding + 1)) <= 1 else {
+            throw AudioPreferences.Error(message: "The Effects stack stops \(dividerGap) points above the Sends viewport.")
+        }
+        func enclosingScrollViews(of view: NSView) -> [NSScrollView] {
+            var ancestor = view.superview
+            var result: [NSScrollView] = []
+            while let current = ancestor {
+                if let scroll = current as? NSScrollView { result.append(scroll) }
+                ancestor = current.superview
+            }
+            return result
+        }
+        let idle = "mixer-stack-overflow-idle.png"
+        try save(window, to: output.appending(path: idle))
+        print("SCREENSHOT \(idle)")
+        for (index, stack) in stacks.enumerated() {
+            let enclosing = enclosingScrollViews(of: stack)
+            let enclosingOffsets = enclosing.map { $0.contentView.bounds.origin }
+            let clip = stack.contentView
+            let top = clip.bounds.origin
+            let other = stacks[1 - index].contentView
+            let otherOrigin = other.bounds.origin
+            guard let document = stack.documentView else { throw CocoaError(.featureUnsupported) }
+            let bottom = document.bounds.maxY - stack.documentVisibleRect.height
+            clip.scroll(to: CGPoint(x: top.x, y: bottom))
+            stack.reflectScrolledClipView(clip)
+            guard clip.bounds.origin != top, !enclosing.isEmpty,
+                  enclosing.map({ $0.contentView.bounds.origin }) == enclosingOffsets,
+                  other.bounds.origin == otherOrigin else {
+                throw AudioPreferences.Error(message: "Scrolling a Mixer stack moved another viewport or did not scroll.")
+            }
+        }
+        stacks.forEach { $0.flashScrollers() }
+        let scrolled = "mixer-stack-overflow-scrolled.png"
+        try save(window, to: output.appending(path: scrolled))
+        print("SCREENSHOT \(scrolled)")
     }
 
     @MainActor

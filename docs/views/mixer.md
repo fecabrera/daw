@@ -52,6 +52,11 @@ Master. Use **+ Effect** to add an effect to the end of the stack.
   This menu uses the same catalog as **Add Effect** in the Effects Lane. Use
   Undo to restore the previous effect and its settings.
 
+When the strips run out of vertical space, scroll within Effects or Sends
+to reach the rest of that stack. Each overflowing stack shows its scrollbar
+while you hover or scroll. The channel headers and output controls stay in
+place as you scroll a stack.
+
 ### Set gain and pan
 
 Output controls have equal visible vertical gaps and outer padding. They stay aligned across tracks, Returns and Master. Gain uses a vertical fader on tracks, groups and Master. Drag it from exact silence (−∞) to +12 dB. Hold Shift for finer adjustment, or double-click the fader to reset it to 0 dB. Pan uses a knob on tracks and groups to position mono audio or balance stereo audio. Stereo Sampler, Noise, unison and stereo instrument buses retain unity per channel at centered track balance. Plain mono oscillator instruments retain equal-power pan. Master has no Pan knob.

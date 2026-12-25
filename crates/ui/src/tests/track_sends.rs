@@ -369,57 +369,103 @@ fn send_context_menu_changes_the_tap_without_opening_the_track_menu() {
 }
 
 #[test]
-fn send_stack_grows_with_its_rows_and_scrolls_with_the_complete_mixer() {
+fn mixer_overflow_scrolls_each_stack_without_moving_the_strips() {
+    check_mixer_stack_overflow(|_, _, _| {});
+}
+
+pub(super) fn check_mixer_stack_overflow(
+    mut capture: impl FnMut(&mut DawUi, &egui::Context, &str),
+) {
     let (mut app, source) = fixture();
     let ctx = context();
-    app.view_mode = ViewMode::Mixer;
-    let returns: Vec<_> = (0..40)
+    #[cfg(target_os = "macos")]
+    app.use_native_menu();
+    app.set_view_mode(ViewMode::Mixer, &ctx);
+    app.set_effects_lane_visible(true);
+    app.mixer_returns_visible = false;
+    let returns: Vec<_> = (0..16)
         .map(|_| app.session.project.add_return_track().unwrap())
         .collect();
     app.edit(Edit::SetTrackSends {
         track_id: source,
         sends: returns.iter().copied().map(TrackSend::new).collect(),
     });
+    let track = app
+        .session
+        .project
+        .tracks
+        .iter_mut()
+        .find(|t| t.id == source)
+        .unwrap();
+    track.effects = (0..15)
+        .map(|_| daw_core::EffectInstance::drive_v2())
+        .collect();
+    track.effects.push(daw_core::EffectInstance::compressor());
     let project = app.session.project.clone();
-    frame(&mut app, &ctx, vec![]);
-    let source_before = app.mixer_bounds[&source];
-    let master_before = app.master_bounds;
-    assert!(
-        source_before.height() > 800.0,
-        "all send rows reserve their natural height"
+    let size = Vec2::new(1280.0, 950.0);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], size);
+    let strip = app.mixer_bounds[&source];
+    let master = app.master_bounds;
+    let faders = app.mixer_faders.clone();
+    assert!(strip.bottom() <= app.effects_bounds.strip.top());
+    let label = |shapes: &[egui::epaint::ClippedShape], name| {
+        shapes.iter().find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text)
+                if text.galley.text() == name
+                    && strip.contains(text.visual_bounding_rect().center())
+                    && shape
+                        .clip_rect
+                        .contains(text.visual_bounding_rect().center()) =>
+            {
+                Some((text.visual_bounding_rect().center(), shape.clip_rect))
+            }
+            _ => None,
+        })
+    };
+    let (effect, effect_view) = label(&shapes, "Drive").unwrap();
+    let (send, send_view) = label(&shapes, "Return 1").unwrap();
+    assert!(effect_view.bottom() <= send_view.top());
+    assert!(label(&shapes, "Compressor").is_none());
+    assert!(label(&shapes, "Return 16").is_none());
+    capture(&mut app, &ctx, "mixer-stack-overflow-idle");
+    frame_shapes(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(effect)],
+        size,
     );
-    let pointer = Pos2::new(master_before.center().x, 400.0);
-    for _ in 0..3 {
-        frame(
-            &mut app,
-            &ctx,
-            vec![
-                egui::Event::PointerMoved(pointer),
-                egui::Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: Vec2::new(0.0, -2000.0),
-                    modifiers: Default::default(),
-                    phase: egui::TouchPhase::Move,
-                },
-            ],
-        );
-    }
-    for _ in 0..10 {
-        frame(&mut app, &ctx, vec![]);
-    }
-    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
-    let bounds = app.mixer_bounds[&source];
-    assert!(bounds.top() < source_before.top());
-    assert!(
-        (app.master_bounds.top() - master_before.top() - (bounds.top() - source_before.top()))
-            .abs()
-            < 0.1
-    );
-    assert!(shapes.iter().any(|s|matches!(&s.shape,egui::Shape::Text(t) if t.galley.text()=="Return 40" && bounds.x_range().contains(t.pos.x))));
-    assert_eq!(
-        app.session.project, project,
-        "scrolling does not edit routing"
-    );
+    capture(&mut app, &ctx, "mixer-stack-overflow-hover");
+
+    let scroll = |app: &mut DawUi, point| {
+        for _ in 0..3 {
+            frame_shapes(
+                app,
+                &ctx,
+                vec![
+                    egui::Event::PointerMoved(point),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0.0, -2000.0),
+                        modifiers: Default::default(),
+                        phase: egui::TouchPhase::Move,
+                    },
+                ],
+                size,
+            );
+        }
+        frame_shapes(app, &ctx, vec![], size)
+    };
+    let shapes = scroll(&mut app, effect);
+    assert!(label(&shapes, "Compressor").is_some());
+    assert!(label(&shapes, "Return 16").is_none());
+    let shapes = scroll(&mut app, send);
+    assert!(label(&shapes, "+ Effect").is_some());
+    assert!(label(&shapes, "+ Send").is_some());
+    assert_eq!(app.mixer_bounds[&source], strip);
+    assert_eq!(app.master_bounds, master);
+    assert_eq!(app.mixer_faders, faders);
+    assert_eq!(app.session.project, project);
+    capture(&mut app, &ctx, "mixer-stack-overflow-scrolled");
 }
 
 #[test]
@@ -747,7 +793,7 @@ fn mixer_send_stacks_align_plus_at_the_bottom_for_different_send_counts() {
             .collect();
     }
     let before = app.session.project.clone();
-    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 1150.0));
     let mut bottoms = vec![];
     for id in [first, second, third] {
         let strip = app.mixer_bounds[&id];

@@ -17,12 +17,24 @@ struct StackDrag {
     order: Vec<Id>,
 }
 
+pub(super) fn effects_stack_height(count: usize) -> f32 {
+    count as f32 * (toolbars::CONTROL_HEIGHT + CONTROL_SPACING)
+        + toolbars::CONTROL_HEIGHT
+        + OUT_CONTROL_SPACING
+        + STRIP_BORDER
+}
+
 impl DawUi {
     pub(super) fn mixer_effects_height(&self) -> f32 {
         let project = &self.session.project;
         let count = project
             .visible_tracks()
             .into_iter()
+            .filter(|&index| {
+                self.view_mode != ViewMode::Mixer
+                    || self.mixer_returns_visible
+                    || project.tracks[index].kind != daw_core::TrackKind::Return
+            })
             .map(|index| {
                 let track = &project.tracks[index];
                 let children = track
@@ -33,14 +45,14 @@ impl DawUi {
                     .map(|row| row.effects.len());
                 children.chain([track.effects.len()]).max().unwrap_or(0)
             })
-            .chain([project.master.effects.len()])
+            .chain(
+                (self.view_mode != ViewMode::Mixer || self.mixer_master_visible)
+                    .then_some(project.master.effects.len()),
+            )
             .max()
             .unwrap_or(0);
 
-        count as f32 * (toolbars::CONTROL_HEIGHT + CONTROL_SPACING)
-            + toolbars::CONTROL_HEIGHT
-            + OUT_CONTROL_SPACING
-            + STRIP_BORDER
+        effects_stack_height(count)
     }
 
     pub(super) fn mixer_effects_stack(&mut self, ui: &mut egui::Ui, target: EffectTarget) {
@@ -229,6 +241,15 @@ impl DawUi {
             action = None;
             if let (Some(first), Some(last)) = (slots.first(), slots.last()) {
                 let viewport = first.union(*last).intersect(ui.clip_rect());
+                if first.union(*last).height() > viewport.height() {
+                    crate::drag::scroll_drag(
+                        ui,
+                        crate::drag::Axis::Vertical,
+                        240.0,
+                        true,
+                        viewport,
+                    );
+                }
                 let pointer = ui.input(|input| input.pointer.latest_pos());
                 let slot = pointer
                     .filter(|point| viewport.contains(*point))

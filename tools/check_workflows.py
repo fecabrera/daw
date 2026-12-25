@@ -409,6 +409,7 @@ def main():
                 "-E", "test(=tests::workflow_evidence::capture_workflow_evidence)",
             ]
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "selected", "reordered", "deleted"))
+        mixer_overflow = ("mixer-stack-overflow-idle.png", "mixer-stack-overflow-scrolled.png")
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
@@ -440,6 +441,7 @@ def main():
                                                           "page-frame-effects-lane.png", "page-frame-midi-editor.png",
                                                           "page-frame-custom.png",
                                                           "settings-appearance.png")
+                              + mixer_overflow + ("mixer-stack-overflow-hover.png",)
                               + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
                                       for stage in ("before", "preview", "committed")), editing=True)
         if capture_native:
@@ -452,7 +454,7 @@ def main():
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             evidence.captures("native-macos", label, native, env=capture_env,
-                              required=editing_images + grouped_tracks + timeline_gutters
+                              required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",

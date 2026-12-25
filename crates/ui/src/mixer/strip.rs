@@ -231,8 +231,14 @@ impl DawUi {
         let fader_height = self.fader_height_for_strip();
         let numeric_height = numeric_field_height(&content);
         let divider_y = self.mixer_resize_rect(&mut content, rect).center().y;
+        let bounded = content.stack().iter().find_map(|node| {
+            node.tags()
+                .get_downcast::<f32>(MIXER_SEND_HEIGHT_TAG)
+                .copied()
+        });
+        let rack_height = bounded.unwrap_or_else(|| self.mixer_send_height());
         let rack_rect = Rect::from_min_max(
-            Pos2::new(inner.left(), divider_y - self.mixer_send_height()),
+            Pos2::new(inner.left(), divider_y - rack_height),
             Pos2::new(inner.right(), divider_y),
         );
         let effects_top = content.cursor().top();
@@ -250,7 +256,20 @@ impl DawUi {
             );
             effects.set_clip_rect(effects_rect.intersect(content.clip_rect()));
             effects.spacing_mut().item_spacing.y = CONTROL_SPACING;
-            self.mixer_effects_stack(&mut effects, target.effects());
+            let overflow = bounded.is_some()
+                && self
+                    .effect_chain(target.effects())
+                    .is_some_and(|(units, _)| {
+                        effects_stack_height(units.len()) - OUT_CONTROL_SPACING
+                            > effects_rect.height() + STRIP_BORDER
+                    });
+            if overflow {
+                scroll_stack(&mut effects, |ui| {
+                    self.mixer_effects_stack(ui, target.effects())
+                });
+            } else {
+                self.mixer_effects_stack(&mut effects, target.effects());
+            }
         }
 
         ui.painter().hline(rect.x_range(), rack_rect.top(), border);
@@ -269,13 +288,21 @@ impl DawUi {
             rack.set_clip_rect(send_rect.intersect(content.clip_rect()));
             rack.spacing_mut().item_spacing.y = CONTROL_SPACING;
             rack_bounds = Some(send_rect);
-            rack.add_space((send_rect.height() - send_controls_height(track.sends.len())).max(0.0));
-            crate::drag::guarded(
-                &mut rack,
-                self.editing_enabled(),
-                self.edit_environment_available() && !self.drag_feedback.active(),
-                |ui| self.send_rack(ui, track),
-            );
+            let natural = send_controls_height(track.sends.len());
+            let mut controls = |ui: &mut egui::Ui| {
+                crate::drag::guarded(
+                    ui,
+                    self.editing_enabled(),
+                    self.edit_environment_available() && !self.drag_feedback.active(),
+                    |ui| self.send_rack(ui, track),
+                );
+            };
+            if bounded.is_some() && natural > send_rect.height() {
+                scroll_stack(&mut rack, controls);
+            } else {
+                rack.add_space((send_rect.height() - natural).max(0.0));
+                controls(&mut rack);
+            }
         }
         let output_rect = Rect::from_min_max(
             Pos2::new(

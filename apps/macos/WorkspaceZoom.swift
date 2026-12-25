@@ -159,13 +159,19 @@ struct OverlayScrollers: NSViewRepresentable {
     static let railHeight: CGFloat = 16
     static let hideDelay: Duration = .seconds(1)
 
+    var hoverEntireViewport = false
+
     func makeNSView(context: Context) -> Attachment { Attachment() }
-    func updateNSView(_ view: Attachment, context: Context) { view.scheduleStyle() }
+    func updateNSView(_ view: Attachment, context: Context) {
+        view.hoverEntireViewport = hoverEntireViewport
+        view.scheduleStyle()
+    }
     static func dismantleNSView(_ view: Attachment, coordinator: ()) { view.detach() }
 
     final class Attachment: NSView {
         private enum Rail { case horizontal, vertical }
 
+        var hoverEntireViewport = false
         private weak var scrollView: NSScrollView?
         private var tracking: NSTrackingArea?
         private var styleTask: Task<Void, Never>?
@@ -265,7 +271,8 @@ struct OverlayScrollers: NSViewRepresentable {
             guard scrollView.hasVerticalScroller, let document = scrollView.documentView,
                   document.bounds.height > scrollView.documentVisibleRect.height + 0.5 else { return false }
             let point = scrollView.convert(location, from: nil)
-            return scrollView.visibleRect.contains(point) && scrollView.bounds.maxX - point.x <= OverlayScrollers.railHeight
+            return scrollView.visibleRect.contains(point)
+                && (hoverEntireViewport || scrollView.bounds.maxX - point.x <= OverlayScrollers.railHeight)
         }
 
         private func dim(_ scroller: NSScroller?) {
@@ -392,6 +399,7 @@ private struct PinnedHorizontalScroller: UIViewRepresentable {
 struct OverlayScrollers: View {
     static let railHeight: CGFloat = 16
     static let hideDelay: Duration = .seconds(1)
+    var hoverEntireViewport = false
     var body: some View { EmptyView() }
 }
 #endif
