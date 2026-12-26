@@ -2660,7 +2660,7 @@ struct SoundDeskWorkspace: View {
             return effect.id
         })
         let pendingModulationMoves = Set(pendingEffectEdits.compactMap { effect -> UUID? in
-            guard effect.modulation?.operation == .move else { return nil }
+            guard effect.modulation?.operation == .move || effect.modulation?.operation == .copy else { return nil }
             return effect.id
         })
         let lane = CatalogUnitTarget(row: row?.id, owner: layer?.id)

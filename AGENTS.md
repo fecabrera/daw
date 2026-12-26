@@ -89,6 +89,7 @@ Validation history records past behavior; it does not override later requirement
 
 | Rule | Enforcement |
 | --- | --- |
+| Give the native modulation copy ghost the grabbed slot in the same drag layout as the surrounding strips. | `EffectStripDragLayout.insertingCopy(atGrabbedSlot:)` supplies the layout to the same positioning and offset code as a move. The native modulation-copy workflow compares the rendered heading at the same pointer position for a move and a copy. |
 | Use the shared Timeline drop geometry and clip ghost for arranged clips, project sources, and file drops. Keep stationary clips at their normal opacity during project source drags. | `timeline_drop_target` and `paint_clip_drag_ghost` own these behaviors. `source_and_arranged_clip_drags_share_timeline_preview_and_empty_lane` checks preview parity, stationary clip appearance, and new-track placement. |
 | Keep clip-title drags available after a non-text control takes focus and when a clip is narrow. | Clip pointer gestures use their own focus guard. The clip hit test reserves the center of a narrow title for moves. The title-drag regressions and the egui move capture exercise the pointer path. |
 | Draw one Audio Editor outline around the complete clip. Repeat dimming applies to the contents. | The clip painters draw the outline after the content. The egui regression requires one full-width stroke in both selection states, and the macOS screenshot check verifies the accent across both cycles. |

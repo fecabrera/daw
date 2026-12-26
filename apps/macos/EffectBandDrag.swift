@@ -71,6 +71,13 @@ struct EffectStripDragLayout: Equatable {
         return targetStart - starts[source]
     }
 
+    func insertingCopy(atGrabbedSlot source: Int) -> Self {
+        var widths = widths
+        // The ghost owns the grabbed slot so the pointer keeps its grip.
+        widths.insert(widths[source], at: source)
+        return Self(widths: widths, gap: gap)
+    }
+
     private func center(of index: Int) -> CGFloat { starts[index] + widths[index] / 2 }
 }
 
@@ -226,9 +233,11 @@ extension View {
     }
 
     func effectStripOffset(_ drag: EffectStripDragPreview?, index: Int,
-                                   layout: EffectStripDragLayout, axis: Axis = .horizontal, animate: Bool) -> some View {
+                                   layout: EffectStripDragLayout, axis: Axis = .horizontal, animate: Bool,
+                                   baseOffset: CGFloat = 0) -> some View {
         let moving = drag?.source == index
-        return stripOffset(drag?.offset(for: index, layout: layout) ?? 0, axis: axis, moving: moving,
+        let offset = baseOffset + (drag?.offset(for: index, layout: layout) ?? 0)
+        return stripOffset(offset, axis: axis, moving: moving,
                                    animate: animate && !(moving && drag?.held == true))
     }
 
@@ -343,6 +352,7 @@ struct EffectStripDragInput: NSViewRepresentable {
         private var scrollTimer: Timer?
         private var dragWindowPoint: CGPoint?
         private var dragCopying = false
+        private var showingCopyCursor = false
         private var isRedirecting = false
 
         override var isFlipped: Bool { true }
@@ -378,6 +388,7 @@ struct EffectStripDragInput: NSViewRepresentable {
             snap.reset()
             press = nil
             dragWindowPoint = nil
+            showCopyCursor(false)
             if notify && dragging { redirect?.cancel() }
             isRedirecting = false
             if dragging {
@@ -431,7 +442,7 @@ struct EffectStripDragInput: NSViewRepresentable {
                 updatePreview(at: point)
                 return nil
             case .flagsChanged:
-                if redirect != nil, dragging, let dragWindowPoint {
+                if (allowsCopy || redirect != nil), dragging, let dragWindowPoint {
                     let copying = event.modifierFlags.contains(.option)
                     if copying != dragCopying {
                         dragCopying = copying
@@ -439,7 +450,7 @@ struct EffectStripDragInput: NSViewRepresentable {
                     }
                 }
             case .leftMouseUp:
-                if !dragging, canDrag, redirect != nil, let press,
+                if !dragging, canDrag, (allowsCopy || redirect != nil), let press,
                    movedFarEnough(from: press, to: event.locationInWindow) {
                     dragging = true
                 }
@@ -468,10 +479,11 @@ struct EffectStripDragInput: NSViewRepresentable {
                 }
                 snap.update(.init(index: target, track: drop.trackDrop))
                 cancel(notify: false)
-                let activeLayout = drop.scope?.layout ?? layout
-                drop.translation = activeLayout.snappedOffset(from: drop.source, to: target)
+                if !copying {
+                    let activeLayout = drop.scope?.layout ?? layout
+                    drop.translation = activeLayout.snappedOffset(from: drop.source, to: target)
+                }
                 drop.held = false
-                drop.copying = copying
                 preview?(drop)
                 commit?(strips[press.index], press.index, drop)
                 return nil
@@ -491,7 +503,8 @@ struct EffectStripDragInput: NSViewRepresentable {
             let activeLayout = press.scope?.layout ?? layout
             let target = visibleRect.contains(point) ? activeLayout.target(source: source, translation: translation) : nil
             let preview = EffectStripDragPreview(source: source, target: target,
-                                                        translation: translation, scope: press.scope)
+                                               translation: translation, scope: press.scope,
+                                               copying: allowsCopy && dragCopying)
             return resolveDrop?(point, preview) ?? preview
         }
 
@@ -506,8 +519,15 @@ struct EffectStripDragInput: NSViewRepresentable {
                 return
             }
             guard let drag = dragPreview(at: point) else { return }
+            if redirect == nil { showCopyCursor(drag.copying && drag.target != nil) }
             if let target = drag.target { snap.update(.init(index: target, track: drag.trackDrop)) }
             preview?(drag)
+        }
+
+        private func showCopyCursor(_ showing: Bool) {
+            guard showing != showingCopyCursor else { return }
+            showingCopyCursor = showing
+            (showing ? SoundDeskCursor.dragCopy : .arrow).set()
         }
 
         private func redirectDrag(at point: CGPoint, released: Bool) -> Bool {

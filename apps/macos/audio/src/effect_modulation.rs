@@ -204,6 +204,10 @@ pub enum Request {
     Duplicate {
         id: Id,
     },
+    Copy {
+        id: Id,
+        before: Option<Id>,
+    },
     Move {
         id: Id,
         before: Option<Id>,
@@ -281,11 +285,17 @@ impl Request {
                 routes.remove(position(id)?);
                 return Ok(());
             }
-            Duplicate { id } => {
+            Duplicate { id } | Copy { id, .. } => {
                 let index = position(id)?;
+                let insertion = match *self {
+                    Copy { before, .. } => {
+                        before.map(position).transpose()?.unwrap_or(routes.len())
+                    }
+                    _ => index + 1,
+                };
                 let mut copy = routes[index];
                 copy.id = Id::new_v4();
-                routes.insert(index + 1, copy);
+                routes.insert(insertion, copy);
                 return Ok(());
             }
             Move { id, before } => {
@@ -424,4 +434,51 @@ pub(super) fn sidechain_sources(project: &Project, bus: Id) -> Vec<Value> {
                         "beat": s.beat, "available": s.available})
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn modulation_copy_uses_the_requested_boundary_and_preserves_sidechain_settings() {
+        let original = Modulation {
+            sidechain: Some(AudioSidechain::new(Id::new_v4())),
+            amount: 0.75,
+            enabled: false,
+            ..Modulation::new(P::Level)
+        };
+        let next = Modulation::new(P::Level);
+        let mut routes = vec![original, next];
+
+        for before in [Some(original.id), None] {
+            let index = if before.is_some() { 0 } else { routes.len() };
+            Request::Copy {
+                id: original.id,
+                before,
+            }
+            .apply_routes(&mut routes, &[])
+            .unwrap();
+            let copy = routes.remove(index);
+            assert!(routes.iter().all(|route| route.id != copy.id));
+            assert_eq!(
+                copy,
+                Modulation {
+                    id: copy.id,
+                    ..original
+                }
+            );
+            assert_eq!(routes, [original, next]);
+        }
+
+        assert!(
+            Request::Copy {
+                id: original.id,
+                before: Some(Id::new_v4())
+            }
+            .apply_routes(&mut routes, &[])
+            .is_err()
+        );
+        assert_eq!(routes, [original, next]);
+    }
 }

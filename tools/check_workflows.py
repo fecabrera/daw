@@ -455,9 +455,12 @@ def main():
             timeline_gutters = tuple(f"timeline-group-gutter-{stage}.png"
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
             egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
+            modulation_copy = tuple(f"modulation-copy-{stage}.png"
+                                    for stage in ("before", "move-preview", "end-preview", "preview", "after"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow
-                              + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + ("timeline-midi-editor.png", "subtrack-rename-before.png",
+                              + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
+                              + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",
                                  "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True)

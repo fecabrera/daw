@@ -69,7 +69,7 @@ A regular layer can have one source type: Oscillator, Sampler, Granulizer, or No
 
 Drag unused space inside an oscillator strip to change its source order. Drag unused space in a modulation strip to reorder its connections. Parameters and connections stay attached to their source as displayed numbers change.
 
-Hold Option on macOS or Ctrl on Windows/Linux while dragging a modulation strip to copy it within the same unit. The insertion line and copy cursor preview the drop. Release with the modifier held to place the copy. It keeps the source, destination, amount, and power settings.
+Hold Option on macOS or Ctrl on Windows/Linux while dragging a modulation strip to copy it within the same unit. In the Swift macOS app, a translucent copy follows the pointer and the other strips slide aside to show where it will land. In the egui app, an insertion line marks the drop. Release with the modifier held to place the copy. It keeps the source, destination, amount, and power settings.
 
 ### Move or copy effects
 

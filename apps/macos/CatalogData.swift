@@ -195,7 +195,9 @@ struct EffectEdit: Encodable, Equatable {
 }
 
 struct ModulationEdit: Encodable, Equatable {
-    enum Operation: String, Encodable { case open, add, remove, duplicate, move, assign, source, power, amount, sidechain }
+    enum Operation: String, Encodable {
+        case open, add, remove, duplicate, copy, move, assign, source, power, amount, sidechain
+    }
 
     let operation: Operation
     var id: UUID?

@@ -56,6 +56,7 @@ struct SoundDeskWorkflowScenario: Equatable {
         case expectSelection(UUID)
         case reorder(UUID, before: UUID)
         case remove(UUID)
+        case edit(EffectEdit)
     }
 
     struct UnitCase: Decodable, Equatable {
@@ -741,6 +742,24 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
         _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
         try shot("effects-lane-reordered.png")
+        let modulated = effects[1].id
+        for request in [ModulationEdit(operation: .open, enabled: true), .init(operation: .add)] {
+            scenario?.effects = .edit(.init(operation: .modulation, id: modulated, modulation: request))
+            _ = try await awaitProject("set up modulation drag") { project in
+                let state = chain(project).first { $0.id == modulated }?.unit.state
+                return request.operation == .open ? state?["modulation_open"]?.flag == true
+                    : state?["modulations"]?.array?.count == 1
+            }
+        }
+        guard let firstRoute = await playback.effectModulation(modulated, on: track.id)?.routes.first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        scenario?.effects = .edit(.init(operation: .modulation, id: modulated,
+                                       modulation: .init(operation: .duplicate, id: firstRoute.id)))
+        _ = try await awaitProject("add a neighboring modulation strip") { project in
+            chain(project).first { $0.id == modulated }?.unit.state["modulations"]?.array?.count == 2
+        }
+        try await captureModulationCopy(window, output: output, playback: playback, track: track.id, effect: modulated)
         scenario?.effects = .select([effects[1].id])
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-keyboard-before.png")
@@ -759,6 +778,112 @@ struct SoundDeskWorkflowEvidence: View {
         _ = try await awaitProject("Effects Lane delete last effect") { chain($0).isEmpty }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
+    }
+
+    private func captureModulationCopy(_ window: NSWindow, output: URL, playback: SoundDeskPlayback,
+                                       track: UUID, effect: UUID) async throws {
+        func routes() async -> [ParameterModulation.Route] {
+            await playback.effectModulation(effect, on: track)?.routes ?? []
+        }
+        let original = await routes()
+        let ids = original.map(\.id)
+        guard original.count == 2, let route = original.first else { throw CocoaError(.fileReadCorruptFile) }
+        func findMonitor(_ view: NSView) -> EffectStripDragInput.Monitor? {
+            if let monitor = view as? EffectStripDragInput.Monitor, monitor.enabled,
+               monitor.allowsCopy, monitor.strips == ids { return monitor }
+            return view.subviews.lazy.compactMap { findMonitor($0) }.first
+        }
+        try await requireKeyWindow(window, for: "modulation drag copy")
+        guard let content = window.contentView, let monitor = findMonitor(content) else {
+            throw AudioPreferences.Error(message: "Modulation copy: the route drag monitor is unavailable.")
+        }
+        let source = CGPoint(x: 4, y: monitor.bounds.midY)
+        let end = CGPoint(x: monitor.layout.insertionOffset(at: ids.count) + monitor.layout.gap + 4, y: source.y)
+        let between = CGPoint(x: source.x + monitor.layout.starts[1], y: source.y)
+        let middle = CGPoint(x: monitor.layout.widths[0] * 0.35, y: source.y)
+        guard monitor.visibleRect.contains(source), monitor.visibleRect.contains(end),
+              monitor.visibleRect.contains(middle) else {
+            throw AudioPreferences.Error(message: "Modulation copy: both drag endpoints must be visible.")
+        }
+        func send(_ type: NSEvent.EventType, at point: CGPoint, modifiers: NSEvent.ModifierFlags) throws {
+            guard let event = NSEvent.mouseEvent(with: type, location: monitor.convert(point, to: nil),
+                modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1) else { throw CocoaError(.featureUnsupported) }
+            monitor.receiveWorkflowEvent(event)
+        }
+        func shot(_ stage: String) throws {
+            let file = "modulation-copy-\(stage).png"
+            try save(window, to: output.appending(path: file))
+            print("SCREENSHOT \(file)")
+        }
+        guard let frame = content.superview ?? window.contentView else { throw CocoaError(.fileReadCorruptFile) }
+        // The Source heading in the ghost must stay at the same x as in the move capture.
+        let headingColumns = (15...85).map { column in
+            middle.x - source.x + monitor.layout.widths[0] * CGFloat(column) / 100
+        }
+        func headingCenter(_ stage: String) throws -> CGFloat {
+            let file = output.appending(path: "modulation-copy-\(stage).png")
+            guard let image = NSBitmapImageRep(data: try Data(contentsOf: file)) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            let bounds = frame.bounds
+            var sum: CGFloat = 0
+            var count: CGFloat = 0
+            for column in headingColumns {
+                for percent in 4...9 {
+                    let position = CGPoint(x: column, y: monitor.bounds.height * CGFloat(percent) / 100)
+                    let point = frame.convert(monitor.convert(position, to: nil), from: nil)
+                    let x = Int((point.x - bounds.minX) / bounds.width * CGFloat(image.pixelsWide))
+                    let y = frame.isFlipped ? point.y - bounds.minY : bounds.maxY - point.y
+                    let row = Int(y / bounds.height * CGFloat(image.pixelsHigh))
+                    if let color = image.colorAt(x: x, y: row)?.usingColorSpace(.deviceRGB),
+                       color.redComponent > 0.32 {
+                        sum += column
+                        count += 1
+                    }
+                }
+            }
+            guard count > 0 else {
+                throw AudioPreferences.Error(message: "Modulation copy: the Source heading is missing from the drag position.")
+            }
+            return sum / count
+        }
+        try shot("before")
+        try send(.leftMouseDown, at: source, modifiers: [])
+        try send(.leftMouseDragged, at: end, modifiers: .option)
+        try send(.leftMouseUp, at: end, modifiers: [])
+        try send(.leftMouseDown, at: source, modifiers: [])
+        try send(.leftMouseDragged, at: middle, modifiers: [])
+        try await Task.sleep(for: .milliseconds(175))
+        try shot("move-preview")
+        try send(.leftMouseDragged, at: middle, modifiers: .option)
+        guard monitor.dragging, await routes().map(\.id) == ids else {
+            throw AudioPreferences.Error(message: "Modulation copy: the drag must preview before editing the project.")
+        }
+        try await Task.sleep(for: .milliseconds(175))
+        try shot("preview")
+        guard try abs(headingCenter("move-preview") - headingCenter("preview")) <= 3 else {
+            throw AudioPreferences.Error(message: "Modulation copy: Option shifted the ghost away from the pointer grip.")
+        }
+        try send(.leftMouseDragged, at: end, modifiers: .option)
+        try await Task.sleep(for: .milliseconds(175))
+        try shot("end-preview")
+        try send(.leftMouseDragged, at: between, modifiers: .option)
+        try send(.leftMouseUp, at: between, modifiers: .option)
+        let deadline = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < deadline {
+            let saved = await routes()
+            if saved.count == 3, saved[0].id == route.id, saved[2].id == original[1].id, !ids.contains(saved[1].id),
+               saved[1].destination == route.destination, saved[1].source == route.source,
+               saved[1].sidechain == route.sidechain, saved[1].amount == route.amount, saved[1].enabled == route.enabled {
+                try await Task.sleep(for: .milliseconds(175))
+                try shot("after")
+                return
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        throw AudioPreferences.Error(message: "Modulation copy: release must insert one matching route in the preview gap.")
     }
 
     private func checkMIDINoteDeletion(_ window: NSWindow, playback: SoundDeskPlayback, clip: UUID) async throws {

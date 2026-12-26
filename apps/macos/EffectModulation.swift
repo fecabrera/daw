@@ -47,16 +47,8 @@ struct EffectModulation: View {
                 .frame(width: 2, height: UnitStyle.unitHeight)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
-            HStack(spacing: Self.gap) {
-                if !routes.isEmpty { connections(routes) }
-                UnitAddStrip(title: "Add Modulation") {
-                    guard !model.destinations.isEmpty else { return }
-                    submit(.init(operation: .add))
-                }
-                .disabled(model.destinations.isEmpty)
-                .allowsHitTesting(!editPending)
-            }
-            .padding(UnitStyle.inset)
+            connections(routes)
+                .padding(UnitStyle.inset)
         }
         .controlSize(.small)
         .disabled(!editable)
@@ -72,43 +64,95 @@ struct EffectModulation: View {
         }, gap: Self.gap)
         let orderMatches = dragOrder == ids
         let active = orderMatches && (drag?.held == true || movePending) ? drag : nil
+        let copying = active?.copying == true ? active : nil
+        let dragLayout = copying.map { layout.insertingCopy(atGrabbedSlot: $0.source) } ?? layout
+        let copyIndex = copying?.source ?? ids.count
+        let copyPitch = copying.map { layout.widths[$0.source] + layout.gap } ?? 0
+        let dragPreview = copying.map { copy in
+            EffectStripDragPreview(source: copyIndex, target: copy.target,
+                                   translation: copy.held ? copy.translation : dragLayout.snappedOffset(
+                                       from: copyIndex, to: copy.target ?? copyIndex),
+                                   held: copy.held)
+        } ?? active
+        let animate = !reduceMotion && orderMatches
         return HStack(spacing: Self.gap) {
             ForEach(Array(routes.enumerated()), id: \.element.id) { index, route in
-                HStack(spacing: Self.gap) {
-                    connection(route, index: index)
-                    if let sidechain = route.sidechain, let source = route.track {
-                        SidechainControls(route: route.id, source: source, settings: sidechain, background: background,
-                                                  accent: accent, railColor: railColor, playback: sidechainPlayback,
-                                                  live: monitorSidechain && model.sources.contains { $0.track == source && $0.available != false },
-                                                  editable: editable,
-                                                  liveEdit: liveEdit.map { .init(operation: .sidechain, id: route.id, settings: $0) }) {
-                            edit(.init(operation: .sidechain, id: route.id, settings: $0))
-                        }
+                let dragIndex = index < copyIndex ? index : index + 1
+                routeStrip(route, index: index)
+                    .effectStripOffset(dragPreview, index: dragIndex, layout: dragLayout, animate: animate,
+                                       baseOffset: dragLayout.starts[dragIndex] - layout.starts[index])
+                    .contextMenu {
+                        Button("Move Modulation Left") { move(route.id, from: index, to: index - 1) }
+                            .disabled(index == 0)
+                        Button("Move Modulation Right") { move(route.id, from: index, to: index + 1) }
+                            .disabled(index + 1 == routes.count)
+                        Divider()
+                        Button("Duplicate Modulation") { submit(.init(operation: .duplicate, id: route.id)) }
+                        Button("Remove Modulation", role: .destructive) { submit(.init(operation: .remove, id: route.id)) }
                     }
-                }
-                .effectStripOffset(active, index: index, layout: layout, animate: !reduceMotion && orderMatches)
-                .contextMenu {
-                    Button("Move Modulation Left") { move(route.id, from: index, to: index - 1) }
-                        .disabled(index == 0)
-                    Button("Move Modulation Right") { move(route.id, from: index, to: index + 1) }
-                        .disabled(index + 1 == routes.count)
-                    Divider()
-                    Button("Duplicate Modulation") { submit(.init(operation: .duplicate, id: route.id)) }
-                    Button("Remove Modulation", role: .destructive) { submit(.init(operation: .remove, id: route.id)) }
-                }
+            }
+            UnitAddStrip(title: "Add Modulation") {
+                guard !model.destinations.isEmpty else { return }
+                submit(.init(operation: .add))
+            }
+            .disabled(model.destinations.isEmpty)
+            .allowsHitTesting(!editPending)
+            .stripOffset(copyPitch, animate: animate)
+            .padding(.trailing, copyPitch)
+            .animation(animate ? .stripSnap : nil, value: copyPitch)
+        }
+        .overlay(alignment: .leading) {
+            if let copying {
+                routeStrip(routes[copying.source], index: copying.source, ghost: true)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .unitDragGhost()
+                    .effectStripOffset(dragPreview, index: copyIndex, layout: dragLayout, animate: animate,
+                                       baseOffset: dragLayout.starts[copyIndex])
+                    .transformPreference(StripDragControlBounds.self) { $0 = [] }
             }
         }
-        .effectStripMonitor(enabled: acceptsEdits, strips: ids, layout: layout) { preview in
+        .effectStripMonitor(enabled: acceptsEdits && !ids.isEmpty, strips: ids, layout: layout, resolveDrop: { point, preview in
+            guard preview.target != nil else { return preview }
+            var drop = preview
+            if preview.copying {
+                drop.target = layout.insertingCopy(atGrabbedSlot: preview.source)
+                    .target(source: preview.source, translation: preview.translation)
+            } else if point.x >= layout.insertionOffset(at: ids.count) {
+                drop.target = nil
+            }
+            return drop
+        }, allowsCopy: true) { preview in
             if preview != nil { dragOrder = ids }
             drag = preview
         } commit: { id, source, drop in
             guard let target = drop.target else { return }
-            move(id, from: source, to: target)
+            if drop.copying {
+                submit(.init(operation: .copy, id: id, before: ids.indices.contains(target) ? ids[target] : nil))
+            } else {
+                move(id, from: source, to: target)
+            }
         }
         .onChange(of: ids) { _, _ in drag = nil }
         .onChange(of: acceptsEdits) { _, active in if !active && drag?.held == true { drag = nil } }
         .onChange(of: movePending) { _, pending in
             if !pending && drag?.held == false { drag = nil }
+        }
+    }
+
+    private func routeStrip(_ route: ParameterModulation.Route, index: Int, ghost: Bool = false) -> some View {
+        HStack(spacing: Self.gap) {
+            connection(route, index: index)
+            if let sidechain = route.sidechain, let source = route.track {
+                SidechainControls(route: route.id, source: source, settings: sidechain, background: background,
+                                  accent: accent, railColor: railColor, playback: sidechainPlayback,
+                                  live: !ghost && monitorSidechain && model.sources.contains {
+                                      $0.track == source && $0.available != false
+                                  },
+                                  editable: editable,
+                                  liveEdit: liveEdit.map { .init(operation: .sidechain, id: route.id, settings: $0) }) {
+                    edit(.init(operation: .sidechain, id: route.id, settings: $0))
+                }
+            }
         }
     }
 

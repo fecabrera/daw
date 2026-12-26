@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Duplicate modulation connections in the macOS app by holding Option while dragging a modulation strip. A translucent copy follows the pointer while the other strips slide aside to show where it will land.
+
 - Match Swift’s accent styling in the egui Mixer and track panel. Use neutral glyphs on tinted power buttons, tint Mixer headers against the theme surface, and use accent fills on zoom sliders and gain faders. Render the chosen accent with color matching on macOS.
 
 - Keep Mixer channel headers and output controls visible when Effects or Sends run out of room. Scroll each overflowing stack in place using the overlay scrollbar. The Effects viewport ends at the Sends divider.

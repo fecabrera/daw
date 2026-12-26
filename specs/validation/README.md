@@ -22,6 +22,31 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Modulation strip drag copy
+
+Compare the native captures `modulation-copy-move-preview.png`,
+`modulation-copy-end-preview.png`, and `modulation-copy-preview.png`.
+The translucent copy starts at the grab point and uses the same drag
+layout as a move, with a slot for the extra strip. The other strips
+slide aside to preview the copy between the two routes or at the end.
+The short-drag capture compares the rendered Source heading at the
+same pointer position for a move and a copy. The previous preview
+fails this check because it starts the ghost one slot to the right.
+The corrected native capture, Swift-to-egui handoff, workspace debug
+and release suites, and strict Clippy passed.
+
+The workflow checks that releasing Option before mouse-up over Add
+Modulation leaves both original routes in place, and that releasing
+with Option held inserts a matching route with a fresh ID in the gap.
+Compare `modulation-copy-before.png` with `modulation-copy-after.png`.
+Both desktop screenshot workflows and the Swift-to-egui handoff passed.
+
+The bridge test checks insertion before a route, insertion at the end,
+sidechain settings, and rejection of an invalid boundary. Workspace
+formatting, strict Clippy, and the debug and release tests passed. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+All 54 focused egui modulation tests passed in debug.
+
 ## Standalone plug-in knob gestures
 
 The Auto-filter editor regression sends two pointer moves in one drag.

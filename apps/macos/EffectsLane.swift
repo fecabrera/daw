@@ -214,6 +214,7 @@ struct EffectsLane: View {
                 precondition(selection == [id], "Arrow key did not select the next effect")
             case .reorder(let id, let before): reorder([id], before)
             case .remove(let id): remove([id])
+            case .edit(let request): edit(request)
             }
         }
 #endif
