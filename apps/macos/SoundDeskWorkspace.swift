@@ -2370,15 +2370,37 @@ struct SoundDeskWorkspace: View {
             try await Task.sleep(for: .milliseconds(50))
         }
         catalogBinding(.components).wrappedValue = true
-        requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track,
-                                             instrument: .init(operation: .addLayer))))
-        for _ in 0..<60 where !canEditTracks {
+        // Track selection resets the page to All. Wait for the selected track's tabs first.
+        for _ in 0..<60 where instrumentEffectTabs.frames[firstLayer.id] == nil {
             try await Task.sleep(for: .milliseconds(50))
         }
-        guard let secondLayer = try await playback.loadDocument().tracks.first(where: { $0.id == track })?
-            .instrument?.layers?.first(where: { $0.id != firstLayer.id }) else {
-            throw AudioPreferences.Error(message: "The component drop fixture needs two layers.")
+        let originalLayers = Set(catalogComponentLayers.map(\.id))
+        let firstPage = InstrumentPage.layer(firstLayer.id)
+        for _ in 0..<60 {
+            if instrumentPage != firstPage { instrumentPage = firstPage }
+            if instrumentEffectTabs.componentLanes[firstLayer.id] != nil,
+               !instrumentEffectTabs.addLayerTab.intersection(instrumentPanelFrame).isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
         }
+        let addTab = instrumentEffectTabs.addLayerTab.intersection(instrumentPanelFrame)
+        guard !addTab.isEmpty, instrumentPage == firstPage,
+              instrumentEffectTabs.componentLanes[firstLayer.id] != nil else {
+            throw AudioPreferences.Error(message: "The Layer 1 page and its Add Layer button must be visible.")
+        }
+        try await capture.requireKey()
+        try capture.save("instrument-layer-add-before")
+        try capture.click(CGPoint(x: addTab.midX, y: addTab.midY))
+        for _ in 0..<60 {
+            if let id = instrumentPage.layer, !originalLayers.contains(id),
+               instrumentEffectTabs.componentLanes[id] != nil, canEditTracks { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        let added = catalogComponentLayers.filter { !originalLayers.contains($0.id) }
+        guard added.count == 1, let secondLayer = added.first, instrumentPage == .layer(secondLayer.id),
+              instrumentEffectTabs.componentLanes[secondLayer.id] != nil else {
+            throw AudioPreferences.Error(message: "The Add Layer button must open the newly added layer.")
+        }
+        try capture.save("instrument-layer-add-after")
 
         func drag(_ entry: String, to frame: () -> CGRect?, expectedOwner: UUID?, inLane: Bool,
                   image: String? = nil) async throws {

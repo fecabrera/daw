@@ -141,7 +141,7 @@ Copies keep their controls, components, effects, and modulation settings. Connec
 
 Moved layers remain selected after release. If copies need sample preparation, the original layers stay selected until preparation succeeds. The copies then become selected. Failure or cancellation keeps the original layers selected. Undo restores the previous arrangement.
 
-On a numbered tab, vertical titles on the left identify **Layer** and **Effects**. Use the Plus strip at the end of the **All** row to add an empty layer and keep the overview open. You can also add a layer from the Plus button in the tab group.
+On a numbered tab, vertical titles on the left identify **Layer** and **Effects**. Use the Plus strip at the end of the **All** row to add an empty layer and keep the overview open. The Plus button in the tab group adds a layer and opens its tab.
 
 ### Add or replace a source
 

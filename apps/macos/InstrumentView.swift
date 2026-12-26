@@ -169,6 +169,9 @@ final class InstrumentEffectTabs {
     var modulationTabs: [InstrumentPage: CGRect] = [:]
     var layerStrips: [UUID: CGRect] = [:]
     var componentLanes: [UUID: CGRect] = [:]
+#if WORKFLOW_EVIDENCE
+    var addLayerTab = CGRect.null
+#endif
 
     func layer(at point: CGPoint, among layers: [UUID]) -> UUID? {
         if viewport.contains(point), let tab = layers.first(where: { frames[$0]?.contains(point) == true }) { return tab }
@@ -247,6 +250,7 @@ struct InstrumentView<LayerEffects: View>: View {
     @State private var componentDrag = ComponentDragState()
     @State private var componentTransfer: ComponentTransfer?
     @State private var layerCopyBase: Set<UUID>?
+    @State private var toolbarLayerAddBase: Set<UUID>?
     @State private var parameterDraft: InstrumentEdit?
     @State private var renamedMacro: UUID?
 
@@ -321,6 +325,15 @@ struct InstrumentView<LayerEffects: View>: View {
                     if !copies.isEmpty { selectedLayers = copies }
                     layerCopyBase = nil
                 }
+                if let base = toolbarLayerAddBase {
+                    toolbarLayerAddBase = nil
+                    let added = layers.filter { !base.contains($0.id) }
+                    if added.count == 1, let layer = added.first {
+                        selectLayer(layer.id, modifiers: [])
+                        page = .layer(layer.id)
+                        layerReveal = layer.id
+                    }
+                }
             }
         }
         .onChange(of: page) { _, next in
@@ -342,7 +355,7 @@ struct InstrumentView<LayerEffects: View>: View {
                     layerTabs.fixedSize(horizontal: true, vertical: false)
                     ScrollViewReader { scroll in
                         ScrollView(.horizontal) { layerTabs }
-                            .onChange(of: layerReveal) { _, id in
+                            .onChange(of: layerReveal, initial: true) { _, id in
                                 if let id { scroll.scrollTo(id) }
                             }
                     }
@@ -353,7 +366,9 @@ struct InstrumentView<LayerEffects: View>: View {
                 if instrument != nil {
                     tabDivider
                     Button {
-                        submit(.init(operation: .addLayer))
+                        guard acceptsEdits else { return }
+                        let base = Set(layers.map(\.id))
+                        if commit(.init(operation: .addLayer)) { toolbarLayerAddBase = base }
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: SoundDeskControlStyle.segmentLabelSize, weight: .medium))
@@ -364,7 +379,12 @@ struct InstrumentView<LayerEffects: View>: View {
                     .allowsHitTesting(!editPending)
                     .accessibilityLabel("Add Layer")
                     .help("Add Layer")
-                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { layerDropGeometry.addTab = $0 }
+                    .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                        layerDropGeometry.addTab = $0
+#if WORKFLOW_EVIDENCE
+                        effectDropTabs?.addLayerTab = $0
+#endif
+                    }
                 }
             }
             if instrument != nil {

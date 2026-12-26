@@ -197,6 +197,8 @@ struct SoundDeskWorkflowEvidence: View {
             try await requireKeyWindow(window, for: "instrument component drops")
             display.workflowComponentCapture = (window, {
                 try await requireKeyWindow(window, for: "instrument component drops")
+            }, { point in
+                try clickWorkspace(at: point, in: window)
             }, { name in
                 try save(window, to: output.appending(path: name + ".png"))
                 print("SCREENSHOT \(name).png")
@@ -564,7 +566,7 @@ struct SoundDeskWorkflowEvidence: View {
                 }
                 guard let point = display.workflowTrackClick else { throw CocoaError(.featureUnsupported) }
                 try await requireKeyWindow(window, for: keyboardStage)
-                try clickTrackHeader(at: point, in: window)
+                try clickWorkspace(at: point, in: window)
             } else {
                 scenario?.editing = .focusTrack(topRows[0].id)
             }
@@ -946,7 +948,7 @@ struct SoundDeskWorkflowEvidence: View {
         }
     }
 
-    private func clickTrackHeader(at point: CGPoint, in window: NSWindow) throws {
+    private func clickWorkspace(at point: CGPoint, in window: NSWindow) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)

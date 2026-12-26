@@ -64,6 +64,12 @@ Compare egui `effects-lane-added.png` with Native Preview
 unit row below it. The egui interaction tests check that the header stays in
 place while the unit row scrolls and that Add and Close act on the lane.
 
+Compare `instrument-layer-add-before.png` with
+`instrument-layer-add-after.png` in both desktop apps. The workflow clicks
+the Plus button in the Instrument tab bar while Layer 1 is open. The new
+layer tab is selected, and the workspace shows its Layer and Layer Effects
+lanes.
+
 Compare Native Preview's `modulation-copy-move-preview.png` with
 `modulation-copy-preview.png`. The translucent ghost uses the same
 grab point, movement, and positioning rules as a regular move.

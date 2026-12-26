@@ -418,6 +418,7 @@ def main():
                                for view in ("timeline", "instrument", "mixer") for stage in ("before", "after"))
         editing_images = effects_editing + mixer_drag + clip_move + track_keyboard + (
             "effects-keyboard-before.png", "effects-keyboard-after.png",
+            "instrument-layer-add-before.png", "instrument-layer-add-after.png",
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",

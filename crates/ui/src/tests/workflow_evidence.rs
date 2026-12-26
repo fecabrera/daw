@@ -808,6 +808,46 @@ fn capture_workflow_evidence() {
     check_track_panel_keyboard(|app, name| {
         capture(app, &capture_ctx, &mut editing_textures, &output, name);
     });
+    let mut layer_app = DawUi::default();
+    let track = layer_app.session.project.add_midi_track().unwrap();
+    layer_app.select_track(track, false);
+    layer_app.set_view_mode(ViewMode::Instrument, &capture_ctx);
+    layer_app.set_instrument_subview(
+        crate::instrument_workspace::InstrumentSubview::Layer,
+        &capture_ctx,
+    );
+    capture(
+        &mut layer_app,
+        &capture_ctx,
+        &mut editing_textures,
+        &output,
+        "instrument-layer-add-before",
+    );
+    let add_tab = layer_app.instrument_catalog_bounds.layer_add_tab;
+    assert!(add_tab.is_positive());
+    let add = add_tab.center();
+    capture_ui_frames(
+        &capture_ctx,
+        &mut editing_textures,
+        &output,
+        "instrument-layer-add-after",
+        [WIDTH, HEIGHT],
+        &mut |settle| match settle {
+            0 => vec![egui::Event::PointerMoved(add), button(add, true)],
+            1 => vec![button(add, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut layer_app, ui),
+    );
+    let layers = &layer_app
+        .session
+        .project
+        .instrument_settings(track)
+        .unwrap()
+        .layers;
+    assert_eq!(layers.len(), 2);
+    assert_eq!(layer_app.instrument_ui.layer_page, Some(layers[1].id));
+    assert_eq!(layer_app.instrument_ui.selected_layer, Some(layers[1].id));
     let mut mixer_app = DawUi::default();
     let first = mixer_app.session.project.add_track().unwrap();
     let second = mixer_app.session.project.add_midi_track().unwrap();

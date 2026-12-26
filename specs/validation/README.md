@@ -22,6 +22,16 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Add Layer toolbar selection
+
+Compare `instrument-layer-add-before.png` and
+`instrument-layer-add-after.png` in the native and egui captures. The
+workflow clicks the toolbar Plus button with Layer 1 open. Both apps
+select the new L2 tab and show its Layer and Layer Effects lanes.
+Both screenshot workflows, the Swift-to-egui handoff, workspace debug
+and release tests, and strict Clippy passed. The release tests used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Modulation strip drag copy
 
 Compare the native captures `modulation-copy-move-preview.png`,
