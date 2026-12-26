@@ -188,7 +188,11 @@ impl Editor {
         // Reserve room for every active gesture's End, including focus loss/close.
         let ready = self.model.remaining() >= 4 * Parameter::COUNT;
         let bounds = ui
-            .add_enabled_ui(ready, |ui| crate::show_body(ui, &mut settings, &self.model))
+            .add_enabled_ui(ready, |ui| {
+                // Forward knob drafts to the host as values within the active gesture.
+                let _preview = daw_unit_ui::knobs::KnobPreviewScope::for_host_gesture(ui.ctx());
+                crate::show_body(ui, &mut settings, &self.model)
+            })
             .inner;
         debug_assert!(bounds.sections.iter().all(|rect| rect.is_finite()));
         crate::paint_extra(ui, &bounds, &self.model, &settings);

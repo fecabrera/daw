@@ -176,7 +176,8 @@ mod hidden_gesture_tests {
             out.textures_delta.clear();
             frame(&ctx, &mut editor, vec![], true);
             let start = rect.center();
-            let end = start - egui::vec2(0.0, 25.0);
+            let first_move = start - egui::vec2(0.0, 25.0);
+            let end = first_move - egui::vec2(0.0, 25.0);
             let button = |pressed| egui::Event::PointerButton {
                 pos: if pressed { start } else { end },
                 button: egui::PointerButton::Primary,
@@ -192,15 +193,27 @@ mod hidden_gesture_tests {
             frame(
                 &ctx,
                 &mut editor,
-                vec![egui::Event::PointerMoved(end)],
+                vec![egui::Event::PointerMoved(first_move)],
                 true,
             );
             let mut before = Vec::new();
             while let Some(edit) = model.pop() {
                 before.push(edit);
             }
-            assert!(before.contains(&Edit::Begin(P::RateHz)), "{before:?}");
-            assert!(!before.contains(&Edit::End(P::RateHz)));
+            let [Edit::Begin(P::RateHz), Edit::Value(P::RateHz, first_rate)] = before.as_slice()
+            else {
+                panic!("expected the start of the Rate gesture, got {before:?}");
+            };
+            frame(
+                &ctx,
+                &mut editor,
+                vec![egui::Event::PointerMoved(end)],
+                true,
+            );
+            assert!(
+                matches!(model.pop(), Some(Edit::Value(P::RateHz, rate)) if rate > *first_rate)
+            );
+            assert!(model.pop().is_none());
             if scenario == 2 {
                 assert!(model.push(&vec![Edit::Value(P::RateHz, 0.5); model.remaining()]));
             }

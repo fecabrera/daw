@@ -22,6 +22,25 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Standalone plug-in knob gestures
+
+The Auto-filter editor regression sends two pointer moves in one drag.
+It checks for one Rate gesture start and two live Rate values before the
+host switches modes. It then checks that hiding the control sends one
+gesture end on release, on focus loss, or after a full event queue drains.
+
+On macOS arm64, 291 tests passed in each of the debug and release runs.
+These runs covered the editor crates, shared unit UI, and Auto-filter CLAP,
+VST3, and plug-in library. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+The new code still needs a Linux and Windows CI run.
+
+Strict Clippy passed for the editor crates, shared unit UI, and Auto-filter
+CLAP and VST3. The egui screenshot workflow passed. The Auto-filter default
+and Hz-mode captures and the knob drag preview and release captures match
+the baseline. Native Preview project smoke, the Swift screenshot workflow,
+and the Swift-to-egui project handoff passed.
+
 ## Effects Lane input meters
 
 Compare `effects-lane-before.png`, `effects-lane-added.png`, and

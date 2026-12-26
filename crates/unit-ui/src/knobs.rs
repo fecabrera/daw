@@ -540,11 +540,16 @@ impl Widget for Knob<'_> {
     }
 }
 
-/// Let this view pass a knob draft through its disposable settings copy. The
-/// owner must use the copy for audition and keep it out of project history.
+#[derive(Clone, Copy)]
+enum KnobPreview {
+    Draft { changed: bool },
+    HostGesture,
+}
+
+/// Let this view pass knob drafts through its settings copy.
 pub struct KnobPreviewScope {
     ctx: egui::Context,
-    outer: Option<bool>,
+    outer: Option<KnobPreview>,
 }
 
 impl KnobPreviewScope {
@@ -552,10 +557,21 @@ impl KnobPreviewScope {
         egui::Id::new("knob-preview-scope")
     }
 
+    /// Preview through a disposable copy that stays out of project history.
     pub fn new(ctx: &egui::Context) -> Self {
+        Self::enter(ctx, KnobPreview::Draft { changed: false })
+    }
+
+    /// Stream values within a host gesture. The editor feeds the latest
+    /// accepted value back into the control on each frame.
+    pub fn for_host_gesture(ctx: &egui::Context) -> Self {
+        Self::enter(ctx, KnobPreview::HostGesture)
+    }
+
+    fn enter(ctx: &egui::Context, preview: KnobPreview) -> Self {
         let outer = ctx.data_mut(|data| {
-            let outer = data.get_temp::<bool>(Self::key());
-            data.insert_temp(Self::key(), false);
+            let outer = data.get_temp::<KnobPreview>(Self::key());
+            data.insert_temp(Self::key(), preview);
             outer
         });
         Self {
@@ -565,8 +581,12 @@ impl KnobPreviewScope {
     }
 
     pub fn has_draft(&self) -> bool {
-        self.ctx
-            .data(|data| data.get_temp::<bool>(Self::key()) == Some(true))
+        self.ctx.data(|data| {
+            matches!(
+                data.get_temp::<KnobPreview>(Self::key()),
+                Some(KnobPreview::Draft { changed: true })
+            )
+        })
     }
 }
 
@@ -576,7 +596,7 @@ impl Drop for KnobPreviewScope {
             if let Some(outer) = self.outer {
                 data.insert_temp(Self::key(), outer);
             } else {
-                data.remove::<bool>(Self::key());
+                data.remove::<KnobPreview>(Self::key());
             }
         });
     }
@@ -1044,11 +1064,21 @@ fn base_knob(
         ]
     });
     let frame = ui.ctx().cumulative_frame_nr();
-    let mut draft = ui.ctx().data(|data| data.get_temp::<KnobDrag>(drag_id));
+    let (mut draft, preview) = ui.ctx().data(|data| {
+        (
+            data.get_temp::<KnobDrag>(drag_id),
+            data.get_temp::<KnobPreview>(KnobPreviewScope::key()),
+        )
+    });
     let cancelled = marker_press
         || !ui.is_enabled()
         || ui.input(|input| !input.focused || input.key_pressed(egui::Key::Escape));
-    if cancelled || draft.is_some_and(|drag| drag.saved != previous || frame > drag.frame + 1) {
+    if cancelled
+        || draft.is_some_and(|drag| {
+            frame > drag.frame + 1
+                || (!matches!(preview, Some(KnobPreview::HostGesture)) && drag.saved != previous)
+        })
+    {
         draft = None;
     }
     let released = response.drag_stopped_by(egui::PointerButton::Primary);
@@ -1149,13 +1179,19 @@ fn base_knob(
         }
     });
     let displayed = draft.map_or(*value, |drag| drag.value);
-    if draft.is_some() && displayed != previous {
-        ui.ctx().data_mut(|data| {
-            if data.get_temp::<bool>(KnobPreviewScope::key()).is_some() {
-                data.insert_temp(KnobPreviewScope::key(), true);
-                *value = displayed;
-            }
-        });
+    if draft.is_some()
+        && displayed != previous
+        && let Some(preview) = preview
+    {
+        *value = displayed;
+        if matches!(preview, KnobPreview::Draft { changed: false }) {
+            ui.ctx().data_mut(|data| {
+                data.insert_temp(
+                    KnobPreviewScope::key(),
+                    KnobPreview::Draft { changed: true },
+                );
+            });
+        }
     }
     if *value != previous {
         response.mark_changed();
