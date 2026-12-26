@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the macOS Mixer’s Effects and Sends scrollbars in overlay mode when macOS reapplies its system scrollbar style. The bars appear while hovering or scrolling a stack.
+
 - Open the new layer after clicking Add Layer in the macOS Instrument tab bar.
 
 - Duplicate modulation connections in the macOS app by holding Option while dragging a modulation strip. A translucent copy follows the pointer while the other strips slide aside to show where it will land.

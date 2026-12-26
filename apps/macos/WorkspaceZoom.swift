@@ -173,6 +173,8 @@ struct OverlayScrollers: NSViewRepresentable {
 
         var hoverEntireViewport = false
         private weak var scrollView: NSScrollView?
+        private var clipFrameObservation: NSObjectProtocol?
+        private var preferredStyleObservation: NSObjectProtocol?
         private var tracking: NSTrackingArea?
         private var styleTask: Task<Void, Never>?
         private var hoverTask: Task<Void, Never>?
@@ -185,15 +187,22 @@ struct OverlayScrollers: NSViewRepresentable {
             if window == nil { detach() } else { scheduleStyle() }
         }
 
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            if superview == nil { detach() } else { scheduleStyle() }
+        }
+
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func layout() {
             super.layout()
-            if scrollView?.scrollerStyle != .overlay { scheduleStyle() }
+            scheduleStyle()
         }
 
         func scheduleStyle() {
-            guard window != nil, styleTask == nil, scrollView?.scrollerStyle != .overlay else { return }
+            guard window != nil, styleTask == nil else { return }
+            if let scroll = enclosingScrollView, scrollView === scroll,
+               scroll.scrollerStyle == .overlay, scroll.autohidesScrollers { return }
             // AppKit retiles the viewport when its scroller style changes.
             // Let SwiftUI finish the current layout pass before that happens.
             styleTask = Task { @MainActor [weak self] in
@@ -209,6 +218,16 @@ struct OverlayScrollers: NSViewRepresentable {
             let firstAttachment = scrollView !== scroll
             if firstAttachment { attach(to: scroll) }
             if scroll.scrollerStyle != .overlay { scroll.scrollerStyle = .overlay }
+            // A legacy-only scroller can prevent AppKit from switching the viewport.
+            if hoverEntireViewport, scroll.scrollerStyle != .overlay, let old = scroll.verticalScroller,
+               type(of: old) != NSScroller.self {
+                let scroller = NSScroller(frame: old.frame)
+                scroller.controlSize = old.controlSize
+                scroller.target = old.target
+                scroller.action = old.action
+                scroll.verticalScroller = scroller
+                scroll.scrollerStyle = .overlay
+            }
             if !scroll.autohidesScrollers { scroll.autohidesScrollers = true }
         }
 
@@ -220,6 +239,18 @@ struct OverlayScrollers: NSViewRepresentable {
             scroll.addTrackingArea(area)
             scrollView = scroll
             tracking = area
+            // A style change retiles the clip view without necessarily laying out this attachment.
+            let center = NotificationCenter.default
+            let clip = scroll.contentView
+            clip.postsFrameChangedNotifications = true
+            clipFrameObservation = center.addObserver(forName: NSView.frameDidChangeNotification,
+                                                       object: clip, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleStyle() }
+            }
+            preferredStyleObservation = center.addObserver(forName: NSScroller.preferredScrollerStyleDidChangeNotification,
+                                                            object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.scheduleStyle() }
+            }
         }
 
         override func mouseEntered(with event: SoundDeskEvent) { updateHover(event) }
@@ -227,13 +258,15 @@ struct OverlayScrollers: NSViewRepresentable {
         override func mouseExited(with event: SoundDeskEvent) { stopHover() }
 
         private func updateHover(_ event: SoundDeskEvent) {
-            guard let scrollView, rail(at: event.locationInWindow, in: scrollView) != nil else {
+            guard let scrollView, let hoveredRail = rail(at: event.locationInWindow, in: scrollView) else {
                 stopHover()
                 return
             }
             guard hoverTask == nil else { return }
             restoreTask?.cancel()
             restoreTask = nil
+            dim(hoveredRail == .horizontal ? scrollView.verticalScroller : scrollView.horizontalScroller)
+            scrollView.flashScrollers()
             // AppKit fades a flash even while the pointer is stationary over the rail.
             hoverTask = Task { [weak self] in
                 while !Task.isCancelled {
@@ -307,6 +340,11 @@ struct OverlayScrollers: NSViewRepresentable {
             styleTask = nil
             if let tracking { scrollView?.removeTrackingArea(tracking) }
             tracking = nil
+            let center = NotificationCenter.default
+            if let clipFrameObservation { center.removeObserver(clipFrameObservation) }
+            if let preferredStyleObservation { center.removeObserver(preferredStyleObservation) }
+            clipFrameObservation = nil
+            preferredStyleObservation = nil
             scrollView = nil
             stopHover()
             restoreTask?.cancel()

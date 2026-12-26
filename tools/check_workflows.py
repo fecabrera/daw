@@ -460,6 +460,7 @@ def main():
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
             evidence.captures("native-macos", label, native, env=capture_env,
                               required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow
+                              + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",

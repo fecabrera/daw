@@ -1221,8 +1221,6 @@ struct SoundDeskWorkflowEvidence: View {
         fixtureID = "mixer-stack-overflow"
         scenario = .init(workspace: .mixer, catalog: .sources, showMixerEffectRows: true)
         window.setContentSize(NSSize(width: 1200, height: 800))
-        try await Task.sleep(for: .milliseconds(350))
-        content.layoutSubtreeIfNeeded()
         func overflow(in view: NSView) -> [NSScrollView] {
             let children = view.subviews.flatMap { overflow(in: $0) }
             guard let scroll = view as? NSScrollView,
@@ -1231,14 +1229,26 @@ struct SoundDeskWorkflowEvidence: View {
                   document.bounds.height > scroll.documentVisibleRect.height + 1 else { return children }
             return [scroll] + children
         }
-        let stacks = overflow(in: content)
-        guard stacks.count == 2 else {
-            throw AudioPreferences.Error(message: "Expected two bounded Mixer stacks. Found \(stacks.count).")
+        func waitForStacks(_ stage: String) async throws -> [NSScrollView] {
+            let deadline = ContinuousClock.now + .seconds(5)
+            while true {
+                content.layoutSubtreeIfNeeded()
+                let stacks = overflow(in: content)
+                if stacks.count == 2, stacks.allSatisfy({ $0.scrollerStyle == .overlay && $0.autohidesScrollers }) {
+                    return stacks.sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+                }
+                if ContinuousClock.now >= deadline {
+                    throw AudioPreferences.Error(message: "Expected two auto-hiding overlay Mixer stacks \(stage). "
+                        + "Found \(stacks.count) with styles \(stacks.map { $0.scrollerStyle.rawValue }).")
+                }
+                try await Task.sleep(for: .milliseconds(25))
+            }
         }
-        guard stacks.allSatisfy({ $0.scrollerStyle == .overlay }) else {
-            throw AudioPreferences.Error(message: "Mixer stack scroller styles: \(stacks.map { $0.scrollerStyle.rawValue }).")
-        }
-        let stackFrames = stacks.map { $0.convert($0.bounds, to: nil) }.sorted { $0.midY > $1.midY }
+        let mountedStacks = try await waitForStacks("after layout")
+        // AppKit reapplies the system scrollbar style when its input settings change.
+        mountedStacks.forEach { $0.scrollerStyle = .legacy }
+        let stacks = try await waitForStacks("after restoring the legacy style")
+        let stackFrames = stacks.map { $0.convert($0.bounds, to: nil) }
         let dividerGap = stackFrames[0].minY - stackFrames[1].maxY
         guard abs(dividerGap - (MixerStripMetrics.sectionPadding + 1)) <= 1 else {
             throw AudioPreferences.Error(message: "The Effects stack stops \(dividerGap) points above the Sends viewport.")
@@ -1253,8 +1263,32 @@ struct SoundDeskWorkflowEvidence: View {
             return result
         }
         let idle = "mixer-stack-overflow-idle.png"
+        try await requireKeyWindow(window, for: "Mixer stack scrollbar hover")
+        try await Task.sleep(for: OverlayScrollers.hideDelay)
         try save(window, to: output.appending(path: idle))
         print("SCREENSHOT \(idle)")
+        func hoverProbe(in view: NSView, for stack: NSScrollView) -> OverlayScrollers.Attachment? {
+            if let probe = view as? OverlayScrollers.Attachment,
+               probe.hoverEntireViewport, probe.enclosingScrollView === stack { return probe }
+            return view.subviews.lazy.compactMap { hoverProbe(in: $0, for: stack) }.first
+        }
+        for (name, stack) in zip(["effects", "sends"], stacks) {
+            let center = CGPoint(x: stack.visibleRect.midX, y: stack.visibleRect.midY)
+            guard let probe = hoverProbe(in: stack, for: stack),
+                  let event = NSEvent.mouseEvent(with: .mouseMoved,
+                    location: stack.convert(center, to: nil), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else {
+                throw AudioPreferences.Error(message: "The \(name) stack needs its own hover overlay.")
+            }
+            probe.mouseMoved(with: event)
+            try await Task.sleep(for: .milliseconds(120))
+            let hovered = "mixer-stack-overflow-\(name)-hover.png"
+            try save(window, to: output.appending(path: hovered))
+            print("SCREENSHOT \(hovered)")
+            probe.mouseExited(with: event)
+            try await Task.sleep(for: OverlayScrollers.hideDelay)
+        }
         for (index, stack) in stacks.enumerated() {
             let enclosing = enclosingScrollViews(of: stack)
             let enclosingOffsets = enclosing.map { $0.contentView.bounds.origin }

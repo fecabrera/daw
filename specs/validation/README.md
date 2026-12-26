@@ -124,8 +124,16 @@ stack leaves the other stack and enclosing viewports in place. It also checks
 that the Effects viewport ends at the Sends divider. Its idle and
 scrolled captures show the two stacks in a compact Mixer. Compare both with
 the native screenshot in the original report.
-The native project smoke, screenshot workflow, Mixer effect reorder, and
-editor handoff checks passed. With macOS set to always show scrollbars, a
+The native fixture reapplies the legacy scrollbar style to both stacks
+and checks that both return to auto-hiding overlays. The style reset and
+independent scroll checks passed on macOS 27.3. Workspace formatting,
+strict Clippy, and debug and release tests passed.
+The unlocked macOS run passed the native project and playback smoke
+checks, screenshot workflow, and both editor viewport handoffs. The
+Mixer hover captures did not show a distinct scrollbar thumb, so the
+captures do not verify hover visibility.
+The earlier overflow change passed native project smoke, screenshot,
+Mixer effect reorder, and editor handoff checks. With macOS set to always show scrollbars, a
 horizontally overflowing channel bank can still sit slightly higher than
 Master.
 
