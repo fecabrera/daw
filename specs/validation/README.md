@@ -22,6 +22,20 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Compact native Mixer effect drag
+
+The hosted failure showed a 28-point visible region in a 1024 × 677
+window. The drag origin was at 38 points. In the local before and
+preview captures at the same window size, both rows are visible with
+the Effects Lane closed. The workflow checks both endpoints, verifies
+that Escape preserves the original order, and waits for the released
+order to publish before reopening the Effects Lane for the after capture.
+
+Native project and playback smoke checks, the screenshot workflow,
+and both project handoffs passed. Formatting, strict Clippy, and the
+debug and release workspace suites passed. The release suite used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Theme buttons and plug-in scan errors
 
 The macOS and iPad captures show Refresh Themes, Copy Themes Folder Path,

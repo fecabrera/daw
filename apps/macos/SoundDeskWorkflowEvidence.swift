@@ -11,6 +11,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var samplerClipAction: SamplerClipAction? = nil
     var mixerFaderHeight: Double? = nil
     var showMixerEffectRows = false
+    var showMixerEffectsLane = true
     var timelineTrackSize: Double? = nil
     var timelineDropSpace = false
     var groupGutter: TimelineGroupGutterStage? = nil
@@ -1061,7 +1062,33 @@ struct SoundDeskWorkflowEvidence: View {
                monitor.strips.prefix(2).elementsEqual(ids) { return monitor }
             return view.subviews.lazy.compactMap { sourceMonitor(in: $0) }.first
         }
-        try await Task.sleep(for: .milliseconds(300))
+        func endpoints(in monitor: EffectStripDragInput.Monitor) -> (source: CGPoint, target: CGPoint) {
+            let origin = monitor.layout.starts[1] + monitor.layout.widths[1] / 2
+            let target = monitor.layout.starts[0] + monitor.layout.widths[0] / 4
+            if axis == .horizontal {
+                return (CGPoint(x: origin, y: MixerHeader.height / 2), CGPoint(x: target, y: MixerHeader.height / 2))
+            }
+            return (CGPoint(x: monitor.bounds.midX, y: origin), CGPoint(x: monitor.bounds.midX, y: target))
+        }
+
+        func waitForVisibleEndpoints() async throws -> (EffectStripDragInput.Monitor, CGPoint, CGPoint) {
+            var detail = "could not find the Mixer source drag monitor"
+            let deadline = ContinuousClock.now + .seconds(5)
+            while ContinuousClock.now < deadline {
+                if let content = window.contentView, let monitor = sourceMonitor(in: content) {
+                    let points = endpoints(in: monitor)
+                    let visible = monitor.visibleRect
+                    if visible.contains(points.source), visible.contains(points.target) {
+                        return (monitor, points.source, points.target)
+                    }
+                    detail = "drag endpoints are outside the visible Mixer region "
+                        + "(source \(points.source), target \(points.target), visible \(visible), window \(content.bounds.size))"
+                }
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            throw AudioPreferences.Error(message: "\(name): \(detail).")
+        }
+
         let original = try await readOrder()
 
         func event(_ type: NSEvent.EventType, at point: CGPoint, to monitor: EffectStripDragInput.Monitor) throws {
@@ -1072,21 +1099,12 @@ struct SoundDeskWorkflowEvidence: View {
             }
             monitor.receiveWorkflowEvent(input)
         }
-        try save(window, to: output.appending(path: "\(name)-before.png"))
-        print("SCREENSHOT \(name)-before.png")
         for cancel in [true, false] {
-            guard let content = window.contentView, let monitor = sourceMonitor(in: content) else {
-                throw AudioPreferences.Error(message: "\(name): could not find the Mixer source drag monitor.")
-            }
-            let origin = monitor.layout.starts[1] + monitor.layout.widths[1] / 2
-            let target = monitor.layout.starts[0] + monitor.layout.widths[0] / 4
-            let sourcePoint = axis == .horizontal ? CGPoint(x: origin, y: MixerHeader.height / 2)
-                : CGPoint(x: monitor.bounds.midX, y: origin)
-            let targetPoint = axis == .horizontal ? CGPoint(x: target, y: MixerHeader.height / 2)
-                : CGPoint(x: monitor.bounds.midX, y: target)
-            guard monitor.visibleRect.contains(sourcePoint), monitor.visibleRect.contains(targetPoint) else {
-                throw AudioPreferences.Error(message: "\(name): drag endpoints are outside the visible Mixer region "
-                    + "(source \(sourcePoint), target \(targetPoint), visible \(monitor.visibleRect)).")
+            let (monitor, sourcePoint, targetPoint) = try await waitForVisibleEndpoints()
+            if cancel {
+                print("MIXER DRAG \(name) source \(sourcePoint), target \(targetPoint), visible \(monitor.visibleRect), window \(window.contentView?.bounds.size ?? .zero)")
+                try save(window, to: output.appending(path: "\(name)-before.png"))
+                print("SCREENSHOT \(name)-before.png")
             }
             let start = monitor.convert(sourcePoint, to: nil)
             let end = monitor.convert(targetPoint, to: nil)
@@ -1188,9 +1206,7 @@ struct SoundDeskWorkflowEvidence: View {
     private func captureMixerStack(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let originalSize = content.frame.size
-        // Keep the compact CI width and leave enough height for both drag endpoints
-        // with the Effects Lane open.
-        window.setContentSize(NSSize(width: 1024, height: 780))
+        window.setContentSize(NSSize(width: 1024, height: 677))
         defer { window.setContentSize(originalSize) }
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
                                             recoveryRoot: recovery.appending(path: "mixer-effect-stack"))
@@ -1225,19 +1241,21 @@ struct SoundDeskWorkflowEvidence: View {
                 fixtureID = "mixer-effect-stack"
                 scenario = .init(workspace: .mixer, catalog: .sources,
                                  mixerFaderHeight: 48,
-                                 showMixerEffectRows: true)
-                try await Task.sleep(for: .milliseconds(250))
-                try save(window, to: output.appending(path: "mixer-effect-stack.png"))
-                print("SCREENSHOT mixer-effect-stack.png")
+                                 showMixerEffectRows: true,
+                                 showMixerEffectsLane: false)
                 func order() async throws -> [UUID] {
                     try await playback.loadDocument().tracks.first { $0.id == track.id }?.effects?.map(\.id) ?? []
                 }
                 let original = try await order()
                 try await captureMixerDrag(window, output: output, name: "mixer-effect-drag",
                                            axis: .vertical, ids: original, readOrder: order)
+                try FileManager.default.copyItem(at: output.appending(path: "mixer-effect-drag-before.png"),
+                                                 to: output.appending(path: "mixer-effect-stack.png"))
+                print("SCREENSHOT mixer-effect-stack.png")
                 for _ in 0..<200 {
-                    if try await order() == Array(original.reversed()) {
-                        scenario?.editing = .select(.init(track: track.id))
+                    if try await order() == Array(original.reversed()), display.workflowCanEditTracks {
+                        scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: 48,
+                                         showMixerEffectRows: true, editing: .select(.init(track: track.id)))
                         try await Task.sleep(for: .milliseconds(300))
                         try save(window, to: output.appending(path: "mixer-effect-drag-after.png"))
                         print("SCREENSHOT mixer-effect-drag-after.png")
@@ -1246,7 +1264,7 @@ struct SoundDeskWorkflowEvidence: View {
                     }
                     try await Task.sleep(for: .milliseconds(25))
                 }
-                throw AudioPreferences.Error(message: "The Mixer effect drag did not commit the reversed order.")
+                throw AudioPreferences.Error(message: "The Mixer did not commit and publish the reversed effect order.")
             }
             try await Task.sleep(for: .milliseconds(25))
         }

@@ -184,6 +184,7 @@ struct SoundDeskDocumentUpdate: Identifiable {
 final class DisplaySnapshot {
     var display: SoundDeskProject.Display?
 #if WORKFLOW_EVIDENCE
+    var workflowCanEditTracks = false
     var workflowEditorKind: String?
     var workflowBeatOffsetY: CGFloat?
     var workflowComponentDrop: Result<Void, Error>?

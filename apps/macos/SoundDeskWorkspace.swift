@@ -1911,6 +1911,9 @@ struct SoundDeskWorkspace: View {
             if editorViewportsReady { rememberEditorViewports() }
         }
 #if WORKFLOW_EVIDENCE
+        .onChange(of: canEditTracks, initial: true) { _, ready in
+            displaySnapshot.workflowCanEditTracks = ready
+        }
         .onChange(of: DisplaySnapshot.TrackKeyboardState(selection: selectedTracks,
                                                          navigationOwner: trackNavigationOwner), initial: true) { _, input in
             displaySnapshot.workflowTrackKeyboard = input
@@ -2645,7 +2648,9 @@ struct SoundDeskWorkspace: View {
 
     private var lowerPane: LowerPane {
 #if WORKFLOW_EVIDENCE
-        if workflowScenario?.showMixerEffectRows == true { return .effects }
+        if let workflowScenario, workflowScenario.showMixerEffectRows {
+            return workflowScenario.showMixerEffectsLane ? .effects : .none
+        }
         if let unitCase = workflowScenario?.unitCase { return unitCase.page == .effects ? .effects : .none }
 #endif
         let pane = LowerPane(rawValue: savedLowerPane) ?? (legacyEditorVisible ? .editor : .none)

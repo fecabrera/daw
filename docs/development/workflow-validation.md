@@ -253,6 +253,9 @@ Escape. It repeats the drag and verifies the new order after release. See
 
 Both desktop apps also drag the second effect before the first in the Mixer
 stack. They check cancellation and confirm the new order after release.
+The native fixture uses the runner's compact window size, leaves the Effects
+Lane closed during the drag, and waits for both endpoints to become visible
+before sending pointer events.
 `mixer-effect-drag-after.png` shows the updated stack and Effects Lane.
 The two earlier images record the original stack and the active preview.
 
