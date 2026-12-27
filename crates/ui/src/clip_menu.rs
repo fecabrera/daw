@@ -261,10 +261,15 @@ impl DawUi {
                     .collect(),
             )),
             ClipMenuAction::Edit => self.open_clip_editor(id, track, ctx),
-            ClipMenuAction::ToggleMuted => self.edit(Edit::SetClipMuted {
-                clip_id: id,
-                muted: !muted,
-            }),
+            ClipMenuAction::ToggleMuted => self.edit(Edit::Batch(
+                self.menu_clip_targets(id)
+                    .into_iter()
+                    .map(|clip_id| Edit::SetClipMuted {
+                        clip_id,
+                        muted: !muted,
+                    })
+                    .collect(),
+            )),
             ClipMenuAction::Delete => self.edit(Edit::Batch(
                 self.menu_clip_targets(id)
                     .into_iter()

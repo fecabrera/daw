@@ -4937,6 +4937,23 @@ struct SoundDeskWorkspace: View {
             _ = createPattern(in: track, at: x, scale: scale, free: true, fromEditor: false)
         case .placeClip(let placement):
             if playback.preview(placement) != nil { submitClipPlacement(placement) }
+        case .selectClips(let ids):
+            selectedTracks.removeAll()
+            selectedClips = Set(ids)
+            primaryClipID = ids.first
+            timeRange = nil
+            arrangementSelection.removeAll()
+            savedLowerPane = LowerPane.none.rawValue
+            scrollPosition.scrollTo(x: 0)
+            verticalScrollPosition.scrollTo(edge: .top)
+        case .clipPower(let context):
+            if let context {
+                guard let track = previewTracks.first(where: { $0.clips.contains { $0.id == context } }),
+                      let clip = track.clips.first(where: { $0.id == context }) else { return }
+                performClipCommand(.mute, target: .init(clip: clip, track: .init(track: track.id)))
+            } else {
+                performClipCommand(.mute)
+            }
         case .instrument(let track, let edit):
             selectTrack(.init(track: track))
             requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track, instrument: edit)))

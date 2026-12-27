@@ -429,7 +429,9 @@ Duplicating into new track space creates fresh track defaults. Group paste also 
 
 ### Disable and enable clips
 
-Right-click a disabled clip and choose **Enable clip** to restore it. **Disable clip** silences only that clip. Its header and content become neutral grey, and its translucent body lets the grid show through in Timeline and its editor pane. These actions support Undo and Redo.
+Choose **Enable** or **Disable** from the Clip menu to apply that state to all selected clips. If the selection contains both states, the primary clip determines which action the menu shows. In a context menu, the clicked clip determines the action. Right-click a selected clip to edit the selection, or right-click an unselected clip to edit that clip alone. One Undo restores the previous state of every affected clip.
+
+A disabled clip is silent. Its header and content turn neutral grey, and its translucent body shows the grid underneath in the Timeline and its editor pane.
 
 ## Merge audio clips
 

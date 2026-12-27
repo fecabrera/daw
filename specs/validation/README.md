@@ -22,6 +22,18 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline clip Enable and Disable
+
+Compare the before, disabled, and enabled captures in both desktop
+workflows. The selected Bass and Keys clips dim when disabled and return
+to their original colors when enabled. Other clips keep their state.
+The egui clip menu tests cover mixed selections, context and Clip menu
+targeting, and restoring the previous state of both clips in one Undo.
+The egui and native macOS workflows passed, including both project
+handoffs. Formatting, strict Clippy, and the debug and release workspace
+suites passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Multiband EQ response handle menu
 
 Compare the egui `eq-handle-enabled.png` and `eq-handle-disabled.png`

@@ -232,10 +232,15 @@ impl Request {
                     .find(|clip| Some(clip.id) == self.primary)
                     .ok_or("Clip not found.")?;
                 next.project
-                    .edit(Edit::SetClipMuted {
-                        clip_id: clip.id,
-                        muted: !clip.muted,
-                    })
+                    .edit(Edit::Batch(
+                        selection
+                            .iter()
+                            .map(|&clip_id| Edit::SetClipMuted {
+                                clip_id,
+                                muted: !clip.muted,
+                            })
+                            .collect(),
+                    ))
                     .map_err(|error| error.to_string())?;
             }
             Action::Delete => {

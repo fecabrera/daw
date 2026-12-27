@@ -230,6 +230,36 @@ fn capture_workflow_evidence() {
         session: daw_project::Session::open(&demo).unwrap(),
         ..Default::default()
     };
+    let mut clip_power = DawUi {
+        session: daw_project::Session::open(&demo).unwrap(),
+        ..DawUi::default()
+    };
+    let [(first_track, first), (second_track, second)] = std::array::from_fn(|index| {
+        let track = &clip_power.session.project.tracks[index];
+        (track.id, track.clips[0].id)
+    });
+    clip_power.select_clip(first, first_track, false);
+    clip_power.select_clip(second, second_track, true);
+    let power_ctx = context();
+    power_ctx.set_pixels_per_point(scale);
+    let mut power_textures = HashMap::new();
+    for stage in ["before", "disabled", "enabled"] {
+        if stage != "before" {
+            clip_power.perform_clip_menu_action(ClipMenuAction::ToggleMuted, &power_ctx);
+        }
+        assert!(clip_power.session.project.tracks.iter().all(|track| {
+            track.clips.iter().all(|clip| {
+                clip.muted == (stage == "disabled" && [first, second].contains(&clip.id))
+            })
+        }));
+        capture(
+            &mut clip_power,
+            &power_ctx,
+            &mut power_textures,
+            &output,
+            &format!("timeline-clip-power-{stage}"),
+        );
+    }
     app.settings.page_frame = false;
     let midi = app.session.project.add_midi_track().unwrap();
     let midi_clip = app.session.project.add_midi_pattern(midi, 0).unwrap();

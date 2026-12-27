@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Enable or disable all selected Timeline clips together from the Clip menu or a selected clip’s context menu. Undo restores their previous states in one step.
+
 - Keep arrow-key track selection working across repeated presses in the macOS Mixer and Instrument views.
 
 - Keep the macOS Mixer’s Effects and Sends scrollbars in overlay mode when macOS reapplies its system scrollbar style. The bars appear while hovering or scrolling a stack.

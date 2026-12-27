@@ -157,6 +157,56 @@ fn clip_actions_use_primary_or_clicked_target_and_delete_selected_group_atomical
 }
 
 #[test]
+fn clip_power_commands_set_the_selected_group_to_one_state() {
+    let (mut app, track) = fixture();
+    let ctx = context();
+    let first = app.session.project.tracks[0].clips[0].clone();
+    let second = Clip {
+        id: Id::new_v4(),
+        start_frame: frames(12.0),
+        muted: true,
+        ..first.clone()
+    };
+    let third = Clip {
+        id: Id::new_v4(),
+        start_frame: frames(24.0),
+        ..first.clone()
+    };
+    app.session.project.tracks[0]
+        .clips
+        .extend([second.clone(), third]);
+    app.select_clip(first.id, track, false);
+    app.select_clip(second.id, track, true);
+    let selected = app.selected_clip_ids();
+    let original = app.session.project.clone();
+
+    // The clicked clip supplies Disable even though the primary clip is muted.
+    click(&mut app, &ctx, Some(first.id), "Disable");
+    assert_eq!(muted_clips(&app), [true, true, false]);
+    assert_eq!(app.selected_clip_ids(), selected);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project, original);
+
+    click(&mut app, &ctx, None, "Enable");
+    assert_eq!(muted_clips(&app), [false, false, false]);
+    assert_eq!(app.selected_clip_ids(), selected);
+    click(&mut app, &ctx, None, "Disable");
+    assert_eq!(muted_clips(&app), [true, true, false]);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(muted_clips(&app), [false, false, false]);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project, original);
+}
+
+fn muted_clips(app: &DawUi) -> Vec<bool> {
+    app.session.project.tracks[0]
+        .clips
+        .iter()
+        .map(|clip| clip.muted)
+        .collect()
+}
+
+#[test]
 fn clip_menu_creates_midi_on_selected_track_at_playhead_and_guards_actions() {
     let (mut app, audio) = fixture();
     let ctx = context();

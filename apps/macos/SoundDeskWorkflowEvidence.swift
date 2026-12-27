@@ -49,6 +49,8 @@ struct SoundDeskWorkflowScenario: Equatable {
         case reorderSubtrack(UUID, UUID, index: Int)
         case createPattern(UUID)
         case placeClip(TimelineClipPlacement)
+        case selectClips([UUID])
+        case clipPower(context: UUID?)
         case instrument(UUID, InstrumentEdit)
     }
 
@@ -555,6 +557,25 @@ struct SoundDeskWorkflowEvidence: View {
         func shot(_ name: String) throws {
             try save(window, to: output.appending(path: name))
             print("SCREENSHOT \(name)")
+        }
+
+        let initialClips = try await playback.loadDocument().tracks.flatMap(\.clips)
+        let targets = Array(initialClips.prefix(2).map(\.id))
+        guard targets.count == 2, targets.allSatisfy({ id in
+            initialClips.contains { $0.id == id && $0.muted != true }
+        }) else { throw CocoaError(.fileReadCorruptFile) }
+        scenario = .init(workspace: .timeline, catalog: .effects, editing: .selectClips(targets))
+        try await Task.sleep(for: .milliseconds(175))
+        try shot("timeline-clip-power-before.png")
+        for (context, muted, stage) in [(targets.first, true, "disabled"), (nil, false, "enabled")] {
+            scenario?.editing = .clipPower(context: context)
+            _ = try await awaitProject("\(stage) selected Timeline clips") { project in
+                let states = Dictionary(uniqueKeysWithValues: project.tracks.flatMap(\.clips).map { ($0.id, $0.muted == true) })
+                return initialClips.allSatisfy {
+                    states[$0.id] == (targets.contains($0.id) ? muted : $0.muted == true)
+                }
+            }
+            try shot("timeline-clip-power-\(stage).png")
         }
 
         for workspace in [Workspace.timeline, .mixer, .instrument] {

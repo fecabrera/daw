@@ -39,6 +39,12 @@ and `eq-handle-toggled-off.png` in both desktop reports. The workflow
 clicks the first band and Shift-clicks the second band twice to add it to
 the selection and then remove it.
 
+Compare the Timeline clip power captures in both desktop reports. The
+`timeline-clip-power-before.png` capture shows two selected clips.
+`timeline-clip-power-disabled.png` shows both selected clips in grey.
+`timeline-clip-power-enabled.png` shows their restored track colors.
+Unselected clips keep their colors throughout.
+
 Compare `timeline-audio-editor.png` in egui, Native Preview, and iPad evidence
 for the clip tint, title, outline, and peak columns. The desktop repeat captures
 show the dimmed repeat with its header, border, and grid visible in both channels.
