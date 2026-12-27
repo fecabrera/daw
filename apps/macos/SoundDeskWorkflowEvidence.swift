@@ -203,6 +203,7 @@ struct SoundDeskWorkflowEvidence: View {
                 throw CocoaError(.featureUnsupported)
             }
             try await captureProjectSettings(in: window, output: output)
+            try captureSettingsSections(output: output)
             logStage("Capture Mixer stack overflow")
             try await captureMixerStackOverflow(window, output: output, manifest: manifest, recovery: recovery)
             self.project = try await playback.loadDocument()
@@ -1579,6 +1580,41 @@ struct SoundDeskWorkflowEvidence: View {
         guard window.attachedSheet == nil else {
             throw AudioPreferences.Error(message: "Project Settings did not close.")
         }
+    }
+
+    @MainActor
+    private func captureSettingsSections(output: URL) throws {
+        try captureSettingsSection("Appearance", file: "settings-themes.png", output: output) {
+            ThemeSettings(selection: .constant(theme.rawValue), catalog: SoundDeskThemeCatalog(),
+                          fallback: theme.label)
+        }
+        let entries: [PluginSettings.Status.Entry] = [
+            .init(candidate: .init(format: "vst3", path: "/Plug-ins/Example EQ.vst3"),
+                  present: true, plugins: [.init(name: "Example EQ")], state: .init(status: "ready", reason: nil)),
+            .init(candidate: .init(format: "vst3", path: "/Plug-ins/Example Compressor.vst3"),
+                  present: true, plugins: [], state: .init(status: "quarantined",
+                                                          reason: "The plug-in scanner exited with status 1."))
+        ]
+        try captureSettingsSection("Plug-ins", file: "settings-plugins.png", output: output) {
+            PluginSettings.detectedPlugins(entries)
+        }
+    }
+
+    @MainActor
+    private func captureSettingsSection<Content: View>(_ title: String, file: String, output: URL,
+                                                        @ViewBuilder content: () -> Content) throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 530, height: 170),
+                              styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.title = title
+        window.contentView = NSHostingView(rootView: Form(content: content)
+        .formStyle(.grouped)
+        .environment(\.soundDeskThemePalette, theme.palette))
+        defer { window.close() }
+        window.orderFront(nil)
+        try save(window, to: output.appending(path: file))
+        print("SCREENSHOT \(file)")
     }
 
     @MainActor

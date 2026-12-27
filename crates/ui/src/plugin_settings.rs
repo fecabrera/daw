@@ -1,13 +1,20 @@
 //! Machine-local plugin discovery controls in Application Settings.
 use crate::settings::{AppSettings, AudioControls};
-use daw_plugin_host::{PluginFormat, ScanMode, SearchRoot};
+use daw_plugin_host::{PluginFormat, ScanMode, ScanState, SearchRoot};
 #[derive(Clone, Default)]
 pub(super) struct ScanStatus {
     pub roots: Vec<SearchRoot>,
     pub scanning: bool,
     pub available: bool,
     pub error: Option<String>,
-    pub inventory: Vec<(String, String, String)>,
+    pub inventory: Vec<InventoryEntry>,
+}
+
+#[derive(Clone)]
+pub(super) struct InventoryEntry {
+    pub name: String,
+    pub path: String,
+    pub state: ScanState,
 }
 #[derive(Clone)]
 pub(super) struct FolderDraft {
@@ -155,18 +162,98 @@ pub(super) fn show(
                 status.inventory.len(),
                 |ui, rows| {
                     for index in rows {
-                        let (name, state, path) = &status.inventory[index];
-                        ui.add(egui::Label::new(format!("{name} · {state}")).truncate())
-                            .on_hover_text(format!("{path}\n{state}"));
+                        show_inventory_entry(ui, &status.inventory[index]);
                     }
                 },
             );
     }
 }
 
+fn show_inventory_entry(ui: &mut egui::Ui, entry: &InventoryEntry) -> Option<egui::Response> {
+    let state = match &entry.state {
+        ScanState::Ready => "Available",
+        ScanState::Quarantined(_) => "Failed",
+        _ => "Pending",
+    };
+    let size = egui::vec2(
+        ui.available_width(),
+        ui.text_style_height(&egui::TextStyle::Body),
+    );
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            let help = if let ScanState::Quarantined(reason) = &entry.state {
+                let icon = crate::icons::Lucide::CircleQuestionMark
+                    .size(14.0)
+                    .color(crate::theme::palette(ui.ctx()).secondary)
+                    .image();
+                let response = ui.add(icon);
+                response.widget_info(|| {
+                    egui::WidgetInfo::labeled(egui::WidgetType::Label, true, reason)
+                });
+                Some(response.on_hover_text(reason))
+            } else {
+                None
+            };
+            ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                ui.add(egui::Label::new(format!("{} · {state}", entry.name)).truncate())
+                    .on_hover_text(format!("{}\n{state}", entry.path));
+            });
+            help
+        },
+    )
+    .inner
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_failure_details_appear_when_hovering_the_help_icon() {
+        let ctx = egui::Context::default();
+        crate::theme::configure(&ctx);
+        ctx.all_styles_mut(|style| {
+            style.interaction.tooltip_delay = 0.0;
+            style.interaction.tooltip_grace_time = 0.0;
+        });
+        let reason = "The plug-in scanner exited with status 1.";
+        let mut entry = InventoryEntry {
+            name: "Example.vst3".into(),
+            path: "/Plug-ins/Example.vst3".into(),
+            state: ScanState::Quarantined(reason.into()),
+        };
+        let run = |entry: &InventoryEntry, events| {
+            let mut help = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(400.0, 180.0),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ui| help = show_inventory_entry(ui, entry),
+            );
+            let detail_visible = output.shapes.iter().any(|shape| {
+                matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text().contains(reason))
+            });
+            output.textures_delta.clear();
+            (help, detail_visible)
+        };
+        let (help, detail_visible) = run(&entry, vec![]);
+        assert!(!detail_visible);
+        let point = help.unwrap().rect.center();
+        for _ in 0..3 {
+            run(&entry, vec![egui::Event::PointerMoved(point)]);
+        }
+        assert!(run(&entry, vec![]).1);
+        entry.state = ScanState::Ready;
+        assert!(run(&entry, vec![]).0.is_none());
+    }
+
     fn frame(
         ctx: &egui::Context,
         settings: &mut AppSettings,

@@ -455,6 +455,23 @@ fn capture_workflow_evidence() {
     app.open_settings();
     assert!(app.application_settings_open());
     assert!(!app.settings_enabled());
+    app.hosting.scan.available = true;
+    app.hosting.scan.inventory = [
+        ("Example EQ.vst3", daw_plugin_host::ScanState::Ready),
+        (
+            "Example Compressor.vst3",
+            daw_plugin_host::ScanState::Quarantined(
+                "The plug-in scanner exited with status 1.".into(),
+            ),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, state)| crate::plugin_settings::InventoryEntry {
+        name: name.into(),
+        path: format!("/Plug-ins/{name}"),
+        state,
+    })
+    .collect();
     for group in settings::Group::ALL {
         app.settings_window.select_group(group);
         let label = group.label().to_ascii_lowercase().replace(' ', "-");

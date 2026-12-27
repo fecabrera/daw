@@ -478,7 +478,7 @@ def main():
                                                           "instrument-sources.png", "mixer-sources.png",
                                                           "page-frame-effects-lane.png", "page-frame-midi-editor.png",
                                                           "page-frame-custom.png",
-                                                          "settings-appearance.png")
+                                                          "settings-appearance.png", "settings-plugins.png")
                               + mixer_overflow + ("mixer-stack-overflow-hover.png",)
                               + eq_handle_selection + ("eq-handle-unselected.png",)
                               + tuple(f"eq-handle-{state}{suffix}.png"
@@ -504,7 +504,8 @@ def main():
                               required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
-                              + ("project-settings.png", "timeline-midi-editor.png", "subtrack-rename-before.png",
+                              + ("project-settings.png", "settings-themes.png", "settings-plugins.png",
+                                 "timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",
                                  "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True,

@@ -113,7 +113,7 @@ struct ThemeSettings: View {
                 }
                 .labelsHidden()
                 .accessibilityLabel("Theme")
-                icon("Refresh Themes", "arrow.clockwise") { Task { await catalog.refresh() } }
+                iconButton("Refresh Themes", "arrow.clockwise") { Task { await catalog.refresh() } }
             }
         }
         .tint(.primary)
@@ -135,7 +135,7 @@ struct ThemeSettings: View {
                     .accessibilityLabel("Themes folder path")
                     .accessibilityValue(catalog.folder.path)
                 HStack {
-                    folderButton("Copy Themes Folder Path", "document.on.document") {
+                    iconButton("Copy Themes Folder Path", "document.on.document") {
 #if os(macOS)
                         NSPasteboard.general.clearContents()
                         NSPasteboard.general.setString(catalog.folder.path, forType: .string)
@@ -143,7 +143,7 @@ struct ThemeSettings: View {
                         UIPasteboard.general.string = catalog.folder.path
 #endif
                     }
-                    folderButton("Open Themes Folder", "folder") { Task { await catalog.openFolder() } }
+                    iconButton("Open Themes Folder", "folder") { Task { await catalog.openFolder() } }
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
@@ -191,12 +191,7 @@ struct ThemeSettings: View {
         return duplicate ? "\(entry.name) (\(entry.id))" : entry.name
     }
 
-    private func icon(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
-        Button(label, systemImage: symbol, action: action).labelStyle(.iconOnly)
-            .help(label).disabled(catalog.busy)
-    }
-
-    private func folderButton(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+    private func iconButton(_ label: String, _ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .medium))

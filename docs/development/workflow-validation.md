@@ -101,6 +101,14 @@ Compare Native Preview's `project-settings.png` with the App Settings
 form. Project and Audio use the native grouped form. The title and
 Cancel and Apply buttons stay visible outside the scrolling controls.
 
+In Native Preview's `settings-themes.png` and the iPad App Settings
+capture, check that Refresh Themes matches the size of the Copy and Open
+Themes Folder buttons.
+
+Compare `settings-plugins.png` in both desktop reports. The failed
+plug-in shows a question-mark icon on its row, and the available
+plug-in has no error icon. Hovering the question mark shows the error.
+
 ## Platform runs
 
 The platform workflow runs after branch pushes and on pull requests to main.

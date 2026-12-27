@@ -75,13 +75,7 @@ struct PluginSettings: View {
                 if let folderError { Text(folderError).foregroundStyle(.secondary) }
             }
             if let entries = status?.entries, !entries.isEmpty {
-                Section("Detected plug-ins") {
-                    ForEach(entries.filter(\.present), id: \.candidate) { entry in
-                        LabeledContent(URL(filePath: entry.candidate.path).lastPathComponent,
-                                       value: entry.state.reason ?? (entry.plugins.isEmpty ? entry.state.status.capitalized
-                                           : entry.plugins.map(\.name).joined(separator: ", ")))
-                    }
-                }
+                Self.detectedPlugins(entries)
             }
         }
         .formStyle(.grouped)
@@ -90,6 +84,25 @@ struct PluginSettings: View {
             while !Task.isCancelled {
                 refresh()
                 try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+
+    static func detectedPlugins(_ entries: [Status.Entry]) -> some View {
+        Section("Detected plug-ins") {
+            ForEach(entries.filter(\.present), id: \.candidate) { entry in
+                LabeledContent(URL(filePath: entry.candidate.path).lastPathComponent) {
+                    if let reason = entry.state.reason {
+                        Image(systemName: "questionmark.circle")
+                            .foregroundStyle(.secondary)
+                            .help(reason)
+                            .accessibilityLabel("Plug-in scan error")
+                            .accessibilityValue(reason)
+                    } else {
+                        Text(entry.plugins.isEmpty ? entry.state.status.capitalized
+                             : entry.plugins.map(\.name).joined(separator: ", "))
+                    }
+                }
             }
         }
     }

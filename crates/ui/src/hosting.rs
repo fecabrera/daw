@@ -105,35 +105,29 @@ impl DawUi {
             .iter()
             .filter(|e| e.present)
             .flat_map(|e| {
-                let state = match &e.state {
-                    daw_plugin_host::ScanState::Ready => "Available".to_owned(),
-                    daw_plugin_host::ScanState::Quarantined(reason) => format!("Failed: {reason}"),
-                    _ => "Pending".to_owned(),
+                let entry = |name| crate::plugin_settings::InventoryEntry {
+                    name,
+                    state: e.state.clone(),
+                    path: e.candidate.path.display().to_string(),
                 };
                 if e.plugins.is_empty() {
-                    vec![(
+                    vec![entry(
                         e.candidate
                             .path
                             .file_name()
                             .unwrap_or_default()
                             .to_string_lossy()
                             .into_owned(),
-                        state,
-                        e.candidate.path.display().to_string(),
                     )]
                 } else {
                     e.plugins
                         .iter()
                         .map(|p| {
-                            (
-                                format!(
-                                    "{} · {}",
-                                    p.identity.format().extension().to_ascii_uppercase(),
-                                    p.name
-                                ),
-                                state.clone(),
-                                e.candidate.path.display().to_string(),
-                            )
+                            entry(format!(
+                                "{} · {}",
+                                p.identity.format().extension().to_ascii_uppercase(),
+                                p.name
+                            ))
                         })
                         .collect()
                 }

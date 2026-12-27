@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Show plug-in scan errors in the question-mark tooltip beside each failed plug-in.
+
 - Use the native App Settings form style for Project Settings in the Swift app.
 
 - Use the same unit context menus in both desktop apps. The power and panel actions show Enable or Expand when applicable, source units offer a Replace with submenu, and both apps can split Amplitude Envelope from its menu.
@@ -22,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match the Swift Instrument layout in the cross-platform app. Instrument lanes have titled headers with Add controls, and All shows the Output gain, pan, and meter beside the layer strips.
 
 ### Fixed
+
+- Match the Refresh Themes button size to the Copy and Open Themes Folder buttons in Swift App Settings.
 
 - Enable or disable all selected Timeline clips together from the Clip menu or a selected clip’s context menu. Undo restores their previous states in one step.
 
