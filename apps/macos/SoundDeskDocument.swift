@@ -195,6 +195,7 @@ final class DisplaySnapshot {
         var navigationOwner: SoundDeskProject.Row.ID?
     }
     var workflowTrackKeyboard = TrackKeyboardState()
+    var workflowTrackArrowCount = 0
 #endif
 }
 

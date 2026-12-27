@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep arrow-key track selection working across repeated presses in the macOS Mixer and Instrument views.
+
 - Keep the macOS Mixer’s Effects and Sends scrollbars in overlay mode when macOS reapplies its system scrollbar style. The bars appear while hovering or scrolling a stack.
 
 - Open the new layer after clicking Add Layer in the macOS Instrument tab bar.

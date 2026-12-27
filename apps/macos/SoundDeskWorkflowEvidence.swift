@@ -606,8 +606,13 @@ struct SoundDeskWorkflowEvidence: View {
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
             for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
                 let sent = ContinuousClock.now
+                let inputCount = display.workflowTrackArrowCount
                 try await sendArrow(to: window, forward: forward, stage: keyboardStage)
                 try await awaitSelection(row, after: forward ? "Right Arrow" : "Left Arrow")
+                guard display.workflowTrackArrowCount == inputCount + 1 else {
+                    throw AudioPreferences.Error(message: "Expected one AppKit track header action in \(workspace.rawValue). "
+                        + "Observed \(display.workflowTrackArrowCount - inputCount).")
+                }
                 print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
             }
             try shot("\(workspace.rawValue)-tracks-keyboard-after.png")

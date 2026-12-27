@@ -563,6 +563,20 @@ relaunch and exported the same demo WAV as the desktop CLI.
 
 ## macOS evidence window activation
 
+GitHub Actions run `52128451553` passed both viewport handoffs. The
+macOS 27.0.1 capture stopped after the final Mixer Right Arrow left Bass
+selected while the window and the track navigation owner were active.
+Timeline passed the same sequence. Track header arrows now use one AppKit
+handler in Timeline, Mixer, and Instrument. The capture verifies one
+action from that handler per press as well as the selected track.
+The local macOS 27.3 run passed all nine arrow presses, the 16 editing
+checks, both viewport handoffs, and project and playback smoke. Compare
+`mixer-tracks-keyboard-before.png` with `mixer-tracks-keyboard-after.png`.
+The egui arrow-navigation regression passed in all three views.
+Workspace formatting, strict Clippy, and the debug and release suites
+passed. The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 The former Mixer arrow call selected a dispatcher with a Boolean argument.
 Compiling that historical call against the shared arrow helper now fails.
 The capture waits for the workspace's navigation owner and sends a key-down

@@ -115,8 +115,8 @@ Instrument, the workflow waits for an editable workspace and the
 rendered track label. It verifies that selection is empty, clicks the label,
 and waits for the expected selection and navigation owner after the
 click and each Right, Left, and Right Arrow press. AppKit receives a
-key-down and key-up for each press. The Mixer starts with its headers
-in view.
+key-down and key-up for each press. Each press must reach the shared
+track header handler exactly once. The Mixer starts with its headers in view.
 
 The evidence report lists the capture error first and records missing
 screenshots and checklist results separately. When a capture throws
