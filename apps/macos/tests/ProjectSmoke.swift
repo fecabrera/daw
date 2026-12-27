@@ -1105,26 +1105,36 @@ struct ProjectSmoke {
         window.contentView = plot
         let band = UUID()
         let neighbor = UUID()
+        let secondBand = UUID()
         let regions = [
             EffectPlotRegion(control: .init(kind: .equalizer, band: 1, bandID: band, name: "Band 2", values: [:]),
                                      rect: CGRect(x: 20, y: 20, width: 20, height: 20), help: ""),
             EffectPlotRegion(control: .init(kind: .crossover, band: 0, bandID: neighbor, name: "Crossover", values: [:]),
-                                     rect: CGRect(x: 45, y: 20, width: 6, height: 70), help: "")
+                                     rect: CGRect(x: 45, y: 20, width: 6, height: 70), help: ""),
+            EffectPlotRegion(control: .init(kind: .equalizer, band: 2, bandID: secondBand, name: "Band 3", values: [:]),
+                                     rect: CGRect(x: 65, y: 20, width: 20, height: 20), help: "")
         ]
-        var selection: EffectPlotControl.ID?
+        var selection: [EffectPlotControl.ID] = []
         var removed: [UUID] = []
+        var removedGroups: [[UUID]] = []
+        var targets: [[UUID]] = []
         var powerEdits: [Bool] = []
+        var power = [band: true, secondBand: false]
         func refresh(removable: Bool = true, pending: Bool = false) {
             plot.input = .init(chart: frame, regions: regions, editable: true, editPending: pending,
                                canRemoveBand: removable, selected: selection, select: { selection = $0 },
                                hover: { _ in }, preview: { _ in }, commit: { _ in }, removeBand: { removed.append($0) },
-                               bandActions: .init(enabled: [band: powerEdits.last ?? true], setEnabled: { id, enabled in
-                                   precondition(id == band)
+                               bandActions: .init(enabled: power, setEnabled: { ids, enabled in
+                                   targets.append(ids)
                                    powerEdits.append(enabled)
+                                   for id in ids { power[id] = enabled }
+                               }, remove: { ids in
+                                   removedGroups.append(ids)
+                                   removed.append(contentsOf: ids)
                                }))
         }
-        func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
-            NSEvent.mouseEvent(with: type, location: plot.convert(point, to: nil), modifierFlags: [], timestamp: 0,
+        func mouse(_ type: NSEvent.EventType, _ point: CGPoint, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: plot.convert(point, to: nil), modifierFlags: modifiers, timestamp: 0,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 0)!
         }
         func delete(forward: Bool = false, repeatKey: Bool = false, modifiers: NSEvent.ModifierFlags = []) -> NSEvent {
@@ -1160,11 +1170,49 @@ struct ProjectSmoke {
         refresh(pending: true)
         precondition(plot.bandContextMenu(at: point) == nil)
         refresh()
-        precondition(handle(mouse(.leftMouseDown, point)) == nil && selection?.band == band)
+        precondition(handle(mouse(.leftMouseDown, point)) == nil && selection.isEmpty)
         precondition(plot.bandContextMenu(at: point) == nil)
         refresh()
         precondition(handle(delete()) == nil && removed.isEmpty, "A held point cannot delete its strip")
         precondition(handle(mouse(.leftMouseUp, point)) == nil && window.firstResponder === plot)
+        precondition(selection.map(\.band) == [band])
+        let otherPoint = CGPoint(x: 75, y: 30)
+        func click(_ point: CGPoint, shift: Bool) {
+            refresh()
+            let modifiers: NSEvent.ModifierFlags = shift ? .shift : []
+            precondition(handle(mouse(.leftMouseDown, point, modifiers: modifiers)) == nil)
+            precondition(handle(mouse(.leftMouseUp, point, modifiers: modifiers)) == nil)
+        }
+        click(otherPoint, shift: true)
+        precondition(selection.map(\.band) == [band, secondBand])
+        refresh()
+        let groupMenu = plot.bandContextMenu(at: point)!
+        let groupDisable = groupMenu.items[0]
+        precondition(groupDisable.title == "Disable")
+        precondition(NSApp.sendAction(groupDisable.action!, to: groupDisable.target, from: groupDisable))
+        precondition(targets.last == [band, secondBand] && power == [band: false, secondBand: false])
+        refresh()
+        let groupEnable = plot.bandContextMenu(at: otherPoint)!.items[0]
+        precondition(groupEnable.title == "Enable")
+        precondition(NSApp.sendAction(groupEnable.action!, to: groupEnable.target, from: groupEnable))
+        precondition(targets.last == [band, secondBand] && power == [band: true, secondBand: true])
+        let groupRemove = groupMenu.items[1]
+        precondition(NSApp.sendAction(groupRemove.action!, to: groupRemove.target, from: groupRemove))
+        precondition(removedGroups.last == [band, secondBand])
+        removed.removeAll()
+        precondition(handle(delete()) == nil && removedGroups.last == [band, secondBand])
+        precondition(removed == [band, secondBand])
+        removed.removeAll()
+        click(point, shift: true)
+        precondition(selection.map(\.band) == [secondBand])
+        click(otherPoint, shift: true)
+        precondition(selection.isEmpty)
+        click(otherPoint, shift: false)
+        click(point, shift: true)
+        precondition(selection.map(\.band) == [secondBand, band])
+        click(point, shift: false)
+        precondition(selection.map(\.band) == [band])
+        refresh()
         precondition(handle(delete(), mouseButtonDown: true) == nil && removed.isEmpty,
                      "An unrelated mouse press must block deletion")
         precondition(handle(delete(repeatKey: true)) == nil && removed.isEmpty)
@@ -1181,7 +1229,7 @@ struct ProjectSmoke {
         precondition(handle(mouse(.leftMouseUp, boundary)) == nil)
         refresh()
         precondition(handle(delete(forward: true)) == nil && removed == [band, neighbor])
-        precondition(handle(mouse(.leftMouseDown, CGPoint(x: 90, y: 40))) != nil && selection == nil)
+        precondition(handle(mouse(.leftMouseDown, CGPoint(x: 90, y: 40))) != nil && selection.isEmpty)
         refresh()
         precondition(handle(delete()) != nil && removed == [band, neighbor])
     }

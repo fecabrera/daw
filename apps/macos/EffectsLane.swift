@@ -1045,8 +1045,13 @@ private struct EffectControls: View {
             .init(enabled: Dictionary(bands.compactMap { band -> (UUID, Bool)? in
                 guard let id = band["id"]?.choice.flatMap(UUID.init(uuidString:)) else { return nil }
                 return (id, band["enabled"]?.flag != false)
-            }, uniquingKeysWith: { first, _ in first }), setEnabled: { id, enabled in
-                setBandEnabled(enabled, id: id)
+            }, uniquingKeysWith: { first, _ in first }), setEnabled: { ids, enabled in
+                guard acceptsEdits else { return }
+                edit(.init(operation: .parameter, id: effect.id, bandIds: ids,
+                           field: "enabled", value: .flag(enabled)))
+            }, remove: { ids in
+                guard acceptsEdits, canRemoveBand else { return }
+                edit(.init(operation: .removeBand, id: effect.id, bandIds: ids))
             })
         } else { nil }
         let markers: [EffectPlot.Marker] = switch kind {

@@ -444,6 +444,8 @@ def main():
             ]
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "selected", "reordered", "deleted"))
         mixer_overflow = ("mixer-stack-overflow-idle.png", "mixer-stack-overflow-scrolled.png")
+        eq_handle_selection = ("eq-handle-single-selected.png", "eq-handle-multiple-selected.png",
+                               "eq-handle-toggled-off.png")
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
@@ -477,6 +479,7 @@ def main():
                                                           "page-frame-custom.png",
                                                           "settings-appearance.png")
                               + mixer_overflow + ("mixer-stack-overflow-hover.png",)
+                              + eq_handle_selection + ("eq-handle-unselected.png",)
                               + tuple(f"eq-handle-{state}{suffix}.png"
                                       for state in ("enabled", "disabled") for suffix in ("", "-menu"))
                               + tuple(f"accent-{accent}-{view}.png"
@@ -497,7 +500,7 @@ def main():
             modulation_copy = tuple(f"modulation-copy-{stage}.png"
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
             evidence.captures("native-macos", label, native, env=native_env,
-                              required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow
+                              required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + ("timeline-midi-editor.png", "subtrack-rename-before.png",

@@ -161,7 +161,8 @@ struct EffectPlotRegion: Equatable {
 
 struct EffectPlotBandActions: Sendable {
     let enabled: [UUID: Bool]
-    let setEnabled: @MainActor @Sendable (UUID, Bool) -> Void
+    let setEnabled: @MainActor @Sendable ([UUID], Bool) -> Void
+    let remove: @MainActor @Sendable ([UUID]) -> Void
 }
 
 #if os(macOS)
@@ -173,8 +174,8 @@ struct EffectPlotInput: NSViewRepresentable {
     let editable: Bool
     let editPending: Bool
     let canRemoveBand: Bool
-    let selected: ControlID?
-    let select: (ControlID?) -> Void
+    let selected: [ControlID]
+    let select: ([ControlID]) -> Void
     let hover: (ControlID?) -> Void
     let preview: (EffectPlotDrag?) -> Void
     let commit: (EffectPlotDrag) -> Void
@@ -220,7 +221,7 @@ struct EffectPlotInput: NSViewRepresentable {
 
         override func resignFirstResponder() -> Bool {
             cancel()
-            input?.select(nil)
+            input?.select([])
             return super.resignFirstResponder()
         }
 
@@ -233,7 +234,7 @@ struct EffectPlotInput: NSViewRepresentable {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.cancel()
-                    self?.input?.select(nil)
+                    self?.input?.select([])
                 }
             }
             events = SoundDeskEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown, .flagsChanged]) {
@@ -278,9 +279,10 @@ struct EffectPlotInput: NSViewRepresentable {
             power.tag = enabled ? 0 : 1
             let remove = NSMenuItem(title: "Remove", action: #selector(removeMenuBand(_:)), keyEquivalent: "")
             remove.isEnabled = input.canRemoveBand
+            let targets = input.selected.contains(control.id) ? input.selected.compactMap(\.band) : [band]
             for item in [power, remove] {
                 item.target = self
-                item.representedObject = band
+                item.representedObject = targets
                 menu.addItem(item)
             }
             return menu
@@ -288,15 +290,16 @@ struct EffectPlotInput: NSViewRepresentable {
 
         @objc private func setBandEnabled(_ item: NSMenuItem) {
             guard let input, input.editable, !input.editPending, !ownsPress,
-                  let band = item.representedObject as? UUID, let actions = input.bandActions,
-                  let enabled = actions.enabled[band], enabled != (item.tag == 1) else { return }
-            actions.setEnabled(band, item.tag == 1)
+                  let bands = item.representedObject as? [UUID], let actions = input.bandActions,
+                  !bands.isEmpty, bands.allSatisfy({ actions.enabled[$0] != nil }) else { return }
+            actions.setEnabled(bands, item.tag == 1)
         }
 
         @objc private func removeMenuBand(_ item: NSMenuItem) {
             guard let input, input.editable, !input.editPending, !ownsPress, input.canRemoveBand,
-                  let band = item.representedObject as? UUID, input.bandActions?.enabled[band] != nil else { return }
-            input.removeBand(band)
+                  let bands = item.representedObject as? [UUID], let actions = input.bandActions,
+                  !bands.isEmpty, bands.allSatisfy({ actions.enabled[$0] != nil }) else { return }
+            actions.remove(bands)
         }
 
         private func track(_ event: SoundDeskEvent) {
@@ -334,7 +337,7 @@ struct EffectPlotInput: NSViewRepresentable {
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                    !input.editPending, let control = region(at: point)?.control,
                    window?.makeFirstResponder(self) == true {
-                    input.select(control.id)
+                    if !allowsMultipleSelection(control, in: input) { input.select([control.id]) }
                     drag = EffectPlotDrag(control: control, point: point, command: event.modifierFlags.contains(.command))
                     pressOrigin = control.kind == .equalizer ? point : nil
                     ownsPress = true
@@ -343,8 +346,8 @@ struct EffectPlotInput: NSViewRepresentable {
                 }
                 if window?.firstResponder === self {
                     _ = window?.makeFirstResponder(nil)
-                } else if input.selected != nil {
-                    input.select(nil)
+                } else if !input.selected.isEmpty {
+                    input.select([])
                 }
             case .flagsChanged where drag != nil:
                 update(with: nil, modifiers: event.modifierFlags)
@@ -358,6 +361,10 @@ struct EffectPlotInput: NSViewRepresentable {
             case .leftMouseUp where ownsPress:
                 update(with: point, modifiers: event.modifierFlags)
                 let released = drag
+                if pressOrigin != nil, let released, allowsMultipleSelection(released.control, in: input),
+                   region(at: point)?.control.id == released.control.id {
+                    selectHandle(released.control.id, in: input, shift: event.modifierFlags.contains(.shift), toggling: true)
+                }
                 finish()
                 if let released, released.values != released.control.values { input.commit(released) }
                 track(event)
@@ -370,14 +377,35 @@ struct EffectPlotInput: NSViewRepresentable {
                 if !event.isARepeat, !ownsPress, !mouseButtonDown,
                    let window, window.isKeyWindow, window.attachedSheet == nil, !SoundDeskInput.modal,
                    input.editable, !input.editPending, input.canRemoveBand,
-                   let selected = input.selected, let band = selected.band,
+                   let selected = input.selected.last, let band = selected.band,
                    input.regions.contains(where: { $0.control.id == selected && visibleRect.intersects($0.rect) }) {
-                    input.removeBand(band)
+                    if selected.kind == .equalizer, let actions = input.bandActions {
+                        let bands = input.selected.compactMap(\.band)
+                        if bands.allSatisfy({ actions.enabled[$0] != nil }) { actions.remove(bands) }
+                    } else {
+                        input.removeBand(band)
+                    }
                 }
                 return nil
             default: break
             }
             return event
+        }
+
+        private func allowsMultipleSelection(_ control: EffectPlotControl, in input: EffectPlotInput) -> Bool {
+            control.kind == .equalizer && input.bandActions != nil
+        }
+
+        private func selectHandle(_ id: ControlID, in input: EffectPlotInput, shift: Bool, toggling: Bool) {
+            guard shift else { input.select([id]); return }
+            var selection = input.selected
+            if let index = selection.firstIndex(of: id) {
+                selection.remove(at: index)
+                if !toggling { selection.append(id) }
+            } else {
+                selection.append(id)
+            }
+            input.select(selection)
         }
 
         private func update(with point: CGPoint?, modifiers: SoundDeskEvent.ModifierFlags) {
@@ -387,6 +415,9 @@ struct EffectPlotInput: NSViewRepresentable {
                 if let origin = pressOrigin {
                     guard hypot(point.x - origin.x, point.y - origin.y) > 6 else { return }
                     pressOrigin = nil
+                    if allowsMultipleSelection(drag.control, in: input) {
+                        selectHandle(drag.control.id, in: input, shift: modifiers.contains(.shift), toggling: false)
+                    }
                 }
                 drag.move(to: point, size: input.chart.size, modifiers: modifiers)
             } else {
@@ -429,8 +460,8 @@ struct EffectPlotInput: View {
     let editable: Bool
     let editPending: Bool
     let canRemoveBand: Bool
-    let selected: ControlID?
-    let select: (ControlID?) -> Void
+    let selected: [ControlID]
+    let select: ([ControlID]) -> Void
     let hover: (ControlID?) -> Void
     let preview: (EffectPlotDrag?) -> Void
     let commit: (EffectPlotDrag) -> Void
@@ -443,7 +474,7 @@ struct EffectPlotInput: View {
                 guard editable, !editPending else { return }
                 if drag == nil {
                     guard let region = regions.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(move.startLocation) }) else { return }
-                    select(region.control.id)
+                    select([region.control.id])
                     drag = .init(control: region.control, point: move.startLocation, command: false)
                 }
                 drag?.move(to: move.location, size: chart.size, modifiers: [])

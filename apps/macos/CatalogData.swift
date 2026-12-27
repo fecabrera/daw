@@ -171,6 +171,7 @@ struct EffectEdit: Encodable, Equatable {
     var before: UUID?
     var band: Int?
     var bandId: UUID?
+    var bandIds: [UUID]?
     var field: String?
     var value: EffectValue?
     var modulation: ModulationEdit?

@@ -119,8 +119,21 @@ impl MultibandEqSettings {
             && self.valid_modulations()
     }
     pub fn remove_band(&mut self, id: Uuid) {
-        self.bands.retain(|b| b.id != id);
-        self.modulations.retain(|r| r.target != Some(id));
+        self.remove_bands(&[id]);
+    }
+
+    pub fn remove_bands(&mut self, ids: &[Uuid]) {
+        self.bands.retain(|band| !ids.contains(&band.id));
+        self.modulations
+            .retain(|route| !route.target.is_some_and(|id| ids.contains(&id)));
+    }
+
+    pub fn set_bands_enabled(&mut self, ids: &[Uuid], enabled: bool) {
+        for band in &mut self.bands {
+            if ids.contains(&band.id) {
+                band.enabled = enabled;
+            }
+        }
     }
 }
 impl ModulationDestinationSettings for MultibandEqSettings {

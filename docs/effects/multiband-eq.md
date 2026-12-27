@@ -9,10 +9,16 @@ Expanded band labels align with the **Response** and **Out** footers.
 
 ## Response graph
 
-In the desktop app, right-click a band handle to **Disable** or **Enable**
-that band, or choose **Remove** to delete it.
+Shift-click a numbered handle to add it to or remove it from the selection.
+A plain click selects one handle. Dragging edits the grabbed band.
 
-The **Response** graph sits before the band strips and spans the three standard control rows. It shows each band's response, the combined EQ curve, and a live output spectrum. The combined curve and unselected band points use the unselected unit-header text color. The selected point uses the accent color; disabled bands and units remain muted. The spectrum uses both stereo channels, moves smoothly between analysis updates, and draws a rounded contour without adding peaks between measured bins. It clears when the unit is off. Compact mode keeps a read-only response graph and live output spectrum. Expand the row to edit the graph.
+In the desktop app, right-click a band handle to **Disable** or **Enable**
+that band, or choose **Remove** to delete it. Right-click a selected handle
+to apply the action to all selected bands. The handle you clicked determines
+whether the menu shows **Enable** or **Disable**. Press **Delete** while the
+graph has focus to remove the selection. Each action is one undoable edit.
+
+The **Response** graph sits before the band strips and spans the three standard control rows. It shows each band's response, the combined EQ curve, and a live output spectrum. The combined curve and unselected band points use the unselected unit-header text color. Selected points for enabled bands use the accent color. Selected points for disabled bands keep their muted color and use a thicker outline. The spectrum uses both stereo channels, moves smoothly between analysis updates, and draws a rounded contour without adding peaks between measured bins. It clears when the unit is off. Compact mode keeps a read-only response graph and live output spectrum. Expand the row to edit the graph.
 
 The spectrum uses the same resolution across the full frequency range. It appears
 after about 0.1 seconds of processed audio and updates about every 22 ms. At a

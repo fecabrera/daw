@@ -34,6 +34,11 @@ with their `-menu` captures. Right-clicking a handle shows the matching power
 action and Remove. Native project smoke inspects the AppKit menu and dispatches
 its actions because the menu appears outside the captured app window.
 
+Compare `eq-handle-single-selected.png`, `eq-handle-multiple-selected.png`,
+and `eq-handle-toggled-off.png` in both desktop reports. The workflow
+clicks the first band and Shift-clicks the second band twice to add it to
+the selection and then remove it.
+
 Compare `timeline-audio-editor.png` in egui, Native Preview, and iPad evidence
 for the clip tint, title, outline, and peak columns. The desktop repeat captures
 show the dimmed repeat with its header, border, and grid visible in both channels.

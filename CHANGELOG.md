@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Right-click a Multiband EQ response handle to enable, disable, or remove that band.
+- Right-click a Multiband EQ response handle to enable, disable, or remove its band. Shift-click to select multiple bands and apply the same commands to the group. Press Delete while the graph has focus to remove the selection.
 
 - Show a stereo input meter before the first effect in the Effects Lane and Layer Effects lane. Click the meter to reset peak holds.
 

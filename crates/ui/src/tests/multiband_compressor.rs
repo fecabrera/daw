@@ -303,6 +303,114 @@ fn eq_plot_handle_menu_toggles_power_and_removes_the_last_band() {
 }
 
 #[test]
+fn eq_plot_actions_edit_the_selected_group_in_one_undo_step() {
+    fn settings(app: &DawUi) -> &daw_core::MultibandEqSettings {
+        let daw_core::EffectSettings::MultibandEq(settings) =
+            &app.session.project.tracks[0].effects[0].unit
+        else {
+            panic!("expected Multiband EQ");
+        };
+        settings
+    }
+
+    let (mut app, ctx, _) = fixture();
+    let mut eq = daw_core::EffectInstance::multiband_equalizer();
+    let daw_core::EffectSettings::MultibandEq(bands) = &mut eq.unit else {
+        unreachable!()
+    };
+    bands.bands.extend([
+        daw_core::MultibandEqBand {
+            frequency_hz: 3000.0,
+            enabled: false,
+            ..Default::default()
+        },
+        daw_core::MultibandEqBand {
+            frequency_hz: 8000.0,
+            ..Default::default()
+        },
+    ]);
+    let original = bands.clone();
+    app.session.project.tracks[0].effects = vec![eq];
+    frame(&mut app, &ctx, vec![]);
+    app.history = None;
+    app.ensure_history();
+    let graph = &app.effects_bounds.multiband_eq_units[0].graph;
+    let [first, second, third] = std::array::from_fn(|i| graph.nodes[i].center());
+    let select_group = |app: &mut DawUi| {
+        click(app, &ctx, first);
+        let modifiers = egui::Modifiers {
+            shift: true,
+            ..Default::default()
+        };
+        for pressed in [true, false] {
+            frame(
+                app,
+                &ctx,
+                vec![
+                    egui::Event::ModifiersChanged(modifiers),
+                    egui::Event::PointerMoved(second),
+                    egui::Event::PointerButton {
+                        pos: second,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers,
+                    },
+                ],
+            );
+        }
+    };
+    let undo = |app: &mut DawUi| {
+        app.perform_history_action(crate::history::HistoryAction::Undo, &ctx);
+        frame(app, &ctx, vec![]);
+        assert_eq!(settings(app), &original);
+    };
+    select_group(&mut app);
+    menu_action(&mut app, &ctx, first, "Disable");
+    assert!(!settings(&app).bands[0].enabled && !settings(&app).bands[1].enabled);
+    assert!(settings(&app).bands[2].enabled);
+    undo(&mut app);
+
+    select_group(&mut app);
+    menu_action(&mut app, &ctx, second, "Enable");
+    assert!(settings(&app).bands.iter().all(|band| band.enabled));
+    undo(&mut app);
+
+    select_group(&mut app);
+    menu_action(&mut app, &ctx, third, "Remove");
+    assert_eq!(settings(&app).bands, original.bands[..2]);
+    undo(&mut app);
+
+    select_group(&mut app);
+    menu_action(&mut app, &ctx, first, "Remove");
+    assert_eq!(settings(&app).bands, original.bands[2..]);
+    undo(&mut app);
+
+    select_group(&mut app);
+    assert_eq!(
+        app.effects_bounds.multiband_eq_units[0]
+            .graph
+            .selected_handles
+            .len(),
+        2
+    );
+    for repeat in [false, true] {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::Key {
+                key: egui::Key::Delete,
+                physical_key: Some(egui::Key::Delete),
+                pressed: true,
+                repeat,
+                modifiers: Default::default(),
+            }],
+        );
+        assert_eq!(settings(&app).bands, original.bands[2..]);
+    }
+    undo(&mut app);
+}
+
+#[test]
 fn compressor_crossover_graph_previews_without_edits_and_commits_one_undo_step() {
     fn settings(app: &DawUi, master: bool) -> daw_core::MultibandCompressorSettings {
         let effects = if master {

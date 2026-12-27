@@ -35,6 +35,24 @@ formatting, strict Clippy, and the debug and release suites passed.
 The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
 `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
 
+## Multiband EQ handle selection
+
+In the egui and macOS captures, `eq-handle-single-selected.png` shows
+the first handle highlighted. In `eq-handle-multiple-selected.png`, both
+handles are highlighted. In `eq-handle-toggled-off.png`, only the first
+handle is highlighted again. The egui graph test and native project smoke cover
+disabled-band selection, toggling down to an empty selection, and
+replacing a group with a plain click.
+The editor tests exercise Enable, Disable, and Remove from a selected
+handle, and Delete with graph focus. They check that an unselected
+handle targets only its own band and that Undo restores the group in
+one step in egui. The native bridge test checks that a stale band ID
+rejects the complete request. The egui screenshot workflow and the macOS
+project, playback, and screenshot checks passed. Both project handoffs passed.
+Workspace formatting, strict Clippy, and the debug and release workspace
+suites passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Add Layer toolbar selection
 
 Compare `instrument-layer-add-before.png` and

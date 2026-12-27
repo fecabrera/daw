@@ -197,7 +197,7 @@ fn body<'a>(
         None,
         [live(None).map(|v| v[0]), None],
     );
-    let mut remove = None;
+    let mut remove = Vec::new();
     let mut add = false;
     let owner = ui.make_persistent_id("eq-band-order");
     let reordering = crate::strip_reorder::active(ui, owner);
@@ -205,7 +205,7 @@ fn body<'a>(
     let mut slots = Vec::new();
     ui.horizontal_top(|ui| {
         ui.spacing_mut().item_spacing = Vec2::new(0.0, f32::from(theme::TOOLBAR_PADDING));
-        let shared = ui
+        let mut shared = ui
             .add_enabled_ui(!reordering, |ui| {
                 daw_unit_ui::multiband_eq::show(
                     ui,
@@ -251,8 +251,9 @@ fn body<'a>(
             }
             slots.push((band.id, response.rect));
         }
+        remove.append(&mut shared.graph.remove);
         if let Some(index) = shared.remove {
-            remove = Some(settings.bands[index].id);
+            remove.push(settings.bands[index].id);
         }
         if let Some(button) = shared.add {
             bounds.add = button.rect;
@@ -286,8 +287,8 @@ fn body<'a>(
             first.union(*last).intersect(ui.clip_rect()),
         );
     }
-    if let Some(id) = remove {
-        settings.remove_band(id);
+    if !remove.is_empty() {
+        settings.remove_bands(&remove);
     }
     if add {
         settings.bands.push(Default::default());

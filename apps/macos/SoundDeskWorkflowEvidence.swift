@@ -985,8 +985,12 @@ struct SoundDeskWorkflowEvidence: View {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
+        try clickWindow(at: location, in: window)
+    }
+
+    private func clickWindow(at location: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
         for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
-            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
                 throw CocoaError(.featureUnsupported)
@@ -1448,7 +1452,45 @@ struct SoundDeskWorkflowEvidence: View {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try save(window, to: url)
                 print("SCREENSHOT \(unitCase.image)")
+                if unitCase.image == "units/effect-multiband-equalizer/added-band.png" {
+                    try await captureEQHandleSelection(window, output: output)
+                }
             }
+        }
+    }
+
+    @MainActor
+    private func captureEQHandleSelection(_ window: NSWindow, output: URL) async throws {
+        func findGraph(in view: NSView) -> EffectPlotInput.Monitor? {
+            if let graph = view as? EffectPlotInput.Monitor, graph.input?.bandActions?.enabled.count == 2 {
+                return graph
+            }
+            return view.subviews.lazy.compactMap { findGraph(in: $0) }.first
+        }
+        func capture(_ name: String) throws {
+            try save(window, to: output.appending(path: name))
+            print("SCREENSHOT \(name)")
+        }
+        try await requireKeyWindow(window, for: "Multiband EQ handle selection")
+        guard let graph = window.contentView.flatMap(findGraph), let regions = graph.input?.regions,
+              regions.count == 2, regions.allSatisfy({ graph.visibleRect.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) })
+        else { throw AudioPreferences.Error(message: "The Multiband EQ fixture needs two visible handles.") }
+        for (index, shifted, expected, image) in [
+            (0, false, [regions[0].control.id], "eq-handle-single-selected.png"),
+            (1, true, regions.map(\.control.id), "eq-handle-multiple-selected.png"),
+            (1, true, [regions[0].control.id], "eq-handle-toggled-off.png"),
+        ] {
+            let rect = regions[index].rect
+            let location = graph.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+            try clickWindow(at: location, in: window, modifiers: shifted ? .shift : [])
+            let deadline = ContinuousClock.now + .seconds(2)
+            while graph.input?.selected != expected, ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            guard graph.input?.selected == expected else {
+                throw AudioPreferences.Error(message: "Multiband EQ handle selection did not match \(image).")
+            }
+            try capture(image)
         }
     }
 

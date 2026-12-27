@@ -30,6 +30,7 @@ pub struct Request {
     before: Option<Id>,
     band: Option<usize>,
     band_id: Option<Id>,
+    band_ids: Option<Vec<Id>>,
     field: Option<String>,
     value: Option<Value>,
     modulation: Option<crate::effect_modulation::Request>,
@@ -395,6 +396,9 @@ impl Request {
                 }
                 _ => return Err(unavailable()),
             }
+        } else if self.band_ids.is_some() {
+            let (eq, ids) = self.multiband_eq_band_selection(unit)?;
+            eq.remove_bands(ids);
         } else {
             let id = self
                 .band_id
@@ -410,10 +414,44 @@ impl Request {
         Ok(())
     }
 
+    fn multiband_eq_band_selection<'a>(
+        &self,
+        unit: &'a mut EffectSettings,
+    ) -> daw_core::Result<(&'a mut daw_core::MultibandEqSettings, &[Id])> {
+        let unavailable = || Error("The effect band selection is unavailable".into());
+        let EffectSettings::MultibandEq(eq) = unit else {
+            return Err(unavailable());
+        };
+        let ids = self.band_ids.as_deref().ok_or_else(unavailable)?;
+        if self.band.is_some()
+            || self.band_id.is_some()
+            || ids.is_empty()
+            || !ids
+                .iter()
+                .all(|id| eq.bands.iter().any(|band| band.id == *id))
+        {
+            return Err(unavailable());
+        }
+        Ok((eq, ids))
+    }
+
     // Change one authored scalar. Use the typed effect deserializer and validation so
     // native controls use the same bounds as manifests and other clients.
     fn set_parameter(&self, unit: &mut EffectSettings) -> daw_core::Result<()> {
         let invalid = || Error("The value is outside this effect parameter's range".into());
+        if self.band_ids.is_some() {
+            if self.field.as_deref() != Some("enabled") || self.parameters.is_some() {
+                return Err(invalid());
+            }
+            let enabled = self
+                .value
+                .as_ref()
+                .and_then(Value::as_bool)
+                .ok_or_else(invalid)?;
+            let (eq, ids) = self.multiband_eq_band_selection(unit)?;
+            eq.set_bands_enabled(ids, enabled);
+            return Ok(());
+        }
         let fields = match &self.parameters {
             Some(fields) if self.field.is_none() && self.value.is_none() && !fields.is_empty() => {
                 fields
@@ -491,5 +529,57 @@ impl Request {
         }
         *unit = replacement;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multiband_selection_actions_reject_stale_bands_and_preserve_unselected_bands() {
+        let effect = EffectInstance::multiband_equalizer();
+        let mut unit = effect.unit;
+        let EffectSettings::MultibandEq(eq) = &mut unit else {
+            unreachable!()
+        };
+        eq.bands.extend([Default::default(), Default::default()]);
+        let ids: Vec<_> = eq.bands.iter().map(|band| band.id).collect();
+        let request = |operation, targets: &[Id]| -> Request {
+            serde_json::from_value(serde_json::json!({
+                "operation": operation,
+                "id": effect.id,
+                "band_id": null,
+                "band_ids": targets,
+                "field": "enabled",
+                "value": false,
+            }))
+            .unwrap()
+        };
+
+        let stale = [ids[0], Id::new_v4()];
+        let original = unit.clone();
+        assert!(
+            request("parameter", &stale)
+                .set_parameter(&mut unit)
+                .is_err()
+        );
+        assert!(request("remove_band", &stale).edit_band(&mut unit).is_err());
+        assert_eq!(unit, original);
+        request("parameter", &ids[..2])
+            .set_parameter(&mut unit)
+            .unwrap();
+        let EffectSettings::MultibandEq(eq) = &unit else {
+            unreachable!()
+        };
+        assert!(!eq.bands[0].enabled && !eq.bands[1].enabled && eq.bands[2].enabled);
+        request("remove_band", &ids[..2])
+            .edit_band(&mut unit)
+            .unwrap();
+        let EffectSettings::MultibandEq(eq) = &unit else {
+            unreachable!()
+        };
+        assert_eq!(eq.bands.len(), 1);
+        assert_eq!(eq.bands[0].id, ids[2]);
     }
 }

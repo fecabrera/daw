@@ -933,7 +933,22 @@ fn capture_workflow_evidence() {
     assert!((gap - track_height).abs() <= 1.0, "Trailing space: {gap}");
     capture_knob_release(scale, &output);
     capture_eq_handle_menu(scale, &output);
+    capture_eq_handle_selection(scale, &output);
     units::capture_units(&ctx, &mut textures, &output);
+}
+
+fn eq_handle_fixture(configure: impl FnOnce(&mut daw_core::MultibandEqSettings)) -> DawUi {
+    let mut app = DawUi::default();
+    let track = app.session.project.add_track().unwrap();
+    let mut effect = daw_core::EffectInstance::multiband_equalizer();
+    let daw_core::EffectSettings::MultibandEq(settings) = &mut effect.unit else {
+        unreachable!()
+    };
+    configure(settings);
+    app.session.project.tracks[0].effects.push(effect);
+    app.select_track(track, false);
+    app.set_effects_lane_visible(true);
+    app
 }
 
 fn capture_eq_handle_menu(scale: f32, output: &Path) {
@@ -941,16 +956,7 @@ fn capture_eq_handle_menu(scale: f32, output: &Path) {
         let ctx = context();
         ctx.set_pixels_per_point(scale);
         let mut textures = HashMap::new();
-        let mut app = DawUi::default();
-        let track = app.session.project.add_track().unwrap();
-        let mut effect = daw_core::EffectInstance::multiband_equalizer();
-        let daw_core::EffectSettings::MultibandEq(settings) = &mut effect.unit else {
-            unreachable!()
-        };
-        settings.bands[0].enabled = enabled;
-        app.session.project.tracks[0].effects.push(effect);
-        app.select_track(track, false);
-        app.set_effects_lane_visible(true);
+        let mut app = eq_handle_fixture(|settings| settings.bands[0].enabled = enabled);
         capture(
             &mut app,
             &ctx,
@@ -980,6 +986,68 @@ fn capture_eq_handle_menu(scale: f32, output: &Path) {
                 ]
             },
             |ui| show_capture_app(&mut app, ui),
+        );
+    }
+}
+
+fn capture_eq_handle_selection(scale: f32, output: &Path) {
+    let ctx = context();
+    ctx.set_pixels_per_point(scale);
+    let mut textures = HashMap::new();
+    let mut app = eq_handle_fixture(|settings| {
+        settings.bands.push(daw_core::MultibandEqBand {
+            frequency_hz: 3400.0,
+            gain_db: 4.0,
+            ..Default::default()
+        });
+    });
+    // Lay out the graph before reading the handle positions.
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        output,
+        "eq-handle-unselected",
+    );
+    for (index, shift, count, name) in [
+        (0, false, 1, "eq-handle-single-selected"),
+        (1, true, 2, "eq-handle-multiple-selected"),
+        (1, true, 1, "eq-handle-toggled-off"),
+    ] {
+        let point = app.effects_bounds.multiband_eq_units[0].graph.nodes[index].center();
+        let modifiers = egui::Modifiers {
+            shift,
+            ..Default::default()
+        };
+        capture_ui_frames(
+            &ctx,
+            &mut textures,
+            output,
+            name,
+            [WIDTH, HEIGHT],
+            &mut |frame| {
+                if frame > 1 {
+                    return vec![];
+                }
+                vec![
+                    egui::Event::ModifiersChanged(modifiers),
+                    egui::Event::PointerMoved(point),
+                    egui::Event::PointerButton {
+                        pos: point,
+                        button: egui::PointerButton::Primary,
+                        pressed: frame == 0,
+                        modifiers,
+                    },
+                ]
+            },
+            |ui| show_capture_app(&mut app, ui),
+        );
+        assert_eq!(
+            app.effects_bounds.multiband_eq_units[0]
+                .graph
+                .selected_handles
+                .len(),
+            count
         );
     }
 }

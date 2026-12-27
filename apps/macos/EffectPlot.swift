@@ -82,7 +82,7 @@ struct EffectPlot: View, Equatable {
     var commit: (EffectPlotDrag) -> Void = { _ in }
     var removeBand: (UUID) -> Void = { _ in }
     var bandActions: EffectPlotBandActions?
-    @State private var selected: EffectPlotControl.ID?
+    @State private var selected: [EffectPlotControl.ID] = []
     @State private var hovered: EffectPlotControl.ID?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
@@ -121,7 +121,7 @@ struct EffectPlot: View, Equatable {
             }
         }
         .onChange(of: controls.map(\.id)) { _, ids in
-            if let selected, !ids.contains(selected) { self.selected = nil }
+            selected.removeAll { !ids.contains($0) }
         }
         .accessibilityHidden(true)
     }
@@ -248,8 +248,8 @@ struct EffectPlot: View, Equatable {
                 let color = enabled && band.enabled ? accent : .secondary
                 context.fill(Path(CGRect(x: start.x, y: start.y, width: max(0, end.x - start.x), height: plot.height)),
                              with: .color(color.opacity(0.08)))
-                let crossover = band.crossoverControl != nil && band.crossoverControl == selection
-                let threshold = band.thresholdControl != nil && band.thresholdControl == selection
+                let crossover = band.crossoverControl.map(selection.contains) ?? false
+                let threshold = band.thresholdControl.map(selection.contains) ?? false
                 let crossoverHover = band.crossoverControl != nil && band.crossoverControl == hover
                 let thresholdHover = band.thresholdControl != nil && band.thresholdControl == hover
                 if band.crossoverControl != nil {
@@ -284,7 +284,7 @@ struct EffectPlot: View, Equatable {
             trace(context, points, point: point, color: kind == .equalizer ? .secondary : ink,
                   fill: kind == .transient ? 0 : nil, width: 1.5)
             for marker in markers {
-                let selected = marker.control != nil && selection == marker.control
+                let selected = marker.control.map(selection.contains) ?? false
                 let hovered = marker.control != nil && hover == marker.control
                 handle(context, at: center(of: marker, in: plot), name: marker.name,
                        color: marker.enabled && selected ? ink : .secondary, selected: selected, hovered: hovered)

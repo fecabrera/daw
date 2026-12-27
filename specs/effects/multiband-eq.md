@@ -100,16 +100,22 @@ hosts can continue callbacks while stopped.
 
 The combined curve and unselected band points use `palette.secondary`, matching unselected unit-header text. Selected enabled points retain the accent color. Disabled bands and units use `palette.secondary`.
 
-In the macOS preview, a selected plot point owns the unmodified Delete key
-while the plot has keyboard focus. Use the strip's existing removal transaction
-with the point's stable band ID. Consume held-key repeats and block removal
-during a pointer gesture or pending edit. Fixed-band plots cannot remove strips.
+In the desktop Multiband EQ, Shift-click toggles a handle in the selection by
+stable band ID. A plain click selects one handle and clicking empty space
+clears selection. Selection is transient. A drag edits the grabbed band.
+Shift-drag retains fine adjustment and does not toggle the handle off.
+
+In the desktop Multiband EQ, the focused plot owns unmodified Delete and
+Backspace. Remove the selected bands and their targeted modulation routes
+through one effect edit. Consume held-key repeats and block removal during
+a pointer gesture or pending edit. Fixed-band plots cannot remove strips.
 
 Right-click a numbered handle in the desktop Multiband EQ plot for
-`Disable` or `Enable`, followed by `Remove`. Use the band's current power
-and stable ID, and commit through the strip's existing power and removal
-transactions. Empty graph space does not open this band menu. Standalone
-editors retain their fixed host parameter slots.
+`Disable` or `Enable`, followed by `Remove`. A selected handle targets the
+whole selection and an unselected handle targets that band alone. Use the
+clicked band's power to choose the menu label. Apply the result to all
+targeted band IDs in one effect edit. Empty graph space does not open the
+band menu. Standalone editors retain their fixed host parameter slots.
 
 `equalizer::band_response` derives a portable `FrequencyResponse` from the actual private FunDSP SVF coefficients. Test it against the backend transfer response for every mode, Q range and supported sample rate. Effective modulation snapshots drive curves outside active edits; active drafts show their proposed base settings. The graph does not alter DSP or persist display state.
 

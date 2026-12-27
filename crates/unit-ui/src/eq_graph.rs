@@ -32,7 +32,8 @@ pub struct Bounds {
     pub plot: Rect,
     pub nodes: Vec<Rect>,
     pub selected: Option<daw_unit_core::ModulationTargetId>,
-    pub(crate) remove: Option<usize>,
+    pub selected_handles: Vec<daw_unit_core::ModulationTargetId>,
+    pub remove: Vec<daw_unit_core::ModulationTargetId>,
     /// Held draft for hosts that stage transient audio plans.
     pub preview: Option<MultibandEqBand>,
     /// Band identity, shared Gain/Frequency/Q index, and gesture response.
@@ -45,7 +46,8 @@ impl Default for Bounds {
             plot: Rect::NOTHING,
             nodes: Vec::new(),
             selected: None,
-            remove: None,
+            selected_handles: Vec::new(),
+            remove: Vec::new(),
             preview: None,
             edits: Vec::new(),
         }
@@ -200,7 +202,12 @@ fn show_inner(
         ui.data_mut(|d| d.remove::<Drag>(id));
         return Bounds::default();
     }
-    let mut selected = ui.data(|d| d.get_temp::<daw_unit_core::ModulationTargetId>(selection));
+    let mut selected = ui.data(|d| {
+        d.get_temp::<Vec<daw_unit_core::ModulationTargetId>>(selection)
+            .unwrap_or_default()
+    });
+    selected.retain(|id| s.bands.iter().any(|band| band.id == *id));
+    let multiselect = fixed.is_none() && !input.live_edits;
     let mut bounds = Bounds::default();
     let mut power_change = None;
     let strip = layout::unit_strip_with_width(ui, height, WIDTH, egui::UiBuilder::new(), |ui| {
@@ -220,6 +227,9 @@ fn show_inner(
         let p = ui.painter_at(plot);
         crate::spectrum_graph::paint(ui, spectrum_id, plot, input.spectrum, s.enabled);
         if !compact {
+            let graph_focus = multiselect
+                .then(|| ui.interact(plot, id.with("keyboard"), Sense::focusable_noninteractive()));
+            let mut handle_focused = false;
             for (i, b) in s.bands.iter().enumerate() {
                 let node = point(
                     plot,
@@ -268,7 +278,7 @@ fn show_inner(
                     )
                 });
                 let primary_drag = response.drag_started_by(egui::PointerButton::Primary);
-                if fixed.is_none() && !input.live_edits {
+                if multiselect {
                     let popup = egui::Popup::default_response_id(&response);
                     if response.enabled() && drag.is_none() && ui.input(|i| i.focused) {
                         let mut power = b.enabled;
@@ -278,19 +288,41 @@ fn show_inner(
                             crate::menus::separator(ui);
                             crate::menus::band_remove_action(ui, &mut remove, true, "Remove");
                         });
-                        if power != b.enabled {
-                            power_change = Some((i, power));
-                        }
-                        if remove {
-                            bounds.remove = Some(i);
+                        if power != b.enabled || remove {
+                            let targets = if selected.contains(&b.id) {
+                                selected.clone()
+                            } else {
+                                vec![b.id]
+                            };
+                            if remove {
+                                bounds.remove = targets;
+                            } else {
+                                power_change = Some((targets, power));
+                            }
                         }
                     } else {
                         egui::Popup::close_id(ui.ctx(), popup);
                     }
                 }
-                if response.clicked() || primary_drag {
-                    selected = Some(b.id);
+                let primary_click = response.clicked();
+                if primary_click || primary_drag {
+                    if multiselect {
+                        response.request_focus();
+                    }
+                    if multiselect && ui.input(|i| i.modifiers.shift) {
+                        let previous = selected.iter().position(|id| *id == b.id);
+                        if let Some(index) = previous {
+                            selected.remove(index);
+                        }
+                        if primary_drag || previous.is_none() {
+                            selected.push(b.id);
+                        }
+                    } else {
+                        selected.clear();
+                        selected.push(b.id);
+                    }
                 }
+                handle_focused |= response.has_focus();
                 if primary_drag && drag.is_none() && ui.is_enabled() && ui.input(|i| i.focused) {
                     let last = ui.input(|i| i.pointer.press_origin()).unwrap_or(node);
                     drag = Some(Drag {
@@ -384,7 +416,36 @@ fn show_inner(
                     .input(|i| i.pointer.interact_pos())
                     .is_some_and(|p| !bounds.nodes.iter().any(|r| r.contains(p)))
             {
-                selected = None;
+                selected.clear();
+            }
+            if let Some(focus) = graph_focus
+                && (handle_focused || focus.has_focus())
+                && ui.input(|input| input.focused)
+                && !egui::Popup::is_any_open(ui.ctx())
+            {
+                let delete = ui.input_mut(|input| {
+                    let mut delete = false;
+                    input.events.retain(|event| {
+                        if let egui::Event::Key {
+                            key: egui::Key::Delete | egui::Key::Backspace,
+                            pressed: true,
+                            modifiers,
+                            repeat,
+                            ..
+                        } = event
+                            && modifiers.is_none()
+                        {
+                            delete |= !repeat;
+                            return false;
+                        }
+                        true
+                    });
+                    delete && !input.pointer.any_down()
+                });
+                if delete && ui.is_enabled() && drag.is_none() {
+                    bounds.remove.clone_from(&selected);
+                    focus.request_focus();
+                }
             }
         }
         let view: Vec<_> = s
@@ -448,7 +509,7 @@ fn show_inner(
                     *sum += value;
                 }
             }
-            let color = if selected == Some(b.id) && s.enabled && b.enabled {
+            let color = if selected.contains(&b.id) && s.enabled && b.enabled {
                 accent.gamma_multiply(0.6)
             } else {
                 palette.secondary.gamma_multiply(0.3)
@@ -490,7 +551,7 @@ fn show_inner(
                     &painter,
                     center,
                     node_radius(i),
-                    selected == Some(b.id),
+                    selected.contains(&b.id),
                     s.enabled && b.enabled,
                 );
                 painter.text(
@@ -501,7 +562,7 @@ fn show_inner(
                     color,
                 );
             }
-            if let Some(selected) = selected
+            if let Some(&selected) = selected.last()
                 && let Some(base) = s.bands.iter().find(|b| b.id == selected)
             {
                 let b = drag
@@ -561,20 +622,21 @@ fn show_inner(
         }
     });
     bounds.section = strip.response.rect;
-    if let Some((index, enabled)) = power_change {
-        s.bands[index].enabled = enabled;
+    if let Some((targets, enabled)) = power_change {
+        s.set_bands_enabled(&targets, enabled);
     }
-    bounds.selected = selected;
+    bounds.selected = selected.last().copied();
+    bounds.selected_handles.clone_from(&selected);
     ui.data_mut(|data| {
         if let Some(d) = drag {
             data.insert_temp(id, d);
         } else {
             data.remove::<Drag>(id);
         }
-        if let Some(s) = selected {
-            data.insert_temp(selection, s);
+        if selected.is_empty() {
+            data.remove::<Vec<daw_unit_core::ModulationTargetId>>(selection);
         } else {
-            data.remove::<daw_unit_core::ModulationTargetId>(selection);
+            data.insert_temp(selection, selected);
         }
     });
     bounds
@@ -642,6 +704,60 @@ mod tests {
             modifiers: Default::default(),
         }
     }
+    #[test]
+    fn shift_click_toggles_multiband_handles_without_editing_the_bands() {
+        let ctx = egui::Context::default();
+        theme::configure(&ctx);
+        crate::fonts::configure(&ctx);
+        let mut settings = MultibandEqSettings::default();
+        settings.bands.push(MultibandEqBand {
+            frequency_hz: 3400.0,
+            enabled: false,
+            ..Default::default()
+        });
+        let before = settings.clone();
+        let [first, second] = [settings.bands[0].id, settings.bands[1].id];
+        let graph = frame(&ctx, &mut settings, vec![], true, true, false);
+        let [left, right] = [graph.nodes[0].center(), graph.nodes[1].center()];
+        let mut click = |point, shift| {
+            let modifiers = egui::Modifiers {
+                shift,
+                ..Default::default()
+            };
+            let mut result = Bounds::default();
+            for pressed in [true, false] {
+                result = frame(
+                    &ctx,
+                    &mut settings,
+                    vec![
+                        egui::Event::ModifiersChanged(modifiers),
+                        egui::Event::PointerMoved(point),
+                        egui::Event::PointerButton {
+                            pos: point,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers,
+                        },
+                    ],
+                    true,
+                    true,
+                    false,
+                );
+            }
+            result.selected_handles
+        };
+
+        assert_eq!(click(left, false), [first]);
+        assert_eq!(click(right, true), [first, second]);
+        assert_eq!(click(left, true), [second]);
+        assert!(click(right, true).is_empty());
+        assert_eq!(click(left, true), [first]);
+        assert_eq!(click(right, true), [first, second]);
+        assert_eq!(click(left, false), [first]);
+        assert!(click(graph.plot.left_top() + Vec2::splat(12.0), false).is_empty());
+        assert_eq!(settings, before);
+    }
+
     #[test]
     fn empty_click_clears_selection_without_changing_parameters() {
         let ctx = egui::Context::default();
