@@ -10,6 +10,11 @@ from unittest.mock import patch
 from check_workflows import Evidence, ROOT, display_scale, main
 
 
+PIXEL_PNG = base64.b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2UAAAAASUVORK5CYII="
+)
+
+
 class PlatformTestJobTest(unittest.TestCase):
     def test_rust_builds_use_the_workspace_test_profile(self):
         workflow = (ROOT / ".github/workflows/platform.yml").read_text(encoding="utf-8")
@@ -57,24 +62,56 @@ class WorkflowEvidenceTest(unittest.TestCase):
             self.assertEqual(evidence.finish(), 1)
             self.assertEqual(evidence.results[-1]["screenshots"], [])
 
-    def test_capture_reports_native_failure_before_missing_evidence(self):
+    def test_mixer_keyboard_failure_keeps_the_completed_egui_handoff(self):
         with tempfile.TemporaryDirectory() as temp:
             evidence = Evidence(Path(temp))
-            failure = "Native workflow capture failed: The workflow window could not receive keyboard events."
+            failure = 'Native workflow capture failed: Error(message: "Track keyboard workflow did not select Keys in mixer.")'
+            handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             evidence.captures("native", "Native workflow", [
-                sys.executable, "-c", "import sys; print(sys.argv[1], file=sys.stderr); sys.exit(1)", failure,
-            ], required=("timeline-tracks-keyboard-before.png",), editing=True)
+                sys.executable, "-c", """
+import os, pathlib, sys
+directory = pathlib.Path(os.environ['DAW_WORKFLOW_SCREENSHOTS'])
+for name in sys.argv[3:]:
+    (directory / name).write_bytes(bytes.fromhex(sys.argv[2]))
+    print('SCREENSHOT', name)
+print('EDITING PASS tracks-timeline')
+print(sys.argv[1], file=sys.stderr)
+sys.exit(1)
+""", failure, PIXEL_PNG.hex(), *handoff,
+            ], required=handoff + ("mixer-tracks-keyboard-after.png",), editing=True,
+                checkpoints=(("Swift opens egui", handoff),))
 
+            index = Path(temp) / "index.json"
+            index.write_text(json.dumps([{"label": "Filter", "cases": [{"image": "units/filter/default.png"}]}]))
+            evidence.record_units(index, ("native",))
             self.assertEqual(evidence.finish(), 1)
-            result = evidence.results[-1]
-            self.assertTrue(result["error"].startswith(failure))
-            self.assertIn("Missing editing screenshots", result["error"])
-            self.assertIn("Editing checklist results are missing", result["error"])
+            capture, checkpoint = evidence.results
+            self.assertEqual(capture["error"], failure)
+            self.assertEqual(capture["editing"]["tracks-timeline"], "passed")
+            self.assertEqual(capture["editing"]["tracks-mixer"], "no result")
+            self.assertIn("mixer-tracks-keyboard-after.png", capture["incomplete_evidence"][0])
+            self.assertIn("Unit screenshots still missing after capture stopped (1).", capture["incomplete_evidence"])
+            self.assertEqual(checkpoint["status"], "passed")
+
+    def test_legacy_mixer_failure_reports_missing_handoffs_without_running_cargo(self):
+        with tempfile.TemporaryDirectory() as temp:
+            evidence = Evidence(Path(temp))
+            failure = "Native workflow capture failed: Mixer stack scroller styles: [0, 0]"
+            image = "beat-viewport-from-egui.png"
+            evidence.captures("native", "Native workflow", [
+                sys.executable, "-c", "import sys; print(sys.argv[1]); sys.exit(1)", failure,
+            ], required=(image,), checkpoints=(("Swift opens egui", (image,)),))
+            with patch.object(evidence, "run") as run:
+                evidence.check_swift_handoff(Path(temp) / "editor-viewports-swift.json", {})
+                run.assert_not_called()
+            capture, forward, reverse = evidence.results
+            self.assertEqual(capture["error"], failure)
+            self.assertEqual(forward["status"], "failed")
+            self.assertIn(image, forward["error"])
+            self.assertEqual(reverse["status"], "failed")
+            self.assertIn("did not export", reverse["error"])
 
     def test_capture_reports_png_dimensions(self):
-        image = base64.b64decode(
-            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aG2UAAAAASUVORK5CYII="
-        )
         with tempfile.TemporaryDirectory() as temp:
             evidence = Evidence(Path(temp))
             command = [
@@ -82,7 +119,7 @@ class WorkflowEvidenceTest(unittest.TestCase):
                 "import os, pathlib, sys; "
                 "pathlib.Path(os.environ['DAW_WORKFLOW_SCREENSHOTS'], 'window.png').write_bytes(bytes.fromhex(sys.argv[1])); "
                 "print('SCREENSHOT window.png')",
-                image.hex(),
+                PIXEL_PNG.hex(),
             ]
             evidence.captures("native", "Native window", command, required=("window.png",))
             self.assertEqual(evidence.finish(), 0)
@@ -141,7 +178,10 @@ class WorkflowEvidenceTest(unittest.TestCase):
                 else:
                     self.assertIn("--playback", command)
                     self.assertEqual((fixtures / "editor-viewports-egui/project.json").read_text(), "egui project")
-                    (fixtures / "editor-viewports-swift.json").write_text("swift project", encoding="utf-8")
+                    swift_manifest = Path(env["DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST"])
+                    self.assertFalse(swift_manifest.is_file())
+                    self.assertNotEqual(swift_manifest.parent, fixtures)
+                    swift_manifest.write_text("swift project", encoding="utf-8")
                 evidence.results.append({
                     "name": label, "status": "passed", "logs": [], "screenshots": [f"screenshots/{app}/{image}"],
                     "screenshot_dimensions": {f"screenshots/{app}/{image}": (1, 1)},
@@ -164,12 +204,15 @@ class WorkflowEvidenceTest(unittest.TestCase):
                     self.assertEqual(main(), 0)
                     self.assertEqual(captures, ["egui"])
                     self.assertNotIn("swift-editor-handoff", commands)
+                stale_manifest = exported / "editor-viewports-swift.json"
+                self.assertFalse(stale_manifest.exists())
+                stale_manifest.write_text("stale Swift project", encoding="utf-8")
                 with patch.object(sys, "argv", base + ["--native-fixtures", str(exported)]):
                     self.assertEqual(main(), 0)
                     self.assertEqual(captures, ["egui", "native-macos"])
                     self.assertIn("swift_project_restores_editor_viewports_in_egui", commands["swift-editor-handoff"])
                     self.assertNotIn("formatting", commands)
-                self.assertFalse((exported / "editor-viewports-swift.json").exists())
+                self.assertEqual(stale_manifest.read_text(encoding="utf-8"), "stale Swift project")
             directories = [Path(line.removeprefix("directory=")) for line in github_output.read_text().splitlines()]
             self.assertEqual(len(directories), 2)
             self.assertTrue(all((directory / "report.json").is_file() for directory in directories))

@@ -305,12 +305,14 @@ struct SoundDeskWorkflowEvidence: View {
             }
             let portable = try await playback.saveAs(parent: recovery, name: "Portable Editor Views", display: displayToSave)
             guard let portableFolder = portable.folder,
-                  let fixtureRoot = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"] else {
+                  let fixtureRoot = ProcessInfo.processInfo.environment["DAW_WORKFLOW_UNIT_FIXTURES"],
+                  let handoffPath = ProcessInfo.processInfo.environment["DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST"],
+                  !handoffPath.isEmpty else {
                 throw CocoaError(.fileWriteUnknown)
             }
             let portableManifest = URL(filePath: portableFolder).appending(path: "project.json")
             let fixtures = URL(filePath: fixtureRoot, directoryHint: .isDirectory)
-            try Data(contentsOf: portableManifest).write(to: fixtures.appending(path: "editor-viewports-swift.json"), options: .atomic)
+            try Data(contentsOf: portableManifest).write(to: URL(filePath: handoffPath), options: .atomic)
             logStage("Restore viewports saved by Swift")
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: portableManifest, expected: expected, suffix: "project-reopened")

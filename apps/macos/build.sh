@@ -196,6 +196,7 @@ if [ "$workflow_evidence" = 1 ]; then
     /usr/bin/open -n -W -a "$bundle" -o "$stage/workflow.stdout" --stderr "$stage/workflow.stderr" \
         --env "DAW_WORKFLOW_SCREENSHOTS=$DAW_WORKFLOW_SCREENSHOTS" \
         --env "DAW_WORKFLOW_UNIT_FIXTURES=${DAW_WORKFLOW_UNIT_FIXTURES:-}" \
+        --env "DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST=${DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST:-}" \
         --env "TMPDIR=${TMPDIR:-/tmp}" \
         --args -AppleShowScrollBars Always || status=$?
     for log in "$stage/workflow.stdout" "$stage/workflow.stderr"; do

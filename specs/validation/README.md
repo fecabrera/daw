@@ -563,6 +563,26 @@ relaunch and exported the same demo WAV as the desktop CLI.
 
 ## macOS evidence window activation
 
+The former Mixer arrow call selected a dispatcher with a Boolean argument.
+Compiling that historical call against the shared arrow helper now fails.
+The capture waits for the workspace's navigation owner and sends a key-down
+and key-up for each arrow.
+
+An intermediate local run missed Timeline's third arrow while the app was
+active. Its report preserved the keyboard error, the window screenshot,
+and the successful results for both viewport handoffs. The next run
+caught an Instrument click at a calculated row position that left the
+selection empty. The fixture now uses the rendered track label bounds.
+Runner tests replay the hosted Mixer keyboard failure and the earlier legacy scrollbar
+failure. They verify that a completed handoff is still reported and that
+egui does not open a stale Swift manifest when capture stops early.
+
+The final local macOS run passed all track keyboard and editing checks,
+both viewport handoffs, and project and playback smoke. The runner tests,
+workspace formatting, strict Clippy, and the debug and release suites
+passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 The macOS track keyboard workflow clicks the first visible track header
 in Timeline, Mixer, and Instrument. It checks the selection after the
 click and after dispatching Right, Left, and Right through AppKit.

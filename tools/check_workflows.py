@@ -166,17 +166,19 @@ class Evidence:
                 "logs": logs,
             })
 
-    def captures(self, name, label, command, *, env=None, required=(), editing=False):
+    def captures(self, name, label, command, *, env=None, required=(), editing=False, checkpoints=()):
         directory = self.screenshots / name
         directory.mkdir()
         env = {**(env or os.environ), "DAW_WORKFLOW_SCREENSHOTS": str(directory)}
         completed = self.run(name, label, command, env=env)
         result = self.results[-1]
+        result["capture_app"] = name
         images = sorted(directory.rglob("*.png"))
         result["screenshots"] = [self.relative(path) for path in images]
         log = (self.output / result["logs"][0]).read_text(encoding="utf-8", errors="replace")
         lines = [ANSI_ESCAPE.sub("", line).strip() for line in log.splitlines()]
         errors = []
+        incomplete = []
         if not completed:
             native_failure = next((line for line in lines if line.startswith("Native workflow capture failed:")), None)
             errors.append(native_failure or result["error"])
@@ -185,22 +187,48 @@ class Evidence:
         result["screenshot_dimensions"] = {self.relative(directory / name): size for name, size in valid.items()}
         missing = sorted(set(required) - valid.keys())
         if missing:
-            errors.append(f"Missing editing screenshots: {', '.join(missing)}.")
+            incomplete.append(f"Missing required screenshots: {', '.join(missing)}.")
         elif not expected or expected != valid.keys() or len(valid) != len(images):
             errors.append("Screenshot receipts are missing or do not match the PNG files.")
         if editing:
             passed = [line.removeprefix("EDITING PASS ") for line in lines if line.startswith("EDITING PASS ")]
-            result["editing"] = {item: "passed" if passed.count(item) == 1 else "failed" for item in EDITING_ITEMS}
+            result["editing"] = {
+                item: "passed" if passed.count(item) == 1 else
+                "no result" if not completed and item not in passed else "failed"
+                for item in EDITING_ITEMS
+            }
             if sorted(passed) != sorted(EDITING_ITEMS):
-                failed = [item for item, status in result["editing"].items() if status == "failed"]
+                failed = [item for item, status in result["editing"].items() if status != "passed"]
                 unexpected = sorted(set(passed) - set(EDITING_ITEMS))
-                error = ", ".join(failed + unexpected)
-                errors.append(f"Editing checklist results are missing, duplicated or unexpected: {error}.")
+                incomplete.append(f"Editing checklist results are missing, duplicated or unexpected: {', '.join(failed + unexpected)}.")
+        if completed:
+            errors.extend(incomplete)
+        else:
+            result["incomplete_evidence"] = incomplete
         if errors:
             result["status"] = "failed"
             result["error"] = " ".join(errors)
             for error in errors:
                 print(error, flush=True)
+        for checkpoint, receipts in checkpoints:
+            missing = sorted(set(receipts) - (valid.keys() & expected))
+            self.results.append({
+                "name": checkpoint, "status": "failed" if missing else "passed", "logs": result["logs"],
+                "error": f"Missing verified screenshots: {', '.join(missing)}." if missing else None,
+            })
+
+    def check_swift_handoff(self, manifest, env):
+        label = "egui opens editor views from the Swift project"
+        if not manifest.is_file():
+            self.results.append({
+                "name": label, "status": "failed", "logs": [],
+                "error": "Native capture did not export a Swift project for this run.",
+            })
+            return
+        self.run("swift-editor-handoff", label, [
+            "cargo", "test", "--locked", "-p", "daw-ui", "--lib",
+            "swift_project_restores_editor_viewports_in_egui", "--", "--ignored",
+        ], env=env)
 
     def record_units(self, index, apps):
         try:
@@ -221,6 +249,10 @@ class Evidence:
             if set(captures) != set(expected):
                 missing = sorted(set(expected) - set(captures))
                 extra = sorted(set(captures) - set(expected))
+                capture = next((result for result in self.results if result.get("capture_app") == app), None)
+                if capture and "incomplete_evidence" in capture and not extra:
+                    capture["incomplete_evidence"].append(f"Unit screenshots still missing after capture stopped ({len(missing)}).")
+                    continue
                 self.results.append({"name": f"{app} unit screenshot coverage", "status": "failed", "logs": [],
                                      "error": f"Missing: {', '.join(missing)}. Unexpected: {', '.join(extra)}."})
 
@@ -276,6 +308,8 @@ class Evidence:
             lines.append(f"- **{result['status']}** {result['name']} {links}".rstrip())
             if result.get("error"):
                 lines.append(f"  {result['error']}")
+            for detail in result.get("incomplete_evidence", ()):
+                lines.append(f"  {detail}")
         editing_checks = [result for result in self.results if "editing" in result]
         if editing_checks:
             labels = [result["name"] for result in editing_checks]
@@ -448,6 +482,8 @@ def main():
                               + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
                                       for stage in ("before", "preview", "committed")), editing=True)
         if capture_native:
+            swift_manifest = Path(scratch) / "editor-viewports-swift.json"
+            native_env = {**capture_env, "DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST": str(swift_manifest)}
             native = ["sh", ROOT / "apps/macos/build.sh", "--workflow-evidence"]
             if not args.screenshots_only:
                 native.append("--playback")
@@ -458,18 +494,16 @@ def main():
             egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             modulation_copy = tuple(f"modulation-copy-{stage}.png"
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
-            evidence.captures("native-macos", label, native, env=capture_env,
+            evidence.captures("native-macos", label, native, env=native_env,
                               required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + ("timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",
-                                 "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True)
-            evidence.run("swift-editor-handoff", "egui opens editor views from the Swift project", [
-                "cargo", "test", "--locked", "-p", "daw-ui", "--lib",
-                "swift_project_restores_editor_viewports_in_egui", "--", "--ignored",
-            ], env={**capture_env, "DAW_EDITOR_VIEWPORT_SWIFT_MANIFEST": str(fixture_root / "editor-viewports-swift.json")})
+                                 "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True,
+                              checkpoints=(("Swift opens editor views from the egui project", egui_handoff),))
+            evidence.check_swift_handoff(swift_manifest, native_env)
         if args.ipad:
             evidence.captures("ipad", "iPad timeline, mixer, instrument, save and export", [
                 sys.executable, ROOT / "apps/ipad/workflow.py",

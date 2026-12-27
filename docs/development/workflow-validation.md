@@ -88,8 +88,10 @@ Each Test job reuses its existing test results and runs the egui evidence
 scenarios. The macOS Test job also uploads the generated unit projects and the
 project saved by egui, with their audio bundled in each project. The **Swift
 evidence** job downloads these fixtures, runs
-project and playback smoke checks, captures native screenshots, and checks
-that egui can open the project saved by Swift. Both jobs must pass before
+project and playback smoke checks, captures native screenshots, and reports
+both project handoffs separately. Swift's handoff checks three verified
+editor screenshots. The egui handoff requires a Swift manifest exported
+to the current run's scratch directory. Both jobs must pass before
 macOS packaging. On Apple Silicon, download the reports from
 `workflow-evidence-macOS-ARM64` and `workflow-evidence-swift-macOS-ARM64`.
 GitHub Actions retains the reports, screenshots, and fixture artifact for
