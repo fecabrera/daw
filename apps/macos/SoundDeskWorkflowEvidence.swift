@@ -94,6 +94,7 @@ struct SoundDeskWorkflowEvidence: View {
     @State private var fixtureID = "demo"
     @State private var editorViewportFolder: URL?
     @State private var pageFrameEnabled = true
+    @State private var showingProjectSettings = false
     @State private var scenario: SoundDeskWorkflowScenario?
     @State private var display = DisplaySnapshot()
     @State private var samplerDropReply: SoundDeskDocumentReply?
@@ -136,6 +137,14 @@ struct SoundDeskWorkflowEvidence: View {
         .environment(\.soundDeskWorkflowScenario, scenario)
         .preferredColorScheme(.dark)
         .background(WindowReader(reference: windowReference))
+        .sheet(isPresented: $showingProjectSettings) {
+            if let project {
+                ProjectSettingsDialog(project: project, location: editorViewportFolder, frameTint: nil,
+                                      apply: { _ in showingProjectSettings = false },
+                                      cancel: { showingProjectSettings = false })
+                    .tint(accent)
+            }
+        }
         .task { await capture() }
     }
 
@@ -193,6 +202,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
+            try await captureProjectSettings(in: window, output: output)
             logStage("Capture Mixer stack overflow")
             try await captureMixerStackOverflow(window, output: output, manifest: manifest, recovery: recovery)
             self.project = try await playback.loadDocument()
@@ -1549,6 +1559,26 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(25))
         }
         throw CocoaError(.fileWriteUnknown)
+    }
+
+    @MainActor
+    private func captureProjectSettings(in window: NSWindow, output: URL) async throws {
+        showingProjectSettings = true
+        for _ in 0..<100 where window.attachedSheet?.isVisible != true {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard let sheet = window.attachedSheet, sheet.isVisible else {
+            throw AudioPreferences.Error(message: "Project Settings did not open.")
+        }
+        try save(sheet, to: output.appending(path: "project-settings.png"))
+        print("SCREENSHOT project-settings.png")
+        showingProjectSettings = false
+        for _ in 0..<100 where window.attachedSheet != nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        guard window.attachedSheet == nil else {
+            throw AudioPreferences.Error(message: "Project Settings did not close.")
+        }
     }
 
     @MainActor

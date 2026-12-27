@@ -504,7 +504,7 @@ def main():
                               required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
-                              + ("timeline-midi-editor.png", "subtrack-rename-before.png",
+                              + ("project-settings.png", "timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",
                                  "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True,

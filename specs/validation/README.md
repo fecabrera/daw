@@ -22,6 +22,17 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native Project Settings form
+
+The macOS and iPad captures show the same native grouped form as App
+Settings. Project name and location sit in the Project group. All five
+Audio rows fit above Cancel and Apply at the default sheet size. The
+iPad simulator workflow passed, including playback, save, and export.
+The macOS screenshot workflow and both project handoffs passed on the
+final run. Formatting, strict Clippy, and the debug and release workspace
+suites passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

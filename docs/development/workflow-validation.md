@@ -97,6 +97,10 @@ Compare `modulation-copy-before.png` and `modulation-copy-after.png` to
 check that release inserts one copy in the gap. Releasing Option before
 mouse-up over Add Modulation leaves the route list intact.
 
+Compare Native Preview's `project-settings.png` with the App Settings
+form. Project and Audio use the native grouped form. The title and
+Cancel and Apply buttons stay visible outside the scrolling controls.
+
 ## Platform runs
 
 The platform workflow runs after branch pushes and on pull requests to main.

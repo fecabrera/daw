@@ -255,86 +255,55 @@ struct ProjectSettingsDialog: View {
 
     var body: some View {
         let normalized = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        SoundDeskDocumentDialog(title: fittedSheet ? "Project Settings" : nil,
+        SoundDeskDocumentDialog(title: "Project Settings",
                                action: "Apply", cancel: cancel, frameTint: frameTint,
                                fittedSheet: fittedSheet,
                                enabled: !normalized.isEmpty && !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
                                submit: { apply(.init(operation: .settings, name: normalized, quality: quality, integrated: integrated)) }) {
-            VStack(alignment: .leading, spacing: 12) {
-                section(spacing: 4, verticalPadding: 14) {
-                    TextField("Project name", text: $name)
-                        .textFieldStyle(.plain)
-                        .font(.title3.weight(.semibold))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Text(location.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Unsaved project")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .textSelection(.enabled)
-                        .accessibilityLabel("Project location")
-                        .accessibilityValue(location?.path ?? "Unsaved project")
+            Form {
+                Section("Project") {
+                    TextField("Name", text: $name)
+                        .accessibilityLabel("Project name")
+                    LabeledContent("Location") {
+                        Text(location.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? "Unsaved project")
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .textSelection(.enabled)
+                            .accessibilityValue(location?.path ?? "Unsaved project")
+                    }
                 }
-                section {
+                Section("Audio") {
                     audioSettings
                 }
+                .tint(.primary)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, fittedSheet ? 12 : 20)
+            .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
+            .frame(height: fittedSheet ? 480 : 420)
         }
     }
 
     private var audioSettings: some View {
         Group {
-            row("Sample rate") {
-                Picker("Sample rate", selection: $quality.sampleRateHz) {
-                    ForEach(ProjectQuality.rates, id: \.self) { Text(ProjectQuality.rateLabel($0)).tag($0) }
-                }
+            Picker("Sample rate", selection: $quality.sampleRateHz) {
+                ForEach(ProjectQuality.rates, id: \.self) { Text(ProjectQuality.rateLabel($0)).tag($0) }
             }
-            Divider()
-            row("Output bit depth") {
-                Picker("Output bit depth", selection: $quality.outputSampleFormat) {
-                    ForEach(ProjectQuality.formats, id: \.self) { Text(ProjectQuality.formatLabel($0)).tag($0) }
-                }
+            Picker("Output bit depth", selection: $quality.outputSampleFormat) {
+                ForEach(ProjectQuality.formats, id: \.self) { Text(ProjectQuality.formatLabel($0)).tag($0) }
             }
-            Divider()
-            row("Buffer size") {
-                Picker("Buffer size", selection: $quality.bufferSizeFrames) {
-                    ForEach(ProjectQuality.buffers, id: \.self) { Text("\($0) samples").tag($0) }
-                }
+            Picker("Buffer size", selection: $quality.bufferSizeFrames) {
+                ForEach(ProjectQuality.buffers, id: \.self) { Text("\($0) samples").tag($0) }
             }
-            Divider()
-            row("Buffer duration") {
+            LabeledContent("Buffer duration") {
                 Text("\(Double(quality.bufferSizeFrames) * 1000 / Double(quality.sampleRateHz), specifier: "%.1f") ms")
                     .foregroundStyle(.secondary)
             }
-            Divider()
-            row("Time stretch engine") {
-                Picker("Time stretch engine", selection: $integrated) {
-                    Text("Rubber Band").tag(false)
-                    Text("Integrated (experimental)").tag(true)
-                }
+            Picker("Time stretch engine", selection: $integrated) {
+                Text("Rubber Band").tag(false)
+                Text("Integrated (experimental)").tag(true)
             }
         }
-    }
-
-    private func section<Content: View>(spacing: CGFloat = 0, verticalPadding: CGFloat = 0,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: spacing, content: content)
-            .padding(.vertical, verticalPadding)
-            .padding(.horizontal, 12)
-            .background(.primary.opacity(0.035), in: .rect(cornerRadius: 9))
-            .overlay { RoundedRectangle(cornerRadius: 9).strokeBorder(.primary.opacity(0.07)) }
-    }
-
-    private func row<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        LabeledContent(title) {
-            content()
-                .labelsHidden()
-                .tint(.primary)
-                .frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(minHeight: 34)
     }
 }
 
