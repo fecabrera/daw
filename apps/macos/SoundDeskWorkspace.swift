@@ -4845,13 +4845,23 @@ struct SoundDeskWorkspace: View {
     }
 
 #if WORKFLOW_EVIDENCE
-    private func prepareWorkflowTimelineClick(_ id: SoundDeskProject.Row.ID) {
-        guard let row = timelineRows(in: previewTracks, collapsed: collapsedTracks).firstIndex(where: { $0.id == id }) else {
-            preconditionFailure("The workflow could not find the Timeline row.")
-        }
-        let y = laneTop + CGFloat(row) * rowHeight - verticalOffset + min(15, rowHeight / 2)
-        precondition(y >= laneTop && y < scrollingTrackBottom, "The workflow Timeline header is outside the viewport.")
+    private func locateWorkflowTrackHeader(_ id: SoundDeskProject.Row.ID) {
         selectedTracks.removeAll()
+        if workspace == .mixer {
+            guard let channel = mixerDropArea.channels[.track(id)], let bank = mixerDropArea.banks[channel.bank] else { return }
+            let header = CGRect(x: channel.frame.minX, y: channel.frame.minY,
+                                width: channel.frame.width, height: MixerHeader.height)
+            let point = CGPoint(x: header.midX, y: header.midY)
+            guard bank.contains(point), mixerDropArea.viewport.contains(point) else { return }
+            displaySnapshot.workflowTrackClick = point
+            return
+        }
+        let rows = workspace == .timeline
+            ? timelineRows(in: previewTracks, collapsed: collapsedTracks)
+            : project.visibleRows(collapsed: collapsedTracks, in: previewTracks)
+        guard let row = rows.firstIndex(where: { $0.id == id }) else { return }
+        let y = laneTop + CGFloat(row) * rowHeight - verticalOffset + min(15, rowHeight / 2)
+        guard y >= laneTop, y < scrollingTrackBottom else { return }
         displaySnapshot.workflowTrackClick = CGPoint(x: timelineFrame.minX + headerWidth / 2, y: timelineFrame.minY + y)
     }
 
@@ -4862,16 +4872,11 @@ struct SoundDeskWorkspace: View {
             if workspace == .mixer { selectMixerChannel(row, extend: false) }
             else { selectTrack(row) }
             if showEffects { savedLowerPane = LowerPane.effects.rawValue }
-        case .focusTrack(let row):
-            selectTrackFromPanel(row, mixer: workspace == .mixer)
-        case .revealTimelineTracks:
-            verticalScrollPosition.scrollTo(y: 0)
-        case .clickTimelineTrack(let row):
-            prepareWorkflowTimelineClick(row)
-        case .expectTrack(let row):
-            precondition(selectedTracks == [row], "Track keyboard workflow did not select the expected row in \(workspace.title). "
-                + "Focus: \(String(describing: keyboardFocus)). Scope: \(String(describing: clipKeyboardScope)). "
-                + "Selection: \(selectedTracks). Expected: \(row).")
+        case .revealTracks:
+            if workspace == .mixer { mixerSourceScroll.scrollTo(x: 0) }
+            else { verticalScrollPosition.scrollTo(y: 0) }
+        case .locateTrackHeader(let row):
+            locateWorkflowTrackHeader(row)
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):

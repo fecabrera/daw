@@ -33,10 +33,8 @@ struct SoundDeskWorkflowScenario: Equatable {
 
     enum Editing: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
-        case focusTrack(SoundDeskProject.Row.ID)
-        case revealTimelineTracks
-        case clickTimelineTrack(SoundDeskProject.Row.ID)
-        case expectTrack(SoundDeskProject.Row.ID)
+        case revealTracks
+        case locateTrackHeader(SoundDeskProject.Row.ID)
         case add(String)
         case rename(SoundDeskProject.Row.ID, String)
         case reorder(UUID, before: UUID)
@@ -553,39 +551,39 @@ struct SoundDeskWorkflowEvidence: View {
             let topRows = initial.visibleRows(collapsed: [], in: initial.tracks)
                 .filter { $0.depth == 0 && $0.id.subtrack == nil }
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
-            scenario = .init(workspace: workspace, catalog: .effects)
+            scenario = .init(workspace: workspace, catalog: .effects, showMixerEffectRows: workspace == .mixer)
             try await Task.sleep(for: .milliseconds(300))
             let keyboardStage = "\(workspace.rawValue) track keyboard navigation"
-            if workspace == .timeline {
-                display.workflowTrackClick = nil
-                scenario?.editing = .revealTimelineTracks
-                try await Task.sleep(for: .milliseconds(350))
-                scenario?.editing = .clickTimelineTrack(topRows[0].id)
-                for _ in 0..<40 where display.workflowTrackClick == nil {
-                    try await Task.sleep(for: .milliseconds(25))
-                }
-                guard let point = display.workflowTrackClick else { throw CocoaError(.featureUnsupported) }
-                try await requireKeyWindow(window, for: keyboardStage)
-                try clickWorkspace(at: point, in: window)
-            } else {
-                scenario?.editing = .focusTrack(topRows[0].id)
-            }
-            try await Task.sleep(for: .milliseconds(350))
-            scenario?.editing = .expectTrack(topRows[0].id)
-            try await Task.sleep(for: .milliseconds(250))
-            try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
-            for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
-                try await requireKeyWindow(window, for: keyboardStage)
-                let sent = ContinuousClock.now
-                try sendArrow(to: window, forward: forward, throughApp: workspace == .timeline)
-                let deadline = sent + .seconds(2)
+            func awaitSelection(_ row: SoundDeskProject.Row, after action: String) async throws {
+                let deadline = ContinuousClock.now + .seconds(2)
                 while display.workflowSelectedTracks != [row.id] && ContinuousClock.now < deadline {
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 guard display.workflowSelectedTracks == [row.id] else {
-                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue). "
+                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue) after \(action). "
                         + "Key window: \(window.isKeyWindow). First responder: \(String(describing: window.firstResponder)).")
                 }
+            }
+            display.workflowTrackClick = nil
+            scenario?.editing = .revealTracks
+            try await Task.sleep(for: .milliseconds(350))
+            scenario?.editing = .locateTrackHeader(topRows[0].id)
+            let deadline = ContinuousClock.now + .seconds(2)
+            while display.workflowTrackClick == nil && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            guard let point = display.workflowTrackClick else {
+                throw AudioPreferences.Error(message: "The first \(workspace.rawValue) track header was outside the workflow viewport.")
+            }
+            try await requireKeyWindow(window, for: keyboardStage)
+            try clickWorkspace(at: point, in: window)
+            try await awaitSelection(topRows[0], after: "clicking the track header")
+            try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
+            for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
+                try await requireKeyWindow(window, for: keyboardStage)
+                let sent = ContinuousClock.now
+                try sendArrow(to: window, forward: forward, throughApp: true)
+                try await awaitSelection(row, after: forward ? "Right Arrow" : "Left Arrow")
                 print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
             }
             try shot("\(workspace.rawValue)-tracks-keyboard-after.png")

@@ -563,6 +563,18 @@ relaunch and exported the same demo WAV as the desktop CLI.
 
 ## macOS evidence window activation
 
+The macOS track keyboard workflow clicks the first visible track header
+in Timeline, Mixer, and Instrument. It checks the selection after the
+click and after dispatching Right, Left, and Right through AppKit.
+The Mixer starts with its headers in view.
+`mixer-tracks-keyboard-before.png` shows Bass selected by the click.
+`mixer-tracks-keyboard-after.png` shows Keys selected after the last press.
+The local macOS 27.3 run passed all three track keyboard checks, all 16
+editing items, the project and playback smoke checks, and both editor
+viewport handoffs. Workspace formatting, strict Clippy, and the debug
+and release suites also passed. The release suite used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 GitHub Actions run `51234276054` captured both Beat Editor viewport
 restorations and the subtrack rename. Native capture stopped before the
 editing checklist because the window could not become key. The local

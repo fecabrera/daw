@@ -108,8 +108,12 @@ The macOS evidence build uses the workspace SDK selection for Cargo and full
 Xcode for Swift. It builds the Swift screenshot bundle with optimizations
 disabled and runs the playback smoke check before recording native screenshots.
 Launch Services starts the evidence app in the foreground so AppKit can
-route keyboard events through its key window. The evidence report includes
-the capture failure alongside any missing screenshots and checklist results.
+route keyboard events through its key window. In Timeline, Mixer, and
+Instrument, the workflow clicks the first visible track header and checks
+the selection after the click and after each Right, Left, and Right Arrow
+press. The Mixer starts with its headers in view. The evidence report
+includes the capture failure alongside any missing screenshots and
+checklist results.
 Screenshot workspaces use the default mono input without enumerating audio
 devices on each project open. The playback smoke check covers real devices.
 The screenshot app logs its stage and exits if capture takes 15 minutes.
