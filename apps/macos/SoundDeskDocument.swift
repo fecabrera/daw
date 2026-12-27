@@ -189,8 +189,12 @@ final class DisplaySnapshot {
     var workflowComponentDrop: Result<Void, Error>?
     var workflowComponentCapture: (window: NSWindow, requireKey: () async throws -> Void,
                                    click: (CGPoint) throws -> Void, save: (String) throws -> Void)?
-    var workflowTrackClick: CGPoint?
-    var workflowSelectedTracks: Set<SoundDeskProject.Row.ID> = []
+    var workflowTrackHeader: (request: UUID, frame: CGRect)?
+    struct TrackKeyboardState: Equatable {
+        var selection: Set<SoundDeskProject.Row.ID> = []
+        var navigationOwner: SoundDeskProject.Row.ID?
+    }
+    var workflowTrackKeyboard = TrackKeyboardState()
 #endif
 }
 

@@ -273,6 +273,7 @@ struct SoundDeskWorkspace: View {
 #endif
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @State private var workflowTrackProbe: SoundDeskWorkflowScenario.TrackKeyboardStart?
 #endif
 
     @State private var modulationRevision: UInt64 = 0
@@ -1822,6 +1823,10 @@ struct SoundDeskWorkspace: View {
                 workflowClipRelease(stage)
                 return
             }
+            if let start = scenario.trackKeyboard {
+                Task { await prepareTrackKeyboardFixture(start) }
+                return
+            }
             if let editing = scenario.editing {
                 performWorkflowEdit(editing)
                 return
@@ -1899,8 +1904,9 @@ struct SoundDeskWorkspace: View {
             if editorViewportsReady { rememberEditorViewports() }
         }
 #if WORKFLOW_EVIDENCE
-        .onChange(of: selectedTracks, initial: true) { _, selection in
-            displaySnapshot.workflowSelectedTracks = selection
+        .onChange(of: DisplaySnapshot.TrackKeyboardState(selection: selectedTracks,
+                                                         navigationOwner: trackNavigationOwner), initial: true) { _, input in
+            displaySnapshot.workflowTrackKeyboard = input
         }
         .onChange(of: lowerPane == .editor ? editorTrack?.kind : nil, initial: true) { _, kind in
             displaySnapshot.workflowEditorKind = kind
@@ -4321,13 +4327,16 @@ struct SoundDeskWorkspace: View {
     }
     #endif
 
+    private var trackNavigationOwner: SoundDeskProject.Row.ID? {
+        guard canEditTracks, trackRename == nil, !selectedTracks.isEmpty,
+              catalogDrag == nil, installedEffectDrag == nil, returnDrag?.held != true else { return nil }
+        if workspace != .timeline { return trackPanelFocus }
+        if case .trackHeader(let row) = clipKeyboardScope { return row }
+        return nil
+    }
+
     private func navigateTracks(from id: SoundDeskProject.Row.ID, forward: Bool) -> KeyPress.Result {
-        let focused = workspace == .timeline
-            ? clipKeyboardScope == .trackHeader(id)
-            : trackPanelFocus == id
-        guard focused, canEditTracks, trackRename == nil, !selectedTracks.isEmpty,
-              catalogDrag == nil, installedEffectDrag == nil, returnDrag?.held != true,
-              SoundDeskEvent.pressedMouseButtons == 0 else { return .ignored }
+        guard trackNavigationOwner == id, SoundDeskEvent.pressedMouseButtons == 0 else { return .ignored }
         let returning = previewTracks.contains { $0.id == id.track && $0.kind == "return" }
         let rows: [SoundDeskProject.Row]
         switch workspace {
@@ -4845,24 +4854,39 @@ struct SoundDeskWorkspace: View {
     }
 
 #if WORKFLOW_EVIDENCE
-    private func locateWorkflowTrackHeader(_ id: SoundDeskProject.Row.ID) {
-        selectedTracks.removeAll()
-        if workspace == .mixer {
-            guard let channel = mixerDropArea.channels[.track(id)], let bank = mixerDropArea.banks[channel.bank] else { return }
-            let header = CGRect(x: channel.frame.minX, y: channel.frame.minY,
-                                width: channel.frame.width, height: MixerHeader.height)
-            let point = CGPoint(x: header.midX, y: header.midY)
-            guard bank.contains(point), mixerDropArea.viewport.contains(point) else { return }
-            displaySnapshot.workflowTrackClick = point
-            return
+    private func prepareTrackKeyboardFixture(_ start: SoundDeskWorkflowScenario.TrackKeyboardStart) async {
+        let deadline = ContinuousClock.now + .seconds(5)
+        while !canEditTracks && ContinuousClock.now < deadline {
+            do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
         }
-        let rows = workspace == .timeline
-            ? timelineRows(in: previewTracks, collapsed: collapsedTracks)
-            : project.visibleRows(collapsed: collapsedTracks, in: previewTracks)
-        guard let row = rows.firstIndex(where: { $0.id == id }) else { return }
-        let y = laneTop + CGFloat(row) * rowHeight - verticalOffset + min(15, rowHeight / 2)
-        guard y >= laneTop, y < scrollingTrackBottom else { return }
-        displaySnapshot.workflowTrackClick = CGPoint(x: timelineFrame.minX + headerWidth / 2, y: timelineFrame.minY + y)
+        guard canEditTracks else { return }
+        selectedTracks.removeAll()
+        if workspace == .mixer { mixerSourceScroll.scrollTo(x: 0) }
+        else { verticalScrollPosition.scrollTo(y: 0) }
+        workflowTrackProbe = start
+    }
+
+    @ViewBuilder
+    private func workflowTrackNameProbe(_ row: SoundDeskProject.Row.ID, inMixer: Bool) -> some View {
+        if let probe = workflowTrackProbe, probe == workflowScenario?.trackKeyboard, probe.row == row,
+           inMixer == (workspace == .mixer) {
+            Color.clear
+                .onGeometryChange(for: CGRect?.self, of: { geometry in
+                    let frame = geometry.frame(in: .global)
+                    var visible = CGRect(origin: .zero, size: frame.size)
+                    for axis in [Axis.horizontal, .vertical] {
+                        if let viewport = geometry.bounds(of: .scrollView(axis: axis)) {
+                            visible = visible.intersection(viewport)
+                        }
+                    }
+                    let center = CGPoint(x: frame.width / 2, y: frame.height / 2)
+                    return visible.contains(center) ? frame : nil
+                }) { frame in
+                    guard workflowTrackProbe == probe else { return }
+                    displaySnapshot.workflowTrackHeader = frame.map { (probe.request, $0) }
+                }
+                .allowsHitTesting(false)
+        }
     }
 
     private func performWorkflowEdit(_ edit: SoundDeskWorkflowScenario.Editing) {
@@ -4872,11 +4896,6 @@ struct SoundDeskWorkspace: View {
             if workspace == .mixer { selectMixerChannel(row, extend: false) }
             else { selectTrack(row) }
             if showEffects { savedLowerPane = LowerPane.effects.rawValue }
-        case .revealTracks:
-            if workspace == .mixer { mixerSourceScroll.scrollTo(x: 0) }
-            else { verticalScrollPosition.scrollTo(y: 0) }
-        case .locateTrackHeader(let row):
-            locateWorkflowTrackHeader(row)
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):
@@ -5434,6 +5453,9 @@ struct SoundDeskWorkspace: View {
                 .font(.system(size: inMixer ? 11 : 13, weight: inMixer ? .semibold : .medium))
                 .foregroundStyle(palette?.color("text") ?? .primary)
                 .lineLimit(1)
+#if WORKFLOW_EVIDENCE
+                .background { workflowTrackNameProbe(track.id, inMixer: inMixer) }
+#endif
         }
         .frame(maxWidth: .infinity, alignment: inMixer ? .center : .leading)
         .contentShape(Rectangle())

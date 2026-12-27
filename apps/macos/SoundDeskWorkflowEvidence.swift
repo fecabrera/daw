@@ -25,16 +25,20 @@ struct SoundDeskWorkflowScenario: Equatable {
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
     var clipRelease: TimelineClipReleaseStage? = nil
+    var trackKeyboard: TrackKeyboardStart? = nil
     var editing: Editing? = nil
     var effects: EffectAction? = nil
     var componentCatalogDrop: UUID? = nil
 
     enum SamplerClipAction: Equatable { case moveInTimeline(UUID), begin, hover, release }
 
+    struct TrackKeyboardStart: Equatable {
+        let row: SoundDeskProject.Row.ID
+        let request: UUID
+    }
+
     enum Editing: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
-        case revealTracks
-        case locateTrackHeader(SoundDeskProject.Row.ID)
         case add(String)
         case rename(SoundDeskProject.Row.ID, String)
         case reorder(UUID, before: UUID)
@@ -347,6 +351,16 @@ struct SoundDeskWorkflowEvidence: View {
             NSApp.terminate(nil)
         } catch {
             FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
+            if let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_SCREENSHOTS"],
+               let window = windowReference.window, window.isVisible {
+                do {
+                    let name = "native-workflow-failure.png"
+                    try save(window, to: URL(filePath: path, directoryHint: .isDirectory).appending(path: name))
+                    print("SCREENSHOT \(name)")
+                } catch {
+                    FileHandle.standardError.write(Data("Could not save the failure screenshot: \(error)\n".utf8))
+                }
+            }
             exit(EXIT_FAILURE)
         }
     }
@@ -551,38 +565,46 @@ struct SoundDeskWorkflowEvidence: View {
             let topRows = initial.visibleRows(collapsed: [], in: initial.tracks)
                 .filter { $0.depth == 0 && $0.id.subtrack == nil }
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
-            scenario = .init(workspace: workspace, catalog: .effects, showMixerEffectRows: workspace == .mixer)
-            try await Task.sleep(for: .milliseconds(300))
             let keyboardStage = "\(workspace.rawValue) track keyboard navigation"
-            func awaitSelection(_ row: SoundDeskProject.Row, after action: String) async throws {
-                let deadline = ContinuousClock.now + .seconds(2)
-                while display.workflowSelectedTracks != [row.id] && ContinuousClock.now < deadline {
-                    try await Task.sleep(for: .milliseconds(10))
+            let request = UUID()
+            scenario = .init(workspace: workspace, catalog: .effects, showMixerEffectRows: workspace == .mixer,
+                             trackKeyboard: .init(row: topRows[0].id, request: request))
+            var header: CGRect?
+            let deadline = ContinuousClock.now + .seconds(5)
+            while ContinuousClock.now < deadline {
+                if let target = display.workflowTrackHeader, target.request == request,
+                   display.workflowTrackKeyboard.selection.isEmpty {
+                    header = target.frame
+                    break
                 }
-                guard display.workflowSelectedTracks == [row.id] else {
-                    throw AudioPreferences.Error(message: "Track keyboard workflow did not select \(row.name) in \(workspace.rawValue) after \(action). "
-                        + "Key window: \(window.isKeyWindow). First responder: \(String(describing: window.firstResponder)).")
-                }
-            }
-            display.workflowTrackClick = nil
-            scenario?.editing = .revealTracks
-            try await Task.sleep(for: .milliseconds(350))
-            scenario?.editing = .locateTrackHeader(topRows[0].id)
-            let deadline = ContinuousClock.now + .seconds(2)
-            while display.workflowTrackClick == nil && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(25))
             }
-            guard let point = display.workflowTrackClick else {
-                throw AudioPreferences.Error(message: "The first \(workspace.rawValue) track header was outside the workflow viewport.")
+            guard let header else {
+                throw AudioPreferences.Error(message: "The \(keyboardStage) fixture did not reveal an unselected track header. "
+                    + "Selection: \(display.workflowTrackKeyboard.selection). \(inputState(window))")
+            }
+            func awaitSelection(_ row: SoundDeskProject.Row, after action: String) async throws {
+                let deadline = ContinuousClock.now + .seconds(5)
+                while ContinuousClock.now < deadline {
+                    let keyboard = display.workflowTrackKeyboard
+                    if keyboard.selection == [row.id], keyboard.navigationOwner != nil,
+                       NSEvent.pressedMouseButtons == 0 { return }
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                let keyboard = display.workflowTrackKeyboard
+                let selected = initial.visibleRows(collapsed: [], in: initial.tracks)
+                    .filter { keyboard.selection.contains($0.id) }.map(\.name)
+                throw AudioPreferences.Error(message: "Track keyboard workflow did not reach \(row.name) in \(workspace.rawValue) after \(action). "
+                    + "Actual selection: \(selected). Navigation owner: \(String(describing: keyboard.navigationOwner)). "
+                    + "Pressed mouse buttons: \(NSEvent.pressedMouseButtons). Track label frame: \(header). \(inputState(window))")
             }
             try await requireKeyWindow(window, for: keyboardStage)
-            try clickWorkspace(at: point, in: window)
+            try clickWorkspace(at: CGPoint(x: header.midX, y: header.midY), in: window)
             try await awaitSelection(topRows[0], after: "clicking the track header")
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
             for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
-                try await requireKeyWindow(window, for: keyboardStage)
                 let sent = ContinuousClock.now
-                try sendArrow(to: window, forward: forward, throughApp: true)
+                try await sendArrow(to: window, forward: forward, stage: keyboardStage)
                 try await awaitSelection(row, after: forward ? "Right Arrow" : "Left Arrow")
                 print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
             }
@@ -763,7 +785,7 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .select([effects[1].id])
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-keyboard-before.png")
-        try sendArrow(to: window, forward: true)
+        try await sendArrow(to: window, forward: true, stage: "Effects Lane keyboard navigation")
         try await Task.sleep(for: .milliseconds(300))
         scenario?.effects = .expectSelection(effects[0].id)
         try await Task.sleep(for: .milliseconds(300))
@@ -934,23 +956,28 @@ struct SoundDeskWorkflowEvidence: View {
             activation.promptsUserIfNeeded = false
             NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: activation, completionHandler: nil)
         }
-        window.makeKeyAndOrderFront(nil)
+        if !window.isKeyWindow { window.makeKeyAndOrderFront(nil) }
         let deadline = ContinuousClock.now + .seconds(5)
-        while !window.isKeyWindow && ContinuousClock.now < deadline {
+        while !(NSApp.isActive && window.isKeyWindow) && ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(10))
         }
-        guard window.isKeyWindow else {
-            let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+        guard NSApp.isActive, window.isKeyWindow else {
             throw AudioPreferences.Error(message: "The workflow window could not receive keyboard events for \(stage). "
-                + "Frontmost app: \(frontmost). Window visible: \(window.isVisible). Can become key: \(window.canBecomeKey).")
+                + inputState(window))
         }
+    }
+
+    private func inputState(_ window: NSWindow) -> String {
+        let frontmost = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none"
+        return "Frontmost app: \(frontmost). App active: \(NSApp.isActive). Key window: \(window.isKeyWindow). "
+            + "Window visible: \(window.isVisible). Can become key: \(window.canBecomeKey). "
+            + "First responder: \(String(describing: window.firstResponder))."
     }
 
     private func clickWorkspace(at point: CGPoint, in window: NSWindow) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
-        window.makeKeyAndOrderFront(nil)
         for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
@@ -961,15 +988,17 @@ struct SoundDeskWorkflowEvidence: View {
         }
     }
 
-    private func sendArrow(to window: NSWindow, forward: Bool, throughApp: Bool = false) throws {
+    private func sendArrow(to window: NSWindow, forward: Bool, stage: String) async throws {
+        try await requireKeyWindow(window, for: stage)
         let arrow = String(UnicodeScalar(forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)!)
-        guard let key = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.numericPad, .function],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-            characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: forward ? 124 : 123) else {
-            throw CocoaError(.featureUnsupported)
+        for type: NSEvent.EventType in [.keyDown, .keyUp] {
+            guard let key = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.numericPad, .function],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: forward ? 124 : 123) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.sendEvent(key)
         }
-        if throughApp { NSApp.sendEvent(key) }
-        else { window.sendEvent(key) }
     }
 
     @MainActor

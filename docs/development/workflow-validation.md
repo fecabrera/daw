@@ -109,11 +109,19 @@ Xcode for Swift. It builds the Swift screenshot bundle with optimizations
 disabled and runs the playback smoke check before recording native screenshots.
 Launch Services starts the evidence app in the foreground so AppKit can
 route keyboard events through its key window. In Timeline, Mixer, and
-Instrument, the workflow clicks the first visible track header and checks
-the selection after the click and after each Right, Left, and Right Arrow
-press. The Mixer starts with its headers in view. The evidence report
-includes the capture failure alongside any missing screenshots and
-checklist results.
+Instrument, the workflow waits for an editable workspace and the
+rendered track label. It verifies that selection is empty, clicks the label,
+and waits for the expected selection and navigation owner after the
+click and each Right, Left, and Right Arrow press. AppKit receives a
+key-down and key-up for each press. The Mixer starts with its headers
+in view.
+
+The evidence report lists the capture error first and records missing
+screenshots and checklist results separately. When a capture throws
+with a visible native window, the app tries to save
+`native-workflow-failure.png`. The track keyboard error reports the
+expected and actual selection, navigation owner, label bounds, active
+app, key window, and first responder.
 Screenshot workspaces use the default mono input without enumerating audio
 devices on each project open. The playback smoke check covers real devices.
 The screenshot app logs its stage and exits if capture takes 15 minutes.
