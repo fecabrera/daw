@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Right-click a Multiband EQ response handle to enable, disable, or remove that band.
+
 - Show a stereo input meter before the first effect in the Effects Lane and Layer Effects lane. Click the meter to reset peak holds.
 
 ### Changed

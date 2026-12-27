@@ -9,6 +9,9 @@ Expanded band labels align with the **Response** and **Out** footers.
 
 ## Response graph
 
+In the desktop app, right-click a band handle to **Disable** or **Enable**
+that band, or choose **Remove** to delete it.
+
 The **Response** graph sits before the band strips and spans the three standard control rows. It shows each band's response, the combined EQ curve, and a live output spectrum. The combined curve and unselected band points use the unselected unit-header text color. The selected point uses the accent color; disabled bands and units remain muted. The spectrum uses both stereo channels, moves smoothly between analysis updates, and draws a rounded contour without adding peaks between measured bins. It clears when the unit is off. Compact mode keeps a read-only response graph and live output spectrum. Expand the row to edit the graph.
 
 The spectrum uses the same resolution across the full frequency range. It appears

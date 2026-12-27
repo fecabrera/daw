@@ -1113,10 +1113,15 @@ struct ProjectSmoke {
         ]
         var selection: EffectPlotControl.ID?
         var removed: [UUID] = []
+        var powerEdits: [Bool] = []
         func refresh(removable: Bool = true, pending: Bool = false) {
             plot.input = .init(chart: frame, regions: regions, editable: true, editPending: pending,
                                canRemoveBand: removable, selected: selection, select: { selection = $0 },
-                               hover: { _ in }, preview: { _ in }, commit: { _ in }, removeBand: { removed.append($0) })
+                               hover: { _ in }, preview: { _ in }, commit: { _ in }, removeBand: { removed.append($0) },
+                               bandActions: .init(enabled: [band: powerEdits.last ?? true], setEnabled: { id, enabled in
+                                   precondition(id == band)
+                                   powerEdits.append(enabled)
+                               }))
         }
         func mouse(_ type: NSEvent.EventType, _ point: CGPoint) -> NSEvent {
             NSEvent.mouseEvent(with: type, location: plot.convert(point, to: nil), modifierFlags: [], timestamp: 0,
@@ -1135,7 +1140,28 @@ struct ProjectSmoke {
 
         refresh()
         let point = CGPoint(x: 30, y: 30)
+        precondition(plot.bandContextMenu(at: CGPoint(x: 48, y: 30)) == nil)
+        precondition(plot.bandContextMenu(at: CGPoint(x: 80, y: 80)) == nil)
+        let enabledMenu = plot.bandContextMenu(at: point)!
+        precondition(enabledMenu.items.map(\.title) == ["Disable", "Remove"])
+        let disable = enabledMenu.items[0]
+        precondition(NSApp.sendAction(disable.action!, to: disable.target, from: disable))
+        precondition(powerEdits == [false])
+        refresh()
+        let disabledMenu = plot.bandContextMenu(at: point)!
+        precondition(disabledMenu.items.map(\.title) == ["Enable", "Remove"])
+        let enable = disabledMenu.items[0]
+        let remove = disabledMenu.items[1]
+        precondition(NSApp.sendAction(remove.action!, to: remove.target, from: remove))
+        precondition(removed == [band])
+        removed.removeAll()
+        precondition(NSApp.sendAction(enable.action!, to: enable.target, from: enable))
+        precondition(powerEdits == [false, true])
+        refresh(pending: true)
+        precondition(plot.bandContextMenu(at: point) == nil)
+        refresh()
         precondition(handle(mouse(.leftMouseDown, point)) == nil && selection?.band == band)
+        precondition(plot.bandContextMenu(at: point) == nil)
         refresh()
         precondition(handle(delete()) == nil && removed.isEmpty, "A held point cannot delete its strip")
         precondition(handle(mouse(.leftMouseUp, point)) == nil && window.firstResponder === plot)

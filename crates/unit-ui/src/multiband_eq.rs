@@ -315,6 +315,7 @@ pub fn show(
             ),
             controls.graph,
         );
+        bounds.remove = bounds.graph.remove;
         for (i, band) in settings.bands.iter_mut().enumerate() {
             let mut unused = false;
             let empty = std::array::from_fn(|_| None);

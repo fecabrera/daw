@@ -105,6 +105,12 @@ while the plot has keyboard focus. Use the strip's existing removal transaction
 with the point's stable band ID. Consume held-key repeats and block removal
 during a pointer gesture or pending edit. Fixed-band plots cannot remove strips.
 
+Right-click a numbered handle in the desktop Multiband EQ plot for
+`Disable` or `Enable`, followed by `Remove`. Use the band's current power
+and stable ID, and commit through the strip's existing power and removal
+transactions. Empty graph space does not open this band menu. Standalone
+editors retain their fixed host parameter slots.
+
 `equalizer::band_response` derives a portable `FrequencyResponse` from the actual private FunDSP SVF coefficients. Test it against the backend transfer response for every mode, Q range and supported sample rate. Effective modulation snapshots drive curves outside active edits; active drafts show their proposed base settings. The graph does not alter DSP or persist display state.
 
 Native macOS samples the individual band curves and combined curve from

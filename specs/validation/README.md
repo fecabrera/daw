@@ -22,6 +22,19 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Multiband EQ response handle menu
+
+Compare the egui `eq-handle-enabled.png` and `eq-handle-disabled.png`
+captures with their `-menu` captures. The interaction test checks empty
+graph space, both power commands, and removal of the last band.
+Native project smoke checks both menu labels and dispatches the AppKit
+actions by band ID. It also checks empty space and edit and drag guards.
+The native window capture excludes the AppKit popup.
+Both desktop evidence runs and both viewport handoffs passed. Workspace
+formatting, strict Clippy, and the debug and release suites passed.
+The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Add Layer toolbar selection
 
 Compare `instrument-layer-add-before.png` and

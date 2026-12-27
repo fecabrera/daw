@@ -315,17 +315,7 @@ pub fn band_context_menu(
         return;
     }
     ContextMenu::new(response).show(|ui| {
-        if ui
-            .button(if *power {
-                "Disable band"
-            } else {
-                "Enable band"
-            })
-            .clicked()
-        {
-            *power = !*power;
-            ui.close();
-        }
+        band_power_action(ui, power, "Enable band", "Disable band");
         if ui
             .add_enabled_ui(unit_enabled, |ui| checked_button(ui, *solo, "Solo", ""))
             .inner
@@ -335,14 +325,25 @@ pub fn band_context_menu(
             ui.close();
         }
         separator(ui);
-        if ui
-            .add_enabled(removable, egui::Button::new("Remove band"))
-            .clicked()
-        {
-            *remove = true;
-            ui.close();
-        }
+        band_remove_action(ui, remove, removable, "Remove band");
     });
+}
+
+pub(crate) fn band_power_action(ui: &mut Ui, power: &mut bool, enable: &str, disable: &str) {
+    if ui.button(if *power { disable } else { enable }).clicked() {
+        *power = !*power;
+        ui.close();
+    }
+}
+
+pub(crate) fn band_remove_action(ui: &mut Ui, remove: &mut bool, removable: bool, label: &str) {
+    if ui
+        .add_enabled(removable, egui::Button::new(label))
+        .clicked()
+    {
+        *remove = true;
+        ui.close();
+    }
 }
 
 #[cfg(test)]

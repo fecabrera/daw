@@ -932,7 +932,56 @@ fn capture_workflow_evidence() {
     let gap = drop_app.master_bounds.top() - drop_app.lane_bounds[&last].bottom();
     assert!((gap - track_height).abs() <= 1.0, "Trailing space: {gap}");
     capture_knob_release(scale, &output);
+    capture_eq_handle_menu(scale, &output);
     units::capture_units(&ctx, &mut textures, &output);
+}
+
+fn capture_eq_handle_menu(scale: f32, output: &Path) {
+    for (enabled, state) in [(true, "enabled"), (false, "disabled")] {
+        let ctx = context();
+        ctx.set_pixels_per_point(scale);
+        let mut textures = HashMap::new();
+        let mut app = DawUi::default();
+        let track = app.session.project.add_track().unwrap();
+        let mut effect = daw_core::EffectInstance::multiband_equalizer();
+        let daw_core::EffectSettings::MultibandEq(settings) = &mut effect.unit else {
+            unreachable!()
+        };
+        settings.bands[0].enabled = enabled;
+        app.session.project.tracks[0].effects.push(effect);
+        app.select_track(track, false);
+        app.set_effects_lane_visible(true);
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            output,
+            &format!("eq-handle-{state}"),
+        );
+        let point = app.effects_bounds.multiband_eq_units[0].graph.nodes[0].center();
+        capture_ui_frames(
+            &ctx,
+            &mut textures,
+            output,
+            &format!("eq-handle-{state}-menu"),
+            [WIDTH, HEIGHT],
+            &mut |frame| {
+                if frame > 1 {
+                    return vec![];
+                }
+                vec![
+                    egui::Event::PointerMoved(point),
+                    egui::Event::PointerButton {
+                        pos: point,
+                        button: egui::PointerButton::Secondary,
+                        pressed: frame == 0,
+                        modifiers: Default::default(),
+                    },
+                ]
+            },
+            |ui| show_capture_app(&mut app, ui),
+        );
+    }
 }
 
 fn capture_knob_release(scale: f32, output: &Path) {

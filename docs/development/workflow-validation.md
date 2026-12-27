@@ -29,6 +29,11 @@ generated files outside the checkout.
 
 In the egui evidence, compare the closed and open context menu captures for Oscillator and Amplitude Envelope. The Oscillator menu shows **Replace with**, and the Amplitude Envelope menu shows **Split into Amplitude and Envelope**. The Native Preview window captures exclude macOS context menus.
 
+Compare the egui `eq-handle-enabled.png` and `eq-handle-disabled.png` captures
+with their `-menu` captures. Right-clicking a handle shows the matching power
+action and Remove. Native project smoke inspects the AppKit menu and dispatches
+its actions because the menu appears outside the captured app window.
+
 Compare `timeline-audio-editor.png` in egui, Native Preview, and iPad evidence
 for the clip tint, title, outline, and peak columns. The desktop repeat captures
 show the dimmed repeat with its header, border, and grid visible in both channels.

@@ -253,6 +253,56 @@ fn eq_band_context_menu_keeps_solo_temporary_and_can_remove_the_last_band() {
 }
 
 #[test]
+fn eq_plot_handle_menu_toggles_power_and_removes_the_last_band() {
+    fn bands(app: &DawUi) -> &[daw_core::MultibandEqBand] {
+        let daw_core::EffectSettings::MultibandEq(settings) =
+            &app.session.project.tracks[0].effects[0].unit
+        else {
+            panic!("expected Multiband EQ");
+        };
+        &settings.bands
+    }
+
+    let (mut app, ctx, _) = fixture();
+    app.session.project.tracks[0].effects = vec![daw_core::EffectInstance::multiband_equalizer()];
+    let original = bands(&app)[0].clone();
+    frame(&mut app, &ctx, vec![]);
+    let graph = &app.effects_bounds.multiband_eq_units[0].graph;
+    let point = graph.nodes[0].center();
+    let blank = graph.plot.left_top() + egui::vec2(10.0, 10.0);
+    let labels = |shapes: Vec<egui::epaint::ClippedShape>| {
+        shapes
+            .into_iter()
+            .filter_map(|s| match s.shape {
+                egui::Shape::Text(t) => Some(t.galley.text().to_owned()),
+                _ => None,
+            })
+            .filter(|label| matches!(label.as_str(), "Enable" | "Disable" | "Remove" | "Solo"))
+            .collect::<Vec<_>>()
+    };
+    assert!(!labels(open_band_menu(&mut app, &ctx, blank)).contains(&"Remove".to_owned()));
+    assert_eq!(
+        labels(open_band_menu(&mut app, &ctx, point)),
+        ["Disable", "Remove"]
+    );
+    assert_eq!(bands(&app), std::slice::from_ref(&original));
+    // Close the observed menu so the helper can open it again.
+    click(&mut app, &ctx, blank);
+    menu_action(&mut app, &ctx, point, "Disable");
+    assert!(!bands(&app)[0].enabled);
+    assert_eq!(
+        labels(open_band_menu(&mut app, &ctx, point)),
+        ["Enable", "Remove"]
+    );
+    click(&mut app, &ctx, blank);
+    menu_action(&mut app, &ctx, point, "Enable");
+    assert_eq!(bands(&app), [original]);
+    menu_action(&mut app, &ctx, point, "Disable");
+    menu_action(&mut app, &ctx, point, "Remove");
+    assert!(bands(&app).is_empty());
+}
+
+#[test]
 fn compressor_crossover_graph_previews_without_edits_and_commits_one_undo_step() {
     fn settings(app: &DawUi, master: bool) -> daw_core::MultibandCompressorSettings {
         let effects = if master {

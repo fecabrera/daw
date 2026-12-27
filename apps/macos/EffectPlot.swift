@@ -81,6 +81,7 @@ struct EffectPlot: View, Equatable {
     var preview: (EffectPlotDrag?) -> Void = { _ in }
     var commit: (EffectPlotDrag) -> Void = { _ in }
     var removeBand: (UUID) -> Void = { _ in }
+    var bandActions: EffectPlotBandActions?
     @State private var selected: EffectPlotControl.ID?
     @State private var hovered: EffectPlotControl.ID?
 
@@ -92,6 +93,7 @@ struct EffectPlot: View, Equatable {
             && lhs.dynamicsGeometry == rhs.dynamicsGeometry && lhs.liveCurve == rhs.liveCurve && lhs.controls == rhs.controls
             && lhs.draft?.control.id == rhs.draft?.control.id && lhs.draft?.values == rhs.draft?.values
             && lhs.editable == rhs.editable && lhs.editPending == rhs.editPending && lhs.canRemoveBand == rhs.canRemoveBand
+            && lhs.bandActions?.enabled == rhs.bandActions?.enabled
     }
 
     nonisolated static func frequencyPosition(_ hz: Double) -> Double {
@@ -113,7 +115,8 @@ struct EffectPlot: View, Equatable {
                     EffectPlotInput(chart: chart, regions: regions(in: chart), editable: editable,
                                             editPending: editPending, canRemoveBand: canRemoveBand, selected: selected,
                                             select: { selected = $0 }, hover: { hovered = $0 },
-                                            preview: preview, commit: commit, removeBand: removeBand)
+                                            preview: preview, commit: commit, removeBand: removeBand,
+                                            bandActions: bandActions)
                 }
             }
         }

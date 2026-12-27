@@ -1041,6 +1041,14 @@ private struct EffectControls: View {
         let immediateCurve = kind == .dynamics || type == "daw.multiband-eq"
         let dynamics = kind == .dynamics ? dynamicsControl(band) : nil
         let controls = kind == .equalizer ? equalizerControls : dynamics.map { [$0] } ?? []
+        let bandActions: EffectPlotBandActions? = if kind == .equalizer, type == "daw.multiband-eq" {
+            .init(enabled: Dictionary(bands.compactMap { band -> (UUID, Bool)? in
+                guard let id = band["id"]?.choice.flatMap(UUID.init(uuidString:)) else { return nil }
+                return (id, band["enabled"]?.flag != false)
+            }, uniquingKeysWith: { first, _ in first }), setEnabled: { id, enabled in
+                setBandEnabled(enabled, id: id)
+            })
+        } else { nil }
         let markers: [EffectPlot.Marker] = switch kind {
         case .equalizer: equalizerMarkers(in: responseBands)
         case .dynamics: settings["threshold_db"]?.number.map {
@@ -1062,7 +1070,7 @@ private struct EffectControls: View {
                                    monitor: monitor, band: band, markers: markers, enabled: enabled,
                                    dynamicsGeometry: sampled.dynamics, liveCurve: preview != nil, controls: controls,
                                    draft: plotDraft, editable: editable, editPending: editPending, canRemoveBand: canRemoveBand,
-                                   preview: previewPlot, commit: commitPlot, removeBand: removeBand)
+                                   preview: previewPlot, commit: commitPlot, removeBand: removeBand, bandActions: bandActions)
                     .equatable()
             }
         }
@@ -1409,9 +1417,18 @@ private struct EffectControls: View {
 
     private func bandPower(title: String, enabled: Bool, band: Int, id: UUID?) -> some View {
         effectPower(title: title, enabled: enabled) {
-            edit(.init(operation: .parameter, id: effect.id, band: band, bandId: id,
-                       field: "enabled", value: .flag(!enabled)))
+            setBandEnabled(!enabled, band: band, id: id)
         }
+    }
+
+    private func setBandEnabled(_ enabled: Bool, band: Int? = nil, id: UUID?) {
+        guard acceptsEdits else { return }
+        let index = if let id {
+            bands.firstIndex { $0["id"]?.choice.flatMap(UUID.init(uuidString:)) == id }
+        } else { band }
+        guard let index else { return }
+        edit(.init(operation: .parameter, id: effect.id, band: index, bandId: id,
+                   field: "enabled", value: .flag(enabled)))
     }
 
     private func effectPower(title: String, enabled: Bool, action: @escaping () -> Void) -> some View {

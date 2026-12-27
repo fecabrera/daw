@@ -159,6 +159,11 @@ struct EffectPlotRegion: Equatable {
     let help: String
 }
 
+struct EffectPlotBandActions: Sendable {
+    let enabled: [UUID: Bool]
+    let setEnabled: @MainActor @Sendable (UUID, Bool) -> Void
+}
+
 #if os(macOS)
 struct EffectPlotInput: NSViewRepresentable {
     typealias ControlID = EffectPlotControl.ID
@@ -174,6 +179,7 @@ struct EffectPlotInput: NSViewRepresentable {
     let preview: (EffectPlotDrag?) -> Void
     let commit: (EffectPlotDrag) -> Void
     let removeBand: (UUID) -> Void
+    var bandActions: EffectPlotBandActions? = nil
 
     func makeNSView(context: Context) -> Monitor { Monitor() }
 
@@ -261,6 +267,38 @@ struct EffectPlotInput: NSViewRepresentable {
             return input.regions.last { $0.rect.contains(point) }
         }
 
+        func bandContextMenu(at point: CGPoint) -> NSMenu? {
+            guard let input, !input.editPending, !ownsPress,
+                  let control = region(at: point)?.control, control.kind == .equalizer,
+                  let band = control.id.band, let enabled = input.bandActions?.enabled[band] else { return nil }
+            let menu = NSMenu()
+            menu.autoenablesItems = false
+            let power = NSMenuItem(title: enabled ? "Disable" : "Enable",
+                                   action: #selector(setBandEnabled(_:)), keyEquivalent: "")
+            power.tag = enabled ? 0 : 1
+            let remove = NSMenuItem(title: "Remove", action: #selector(removeMenuBand(_:)), keyEquivalent: "")
+            remove.isEnabled = input.canRemoveBand
+            for item in [power, remove] {
+                item.target = self
+                item.representedObject = band
+                menu.addItem(item)
+            }
+            return menu
+        }
+
+        @objc private func setBandEnabled(_ item: NSMenuItem) {
+            guard let input, input.editable, !input.editPending, !ownsPress,
+                  let band = item.representedObject as? UUID, let actions = input.bandActions,
+                  let enabled = actions.enabled[band], enabled != (item.tag == 1) else { return }
+            actions.setEnabled(band, item.tag == 1)
+        }
+
+        @objc private func removeMenuBand(_ item: NSMenuItem) {
+            guard let input, input.editable, !input.editPending, !ownsPress, input.canRemoveBand,
+                  let band = item.representedObject as? UUID, input.bandActions?.enabled[band] != nil else { return }
+            input.removeBand(band)
+        }
+
         private func track(_ event: SoundDeskEvent) {
             guard !ownsPress else { return }
             guard let control = region(at: convert(event.locationInWindow, from: nil))?.control else {
@@ -286,6 +324,13 @@ struct EffectPlotInput: NSViewRepresentable {
             let point = convert(event.locationInWindow, from: nil)
             switch event.type {
             case .leftMouseDown, .rightMouseDown:
+                if event.type == .rightMouseDown || event.modifierFlags.contains(.control) {
+                    if let window, window.isKeyWindow, window.attachedSheet == nil, !SoundDeskInput.modal,
+                       let menu = bandContextMenu(at: point) {
+                        NSMenu.popUpContextMenu(menu, with: event, for: self)
+                        return nil
+                    }
+                }
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                    !input.editPending, let control = region(at: point)?.control,
                    window?.makeFirstResponder(self) == true {
@@ -390,6 +435,7 @@ struct EffectPlotInput: View {
     let preview: (EffectPlotDrag?) -> Void
     let commit: (EffectPlotDrag) -> Void
     let removeBand: (UUID) -> Void
+    var bandActions: EffectPlotBandActions? = nil
     @State private var drag: EffectPlotDrag?
     var body: some View {
         Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0)

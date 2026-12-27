@@ -32,6 +32,7 @@ pub struct Bounds {
     pub plot: Rect,
     pub nodes: Vec<Rect>,
     pub selected: Option<daw_unit_core::ModulationTargetId>,
+    pub(crate) remove: Option<usize>,
     /// Held draft for hosts that stage transient audio plans.
     pub preview: Option<MultibandEqBand>,
     /// Band identity, shared Gain/Frequency/Q index, and gesture response.
@@ -44,6 +45,7 @@ impl Default for Bounds {
             plot: Rect::NOTHING,
             nodes: Vec::new(),
             selected: None,
+            remove: None,
             preview: None,
             edits: Vec::new(),
         }
@@ -200,6 +202,7 @@ fn show_inner(
     }
     let mut selected = ui.data(|d| d.get_temp::<daw_unit_core::ModulationTargetId>(selection));
     let mut bounds = Bounds::default();
+    let mut power_change = None;
     let strip = layout::unit_strip_with_width(ui, height, WIDTH, egui::UiBuilder::new(), |ui| {
         let chart = spectrum_graph::chart(ui, height, compact);
         let plot = spectrum_graph::axes(
@@ -264,14 +267,31 @@ fn show_inner(
                         &description,
                     )
                 });
-                if response.clicked() || response.drag_started() {
+                let primary_drag = response.drag_started_by(egui::PointerButton::Primary);
+                if fixed.is_none() && !input.live_edits {
+                    let popup = egui::Popup::default_response_id(&response);
+                    if response.enabled() && drag.is_none() && ui.input(|i| i.focused) {
+                        let mut power = b.enabled;
+                        let mut remove = false;
+                        crate::menus::ContextMenu::new(&response).show(|ui| {
+                            crate::menus::band_power_action(ui, &mut power, "Enable", "Disable");
+                            crate::menus::separator(ui);
+                            crate::menus::band_remove_action(ui, &mut remove, true, "Remove");
+                        });
+                        if power != b.enabled {
+                            power_change = Some((i, power));
+                        }
+                        if remove {
+                            bounds.remove = Some(i);
+                        }
+                    } else {
+                        egui::Popup::close_id(ui.ctx(), popup);
+                    }
+                }
+                if response.clicked() || primary_drag {
                     selected = Some(b.id);
                 }
-                if response.drag_started()
-                    && drag.is_none()
-                    && ui.is_enabled()
-                    && ui.input(|i| i.focused)
-                {
+                if primary_drag && drag.is_none() && ui.is_enabled() && ui.input(|i| i.focused) {
                     let last = ui.input(|i| i.pointer.press_origin()).unwrap_or(node);
                     drag = Some(Drag {
                         bands: s.bands.clone(),
@@ -541,6 +561,9 @@ fn show_inner(
         }
     });
     bounds.section = strip.response.rect;
+    if let Some((index, enabled)) = power_change {
+        s.bands[index].enabled = enabled;
+    }
     bounds.selected = selected;
     ui.data_mut(|data| {
         if let Some(d) = drag {
