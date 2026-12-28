@@ -73,6 +73,7 @@ impl Batch {
                 continue;
             }
             let mut processor = TrackProcessor {
+                live_input: None,
                 monitor_only: false,
                 paused: false,
                 sidechains: &[],

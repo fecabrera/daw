@@ -327,6 +327,11 @@ final class SoundDeskPlayback {
         json.withCString { timeline_midi_targets(pointer, $0) }
     }
 
+    func setInputMonitoring(_ routes: [AudioRecording.Route]) {
+        guard let json = try? Self.encoded(routes) else { return }
+        json.withCString { timeline_audio_monitor(pointer, $0) }
+    }
+
     func record(_ request: AudioRecording.Request) -> Bool {
         guard let json = try? Self.encoded(request) else { return false }
         return json.withCString { timeline_audio_record(pointer, $0) }

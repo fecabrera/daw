@@ -164,9 +164,9 @@ impl BounceCapture {
                         self.isolated
                             .hosted_quantum(&isolated, frame, maximum, false),
                     );
-                reference.render(&mut self.reference, frame, count, false, true, false);
+                reference.render(&mut self.reference, frame, count, false, true, false, None);
                 isolated.copy_capture(&reference);
-                isolated.render(&mut self.isolated, frame, count, false, true, false);
+                isolated.render(&mut self.isolated, frame, count, false, true, false, None);
                 self.block_count = count;
                 self.block_offset = 0;
             }

@@ -107,6 +107,7 @@ pub(super) struct HostedGraph {
     pub latency_padding: bool,
     // Monitoring must not consume already-evaluated arrangement samples during pause.
     monitor_output: Vec<[f32; 2]>,
+    input_frames: Vec<super::live_audio::InputFrame>,
     monitor_consumed: usize,
     monitor_count: usize,
     pub quantum: usize,
@@ -281,6 +282,7 @@ impl HostedGraph {
             count: 0,
             latency_padding: false,
             monitor_output: vec![[0.0; 2]; maximum],
+            input_frames: vec![[0.0; super::live_audio::INPUT_CHANNELS]; maximum],
             monitor_consumed: 0,
             monitor_count: 0,
             quantum,
@@ -399,6 +401,7 @@ impl HostedGraph {
             + self.master_controls.heap_bytes()
             + vec_bytes(&self.output)
             + vec_bytes(&self.monitor_output)
+            + vec_bytes(&self.input_frames)
             + vec_bytes(&self.order)
             + vec_bytes(&self.roots)
             + vec_bytes(&self.taps.raw)
@@ -633,7 +636,14 @@ impl HostedGraph {
         live: bool,
         advancing: bool,
         realtime: bool,
+        input: Option<&mut dyn super::live_audio::LiveAudioInput>,
     ) {
+        let routes = input.map(|input| {
+            for frame in &mut self.input_frames[..count] {
+                *frame = input.next_frame();
+            }
+            input.routes()
+        });
         self.evaluated = true;
         let region = renderer.loop_region(live && advancing);
         let clock = &renderer.clock;
@@ -734,12 +744,22 @@ impl HostedGraph {
                     block
                         .controls
                         .publish(offset, &renderer.sidechains.values[index]);
-                    if valid && advancing && !super::send_routing::is_bus(track.kind) {
-                        let (sample, mono) = renderer.audio_tracks[index].sample(
-                            &track.clips,
-                            source_frame,
-                            realtime,
+                    if !super::send_routing::is_bus(track.kind) {
+                        let mut source = if valid && advancing {
+                            renderer.audio_tracks[index].sample(
+                                &track.clips,
+                                source_frame,
+                                realtime,
+                            )
+                        } else {
+                            ([0.0; 2], None)
+                        };
+                        super::live_audio::mix(
+                            track.id,
+                            routes.map(|routes| (routes, &self.input_frames[offset])),
+                            &mut source,
                         );
+                        let (sample, mono) = source;
                         block.samples[offset] = sample;
                         if let Some(mono) = mono {
                             block.mono[offset] = mono;

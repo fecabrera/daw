@@ -1,5 +1,5 @@
 //! Device capture and the playback timing bridge. Neither callback owns files.
-use crate::{DeviceId, devices};
+use crate::{DeviceId, devices, monitoring};
 use cpal::traits::{DeviceTrait, StreamTrait};
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::{
@@ -54,6 +54,7 @@ pub(super) enum Timing {
 
 pub struct ClockPort {
     pub(super) origin: Instant,
+    monitor: Mutex<Arc<monitoring::Port>>,
     reader: Mutex<Option<Consumer<Timing>>>,
     writer: Mutex<Option<Producer<Timing>>>,
     armed: AtomicBool,
@@ -68,6 +69,7 @@ impl Default for ClockPort {
         let (writer, reader) = RingBuffer::new(8192);
         Self {
             origin: Instant::now(),
+            monitor: Mutex::default(),
             reader: Mutex::new(Some(reader)),
             writer: Mutex::new(Some(writer)),
             armed: AtomicBool::new(false),
@@ -84,6 +86,19 @@ impl ClockPort {
         let (writer, reader) = RingBuffer::new(8192);
         *self.writer.lock().unwrap() = Some(writer);
         *self.reader.lock().unwrap() = Some(reader);
+        *self.monitor.lock().unwrap() = Arc::default();
+    }
+
+    pub(super) fn monitor(&self) -> Arc<monitoring::Port> {
+        self.monitor.lock().unwrap().clone()
+    }
+
+    pub fn clear_monitor_routes(&self) {
+        self.monitor().clear();
+    }
+
+    pub fn publish_monitor_routes(&self, request: Option<&monitoring::Request>) -> bool {
+        self.monitor().publish(request)
     }
 
     pub(super) fn writer(&self, rate: u32, delay: usize) -> Producer<Timing> {
@@ -203,6 +218,7 @@ pub struct Capture {
     failed: Arc<AtomicBool>,
     pub peaks: Vec<Arc<AtomicU32>>,
     input_rate: u32,
+    device: Option<DeviceId>,
     input_channels: Vec<u16>,
     pub channels: Vec<InputChannels>,
     alignment: Alignment,
@@ -242,6 +258,15 @@ impl Capture {
         project_rate: u32,
         request: InputRequest,
     ) -> Result<Self, String> {
+        Self::open_with_monitor(clock, project_rate, request, None)
+    }
+
+    pub fn open_with_monitor(
+        clock: &Arc<ClockPort>,
+        project_rate: u32,
+        request: InputRequest,
+        monitor: Option<&monitoring::Request>,
+    ) -> Result<Self, String> {
         let mut selected = Vec::new();
         if request.routes.is_empty() || request.routes.len() > 16 {
             return Err("Audio recording supports 1–16 armed audio tracks per take".into());
@@ -278,16 +303,27 @@ impl Capture {
                 (first, first + usize::from(route.stereo))
             })
             .collect();
-        let writer = InputWriter {
+        let writer = CaptureWriter {
             frames: frames_tx,
             stamps: stamps_tx,
             selected: selected.clone(),
             failed: failed.clone(),
             peaks: peaks.clone(),
             route_indexes,
-            clock: clock.clone(),
         };
-        let (input_owner, input_rate) = InputOwner::open(writer, request.device, project_rate)?;
+        let required = selected
+            .last()
+            .unwrap()
+            .checked_add(1)
+            .ok_or("Invalid input channel")?;
+        let (input_owner, input_rate, _) = InputOwner::open(
+            Some(writer),
+            clock.clone(),
+            request.device.clone(),
+            project_rate,
+            required,
+            monitor.and_then(monitor_requirement),
+        )?;
         let playback = clock.subscribe()?;
         Ok(Self {
             _input_owner: input_owner,
@@ -297,6 +333,7 @@ impl Capture {
             failed,
             peaks,
             input_rate,
+            device: request.device,
             input_channels: selected,
             channels: request.routes,
             alignment: Alignment::new(
@@ -306,6 +343,14 @@ impl Capture {
             ),
             last_input: Instant::now(),
         })
+    }
+
+    pub fn monitor_device_matches(
+        &self,
+        clock: &Arc<ClockPort>,
+        device: &Option<DeviceId>,
+    ) -> bool {
+        Arc::ptr_eq(&self.playback.port, clock) && &self.device == device
     }
 
     /// Used on the worker before asking the transport to start. No device calls
@@ -437,14 +482,13 @@ impl Capture {
     }
 }
 
-struct InputWriter {
+struct CaptureWriter {
     frames: Producer<InputFrame>,
     stamps: Producer<Anchor>,
     selected: Vec<u16>,
     failed: Arc<AtomicBool>,
     peaks: Vec<Arc<AtomicU32>>,
     route_indexes: Vec<(usize, usize)>,
-    clock: Arc<ClockPort>,
 }
 struct InputOwner {
     stop: mpsc::Sender<()>,
@@ -453,30 +497,42 @@ struct InputOwner {
 
 impl InputOwner {
     fn open(
-        writer: InputWriter,
+        capture: Option<CaptureWriter>,
+        clock: Arc<ClockPort>,
         device: Option<DeviceId>,
         project_rate: u32,
-    ) -> Result<(Self, u32), String> {
+        required: u16,
+        preferred: Option<u16>,
+    ) -> Result<(Self, u32, u16), String> {
         let (stop, close) = mpsc::channel();
         let (ready, result) = mpsc::sync_channel(1);
         let thread = std::thread::Builder::new()
             .name("audio-input".into())
-            .spawn(move || match writer.open(device.as_ref(), project_rate) {
-                Ok((stream, rate)) => {
-                    if ready.send(Ok(rate)).is_ok() {
-                        let _ = close.recv();
+            .spawn(move || {
+                match open_input(
+                    capture,
+                    clock,
+                    device.as_ref(),
+                    project_rate,
+                    required,
+                    preferred,
+                ) {
+                    Ok((stream, rate, channels)) => {
+                        if ready.send(Ok((rate, channels))).is_ok() {
+                            let _ = close.recv();
+                        }
+                        drop(stream);
                     }
-                    drop(stream);
-                }
-                Err(error) => {
-                    let _ = ready.send(Err(error));
+                    Err(error) => {
+                        let _ = ready.send(Err(error));
+                    }
                 }
             })
             .map_err(|e| e.to_string())?;
         // Device APIs can wait on the native microphone permission prompt.
         // If that wait outlives preflight, the disconnected receiver makes
         // the owner drop any stream the OS returns later.
-        let rate = result
+        let (rate, channels) = result
             .recv_timeout(Duration::from_secs(30))
             .map_err(|_| "Timed out opening the audio input. Check microphone permission.")??;
         Ok((
@@ -485,6 +541,7 @@ impl InputOwner {
                 thread: Some(thread),
             },
             rate,
+            channels,
         ))
     }
 }
@@ -496,125 +553,179 @@ impl Drop for InputOwner {
         }
     }
 }
-impl InputWriter {
-    fn open(
-        self,
-        selection: Option<&DeviceId>,
-        project_rate: u32,
-    ) -> Result<(cpal::Stream, u32), String> {
-        let device = devices::input_device(selection)?;
-        let required = self
-            .selected
-            .last()
-            .copied()
-            .unwrap()
-            .checked_add(1)
-            .ok_or("Invalid input channel")?;
-        let selected = config(&device, required, project_rate)?;
-        let format = selected.sample_format();
-        let rate = selected.sample_rate().0;
-        let config = cpal::StreamConfig {
-            buffer_size: cpal::BufferSize::Default,
-            ..selected.into()
-        };
-        macro_rules! stream {
-            ($t:ty) => {
-                self.build::<$t>(&device, &config)
-            };
-        }
-        let stream = match format {
-            cpal::SampleFormat::F32 => stream!(f32),
-            cpal::SampleFormat::F64 => stream!(f64),
-            cpal::SampleFormat::I8 => stream!(i8),
-            cpal::SampleFormat::I16 => stream!(i16),
-            cpal::SampleFormat::I24 => stream!(cpal::I24),
-            cpal::SampleFormat::I32 => stream!(i32),
-            cpal::SampleFormat::I64 => stream!(i64),
-            cpal::SampleFormat::U8 => stream!(u8),
-            cpal::SampleFormat::U16 => stream!(u16),
-            cpal::SampleFormat::U32 => stream!(u32),
-            cpal::SampleFormat::U64 => stream!(u64),
-            _ => return Err("Unsupported audio input sample format".into()),
-        }?;
-        stream
-            .play()
-            .map_err(|e| format!("Cannot start the selected audio input: {e}"))?;
-        Ok((stream, rate))
+/// An idle input stream owned by the recording worker. A take temporarily
+/// takes ownership of capture so the same physical device is opened once.
+pub struct MonitorInput {
+    _owner: InputOwner,
+    channels: u16,
+}
+
+impl MonitorInput {
+    pub fn open(
+        clock: &Arc<ClockPort>,
+        rate: u32,
+        request: &monitoring::Request,
+    ) -> Result<Self, String> {
+        let required = monitor_requirement(request)
+            .ok_or("Software monitoring supports the first 64 input channels")?;
+        InputOwner::open(
+            None,
+            clock.clone(),
+            request.device.clone(),
+            rate,
+            required,
+            None,
+        )
+        .map(|(owner, _, channels)| Self {
+            _owner: owner,
+            channels,
+        })
     }
 
-    fn build<T>(
-        mut self,
-        device: &cpal::Device,
-        config: &cpal::StreamConfig,
-    ) -> Result<cpal::Stream, String>
-    where
-        T: cpal::SizedSample,
-        f32: cpal::FromSample<T>,
-    {
-        let device_channels = usize::from(config.channels);
-        let failed = self.failed.clone();
-        let mut position = 0u64;
-        let mut bridge = TimestampBridge::default();
-        device
-            .build_input_stream(
-                config,
-                move |data: &[T], info| {
-                    if self.failed.load(Ordering::Relaxed) || data.is_empty() {
-                        return;
-                    }
-                    let stamp = info.timestamp();
-                    let Some(time_ns) = bridge.timestamp(
-                        self.clock.origin,
-                        Instant::now(),
-                        stamp.callback,
-                        stamp.capture,
-                        !self.clock.started.load(Ordering::Acquire),
-                    ) else {
-                        self.failed.store(true, Ordering::Release);
-                        return;
-                    };
-                    if !data.len().is_multiple_of(device_channels)
-                        || self
-                            .stamps
-                            .push(Anchor {
-                                frame: position,
-                                time_ns,
-                            })
-                            .is_err()
-                    {
-                        self.failed.store(true, Ordering::Release);
-                        return;
-                    }
-                    let mut peak = [0.0f32; CHANNEL_LIMIT];
+    pub fn supports(&self, request: &monitoring::Request) -> bool {
+        monitor_requirement(request).is_some_and(|required| required <= self.channels)
+    }
+}
+
+fn monitor_requirement(request: &monitoring::Request) -> Option<u16> {
+    let required = request
+        .routes
+        .iter()
+        .map(|(_, route)| usize::from(route.first) + usize::from(route.stereo) + 1)
+        .max()
+        .unwrap_or(1);
+    (required <= daw_engine::live_audio::INPUT_CHANNELS).then_some(required as u16)
+}
+
+fn open_input(
+    capture: Option<CaptureWriter>,
+    clock: Arc<ClockPort>,
+    selection: Option<&DeviceId>,
+    project_rate: u32,
+    required: u16,
+    preferred: Option<u16>,
+) -> Result<(cpal::Stream, u32, u16), String> {
+    let device = devices::input_device(selection)?;
+    let selected = preferred
+        .filter(|preferred| *preferred > required)
+        .and_then(|preferred| config(&device, preferred, project_rate).ok())
+        .map_or_else(|| config(&device, required, project_rate), Ok)?;
+    let format = selected.sample_format();
+    let rate = selected.sample_rate().0;
+    let config = cpal::StreamConfig {
+        buffer_size: cpal::BufferSize::Default,
+        ..selected.into()
+    };
+    macro_rules! stream {
+        ($t:ty) => {
+            build_input::<$t>(capture, clock, &device, &config)
+        };
+    }
+    let stream = match format {
+        cpal::SampleFormat::F32 => stream!(f32),
+        cpal::SampleFormat::F64 => stream!(f64),
+        cpal::SampleFormat::I8 => stream!(i8),
+        cpal::SampleFormat::I16 => stream!(i16),
+        cpal::SampleFormat::I24 => stream!(cpal::I24),
+        cpal::SampleFormat::I32 => stream!(i32),
+        cpal::SampleFormat::I64 => stream!(i64),
+        cpal::SampleFormat::U8 => stream!(u8),
+        cpal::SampleFormat::U16 => stream!(u16),
+        cpal::SampleFormat::U32 => stream!(u32),
+        cpal::SampleFormat::U64 => stream!(u64),
+        _ => return Err("Unsupported audio input sample format".into()),
+    }?;
+    stream
+        .play()
+        .map_err(|e| format!("Cannot start the selected audio input: {e}"))?;
+    Ok((stream, rate, config.channels))
+}
+
+fn build_input<T>(
+    mut capture: Option<CaptureWriter>,
+    clock: Arc<ClockPort>,
+    device: &cpal::Device,
+    config: &cpal::StreamConfig,
+) -> Result<cpal::Stream, String>
+where
+    T: cpal::SizedSample,
+    f32: cpal::FromSample<T>,
+{
+    let device_channels = usize::from(config.channels);
+    let failed = capture.as_ref().map(|capture| capture.failed.clone());
+    let mut position = 0u64;
+    let mut bridge = TimestampBridge::default();
+    let mut monitor = monitoring::Writer::new(clock.monitor(), config.sample_rate.0);
+    device
+        .build_input_stream(
+            config,
+            move |data: &[T], info| {
+                if data.is_empty() {
+                    return;
+                }
+                if let Some(writer) = &mut monitor {
                     for frame in data.chunks_exact(device_channels) {
-                        let mut samples = [0.0; CHANNEL_LIMIT];
-                        for (i, &channel) in self.selected.iter().enumerate() {
-                            let sample =
-                                <f32 as cpal::Sample>::from_sample(frame[usize::from(channel)]);
-                            if !sample.is_finite() {
-                                self.failed.store(true, Ordering::Release);
-                                return;
-                            }
-                            peak[i] = peak[i].max(sample.abs());
-                            samples[i] = sample;
-                        }
-                        if self.frames.push(InputFrame(samples)).is_err() {
-                            self.failed.store(true, Ordering::Release);
+                        writer.write(frame);
+                    }
+                }
+                let Some(capture) = &mut capture else { return };
+                if capture.failed.load(Ordering::Relaxed) {
+                    return;
+                }
+                let stamp = info.timestamp();
+                let Some(time_ns) = bridge.timestamp(
+                    clock.origin,
+                    Instant::now(),
+                    stamp.callback,
+                    stamp.capture,
+                    !clock.started.load(Ordering::Acquire),
+                ) else {
+                    capture.failed.store(true, Ordering::Release);
+                    return;
+                };
+                if !data.len().is_multiple_of(device_channels)
+                    || capture
+                        .stamps
+                        .push(Anchor {
+                            frame: position,
+                            time_ns,
+                        })
+                        .is_err()
+                {
+                    capture.failed.store(true, Ordering::Release);
+                    return;
+                }
+                let mut peak = [0.0f32; CHANNEL_LIMIT];
+                for frame in data.chunks_exact(device_channels) {
+                    let mut samples = [0.0; CHANNEL_LIMIT];
+                    for (i, &channel) in capture.selected.iter().enumerate() {
+                        let sample =
+                            <f32 as cpal::Sample>::from_sample(frame[usize::from(channel)]);
+                        if !sample.is_finite() {
+                            capture.failed.store(true, Ordering::Release);
                             return;
                         }
-                        position += 1;
+                        peak[i] = peak[i].max(sample.abs());
+                        samples[i] = sample;
                     }
-                    for (value, &(left, right)) in self.peaks.iter().zip(&self.route_indexes) {
-                        value.store(peak[left].max(peak[right]).to_bits(), Ordering::Relaxed);
+                    if capture.frames.push(InputFrame(samples)).is_err() {
+                        capture.failed.store(true, Ordering::Release);
+                        return;
                     }
-                },
-                move |_| {
+                    position += 1;
+                }
+                for (value, &(left, right)) in capture.peaks.iter().zip(&capture.route_indexes) {
+                    value.store(peak[left].max(peak[right]).to_bits(), Ordering::Relaxed);
+                }
+            },
+            move |_| {
+                if let Some(failed) = &failed {
                     failed.store(true, Ordering::Release);
-                },
-                None,
-            )
-            .map_err(|e| format!("Cannot open the selected audio input: {e}"))
-    }
+                }
+            },
+            None,
+        )
+        .map_err(|e| format!("Cannot open the selected audio input: {e}"))
 }
 
 struct Alignment {

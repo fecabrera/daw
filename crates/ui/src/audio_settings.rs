@@ -461,7 +461,7 @@ mod tests {
             _ => false,
         }));
         for message in [
-            "Changing output stops playback. Input selection is saved for future recording; input monitoring is not available.",
+            "Changing output stops playback. Audio tracks use the selected input for recording and monitoring.",
             "These values are copied into new projects. Use Project Settings to change the current project.",
             "Output bit depth selects the device stream format. The driver may use a different hardware format. Internal processing and export settings stay separate.",
         ] {

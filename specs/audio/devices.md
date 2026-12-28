@@ -13,7 +13,7 @@ Application Settings > Playback owns machine-local input/output device identitie
 
 ## Device controls and stream construction
 
-Output device and input device each offer ALSA default on Linux (System default on other platforms) and discovered devices from the default CPAL host. Both the selected value and popup use this platform-specific label. Linux resolves the ALSA default PCM, which can differ from the desktop audio service; discovered pipewire and pulse names remain unchanged. Discovery runs on a named control worker and returns one result through a bounded channel. Refresh does not replace the accepted stream or quality defaults. Selecting an input stores the device choice. [Audio recording](../editing/audio-recording.md) opens that device during take preparation. Software input monitoring is off.
+Output device and input device each offer ALSA default on Linux (System default on other platforms) and discovered devices from the default CPAL host. Both the selected value and popup use this platform-specific label. Linux resolves the ALSA default PCM, which can differ from the desktop audio service; discovered pipewire and pulse names remain unchanged. Discovery runs on a named control worker and returns one result through a bounded channel. Refresh does not replace the accepted stream or quality defaults. Selecting an input stores the device choice. [Audio recording and monitoring](../editing/audio-recording.md) share the selected input. Changing the monitor input keeps the output stream open.
 
 Entering the Playback settings page, including reopening Settings on that page,
 refreshes both device lists. **Refresh devices** requests the same discovery.

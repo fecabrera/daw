@@ -25,7 +25,7 @@ LIBRARY_SEARCH_PATHS = "$(SRCROOT)/target/$(RUST_TARGET)/ipad"
 OTHER_LDFLAGS = -ldaw_macos_audio -framework CoreAudio -framework CoreMIDI -framework AudioToolbox -lc++ -framework Accelerate
 ALWAYS_SEARCH_USER_PATHS = NO
 
-INFOPLIST_KEY_NSMicrophoneUsageDescription = Record audio onto SoundDesk tracks.
+INFOPLIST_KEY_NSMicrophoneUsageDescription = Record and monitor audio on SoundDesk tracks.
 ENABLE_USER_SCRIPT_SANDBOXING = NO
 
 CODE_SIGN_STYLE = Manual

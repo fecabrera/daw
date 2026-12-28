@@ -2,7 +2,7 @@
 use super::preview::{AudioPreviewBuilder, TakePreview};
 use super::service::{AudioTake, Inbox, Message};
 use daw_core::Id;
-use daw_output::recording::{Capture, ClockPort};
+use daw_output::recording::{Capture, ClockPort, MonitorInput};
 use daw_output::{MidiAction, MidiReceipt};
 use daw_project::{
     SaveSnapshot, Session,
@@ -13,12 +13,92 @@ use rtrb::{Producer, RingBuffer};
 use std::{
     path::PathBuf,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU64, Ordering},
         mpsc,
     },
     time::{Duration, Instant},
 };
+
+type MonitorRequest = (daw_output::monitoring::Request, u32, Arc<ClockPort>);
+type MonitorMailbox = Arc<Mutex<Option<Option<MonitorRequest>>>>;
+
+#[derive(Default)]
+struct Monitoring {
+    desired: Option<MonitorRequest>,
+    active: Option<MonitorInput>,
+    published: Option<Arc<ClockPort>>,
+    dirty: bool,
+    restart: bool,
+}
+
+impl Monitoring {
+    fn set(&mut self, next: Option<MonitorRequest>) {
+        self.restart |= match (&self.desired, &next) {
+            (Some((old, old_rate, old_clock)), Some((new, rate, clock))) => {
+                !Arc::ptr_eq(old_clock, clock)
+                    || old.device != new.device
+                    || old_rate != rate
+                    || self
+                        .active
+                        .as_ref()
+                        .is_none_or(|input| !input.supports(new))
+            }
+            _ => true,
+        };
+        self.desired = next;
+        self.dirty = true;
+    }
+
+    fn restart(&mut self) {
+        if let Some(clock) = &self.published {
+            clock.clear_monitor_routes();
+        }
+        self.active = None;
+        self.restart = true;
+        self.dirty = true;
+    }
+
+    fn update(&mut self, capture: Option<&Capture>, messages: &Inbox) {
+        if !self.dirty {
+            return;
+        }
+        let next = self.desired.as_ref();
+        if let Some(old_clock) = &self.published
+            && next.is_none_or(|(_, _, clock)| !Arc::ptr_eq(clock, old_clock))
+        {
+            // The previous stream has been stopped before clearing its route list.
+            self.active = None;
+            old_clock.clear_monitor_routes();
+            self.published = None;
+        }
+        if std::mem::take(&mut self.restart) {
+            self.active = None;
+            if let Some((request, rate, clock)) = next.filter(|_| capture.is_none()) {
+                match MonitorInput::open(clock, *rate, request) {
+                    Ok(input) => self.active = Some(input),
+                    Err(error) => {
+                        let _ = messages.send(Message::Error(format!(
+                            "Software input monitoring could not start. {error}"
+                        )));
+                    }
+                }
+            }
+        }
+        if let Some((request, _, clock)) = next {
+            let usable = self.active.is_some()
+                || capture
+                    .is_some_and(|capture| capture.monitor_device_matches(clock, &request.device));
+            if !usable {
+                clock.clear_monitor_routes();
+            }
+            self.dirty = !clock.publish_monitor_routes(usable.then_some(request));
+            self.published = Some(clock.clone());
+        } else {
+            self.dirty = false;
+        }
+    }
+}
 
 pub(super) enum Request {
     Begin {
@@ -65,6 +145,7 @@ pub(super) struct Writer {
     terminal: Arc<AtomicU64>,
     preview_frame: Arc<AtomicU64>,
     last_frame: u64,
+    monitor_mailbox: MonitorMailbox,
     worker: Option<std::thread::JoinHandle<()>>,
 }
 impl Writer {
@@ -80,6 +161,8 @@ impl Writer {
         let terminal_worker = terminal.clone();
         let preview_frame = Arc::new(AtomicU64::new(0));
         let preview_clock = preview_frame.clone();
+        let monitor_mailbox: MonitorMailbox = Arc::default();
+        let pending_monitor = monitor_mailbox.clone();
         let worker = std::thread::spawn(move || {
             let initialized = (|| {
                 let choices = RecoveryStore::scan(&root)?;
@@ -98,6 +181,7 @@ impl Writer {
             let _ = status.send(Status::StorageReady);
             let mut take: Option<TakeJournal> = None;
             let mut audio_capture: Option<Capture> = None;
+            let mut monitor = Monitoring::default();
             let mut audio_preview: Option<AudioPreviewBuilder> = None;
             let mut preview_project = Id::nil();
             let mut preview_update = Instant::now();
@@ -110,6 +194,9 @@ impl Writer {
             let mut synced = Instant::now();
             let mut interrupted = false;
             loop {
+                if let Some(request) = pending_monitor.lock().unwrap().take() {
+                    monitor.set(request);
+                }
                 for _ in 0..8 {
                     let request = match requests.try_recv() {
                         Ok(r) => r,
@@ -121,6 +208,8 @@ impl Writer {
                     let result: Result<(), String> = (|| {
                         match request {
                             Request::Shutdown => {
+                                monitor.set(None);
+                                monitor.update(None, &messages);
                                 let closing = (|| {
                                     if let Some(j) = &mut take {
                                         j.sync()?;
@@ -173,11 +262,25 @@ impl Writer {
                                         &audio.tracks,
                                     )
                                     .map_err(|e| e.to_string())?;
-                                    let capture = Capture::open(&clock, project_rate, audio.input)
-                                        .and_then(|mut capture| {
-                                            capture.prepare()?;
-                                            Ok(capture)
-                                        });
+                                    monitor.restart();
+                                    let request = monitor
+                                        .desired
+                                        .as_ref()
+                                        .filter(|(request, _, output)| {
+                                            Arc::ptr_eq(output, &clock)
+                                                && request.device == audio.input.device
+                                        })
+                                        .map(|(request, _, _)| request);
+                                    let capture = Capture::open_with_monitor(
+                                        &clock,
+                                        project_rate,
+                                        audio.input,
+                                        request,
+                                    )
+                                    .and_then(|mut capture| {
+                                        capture.prepare()?;
+                                        Ok(capture)
+                                    });
                                     let capture = match capture {
                                         Ok(capture) => capture,
                                         Err(error) => {
@@ -419,6 +522,7 @@ impl Writer {
                             let _ = messages.send(Message::Error("Audio input ended before the playback tail was verified. The valid recording prefix was kept.".into()));
                         }
                         audio_capture = None;
+                        monitor.restart();
                         audio_end = None;
                         let _ = messages.send(Message::AudioPeak(Vec::new()));
                         finish(&mut take, cutoff, revision, &base, &messages, &status);
@@ -450,8 +554,11 @@ impl Writer {
                     }
                     synced = Instant::now();
                 }
+                monitor.update(audio_capture.as_ref(), &messages);
                 if take.is_some() || audio_capture.is_some() || audio_end.is_some() {
                     std::thread::sleep(Duration::from_millis(1));
+                } else if monitor.dirty {
+                    std::thread::park_timeout(Duration::from_millis(10));
                 } else if receipts.is_empty() && terminal_worker.load(Ordering::Acquire) == u64::MAX
                 {
                     // All other producers publish before unparking this worker.
@@ -466,9 +573,16 @@ impl Writer {
             terminal,
             preview_frame,
             last_frame: 0,
+            monitor_mailbox,
             worker: Some(worker),
         }
     }
+    /// Coalesce routing updates while the worker prepares or finalizes a take.
+    pub fn monitor(&self, request: Option<MonitorRequest>) {
+        *self.monitor_mailbox.lock().unwrap() = Some(request);
+        self.wake();
+    }
+
     pub fn request(&self, request: Request) -> Result<(), String> {
         self.control
             .try_send(request)

@@ -460,7 +460,7 @@ impl TransportCache {
             if at.is_multiple_of(block) && cancelled() {
                 return None;
             }
-            renderer.sample_leaf(edited, at, region, true, false, false);
+            renderer.sample_leaf(edited, at, region, true, false, (false, None));
         }
         for index in 0..renderer.plan.project.tracks.len() {
             if index == edited {

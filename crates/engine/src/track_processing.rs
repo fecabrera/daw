@@ -3,6 +3,7 @@ use super::{effects::EffectChain, latency, midi::MidiTrackRuntime, schedule::Aud
 use daw_core::Clip;
 
 pub(super) struct TrackProcessor<'a> {
+    pub live_input: Option<(daw_core::Id, super::live_audio::Input<'a>)>,
     pub monitor_only: bool,
     pub paused: bool,
     pub sidechains: &'a [daw_unit_core::ModulationValue],
@@ -22,7 +23,7 @@ impl TrackProcessor<'_> {
         advancing: bool,
         realtime: bool,
     ) -> ([f32; 2], bool) {
-        let (source, mono) = if let Some(runtime) = self.midi.as_mut() {
+        let mut source = if let Some(runtime) = self.midi.as_mut() {
             (
                 if advancing {
                     runtime.sample_in_region(frame, region)
@@ -36,13 +37,19 @@ impl TrackProcessor<'_> {
                 Some(runtime.output_is_mono()),
             )
         } else if self.monitor_only {
-            ([0.0; 2], Some(false))
+            ([0.0; 2], None)
         } else {
             self.audio.sample(self.clips, frame, realtime)
         };
+        if let Some((id, input)) = self.live_input {
+            super::live_audio::mix(id, Some(input), &mut source);
+        }
+        if self.monitor_only && source.1.is_none() {
+            source.1 = Some(false);
+        }
         self.effects.sample(
-            source,
-            mono,
+            source.0,
+            source.1,
             latency::delayed_frame(
                 frame,
                 self.midi.as_ref().map_or(0, |r| r.effect_latency()),

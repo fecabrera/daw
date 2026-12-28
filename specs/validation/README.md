@@ -9,7 +9,7 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | macOS Timeline Preview | [SwiftUI Timeline Preview](#swiftui-timeline-preview-2026-12-09) |
 | Timeline and MIDI | [Minimum Timeline track height](#minimum-timeline-track-height), [MIDI Velocity lane](#midi-velocity-lane), [Trimmed beat loops](#trimmed-beat-loops-in-the-lower-editor), [Unselected MIDI track zoom](#unselected-midi-track-zoom-2026-12-03), [beat clip edge focus](#beat-clip-edge-focus-2026-12-02), [marquee hover](#timeline-marquee-hover-feedback-2026-12-02), [piano roll zoom and key feedback](#piano-roll-vertical-zoom-and-key-feedback-2026-12-02), [live MIDI](live-midi-2026-11-15.md) |
 | Workspace panels | [Instrument lane parity](#instrument-lane-parity), [Sources panel](#sources-panel), [Catalogs in all views](#catalogs-in-all-views), [iPad catalog drops](#ipad-catalog-drops) |
-| Capture and devices | [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
+| Capture and devices | [Software input monitoring](#software-input-monitoring), [Audio recording](#audio-recording--2026-11-25), [audio device selection](#audio-device-selection-and-quality-defaults--2026-10-26) |
 | Projects and recovery | [Open recent projects](#open-recent-projects-2026-12-15), [Native Preview autosave and recovery](#native-preview-autosave-and-recovery-2026-12-13), [Source bundling](#project-source-bundling-stage-5--2026-10-29), [recovery action and CI](#recovery-action-and-gtk-example-ci-fixes--2026-11-16) |
 | Desktop releases | [Linux Flatpak](#linux-flatpak-packaging-2026-12-06), [Bundled Ubuntu libraries](#bundled-ubuntu-runtime-2026-12-06), [Linux AppImage](#linux-appimage-packaging-2026-12-06), [App version](#centralized-sounddesk-app-version-2026-12-02), [release asset names](#draft-release-asset-names-and-source-archives-2026-12-02), [manual draft workflow](#manual-draft-release-workflow-2026-12-02) |
 | Hosted plugins | [VST3 audio after state recall](#vst3-audio-after-state-recall), [External plugin hosting integration](external-plugin-hosting-integration-2026-11-17.md) |
@@ -21,6 +21,30 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Software input monitoring
+
+The focused Rust checks exercise stopped monitoring through track gain,
+exclusion from offline render, the device-to-project rate bridge, queued
+audio on device detach, and independent R and I state. The egui workflow
+captures monitoring off, two enabled Audio tracks, and monitoring switched
+off again in Timeline, Mixer, and Instrument. The final Mixer capture shows the R and I
+group centered with M and S in each channel strip. Workspace Clippy and the
+workspace debug and release suites passed. The focused checks passed in both
+profiles on the final Rust implementation. The release checks used LTO off
+and 16 code generation units. The macOS Audio Unit registration checks passed
+in a separate AudioToolbox run. The CLI workflow passed.
+
+The macOS workflow captures the same states with a dedicated fixture and
+checks that turning off the last enabled track leaves the selected track silent. The fixture runs
+without opening a microphone. The first native run reached both handoffs and
+then failed the Instrument Right Arrow check. The rerun used a separate
+monitoring fixture and passed the complete native screenshot workflow, the
+editing checklist, and both project handoffs. The follow-up that made I
+opt-in passed both desktop screenshot workflows, both handoffs, strict
+Clippy, and the debug and release workspace suites. The off screenshots keep
+an Audio track selected. Physical loopback, latency measurement, and
+device-listening checks on macOS, Windows, and Linux remain open.
 
 ## Compact native Mixer effect drag
 

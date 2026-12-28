@@ -257,6 +257,9 @@ impl MidiSender {
     pub fn receipt(&mut self) -> Option<MidiReceipt> {
         self.receipts.pop().ok()
     }
+    pub fn output_closed(&self) -> bool {
+        self.tx.is_abandoned() || self.status.failed.load(Ordering::Acquire)
+    }
     pub fn failed(&self) -> bool {
         self.status.midi.fault.load(Ordering::Acquire) || self.status.failed.load(Ordering::Acquire)
     }

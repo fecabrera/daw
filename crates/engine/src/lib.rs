@@ -7,6 +7,7 @@ mod hosted_control_delay;
 mod hosted_graph;
 mod hosted_node;
 mod hosted_transport;
+pub mod live_audio;
 pub use effect_updates::{EffectUpdate, EffectUpdateFallback, MidiOutputSaturatorEdit};
 mod beat;
 mod beat_gain;
@@ -2118,7 +2119,7 @@ impl Renderer {
     }
     fn offline_frame(&mut self, frame: u64, live: bool, realtime: bool) -> [f32; 2] {
         let loop_region = self.loop_region(live);
-        self.sample_tracks(frame, loop_region, true, false, realtime);
+        self.sample_tracks(frame, loop_region, true, false, realtime, None);
         let mix = self.sample_buses(frame, loop_region, false, realtime);
         self.sample_master(mix, frame, loop_region, realtime)
             .map(|value| value * self.master_target)
@@ -2221,8 +2222,16 @@ impl Renderer {
             })
     }
     pub fn next_sample(&mut self) -> [f32; 2] {
+        self.next_sample_with_input(None)
+    }
+
+    pub fn next_sample_with_input(
+        &mut self,
+        input: Option<&mut dyn live_audio::LiveAudioInput>,
+    ) -> [f32; 2] {
+        let input = input.filter(|input| !input.routes().is_empty());
         if self.hosted.is_some() {
-            return self.hosted_sample();
+            return self.hosted_sample(input);
         }
         if self.playing {
             if self.prime_pending {
@@ -2242,7 +2251,12 @@ impl Renderer {
             self.buffering = false;
         }
 
-        let monitor = self.has_live_midi_routes() || self.live_midi_active();
+        let input_frame = input.map(|input| {
+            let frame = input.next_frame();
+            (input.routes(), frame)
+        });
+        let input = input_frame.as_ref().map(|(routes, frame)| (*routes, frame));
+        let monitor = input.is_some() || self.has_live_midi_routes() || self.live_midi_active();
         self.advance_live_ramp(self.playing || monitor);
         let mut mix = [0.0; 2];
         let live = monitor;
@@ -2282,7 +2296,7 @@ impl Renderer {
                 if !self.playing {
                     self.suspend_analysis(true);
                 }
-                self.sample_tracks(frame, loop_region, self.playing, true, true);
+                self.sample_tracks(frame, loop_region, self.playing, true, true, input);
                 mix = self.sample_buses(frame, loop_region, true, true);
                 mix = self.sample_master(mix, frame, loop_region, true);
                 if !self.playing {
@@ -2303,7 +2317,7 @@ impl Renderer {
         }
         if !self.playing && live {
             self.monitor_only = true;
-            self.sample_tracks(self.live_clock, None, false, true, true);
+            self.sample_tracks(self.live_clock, None, false, true, true, input);
             mix = self.sample_buses(self.live_clock, None, true, true);
             mix = self.sample_master(mix, self.live_clock, None, true);
             self.monitor_only = false;

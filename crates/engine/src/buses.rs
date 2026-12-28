@@ -112,16 +112,17 @@ impl Renderer {
         playing: bool,
         live: bool,
         realtime: bool,
+        input: Option<super::live_audio::Input<'_>>,
     ) {
         if self.sidechains.active() {
-            self.sample_sidechain_graph(frame, region, playing, live, realtime);
+            self.sample_sidechain_graph(frame, region, playing, live, realtime, input);
             return;
         }
         for index in 0..self.plan.project.tracks.len() {
             if super::send_routing::is_bus(self.plan.project.tracks[index].kind) {
                 continue;
             }
-            self.sample_leaf(index, frame, region, playing, live, realtime);
+            self.sample_leaf(index, frame, region, playing, live, (realtime, input));
         }
     }
     pub(super) fn sample_leaf(
@@ -131,10 +132,11 @@ impl Renderer {
         region: Option<(u64, u64)>,
         playing: bool,
         live: bool,
-        realtime: bool,
+        (realtime, input): (bool, Option<super::live_audio::Input<'_>>),
     ) {
         let (sample, mono) = track_processing::TrackProcessor {
             monitor_only: self.monitor_only,
+            live_input: input.map(|input| (self.plan.project.tracks[index].id, input)),
             paused: self.paused,
             sidechains: &[],
             sidechain_sources: None,
@@ -245,6 +247,7 @@ impl Renderer {
         playing: bool,
         live: bool,
         realtime: bool,
+        input: Option<super::live_audio::Input<'_>>,
     ) {
         self.buses.sends.advance(live);
         for position in 0..self.sidechains.order.len() {
@@ -271,12 +274,13 @@ impl Renderer {
             if super::send_routing::is_bus(self.plan.project.tracks[index].kind) {
                 self.sample_bus(index, frame, region, live, realtime);
             } else {
-                let input = self.alignment.input_frames[index];
-                let clock = latency::delayed_frame(frame, input, region);
-                let valid = frame >= input || region.is_some_and(|(start, _)| frame >= start);
+                let input_delay = self.alignment.input_frames[index];
+                let clock = latency::delayed_frame(frame, input_delay, region);
+                let valid = frame >= input_delay || region.is_some_and(|(start, _)| frame >= start);
                 let (sample, mono) = if valid {
                     track_processing::TrackProcessor {
                         monitor_only: self.monitor_only,
+                        live_input: input.map(|input| (self.plan.project.tracks[index].id, input)),
                         paused: self.paused,
                         sidechains: &self.sidechains.values[index],
                         sidechain_sources: Some(&self.sidechains.indices[index]),

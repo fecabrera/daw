@@ -1007,6 +1007,7 @@ struct MixToggle: View {
     var isSegment = false
     var size: CGFloat = 22
     var foreground: Color?
+    var enabled = true
 
     var body: some View {
         Toggle(isOn: $isOn) {
@@ -1019,6 +1020,7 @@ struct MixToggle: View {
         .toggleStyle(.button)
         .buttonStyle(SoundDeskControlStyle(cornerRadius: isSegment ? 0 : Self.cornerRadius,
                                          selectionFill: isOn ? fill : nil, drawsSurface: !isSegment))
+        .disabled(!enabled)
         .help(tooltip ?? label)
         .accessibilityLabel(label)
     }

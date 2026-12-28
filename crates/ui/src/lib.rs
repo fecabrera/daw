@@ -5823,7 +5823,7 @@ impl DawUi {
                                             track_rows::HeaderRows::track_size_with_arm(
                                                 ui,
                                                 self.timeline_track_size,
-                                                arm.is_some(),
+                                                track.kind,
                                             );
                                         if let Some(sends) = &mut header_rows.sends {
                                             self.timeline_send_knobs(sends, &track);

@@ -41,6 +41,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     enum Editing: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
         case add(String)
+        case inputMonitors(Set<UUID>, SoundDeskProject.Row.ID)
         case rename(SoundDeskProject.Row.ID, String)
         case reorder(UUID, before: UUID)
         case group(Set<SoundDeskProject.Row.ID>)
@@ -337,6 +338,8 @@ struct SoundDeskWorkflowEvidence: View {
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
             window.setContentSize(originalSize)
+            logStage("Capture input monitoring")
+            try await captureInputMonitoring(window, output: output, manifest: manifest, recovery: recovery)
             scenario = nil
             logStage("Restore the editing fixture")
             self.project = try await playback.loadDocument()
@@ -378,6 +381,53 @@ struct SoundDeskWorkflowEvidence: View {
                 }
             }
             exit(EXIT_FAILURE)
+        }
+    }
+
+    @MainActor
+    private func captureInputMonitoring(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        typealias Workspace = SoundDeskWorkflowScenario.Workspace
+        let monitorPlayback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                                     recoveryRoot: recovery.appending(path: "input-monitor"))
+        let loaded = try await monitorPlayback.loadDocument()
+        scenario = nil
+        project = loaded
+        playback = monitorPlayback
+        fixtureID = "input-monitor"
+        try await Task.sleep(for: .milliseconds(350))
+        let readyDeadline = ContinuousClock.now + .seconds(5)
+        while !display.workflowCanEditTracks && ContinuousClock.now < readyDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard display.workflowCanEditTracks else {
+            throw AudioPreferences.Error(message: "The input monitoring fixture did not become editable.")
+        }
+
+        let audioTracks = loaded.tracks.filter { $0.kind == nil || $0.kind == "audio" }
+        guard audioTracks.count >= 2 else {
+            throw AudioPreferences.Error(message: "Input monitoring evidence requires two Audio tracks.")
+        }
+        let audioA = audioTracks[0].id, audioB = audioTracks[1].id
+        for workspace in [Workspace.timeline, .mixer, .instrument] {
+            for (stage, monitors, current) in [
+                ("before", Set<UUID>(), audioA),
+                ("after", Set([audioA, audioB]), audioB),
+                ("off", Set<UUID>(), audioB)
+            ] {
+                scenario = .init(workspace: workspace, catalog: .effects,
+                                 editing: .inputMonitors(monitors, .init(track: current)))
+                let deadline = ContinuousClock.now + .seconds(5)
+                while display.workflowInputMonitors != monitors && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(25))
+                }
+                guard display.workflowInputMonitors == monitors else {
+                    throw AudioPreferences.Error(message: "Input monitoring did not match the \(workspace.rawValue) \(stage) fixture.")
+                }
+                try await Task.sleep(for: .milliseconds(175))
+                let name = "\(workspace.rawValue)-input-monitor-\(stage).png"
+                try save(window, to: output.appending(path: name))
+                print("SCREENSHOT \(name)")
+            }
         }
     }
 

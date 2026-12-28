@@ -146,7 +146,7 @@ plutil -replace CFBundleIdentifier -string com.sounddesk.timeline-preview "$plis
 plutil -replace CFBundleName -string 'SoundDesk (Native Preview)' "$plist"
 plutil -replace CFBundleDisplayName -string 'SoundDesk (Native Preview)' "$plist"
 plutil -replace CFBundlePackageType -string APPL "$plist"
-plutil -replace NSMicrophoneUsageDescription -string 'SoundDesk uses the selected audio input when recording armed audio tracks.' "$plist"
+plutil -replace NSMicrophoneUsageDescription -string 'SoundDesk uses the selected audio input for recording and input monitoring.' "$plist"
 if [ "$workflow_evidence" = 1 ]; then
     /usr/libexec/PlistBuddy -c 'Set :CFBundleIdentifier com.sounddesk.workflow-evidence' "$bundle/Contents/Info.plist"
 fi

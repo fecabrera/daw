@@ -453,7 +453,9 @@ def main():
         track_keyboard = tuple(f"{view}-tracks-keyboard-{stage}.png"
                                for view in ("timeline", "instrument", "mixer") for stage in ("before", "after"))
         clip_power = tuple(f"timeline-clip-power-{stage}.png" for stage in ("before", "disabled", "enabled"))
-        editing_images = effects_editing + mixer_drag + clip_move + clip_power + track_keyboard + (
+        input_monitoring = tuple(f"{view}-input-monitor-{stage}.png"
+                                 for view in ("timeline", "mixer", "instrument") for stage in ("before", "after", "off"))
+        editing_images = effects_editing + mixer_drag + clip_move + clip_power + track_keyboard + input_monitoring + (
             "effects-keyboard-before.png", "effects-keyboard-after.png",
             "instrument-layer-add-before.png", "instrument-layer-add-after.png",
             "timeline-track-height-42.png", "timeline-track-height-22.png",

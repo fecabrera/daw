@@ -446,6 +446,8 @@ struct SoundDeskWorkspace: View {
     @State private var mutedTracks: Set<SoundDeskProject.Row.ID> = []
     @State private var soloedTracks: Set<SoundDeskProject.Row.ID> = []
     @State private var armedTracks: Set<SoundDeskProject.Row.ID> = []
+    @State private var inputMonitors: Set<UUID> = []
+    @State private var monitorPermissionPending = false
     @State private var inputRoutes: [UUID: (device: AudioPreferences.Device?, channels: AudioRecording.Channels)] = [:]
     @State private var recordingInputChannels = 1
     @State private var recording = false
@@ -1226,9 +1228,9 @@ struct SoundDeskWorkspace: View {
             }
         } footer: {
             if let row {
-                trackControls(row)
-                    .disabled(!available)
-                    .allowsHitTesting(acceptsEdits)
+                trackControls(row, adjustsMix: available)
+                    .disabled(!available && !recording)
+                    .allowsHitTesting(acceptsEdits || recording && appearsActive && catalogDrag == nil)
             }
         }
         .contextMenu { if !inspector, let row, trackRename?.matches(row.id, in: .trackHeader) != true { trackContextMenu(row) } }
@@ -1659,6 +1661,7 @@ struct SoundDeskWorkspace: View {
         .onChange(of: appearsActive) { _, active in
             if active {
                 SoundDeskPasteboard.shared.refresh()
+                updateInputMonitoring()
             } else {
                 playback.releaseMIDIOnFocusLoss()
                 cancelSelectionDrag()
@@ -1672,6 +1675,12 @@ struct SoundDeskWorkspace: View {
             }
         }
         .onChange(of: midiTargets, initial: true) { _, targets in playback.setMIDITargets(targets) }
+        .onChange(of: audioMonitorRoutes, initial: true) { _, routes in
+#if WORKFLOW_EVIDENCE
+            displaySnapshot.workflowInputMonitors = Set(routes.map(\.track))
+#endif
+            updateInputMonitoring()
+        }
         .onChange(of: arrangementSelection) { _, selection in
             if !selection.isEmpty {
                 selectedTracks.removeAll()
@@ -2335,6 +2344,7 @@ struct SoundDeskWorkspace: View {
             if let take = await playback.takeRecordingReply() {
                 if take.recovered {
                     armedTracks.removeAll()
+                    inputMonitors.removeAll()
                     inputRoutes.removeAll()
                     selectedTracks.removeAll()
                     selectedClips.removeAll()
@@ -2652,6 +2662,7 @@ struct SoundDeskWorkspace: View {
             return workflowScenario.showMixerEffectsLane ? .effects : .none
         }
         if let unitCase = workflowScenario?.unitCase { return unitCase.page == .effects ? .effects : .none }
+        if case .inputMonitors = workflowScenario?.editing { return .none }
 #endif
         let pane = LowerPane(rawValue: savedLowerPane) ?? (legacyEditorVisible ? .editor : .none)
         return workspace != .timeline && pane == .editor ? .none : pane
@@ -3472,9 +3483,53 @@ struct SoundDeskWorkspace: View {
         return []
     }
 
+    private var audioMonitorRoutes: [AudioRecording.Route] {
+        previewTracks.compactMap { track in
+            guard track.kind == nil || track.kind == "audio",
+                  inputMonitors.contains(track.id)
+            else { return nil }
+            let route = inputRoutes[track.id]
+            let channels = route?.device == inputDevice ? route?.channels : nil
+            return .init(track: track.id, channels: channels ?? .init())
+        }
+    }
+
+    private var usesInputMonitoringFixture: Bool {
+#if WORKFLOW_EVIDENCE
+        true
+#elseif os(iOS) && targetEnvironment(simulator)
+        CommandLine.arguments.contains("--workflow-demo") || CommandLine.arguments.contains("--workflow-open-recent")
+#else
+        false
+#endif
+    }
+
+    private func updateInputMonitoring() {
+        guard !usesInputMonitoringFixture else { return }
+        let routes = audioMonitorRoutes
+        if routes.isEmpty {
+            playback.setInputMonitoring([])
+            return
+        }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .authorized:
+            playback.setInputMonitoring(routes)
+        case .notDetermined:
+            guard !monitorPermissionPending && !requestingMicrophone else { return }
+            monitorPermissionPending = true
+            Task {
+                let allowed = await AVCaptureDevice.requestAccess(for: .audio)
+                monitorPermissionPending = false
+                if allowed { playback.setInputMonitoring(audioMonitorRoutes) }
+            }
+        default:
+            playback.setInputMonitoring([])
+        }
+    }
+
     private var canStartRecording: Bool {
         guard recordingReady, !recordingBusy, !loopEnabled, canEditTracks,
-              !midiTargets.isEmpty || !audioRecordingTargets.isEmpty,
+              !monitorPermissionPending, !midiTargets.isEmpty || !audioRecordingTargets.isEmpty,
               documentActivity == nil, catalogDrag == nil, installedEffectDrag == nil, !arrangementDragging
         else { return false }
         let needsMIDI = audioRecordingTargets.isEmpty || midiTargets.contains(where: recordingArms.contains)
@@ -4110,6 +4165,7 @@ struct SoundDeskWorkspace: View {
         trackGain.removeAll()
         trackPan.removeAll()
         armedTracks.formIntersection(rows.map(\.id))
+        inputMonitors.formIntersection(tracks.filter { $0.kind == nil || $0.kind == "audio" }.map(\.id))
         inputRoutes = inputRoutes.filter { input in tracks.contains { $0.id == input.key } }
     }
 
@@ -4912,6 +4968,13 @@ struct SoundDeskWorkspace: View {
             if workspace == .mixer { selectMixerChannel(row, extend: false) }
             else { selectTrack(row) }
             if showEffects { savedLowerPane = LowerPane.effects.rawValue }
+        case .inputMonitors(let pins, let row):
+            verticalScrollPosition.scrollTo(edge: .top)
+            mixerSourceScroll.scrollTo(edge: .leading)
+            for pin in inputMonitors.subtracting(pins) { setInputMonitor(pin, enabled: false) }
+            for pin in pins.subtracting(inputMonitors) { setInputMonitor(pin, enabled: true) }
+            if workspace == .mixer { selectMixerChannel(row, extend: false) }
+            else { selectTrack(row) }
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):
@@ -5400,7 +5463,7 @@ struct SoundDeskWorkspace: View {
                         trackControls(track)
                             .stripDragControl(inReturnBank)
                             .disabled(trackEditBlocksControls || historyPending)
-                            .allowsHitTesting(pendingTrackMove == nil && !historyPending && !recordingBusy)
+                            .allowsHitTesting(pendingTrackMove == nil && !historyPending)
                     }
                 }
                 if trackSize >= 2 {
@@ -5556,7 +5619,7 @@ struct SoundDeskWorkspace: View {
         .accessibilityLabel("\(action) \(track.name)")
     }
 
-    private func trackControls(_ track: SoundDeskProject.Row) -> some View {
+    private func trackControls(_ track: SoundDeskProject.Row, adjustsMix: Bool = true) -> some View {
         HStack(spacing: 8) {
             MixTogglePair(
                 label: "Mute and Solo",
@@ -5569,16 +5632,24 @@ struct SoundDeskWorkspace: View {
                     submitAudio(playback.mix(track.id, TimelineAudioSolo, $0 ? 1 : 0))
                 }
             )
+            .disabled(!adjustsMix || recordingBusy)
             if track.canArm {
                 SoundDeskLiveView {
-                    recordArm(track)
+                    if track.icon == "waveform" {
+                        MixTogglePair(
+                            label: "Record Arm and Input Monitoring",
+                            leading: recordArm(track, isSegment: true),
+                            trailing: monitorToggle(track)
+                        )
+                    } else {
+                        recordArm(track)
+                    }
                 }
             }
         }
-        .disabled(recordingBusy)
     }
 
-    private func recordArm(_ track: SoundDeskProject.Row) -> some View {
+    private func recordArm(_ track: SoundDeskProject.Row, isSegment: Bool = false) -> MixToggle {
         let explicit = armedTracks.contains(track.id)
         let selected = recordingSelection == track.id.track
         let fallback = if track.icon == "waveform" {
@@ -5597,8 +5668,31 @@ struct SoundDeskWorkspace: View {
                 guard !recordingBusy else { return }
                 if armed { armedTracks.insert(track.id) } else { armedTracks.remove(track.id) }
             }),
-            fill: AudioRecording.tint.opacity(0.28), foreground: explicit || fallback ? AudioRecording.tint : nil
+            fill: AudioRecording.tint.opacity(0.28), isSegment: isSegment,
+            foreground: explicit || fallback ? AudioRecording.tint : nil, enabled: !recordingBusy
         )
+    }
+
+    private func monitorToggle(_ track: SoundDeskProject.Row) -> MixToggle {
+        let enabled = inputMonitors.contains(track.id.track)
+        let label = enabled ? "Disable input monitoring" : "Enable input monitoring"
+        return MixToggle(
+            symbol: "I", label: "Input Monitoring \(track.name)", tooltip: label,
+            isOn: Binding(get: { enabled }, set: { setInputMonitor(track.id.track, enabled: $0) }),
+            fill: accent.opacity(0.28), isSegment: true,
+            foreground: enabled ? accent : nil
+        )
+    }
+
+    private func setInputMonitor(_ track: UUID, enabled: Bool) {
+        if enabled {
+            inputMonitors.insert(track)
+            if !usesInputMonitoringFixture, AVCaptureDevice.authorizationStatus(for: .audio) == .denied {
+                playbackError = "Allow SoundDesk to use the microphone in system settings."
+            }
+        } else {
+            inputMonitors.remove(track)
+        }
     }
 
     private func trackToggle(

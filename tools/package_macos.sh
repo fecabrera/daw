@@ -80,7 +80,7 @@ else
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$app_version</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSMicrophoneUsageDescription</key><string>SoundDesk uses the selected audio input when recording armed audio tracks.</string>
+<key>NSMicrophoneUsageDescription</key><string>SoundDesk uses the selected audio input for recording and input monitoring.</string>
 </dict></plist>
 PLIST
 fi

@@ -19,7 +19,7 @@ enum AudioRecording {
         }
     }
 
-    struct Route: Encodable {
+    struct Route: Hashable, Encodable {
         let track: UUID
         let channels: Channels
     }

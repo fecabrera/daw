@@ -3,6 +3,7 @@ pub use midi_input::{MidiAction, MidiReceipt, MidiSender};
 mod audition;
 mod audition_stream;
 mod effect_spectrum;
+pub mod monitoring;
 pub mod recording;
 pub use audition_stream::{AuditionStream, AuditionStreamWriter, audition_stream};
 mod cache_schedule;
@@ -1990,6 +1991,7 @@ impl AudioOutput {
 struct Callback {
     midi: midi_input::Receiver,
     recording_timing: Producer<recording::Timing>,
+    monitored_input: monitoring::Reader,
     project_ordinal: u64,
     output_ordinal: u64,
     project_rate_hz: u32,
@@ -2082,6 +2084,10 @@ impl Callback {
             project_rate_hz,
             midi,
             recording_timing,
+            monitored_input: status
+                .recording_clock
+                .monitor()
+                .reader(project_rate_hz, buffer_size_frames),
             project_ordinal: 0,
             output_ordinal: 0,
             metronome: metronome::Metronome::new(project_rate_hz),
@@ -2106,6 +2112,7 @@ impl Callback {
         })
     }
     fn update(&mut self) {
+        self.monitored_input.update();
         self.metronome
             .set_enabled(self.status.metronome_enabled.load(Ordering::Relaxed));
         self.audition.update();
@@ -2409,7 +2416,9 @@ impl Callback {
                 .send(&mut self.recording_timing, timing);
         }
         self.project_ordinal += 1;
-        let sample = self.renderer.next_sample();
+        let sample = self
+            .renderer
+            .next_sample_with_input(Some(&mut self.monitored_input));
         self.status
             .buffering
             .store(self.renderer.buffering(), Ordering::Relaxed);

@@ -81,6 +81,7 @@ bool timeline_midi_refresh(const TimelineAudio *audio);
 bool timeline_midi_configure(const TimelineAudio *audio, const char *preferences);
 char *timeline_midi_take_reply(const TimelineAudio *audio);
 void timeline_midi_targets(const TimelineAudio *audio, const char *targets);
+void timeline_audio_monitor(const TimelineAudio *audio, const char *routes);
 void timeline_midi_panic(const TimelineAudio *audio);
 void timeline_audio_midi_focus_lost(const TimelineAudio *audio);
 bool timeline_audio_record(const TimelineAudio *audio, const char *request);

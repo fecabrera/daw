@@ -260,6 +260,7 @@ fn capture_workflow_evidence() {
             &format!("timeline-clip-power-{stage}"),
         );
     }
+    capture_input_monitoring(scale, &output);
     app.settings.page_frame = false;
     let midi = app.session.project.add_midi_track().unwrap();
     let midi_clip = app.session.project.add_midi_pattern(midi, 0).unwrap();
@@ -996,6 +997,75 @@ fn eq_handle_fixture(configure: impl FnOnce(&mut daw_core::MultibandEqSettings))
     app.select_track(track, false);
     app.set_effects_lane_visible(true);
     app
+}
+
+fn capture_input_monitoring(scale: f32, output: &Path) {
+    for (view, name) in [
+        (ViewMode::Timeline, "timeline"),
+        (ViewMode::Mixer, "mixer"),
+        (ViewMode::Instrument, "instrument"),
+    ] {
+        let mut app = DawUi::default();
+        let a = app.session.project.add_track().unwrap();
+        let b = app.session.project.add_track().unwrap();
+        let ctx = context();
+        ctx.set_pixels_per_point(scale);
+        app.set_view_mode(view, &ctx);
+        app.select_track(a, false);
+        let mut textures = HashMap::new();
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            output,
+            &format!("{name}-input-monitor-before"),
+        );
+        for index in 0..2 {
+            let track = &app.session.project.tracks[index];
+            let mut arm = app.midi_arm(track).unwrap();
+            assert!(!arm.armed && !arm.monitor);
+            arm.monitor = true;
+            app.apply_midi_arm(track.id, Some(arm));
+        }
+        app.select_track(b, false);
+        assert!(app.session.project.tracks.iter().all(|track| {
+            app.midi_arm(track)
+                .is_some_and(|arm| arm.monitor && !arm.armed)
+        }));
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            output,
+            &format!("{name}-input-monitor-after"),
+        );
+        for id in [a, b] {
+            let track = app
+                .session
+                .project
+                .tracks
+                .iter()
+                .find(|track| track.id == id)
+                .unwrap();
+            let mut arm = app.midi_arm(track).unwrap();
+            arm.monitor = false;
+            app.apply_midi_arm(id, Some(arm));
+        }
+        assert!(
+            app.session
+                .project
+                .tracks
+                .iter()
+                .all(|track| { app.midi_arm(track).is_some_and(|arm| !arm.monitor) })
+        );
+        capture(
+            &mut app,
+            &ctx,
+            &mut textures,
+            output,
+            &format!("{name}-input-monitor-off"),
+        );
+    }
 }
 
 fn capture_eq_handle_menu(scale: f32, output: &Path) {

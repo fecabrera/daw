@@ -27,7 +27,7 @@ vertical slice at each gate over adding all controls before their engine paths.
 | 2B | Adjacent audio clip crossfades | Initial scope implemented; broader transitions remain pending | Stage 2A and transition-model decision |
 | 3A | Live MIDI input | Implemented | Stage 0 event-clock contract |
 | 3B | MIDI recording | Implemented; performance extensions remain pending | Stages 1 and 3A |
-| 4A | Audio capture and monitoring | Capture implemented. Software monitoring and native clock qualification are open. | Stage 0 capture clock/device contract |
+| 4A | Audio capture and monitoring | Capture and software monitoring implemented. Native clock qualification is open. | Stage 0 capture clock/device contract |
 | 4B | Recoverable audio recording | Implemented. Native acceptance is open. | Stages 1 and 4A |
 | 5A | Automation model and read playback | Pending feature work | Stage 0 parameter/timing contract |
 | 5B | Automation lanes and write recording | Pending feature work | Stage 5A; reuse Stage 3B gesture capture |
@@ -201,17 +201,18 @@ synthetic events do not establish physical-device results.
 
 ## Stage 4: audio recording and monitoring
 
-**Feature status:** Audio capture and take publication are implemented. Physical
-loopback, device compatibility, and platform permission acceptance remain open.
+**Feature status.** Audio capture, take publication, and software input monitoring
+are implemented. Physical loopback, device compatibility, latency, and platform
+permission acceptance remain open.
 See the [audio recording contract](../editing/audio-recording.md).
 
 ### 4A: input and capture timing
 
 Audio track R selects the destination. The capture stream accepts the saved
 input device and explicit mono or stereo routes. The worker aligns dry PCM to
-the playback clock and capture shows input peaks. Software input monitoring
-and explicit monitor routing remain planned. Validate every supported
-project rate, negotiated device formats, physical placement, and long-run drift.
+the playback clock and capture shows input peaks. Audio track I selects tracks
+for software monitoring. Each Audio track requires I to be enabled. Validate supported project rates, negotiated device formats,
+physical placement, monitor response, and long-run drift.
 
 ### 4B: recording lifecycle
 

@@ -874,7 +874,7 @@ fn playback(
     });
     crate::rows::advice(
         ui,
-        "Changing output stops playback. Input selection is saved for future recording; input monitoring is not available.",
+        "Changing output stops playback. Audio tracks use the selected input for recording and monitoring.",
     );
     if !audio.enabled {
         ui.label("Checking audio devices…");

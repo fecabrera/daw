@@ -5,6 +5,14 @@ use egui::{Rect, Response, Ui};
 pub(super) const GROUP_GAP: f32 = 6.0;
 pub(super) const KNOB_GAP: f32 = 4.0;
 
+pub(super) fn arm_group_width(size: f32, kind: daw_core::TrackKind) -> f32 {
+    match kind {
+        daw_core::TrackKind::Audio => GROUP_GAP + 2.0 * size + rows::GROUP_DIVIDER_WIDTH,
+        daw_core::TrackKind::Midi => GROUP_GAP + size,
+        _ => 0.0,
+    }
+}
+
 fn mix_button(
     ui: &mut Ui,
     size: f32,
@@ -42,6 +50,61 @@ fn mix_button(
     .inner
 }
 
+fn record_arm(ui: &mut Ui, size: f32, arm: &mut crate::midi::Arm, corners: egui::CornerRadius) {
+    ui.scope(|ui| {
+        ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
+        ui.spacing_mut().interact_size = egui::Vec2::splat(size);
+        rows::panel_button_style(ui);
+        let label = if arm.audio {
+            if arm.armed {
+                "Disarm audio recording"
+            } else if arm.input_peak.is_some() {
+                "Selected audio recording target"
+            } else if arm.fallback {
+                "Selected audio track is ready to record. Click R to keep it armed."
+            } else {
+                "Arm audio recording"
+            }
+        } else if arm.armed {
+            "Disable MIDI reception"
+        } else {
+            "Enable MIDI reception"
+        };
+        let tooltip = match arm.input_peak {
+            Some(peak) if peak > 0.0 => {
+                format!("{label}\nInput peak {:.1} dBFS", 20.0 * peak.log10())
+            }
+            Some(_) => format!("{label}\nInput peak −∞ dBFS"),
+            None => label.into(),
+        };
+        let response = mix_button(
+            ui,
+            size,
+            "R",
+            transport_controls::RECORD_FILL,
+            arm.armed,
+            arm.fallback,
+            corners,
+        )
+        .on_hover_text(tooltip);
+        response.widget_info(|| {
+            egui::WidgetInfo::selected(
+                egui::WidgetType::Button,
+                ui.is_enabled(),
+                arm.armed,
+                if arm.audio {
+                    "Arm audio recording"
+                } else {
+                    "Receive MIDI and recording"
+                },
+            )
+        });
+        if response.clicked() && arm.editable {
+            arm.armed = !arm.armed;
+        }
+    });
+}
+
 /// Shared mute/solo buttons; callers choose their row placement.
 pub(super) fn mute_solo(
     ui: &mut Ui,
@@ -71,7 +134,19 @@ fn mute_solo_arm_with_size(
     if let Some(arm) = arm {
         return ui
             .allocate_ui_with_layout(
-                egui::Vec2::new(3.0 * size + rows::GROUP_DIVIDER_WIDTH + GROUP_GAP, size),
+                egui::Vec2::new(
+                    2.0 * size
+                        + rows::GROUP_DIVIDER_WIDTH
+                        + arm_group_width(
+                            size,
+                            if arm.audio {
+                                daw_core::TrackKind::Audio
+                            } else {
+                                daw_core::TrackKind::Midi
+                            },
+                        ),
+                    size,
+                ),
                 egui::Layout::left_to_right(egui::Align::Center),
                 |ui| {
                     ui.spacing_mut().item_spacing.x = GROUP_GAP;
@@ -80,58 +155,69 @@ fn mute_solo_arm_with_size(
                             mute_solo_arm_with_size(ui, muted, soloed, tooltips, size, None)
                         })
                         .inner;
-                    ui.scope(|ui| {
-                        ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
-                        ui.spacing_mut().interact_size = egui::Vec2::splat(size);
-                        rows::panel_button_style(ui);
-                        let label = if arm.audio {
-                            if arm.armed {
-                                "Disarm audio recording"
-                            } else if arm.input_peak.is_some() {
-                                "Selected audio recording target"
-                            } else if arm.fallback {
-                                "Selected audio track is ready to record. Click R to keep it armed."
-                            } else {
-                                "Arm audio recording"
-                            }
-                        } else if arm.armed {
-                            "Disable MIDI reception"
-                        } else {
-                            "Enable MIDI reception"
-                        };
-                        let tooltip = match arm.input_peak {
-                            Some(peak) if peak > 0.0 => {
-                                format!("{label}\nInput peak {:.1} dBFS", 20.0 * peak.log10())
-                            }
-                            Some(_) => format!("{label}\nInput peak −∞ dBFS"),
-                            None => label.into(),
-                        };
-                        let response = mix_button(
-                            ui,
-                            size,
-                            "R",
-                            transport_controls::RECORD_FILL,
-                            arm.armed,
-                            arm.fallback,
-                            5,
-                        )
-                        .on_hover_text(tooltip);
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(
-                                egui::WidgetType::Button,
-                                ui.is_enabled(),
-                                arm.armed,
-                                if arm.audio {
-                                    "Arm audio recording"
-                                } else {
-                                    "Receive MIDI and recording"
-                                },
-                            )
+                    if arm.audio {
+                        let fill = crate::theme::palette(ui.ctx()).button_background;
+                        let group = egui::Frame::new()
+                            .fill(fill)
+                            .corner_radius(5)
+                            .show(ui, |ui| {
+                                ui.spacing_mut().item_spacing.x = rows::GROUP_DIVIDER_WIDTH;
+                                ui.horizontal(|ui| {
+                                    ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
+                                    ui.spacing_mut().interact_size = egui::Vec2::splat(size);
+                                    rows::panel_button_style(ui);
+                                    let leading = egui::CornerRadius {
+                                        nw: 5,
+                                        sw: 5,
+                                        ne: 0,
+                                        se: 0,
+                                    };
+                                    let trailing = egui::CornerRadius {
+                                        nw: 0,
+                                        sw: 0,
+                                        ne: 5,
+                                        se: 5,
+                                    };
+                                    ui.add_enabled_ui(arm.editable, |ui| {
+                                        record_arm(ui, size, arm, leading)
+                                    });
+                                    let label = if arm.monitor {
+                                        "Disable input monitoring"
+                                    } else {
+                                        "Enable input monitoring"
+                                    };
+                                    let accent = crate::theme::accent(ui.ctx());
+                                    let response = mix_button(
+                                        ui,
+                                        size,
+                                        "I",
+                                        accent,
+                                        arm.monitor,
+                                        false,
+                                        trailing,
+                                    )
+                                    .on_hover_text(label);
+                                    response.widget_info(|| {
+                                        egui::WidgetInfo::selected(
+                                            egui::WidgetType::Button,
+                                            ui.is_enabled(),
+                                            arm.monitor,
+                                            "Input monitoring",
+                                        )
+                                    });
+                                    if response.clicked() {
+                                        arm.monitor = !arm.monitor;
+                                    }
+                                    response
+                                })
+                                .inner
+                            });
+                        rows::group_separator(ui, group.response.rect, group.inner.rect.left());
+                    } else {
+                        ui.add_enabled_ui(arm.editable, |ui| {
+                            record_arm(ui, size, arm, egui::CornerRadius::same(5));
                         });
-                        if response.clicked() && arm.editable {
-                            arm.armed = !arm.armed;
-                        }
-                    });
+                    }
                     toggles
                 },
             )
@@ -362,6 +448,7 @@ mod tests {
                 editable: true,
                 input_peak: None,
                 audio: false,
+                monitor: false,
             };
             let mut buttons = [Rect::NOTHING; 2];
             let mut output = ctx.run_ui(Default::default(), |ui| {

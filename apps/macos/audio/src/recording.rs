@@ -29,10 +29,10 @@ pub(super) struct Request {
     count_in_bars: u8,
 }
 
-#[derive(Deserialize)]
-struct Route {
-    track: Id,
-    channels: InputChannels,
+#[derive(Deserialize, PartialEq, Eq)]
+pub(super) struct Route {
+    pub track: Id,
+    pub channels: InputChannels,
 }
 
 impl Request {

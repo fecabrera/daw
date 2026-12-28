@@ -34,6 +34,8 @@ pub(super) struct State {
     pub(super) preview_head: u64,
     pub armed: HashSet<Id>,
     audio_armed: HashSet<Id>,
+    input_monitors: HashSet<Id>,
+    monitor_request: Option<daw_output::monitoring::Request>,
     audio_inputs: HashMap<Id, (Option<daw_output::DeviceId>, InputChannels)>,
     failed_audio_fallback: Option<(Id, Option<daw_output::DeviceId>)>,
     pub audio_take: bool,
@@ -69,6 +71,8 @@ impl Default for State {
             preview_head: 0,
             armed: HashSet::new(),
             audio_armed: HashSet::new(),
+            input_monitors: HashSet::new(),
+            monitor_request: None,
             audio_inputs: HashMap::new(),
             failed_audio_fallback: None,
             audio_take: false,
@@ -118,6 +122,7 @@ pub(super) struct Arm {
     pub editable: bool,
     pub input_peak: Option<f32>,
     pub audio: bool,
+    pub monitor: bool,
 }
 impl DawUi {
     pub(super) fn midi_arm(&self, track: &daw_core::Track) -> Option<Arm> {
@@ -133,6 +138,7 @@ impl DawUi {
                 },
                 editable: !self.midi.busy(),
                 audio: true,
+                monitor: self.midi.input_monitors.contains(&track.id),
                 input_peak: peak
                     .map(|peak| f32::from_bits(peak.load(std::sync::atomic::Ordering::Relaxed))),
             });
@@ -152,10 +158,21 @@ impl DawUi {
             editable: !self.midi.busy(),
             input_peak: None,
             audio: false,
+            monitor: false,
         })
     }
     pub(super) fn apply_midi_arm(&mut self, id: Id, arm: Option<Arm>) {
-        if let Some(arm) = arm.filter(|arm| arm.editable) {
+        if let Some(arm) = arm {
+            if arm.audio {
+                if arm.monitor {
+                    self.midi.input_monitors.insert(id);
+                } else {
+                    self.midi.input_monitors.remove(&id);
+                }
+            }
+            if !arm.editable {
+                return;
+            }
             if arm.audio {
                 if arm.armed {
                     self.midi.audio_armed.insert(id);
@@ -306,6 +323,8 @@ impl DawUi {
             }
             self.midi.armed.clear();
             self.midi.audio_armed.clear();
+            self.midi.input_monitors.clear();
+            self.midi.monitor_request = None;
             self.midi.audio_inputs.clear();
             self.midi.failed_audio_fallback = None;
             self.midi.audio_peaks.clear();
@@ -331,6 +350,7 @@ impl DawUi {
                 .any(|t| t.id == *id && t.kind == daw_core::TrackKind::Audio)
         };
         self.midi.audio_armed.retain(valid_audio);
+        self.midi.input_monitors.retain(valid_audio);
         self.midi.audio_inputs.retain(|id, _| valid_audio(id));
         loop {
             let message = self
@@ -467,6 +487,9 @@ impl DawUi {
             }
         }
         let audio_fallback = self.audio_fallback();
+        let request = self.audio_monitor_request();
+        let monitor_output = request.routes.first().map(|(id, _)| *id);
+        let automatic_audio = audio_fallback.or(monitor_output);
         // Selection persists after an error. Avoid retrying the same failed
         // automatic output open on every frame.
         if self
@@ -474,7 +497,7 @@ impl DawUi {
             .failed_audio_fallback
             .as_ref()
             .is_some_and(|(track, device)| {
-                audio_fallback != Some(*track) || self.settings.audio.output_device != *device
+                automatic_audio != Some(*track) || self.settings.audio.output_device != *device
             })
             || self.output.is_some()
         {
@@ -482,7 +505,7 @@ impl DawUi {
         }
         if (self.settings.midi.device.is_some()
             || !self.midi.audio_armed.is_empty()
-            || audio_fallback.is_some() && self.midi.failed_audio_fallback.is_none())
+            || automatic_audio.is_some() && self.midi.failed_audio_fallback.is_none())
             && self.media_ready()
             && self.output.is_none()
             && focused
@@ -499,8 +522,7 @@ impl DawUi {
                     self.fail(error);
                     self.settings.midi.device = None;
                     self.midi.audio_armed.clear();
-                    self.midi.failed_audio_fallback = self
-                        .audio_fallback()
+                    self.midi.failed_audio_fallback = automatic_audio
                         .map(|track| (track, self.settings.audio.output_device.clone()));
                 }
             }
@@ -513,8 +535,12 @@ impl DawUi {
             .as_ref()
             .is_none_or(|id| !id.ptr_eq(&self.midi.output))
         {
+            if output_identity.is_none() && self.midi.output_attached {
+                self.midi_send(Command::DetachOutput);
+            }
             self.midi.output = output_identity.unwrap_or_default();
             self.midi.output_attached = false;
+            self.midi.monitor_request = None;
             self.midi.pending_output = None;
             self.midi.output_revision = None;
         }
@@ -535,6 +561,15 @@ impl DawUi {
                     Err(error) => self.fail(error),
                 }
             }
+        }
+        if self.midi.output_attached
+            && self.midi.monitor_request.as_ref() != Some(&request)
+            && self.midi_send(Command::Monitor(
+                request.clone(),
+                self.session.project.sample_rate_hz,
+            ))
+        {
+            self.midi.monitor_request = Some(request);
         }
         let configured = (
             self.settings.midi.device.clone(),
@@ -617,6 +652,11 @@ impl DawUi {
                     || output.auditioning()
                     || self.midi.output.as_ptr() != std::sync::Arc::as_ptr(&output.status)
                     || !self.midi.monitoring.is_empty()
+                    || self
+                        .midi
+                        .monitor_request
+                        .as_ref()
+                        .is_some_and(|request| !request.routes.is_empty())
             })
         {
             ctx.request_repaint_after(Duration::from_millis(16));
@@ -632,6 +672,31 @@ impl DawUi {
             ctx.request_repaint_after(
                 Duration::from_secs(30).saturating_sub(self.midi.last_snapshot.elapsed()),
             );
+        }
+    }
+
+    fn audio_input_route(&self, track: Id) -> InputChannels {
+        self.midi
+            .audio_inputs
+            .get(&track)
+            .filter(|(device, _)| device == &self.settings.audio.input_device)
+            .map_or(InputChannels::default(), |(_, route)| *route)
+    }
+
+    fn audio_monitor_request(&self) -> daw_output::monitoring::Request {
+        let pins = &self.midi.input_monitors;
+        daw_output::monitoring::Request {
+            device: self.settings.audio.input_device.clone(),
+            routes: self
+                .session
+                .project
+                .tracks
+                .iter()
+                .filter(|track| {
+                    track.kind == daw_core::TrackKind::Audio && pins.contains(&track.id)
+                })
+                .map(|track| (track.id, self.audio_input_route(track.id)))
+                .collect(),
         }
     }
 
@@ -659,12 +724,7 @@ impl DawUi {
             {
                 continue;
             }
-            let route = self
-                .midi
-                .audio_inputs
-                .get(&track.id)
-                .filter(|(input, _)| input == device)
-                .map_or(InputChannels::default(), |(_, route)| *route);
+            let route = self.audio_input_route(track.id);
             let index = routes.iter().position(|r| *r == route).unwrap_or_else(|| {
                 let index = routes.len();
                 routes.push(route);
@@ -718,12 +778,7 @@ impl DawUi {
                     .max()
             })
             .unwrap_or(1);
-        let selected = self
-            .midi
-            .audio_inputs
-            .get(&track)
-            .filter(|(input, _)| input == device)
-            .map_or(InputChannels::default(), |(_, route)| *route);
+        let selected = self.audio_input_route(track);
         let label = |route: InputChannels| {
             if route.stereo {
                 format!(
@@ -912,6 +967,57 @@ mod recording_tests {
         assert!(app.audio_take_request().is_none());
         assert_eq!(app.session.project, before);
         assert!(!app.dirty);
+    }
+
+    #[test]
+    fn input_monitor_requires_enable_and_is_independent_of_recording() {
+        let mut app = DawUi::default();
+        let first = app.session.project.add_track().unwrap();
+        let second = app.session.project.add_track().unwrap();
+        let midi = app.session.project.add_midi_track().unwrap();
+        let stereo = InputChannels {
+            first: 2,
+            stereo: true,
+        };
+        app.midi.audio_inputs.insert(first, (None, stereo));
+        app.midi.audio_armed.insert(second);
+        app.selected_track = Some(first);
+        assert!(app.audio_monitor_request().routes.is_empty());
+        assert_eq!(app.audio_take_request().unwrap().tracks, vec![(second, 0)]);
+
+        let set_monitor = |app: &mut DawUi, id, monitor| {
+            let track = app
+                .session
+                .project
+                .tracks
+                .iter()
+                .find(|track| track.id == id)
+                .unwrap();
+            let mut arm = app.midi_arm(track).unwrap();
+            arm.monitor = monitor;
+            app.apply_midi_arm(id, Some(arm));
+        };
+        set_monitor(&mut app, first, true);
+        app.selected_track = Some(second);
+        assert_eq!(app.audio_monitor_request().routes, vec![(first, stereo)]);
+        set_monitor(&mut app, second, true);
+        app.selected_track = Some(midi);
+        assert_eq!(
+            app.audio_monitor_request().routes,
+            vec![(first, stereo), (second, InputChannels::default())],
+        );
+        app.selected_track = Some(first);
+        set_monitor(&mut app, first, false);
+        assert_eq!(
+            app.audio_monitor_request().routes,
+            vec![(second, InputChannels::default())]
+        );
+        app.selected_track = Some(second);
+        set_monitor(&mut app, second, false);
+        assert!(app.audio_monitor_request().routes.is_empty());
+        app.selected_track = Some(first);
+        assert!(app.audio_monitor_request().routes.is_empty());
+        assert_eq!(app.audio_take_request().unwrap().tracks, vec![(second, 0)]);
     }
 
     #[test]

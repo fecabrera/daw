@@ -434,16 +434,13 @@ impl DawUi {
         );
         let mut arm = track.and_then(|track| self.midi_arm(track));
         if !target.is_master() {
-            let width = (if arm.is_some() { 3.0 } else { 2.0 }) * toolbars::CONTROL_HEIGHT
+            let size = toolbars::CONTROL_HEIGHT;
+            let width = 2.0 * size
                 + rows::GROUP_DIVIDER_WIDTH
-                + if arm.is_some() {
-                    mix_controls::GROUP_GAP
-                } else {
-                    0.0
-                };
+                + track.map_or(0.0, |track| mix_controls::arm_group_width(size, track.kind));
             let (rect, _) = content
                 .allocate_exact_size(Vec2::new(width, toolbars::CONTROL_HEIGHT), Sense::hover());
-            // Retain the R group while the take owns transport.
+            // Retain the recording controls while the take owns transport.
             let mut controls = ui.new_child(
                 egui::UiBuilder::new()
                     .id_salt("track-msr")

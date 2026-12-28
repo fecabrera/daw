@@ -28,7 +28,7 @@ disabled. Save requests during audio capture run after finalization.
 Open the selected CPAL input on a worker. Account for separately negotiated
 device and project rates. Callbacks copy the selected channels into a bounded
 sample ring and publish timing and peak data without allocation or file I/O.
-The input signal has no path to the renderer. Software input monitoring is off.
+The recording queue receives dry input for timestamp alignment and file publication.
 
 Map ADC and DAC timestamps through process-monotonic observations. Establish
 separate origins for stream timestamps. Use callback-authoritative Start and
@@ -38,6 +38,26 @@ Interpolate audio on the project clock using a windowed sinc on the worker.
 A clock reversal, missing samples, buffer pressure or timeout ends a take at
 the valid prefix. Native callback timing and pair compatibility require
 physical loopback qualification.
+
+## Software input monitoring
+
+Place I in the same control group as R on Audio tracks in Timeline, Mixer, and
+Instrument. I starts off on every Audio track. Monitor the input of each
+track with I enabled. Use an accent label and a tinted fill for enabled
+monitoring. Selection leaves monitor state as set. Keep I and R independent
+and limit both to the editing session.
+
+Send live input through the selected track before its effects. Apply track
+pan, gain, mute, Solo, sends, and Master through the normal render graph.
+During recording, the open capture stream also feeds the monitor queue.
+Monitor routes use up to the first 64 physical input channels, subject to the
+open stream's channel count. The monitor queue carries bounded blocks of live
+PCM between the device callbacks. Sample the queue at the project rate with
+interpolation and use queue fill to correct small clock differences. Output
+silence on underflow, resume after the queue refills, and drop stale frames
+after a callback stall. Keep the recorded stream's timing and integrity
+independent of monitor queue pressure. Keep live input out of offline renders,
+exports, and project state.
 
 ## Publication and storage
 
@@ -79,7 +99,7 @@ Save As for a recovered working copy.
 | Area | Acceptance check |
 | --- | --- |
 | Clock and conversion | Test every project rate with converted output and independent input phase and drift. Verify the exact clip length and pulse positions. |
-| Shared transport | Check count-in, Start, Record again, Pause and Stop with audio and MIDI armed. Check that software input monitoring stays off. |
+| Shared transport | Check count-in, Start, Record again, Pause and Stop with audio and MIDI armed. Check live input through effects with the transport stopped and playing. Verify that changing I during a take preserves the dry capture destinations. |
 | Routing | Check mono, stereo, shared routes, missing devices and unavailable channels. |
 | Storage | Verify interrupted PCM recovery, one Undo step, first Save, Save As, and headless rendering of the saved project. |
 | Native alignment | Test CoreAudio, WASAPI and ALSA with a qualified wired or dedicated digital loopback. Target placement within 3 ms across ten starts and drift of at most 2 ms over 30 minutes. Record the device pair, driver, rates and buffers. |

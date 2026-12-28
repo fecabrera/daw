@@ -35,18 +35,14 @@ impl HeaderRows {
         Self::with_knobs(ui, size < 2.0, size >= 2.0, size >= 3.0, Some(size), 0.0)
     }
 
-    pub fn track_size_with_arm(ui: &mut egui::Ui, size: f32, arm: bool) -> Self {
+    pub fn track_size_with_arm(ui: &mut egui::Ui, size: f32, kind: daw_core::TrackKind) -> Self {
         Self::with_knobs(
             ui,
             size < 2.0,
             size >= 2.0,
             size >= 3.0,
             Some(size),
-            if arm {
-                toolbars::CONTROL_HEIGHT + mix_controls::GROUP_GAP
-            } else {
-                0.0
-            },
+            mix_controls::arm_group_width(toolbars::CONTROL_HEIGHT, kind),
         )
     }
     fn with_knobs(

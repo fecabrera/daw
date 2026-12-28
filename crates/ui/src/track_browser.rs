@@ -137,6 +137,15 @@ impl State {
         rows
     }
 }
+fn browser_mix_width(row: &Row) -> f32 {
+    mix_controls::BROWSER_WIDTH
+        + if row.beat.is_none() {
+            mix_controls::arm_group_width(mix_controls::BROWSER_BUTTON_SIZE, row.kind)
+        } else {
+            0.0
+        }
+}
+
 impl DawUi {
     pub(super) fn compact_tracks_available(&self) -> bool {
         self.view_mode.has_track_overview()
@@ -236,22 +245,13 @@ impl DawUi {
         } else {
             None
         };
-        let extra = if arm.is_some() {
-            mix_controls::BROWSER_BUTTON_SIZE + mix_controls::GROUP_GAP
-        } else {
-            0.0
-        };
+        let width = browser_mix_width(row);
         let controls = Rect::from_center_size(
             Pos2::new(
-                rect.right()
-                    - f32::from(menus::ITEM_PADDING)
-                    - (mix_controls::BROWSER_WIDTH + extra) * 0.5,
+                rect.right() - f32::from(menus::ITEM_PADDING) - width * 0.5,
                 rect.center().y,
             ),
-            Vec2::new(
-                mix_controls::BROWSER_WIDTH + extra,
-                mix_controls::BROWSER_BUTTON_SIZE,
-            ),
+            Vec2::new(width, mix_controls::BROWSER_BUTTON_SIZE),
         );
         let mut child = ui.new_child(
             egui::UiBuilder::new()
@@ -308,14 +308,7 @@ impl DawUi {
         response.rect
     }
     fn browser_name_input(&mut self, ui: &mut egui::Ui, row: &Row, rect: Rect, selected: bool) {
-        let right = rect.right()
-            - mix_controls::BROWSER_WIDTH
-            - if row.kind == TrackKind::Midi {
-                mix_controls::BROWSER_BUTTON_SIZE + mix_controls::GROUP_GAP
-            } else {
-                0.0
-            }
-            - 8.0;
+        let right = rect.right() - browser_mix_width(row) - 8.0;
         let left = (rect.left()
             + f32::from(menus::ITEM_PADDING)
             + (row.depth + 1) as f32 * (icons::TOOLBAR_ICON_SIZE + f32::from(menus::ITEM_PADDING)))
@@ -529,13 +522,7 @@ impl DawUi {
                                             row_selected,
                                             row.depth,
                                             (icon, open),
-                                            mix_controls::BROWSER_WIDTH
-                                                + if row.kind == TrackKind::Midi {
-                                                    mix_controls::BROWSER_BUTTON_SIZE
-                                                        + mix_controls::GROUP_GAP
-                                                } else {
-                                                    0.0
-                                                }
+                                            browser_mix_width(row)
                                                 + 2.0 * f32::from(menus::ITEM_PADDING),
                                         )
                                     })

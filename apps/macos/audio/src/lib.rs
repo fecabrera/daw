@@ -272,6 +272,7 @@ struct Shared {
     transients: Arc<transients::State>,
     midi: midi::Service,
     midi_targets: Mutex<Option<Vec<Id>>>,
+    input_monitors: Mutex<Option<Vec<recording::Route>>>,
     separation: Mutex<Option<daw_project::SeparationProgress>>,
     export_progress: Mutex<Option<Arc<AtomicU64>>>,
     source_operation: Mutex<Option<Arc<document::SourceOperation>>>,
@@ -318,6 +319,7 @@ impl TimelineAudio {
                 preferences.recovery_root.clone(),
             )?,
             midi_targets: Default::default(),
+            input_monitors: Default::default(),
             separation: Default::default(),
             export_progress: Default::default(),
             source_operation: Default::default(),
@@ -1799,6 +1801,8 @@ struct MidiRouting {
     attached: Option<std::sync::Weak<daw_output::Status>>,
     pending: Option<daw_output::MidiSender>,
     requested_output: bool,
+    input_monitors: Vec<recording::Route>,
+    sent_input_monitors: Option<daw_output::monitoring::Request>,
 }
 
 impl MidiRouting {
@@ -1811,6 +1815,25 @@ impl MidiRouting {
             self.targets = targets;
             self.requested_output = false;
         }
+        if let Some(next) = shared.input_monitors.lock().unwrap().take()
+            && self.input_monitors != next
+        {
+            self.requested_output = false;
+            self.input_monitors = next;
+        }
+        let input_monitors = daw_output::monitoring::Request {
+            device: playback.devices.input_device.clone(),
+            routes: self
+                .input_monitors
+                .iter()
+                .filter(|route| {
+                    playback.session.project.tracks.iter().any(|track| {
+                        track.id == route.track && track.kind == daw_core::TrackKind::Audio
+                    })
+                })
+                .map(|route| (route.track, route.channels))
+                .collect(),
+        };
         let monitored_tracks = playback.session.project.tracks.iter().filter_map(|track| {
             if track.kind != daw_core::TrackKind::Midi {
                 return None;
@@ -1827,7 +1850,8 @@ impl MidiRouting {
             self.requested_output = false;
         }
         let broker = &shared.midi.broker;
-        let monitoring = shared.midi.connected() && !self.monitoring.is_empty();
+        let monitoring = shared.midi.connected() && !self.monitoring.is_empty()
+            || !input_monitors.routes.is_empty();
         let attached = self.attached.as_ref().and_then(std::sync::Weak::upgrade);
         if self.attached.is_some()
             && playback.output.as_ref().is_none_or(|output| {
@@ -1840,6 +1864,7 @@ impl MidiRouting {
                 return false;
             }
             self.attached = None;
+            self.sent_input_monitors = None;
             self.pending = None;
             self.requested_output = false;
         }
@@ -1876,6 +1901,17 @@ impl MidiRouting {
         {
             self.sent.0.clone_from(&self.targets);
             self.sent.1.clone_from(&self.monitoring);
+        }
+        if self.attached.is_some()
+            && self.sent_input_monitors.as_ref() != Some(&input_monitors)
+            && broker
+                .send(daw_recording::Command::Monitor(
+                    input_monitors.clone(),
+                    playback.session.project.sample_rate_hz,
+                ))
+                .is_ok()
+        {
+            self.sent_input_monitors = Some(input_monitors);
         }
         monitoring && self.attached.is_some()
     }
@@ -1919,6 +1955,14 @@ unsafe extern "C" fn timeline_midi_targets(audio: *const TimelineAudio, targets:
     let targets = unsafe { CStr::from_ptr(targets) };
     if let Ok(targets) = serde_json::from_slice(targets.to_bytes()) {
         *unsafe { &*audio }.shared.midi_targets.lock().unwrap() = Some(targets);
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_monitor(audio: *const TimelineAudio, routes: *const c_char) {
+    let routes = unsafe { CStr::from_ptr(routes) };
+    if let Ok(routes) = serde_json::from_slice(routes.to_bytes()) {
+        *unsafe { &*audio }.shared.input_monitors.lock().unwrap() = Some(routes);
     }
 }
 

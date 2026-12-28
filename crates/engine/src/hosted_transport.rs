@@ -21,7 +21,7 @@ impl Renderer {
                 ((self.alignment.total - offset) as usize).min(graph.quantum),
                 live,
             );
-            graph.render(self, start, count, live, true, realtime);
+            graph.render(self, start, count, live, true, realtime, None);
             offset += count as u64;
         }
         graph.count = 0;
@@ -74,7 +74,7 @@ impl Renderer {
         while position < out.len() {
             let start = self.playhead.saturating_add(self.alignment.total);
             let count = self.hosted_quantum(&graph, start, out.len() - position, false);
-            graph.render(self, start, count, false, true, false);
+            graph.render(self, start, count, false, true, false, None);
             for (target, value) in out[position..position + count]
                 .iter_mut()
                 .zip(&graph.output)
@@ -88,13 +88,16 @@ impl Renderer {
         graph.consumed = 0;
         self.hosted = Some(graph);
     }
-    pub(super) fn hosted_sample(&mut self) -> [f32; 2] {
+    pub(super) fn hosted_sample(
+        &mut self,
+        input: Option<&mut dyn super::live_audio::LiveAudioInput>,
+    ) -> [f32; 2] {
         let mut graph = self.hosted.take().expect("hosted graph");
         if self.plan.external.publish {
             graph.activate();
         }
 
-        let monitor = self.has_live_midi_routes() || self.live_midi_active();
+        let monitor = input.is_some() || self.has_live_midi_routes() || self.live_midi_active();
         if !self.playing && !monitor {
             graph.flush();
             self.hosted = Some(graph);
@@ -150,7 +153,7 @@ impl Renderer {
             if self.playing {
                 graph.latency_padding = padding != 0;
             }
-            graph.render(self, start, count, true, self.playing, true);
+            graph.render(self, start, count, true, self.playing, true, input);
         }
         let mut sample = graph.output[graph.consumed];
         graph.consumed += 1;

@@ -170,6 +170,7 @@ playback smoke during a local native run.
 | --- | --- |
 | Workspace tests | Individual results for project and source handling, editing, MIDI, beats, transport, effects, instruments, settings, and audio processing. |
 | CLI | Project validation, source collection, compound audio, deterministic exports, and error paths. |
+| Audio input monitoring | Compare the `{timeline,mixer,instrument}-input-monitor-{before,after,off}.png` captures in both desktop apps. I sits beside R and has an active fill only when enabled. Confirm that turning off the last I button silences its input while the track stays selected. The evidence uses simulated selection and requires no microphone. |
 | egui titlebars | Compare `toolbar-custom-titlebar.png` with `toolbar-native-titlebar.png`. The custom row places the transport controls after the project title and divider. On Windows and Linux, native titlebar mode places the application menu before the divider and transport controls on the same row. |
 | egui transport capsules | Compare the readouts and Timeline zoom in both titlebar captures and `toolbar-timeline-light.png` with the editor zoom in `timeline-midi-editor.png`. Fit and row-size controls remain outside the zoom capsule. |
 | egui toolbar colors | In `toolbar-custom-titlebar.png`, `toolbar-timeline-light.png`, and `timeline-midi-editor.png`, compare the titlebar, side toolbars, and status bar with the Effects Lane or editor shell. The bars meet without dividers. The readout and zoom capsules and both ruler bands use the panel color. |

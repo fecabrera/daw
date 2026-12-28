@@ -94,6 +94,7 @@ pub enum Command {
     Output(MidiSender),
     DetachOutput,
     Routes(Vec<Id>, Vec<Id>),
+    Monitor(daw_output::monitoring::Request, u32),
     Record(Session, u64, u64, Option<AudioTake>),
     Boundary(MidiAction),
     FocusLost,
@@ -380,6 +381,7 @@ fn run(
     let overflow = Arc::new(AtomicBool::new(false));
     let (mut ingress, mut raw) = RingBuffer::new(8192);
     let mut output: Option<MidiSender> = None;
+    let mut monitor_requested = false;
     let mut routes = Vec::new();
     let mut monitoring = Vec::new();
     let mut selected_device: Option<String> = None;
@@ -426,6 +428,10 @@ fn run(
                     }
                 }
             }
+        }
+        if monitor_requested && output.as_ref().is_some_and(MidiSender::output_closed) {
+            writer.monitor(None);
+            monitor_requested = false;
         }
         let fault = overflow.swap(false, Ordering::AcqRel)
             || output.as_ref().is_some_and(MidiSender::failed);
@@ -512,7 +518,13 @@ fn run(
             };
             let result: Result<(), String> = (|| {
                 match command {
-                    Command::LeaveProject(id) => writer.request(WriteRequest::LeaveProject(id))?,
+                    Command::LeaveProject(id) => {
+                        if monitor_requested {
+                            writer.monitor(None);
+                            monitor_requested = false;
+                        }
+                        writer.request(WriteRequest::LeaveProject(id))?;
+                    }
                     Command::Shutdown => return Err("__shutdown__".into()),
                     Command::RefreshDevices => refresh_devices = true,
                     command @ (Command::Connect(..) | Command::Configure(..)) => {
@@ -592,7 +604,22 @@ fn run(
                             let _ = messages.send(error.message(requested.unwrap_or_default()));
                         }
                     }
+                    Command::Monitor(request, rate) => {
+                        let next = output
+                            .as_ref()
+                            .filter(|output| !output.output_closed() && !request.routes.is_empty())
+                            .map(|output| (request, rate, output.recording_clock()));
+                        let requested = next.is_some();
+                        if requested || monitor_requested {
+                            writer.monitor(next);
+                            monitor_requested = requested;
+                        }
+                    }
                     Command::DetachOutput => {
+                        if monitor_requested {
+                            writer.monitor(None);
+                            monitor_requested = false;
+                        }
                         if let Some(previous) = output.take() {
                             previous.panic();
                             if take_busy {
@@ -604,6 +631,10 @@ fn run(
                     Command::Output(mut sender) => {
                         sender.set_recording_offset_ms(recording_offset_ms);
                         if let Some(previous) = &output {
+                            if monitor_requested {
+                                writer.monitor(None);
+                                monitor_requested = false;
+                            }
                             previous.panic();
                         }
                         if let Some(device) = selected_device.as_ref() {

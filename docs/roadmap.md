@@ -36,22 +36,21 @@ release dates.
 | 1 | Autosave and recovery | Implemented: private recovery snapshots, startup recovery and durable MIDI takes. Manual Save remains explicit. |
 | 2 | Editable fades and crossfades | Initial scope implemented: fade handles, midpoint curves, adjacent crossfades and group editing. Curve presets and broader transitions remain pending. |
 | 3 | Live MIDI and MIDI recording | Implemented: multiple R-enabled tracks, selected-track fallback, count-in, sustain-to-duration capture and recoverable whole takes. Performance extensions remain pending. |
-| 4 | Audio recording and monitoring | Audio recording uses track R, the shared transport and recoverable takes. Native device and alignment acceptance is open. Software input monitoring is pending. |
+| 4 | Audio recording and monitoring | Audio recording uses track R, the shared transport and recoverable takes. Software input monitoring uses track I. Native device, latency, and alignment checks remain open. |
 | 5 | Timeline automation | Pending feature work. Instrument modulation is already available and remains separate. |
 | 6 | Audio sidechain modulation | Implemented: track/group/Return sources, detector and mapping controls, and shared playback/export behavior. |
 
 ## Planned work
 
-The next unimplemented core workflows are software input monitoring and timeline
-automation. Acceptance checks for implemented features remain open in parallel.
+Timeline automation is the next unimplemented core workflow. Acceptance checks
+for implemented features remain open in parallel.
 Each dependent milestone must still pass its required checks before it ships.
 
 ### 4. Capture audio
 
 Audio recording already supports explicit mono/stereo routes, input meters,
 recoverable takes and timing alignment. Native device and loopback checks remain
-open. Planned extensions include software input monitoring, punch recording,
-loop takes and take comping.
+open. Software input monitoring plays input from Audio tracks with I enabled. Punch recording, loop takes, and take comping remain planned.
 
 ### 5. Automate the mix
 
