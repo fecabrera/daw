@@ -358,6 +358,12 @@ fn eq_plot_actions_edit_the_selected_group_in_one_undo_step() {
                 ],
             );
         }
+        assert_eq!(
+            app.effects_bounds.multiband_eq_units[0]
+                .graph
+                .selected_handles,
+            [original.bands[0].id, original.bands[1].id],
+        );
     };
     let undo = |app: &mut DawUi| {
         app.perform_history_action(crate::history::HistoryAction::Undo, &ctx);

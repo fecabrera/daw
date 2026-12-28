@@ -14,6 +14,13 @@ Band addition and removal edit cloned settings through the existing effect-chain
 
 Built-in band reordering uses Oscillator's shared `drag` insertion-slot, threshold, preview-line, cancellation, focus and horizontal edge-scroll helpers. Extend the existing `strip_reorder` gesture lifecycle for EQ bands rather than owning another drag loop. Arm on primary press in the band's label or unused strip space; exclude knob and Power faces. Disable band controls during an active drag. Show the insertion line without changing settings or playback, then move the original band only on valid release within the clipped band bank. Preserve UUIDs, all band settings, routes and meter keys. Escape, focus loss, disabled editing, changed band settings, a changed host or a hidden/removed unit cancels the gesture. Outside drops and same-position drops make no project edit. Commit through the existing track/layer/Main/Master effect-chain transaction as one Undo step; prepared DSP inheritance continues by UUID. No saved format, DSP or parameter-ID changes are needed. Standalone CLAP/VST3 editors use the same release-only gesture lifecycle for visual strip order. Their version-2 state stores a validated slot permutation; version-1 state restores the original order. Public automation IDs, their slot bindings and prepared DSP order stay fixed. CLAP stores presentation changes on the control thread; VST3 uses controller state. Native host undo/recall acceptance remains separate from headless gesture/state tests. See [plugin state and ordering](../architecture/all-effect-plugin-builds.md#multiband-eq-prepared-bank).
 
+In the desktop apps, a primary drag from empty plot space draws a selection
+box around band handles. Include enabled and disabled handles whose centers
+fall inside the box. Shift at press toggles the enclosed handles against
+the original selection. Preview both the box and the resulting selection while
+dragging. Release to keep the selection, or press Escape to restore the
+original selection. Keep selection edits out of project history.
+
 ## Portable processing
 
 `unit-core::MultibandEqSettings` owns version 1 state under `daw.multiband-eq`. It rejects nil/duplicate band IDs, nonfinite or out-of-range values, unsupported parameters, missing targets, and incorrectly targeted Output Gain routes. Future state versions retain their unknown payload through `EffectSettings::Missing`.

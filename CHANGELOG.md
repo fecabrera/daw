@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Use I beside R on Audio tracks to hear live input through the mix. Enable I on each track you want to monitor. R controls recording independently.
 
-- Right-click a Multiband EQ response handle to enable, disable, or remove its band. Shift-click to select multiple bands and apply the same commands to the group. Press Delete while the graph has focus to remove the selection.
+- Right-click a Multiband EQ response handle to enable, disable, or remove its band. Shift-click or drag a selection box from empty plot space to select multiple bands. Hold Shift when starting the box to toggle the enclosed bands. Apply the same commands to the group. Press Delete while the graph has focus to remove the selection.
 
 - Show a stereo input meter before the first effect in the Effects Lane and Layer Effects lane. Click the meter to reset peak holds.
 
@@ -26,6 +26,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Match the Swift Instrument layout in the cross-platform app. Instrument lanes have titled headers with Add controls, and All shows the Output gain, pan, and meter beside the layer strips.
 
 ### Fixed
+
+- Remove all selected units in the Effects, Layer Effects, LFOs, and Envelopes lanes. Choose Remove on a selected unit or press Delete while the lane has focus. Undo restores the group in one step.
 
 - Match the Refresh Themes button size to the Copy and Open Themes Folder buttons in Swift App Settings.
 

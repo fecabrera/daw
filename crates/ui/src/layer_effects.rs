@@ -107,11 +107,9 @@ impl DawUi {
         self.instrument_ui
             .effect_slots
             .extend(slots.into_iter().map(|(id, r)| (owner, id, r)));
-        if remove.is_some() {
-            self.instrument_ui
-                .inline_effect_removals
-                .push((owner, effect.id));
-        }
+        self.instrument_ui
+            .inline_effect_removals
+            .extend(remove.into_iter().map(|id| (owner, id)));
         rect
     }
     pub(super) fn inline_unit_slots(

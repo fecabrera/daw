@@ -12,12 +12,14 @@ const TAG: &str = "unit-power-menu";
 pub(super) struct PowerMenu {
     enable: bool,
     requested: Arc<AtomicBool>,
+    remove_requested: Arc<AtomicBool>,
 }
 impl PowerMenu {
     pub fn new(states: impl IntoIterator<Item = bool>) -> Self {
         Self {
             enable: !states.into_iter().all(|enabled| enabled),
             requested: Default::default(),
+            remove_requested: Default::default(),
         }
     }
     pub fn scope(&self, id: impl egui::AsIdSalt, selected: bool) -> egui::UiBuilder {
@@ -29,6 +31,9 @@ impl PowerMenu {
         self.requested
             .load(Ordering::Relaxed)
             .then_some(self.enable)
+    }
+    pub fn removing(&self) -> bool {
+        self.remove_requested.load(Ordering::Relaxed)
     }
     pub fn show(&self, ui: &mut egui::Ui) {
         if ui
@@ -71,6 +76,17 @@ pub(super) fn show_controls(
         *collapsed = !is_collapsed;
         ui.close();
     }
+}
+
+pub(super) fn remove_component_item(ui: &mut egui::Ui, menu: Option<&PowerMenu>) -> bool {
+    if !remove_item(ui, true) {
+        return false;
+    }
+    if let Some(menu) = menu {
+        menu.remove_requested.store(true, Ordering::Relaxed);
+        return false;
+    }
+    true
 }
 
 pub(super) fn remove_item(ui: &mut egui::Ui, enabled: bool) -> bool {

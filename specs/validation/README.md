@@ -22,6 +22,52 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Removing selected units from lanes
+
+The egui input tests open the real Remove menu on selected and unselected
+effects on a track, Master, and Layer Effects. They check Remove and Delete
+with two nonadjacent selected providers in each of the LFOs and Envelopes lanes.
+The middle provider survives, and one Undo restores the group. All 1,229 egui
+UI tests and strict workspace Clippy passed. The native audio bridge and
+shared unit model tests passed.
+
+Both desktop screenshot runs record `effects-lane-selected.png` with two
+selected effects and `effects-lane-deleted.png` with the empty lane. egui uses
+Delete. The Swift workflow calls the same Remove handler as the context menu
+and checks the resulting chain by effect ID. The group-removal screenshots
+cover Effects. Provider removal is covered by the egui input tests. Both
+handoff checks passed. The Mac locked after the editing checklist and stopped
+the later EQ screenshot capture. The EQ captures passed in the earlier
+dedicated run.
+
+## Native Delete in unit lanes
+
+The native workflow clicks two rendered unit headers with AppKit events,
+then sends Forward Delete in Effects and Envelopes and Backspace in LFOs.
+It checks the saved unit IDs after each edit. The Effects and LFOs captures
+passed in one run. The isolated provider fixture then captured both LFOs
+and Envelopes before and after deletion. The Envelopes fixture collapses both
+strips to keep their headers visible at the capture size. Native project smoke
+and the workflow runner tests passed. Both editor handoffs passed in the
+Effects and LFOs run. The isolated provider run lost window focus during the
+later instrument component-drop scenario, before the handoffs.
+
+## Multiband EQ box selection
+
+The shared graph test covers a reverse drag, a disabled handle inside the
+box, Shift toggling against the press-time selection, and Escape restoring
+the previous selection. It checks that all band settings retain their values.
+The Swift project smoke exercises empty plot presses, replacement and toggle
+drags, release, and an outside click that gives up plot focus.
+
+The egui and Swift workflows capture the selection before the drag and both
+live box previews. Screenshot names are `eq-handle-toggled-off.png`,
+`eq-handle-marquee.png`, and `eq-handle-marquee-toggle.png`. The Swift workflow
+passed both project handoffs. The egui group context menu test checks that
+a plain click after a Shift gesture reselects a single handle and that batch
+Enable, Disable, Remove, and Delete retain their undo behavior. The workspace
+debug and release suites and strict Clippy passed for the EQ change.
+
 ## Software input monitoring
 
 The focused Rust checks exercise stopped monitoring through track gain,

@@ -65,7 +65,13 @@ Installed effect and component header menus place Enable/Disable first. If the c
 
 `unit_power` shares the label/action and typed settings access. Component scopes pass transient group state through egui stack tags so nested panels retain their existing menus. Apply requests after panel rendering through the enclosing instrument edit. Effects use the existing chain edit; inline effects defer requests until the complete owner chain is available. Preserve unit selection while a popup is open. Retain existing editing, drag, job/dialog, focus, and disabled-UI guards. Missing effects expose an unavailable power item without changing opaque saved state. Save and Undo/Redo reuse the existing enabled fields and transactions.
 
-## Removing selected component units
+## Removing selected units
+
+In the Effects, Layer Effects, LFOs, and Envelopes lanes, **Remove** on a selected unit applies to the selection in that owner lane. **Remove** on an unselected unit applies to that unit alone. Commit the group as one edit, so Undo restores it in one step.
+
+The macOS lanes share the AppKit Delete handler used by the editors. The focused
+unit lane owns the key until focus moves away. Timeline selections and text
+fields keep their own Delete actions.
 
 With the component lane focused, press Delete or Backspace to remove every selected unit through one `Edit::SetInstrument`. This works on regular layers and Main, with compact rows and collapsed units. Surviving units, layer/track/clip selection, and clips stay unchanged. The lane keeps keyboard focus after removal, including when empty. Held-key repeats and additional deletion presses with no selected units do not remove clips or mark the project modified.
 

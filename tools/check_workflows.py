@@ -445,7 +445,8 @@ def main():
         effects_editing = tuple(f"effects-lane-{state}.png" for state in ("before", "added", "selected", "reordered", "deleted"))
         mixer_overflow = ("mixer-stack-overflow-idle.png", "mixer-stack-overflow-scrolled.png")
         eq_handle_selection = ("eq-handle-single-selected.png", "eq-handle-multiple-selected.png",
-                               "eq-handle-toggled-off.png")
+                               "eq-handle-toggled-off.png", "eq-handle-marquee.png",
+                               "eq-handle-marquee-toggle.png")
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
@@ -502,8 +503,10 @@ def main():
             egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             modulation_copy = tuple(f"modulation-copy-{stage}.png"
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
+            provider_delete = tuple(f"{lane}-delete-{stage}.png"
+                                    for lane in ("lfos", "envelopes") for stage in ("before", "after"))
             evidence.captures("native-macos", label, native, env=native_env,
-                              required=editing_images + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
+                              required=editing_images + provider_delete + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",

@@ -838,6 +838,7 @@ impl DawUi {
                                                                 self.midi_editor.oscillator_panel_bounds = Rect::NOTHING;
                                                             }
                                                         }
+                                                        let mut removals = Vec::new();
                                                         for &component in &units {
                                                             let selected = self.instrument_ui.selected_components.iter()
                                                                 .filter(|(id, _)| *id == layer.id)
@@ -964,6 +965,9 @@ impl DawUi {
                                                             if let Some(rect) = rect {
                                                                 self.component_output_meter(ui, track.id, layer, component, rect);
                                                             }
+                                                            if menu.removing() {
+                                                                removals.extend(targets.iter().copied());
+                                                            }
                                                             if let Some(enable) = menu.action() {
                                                                 for target in targets {
                                                                     if let Some(state) = crate::unit_power::layer_enabled(layer, target) { *state = enable; }
@@ -973,6 +977,9 @@ impl DawUi {
  && !matches!(component, daw_core::InstrumentComponent::Effect(_)) {
  self.register_component_slot(ui, layer.id, component, rect);
  }
+                                                        }
+                                                        if !removals.is_empty() {
+                                                            layer.remove_components(&removals);
                                                         }
                                                         if subview == InstrumentSubview::Effects && self.effect_drag_active() {ui.allocate_exact_size(Vec2::new(midi_editor::UNIT_STRIP_WIDTH,height),Sense::hover());}
 

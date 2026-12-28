@@ -637,6 +637,11 @@ struct InstrumentView<LayerEffects: View>: View {
         return true
     }
 
+    private func removeComponents(_ components: [InstrumentEdit.Component], owner: UUID) {
+        guard acceptsEdits, !components.isEmpty else { return }
+        submit(.init(operation: .removeComponents, owner: owner, components: components))
+    }
+
     private func componentBank(_ owner: UUID, values: StateValues, layer: Instrument.Layer? = nil) -> some View {
         let units = visibleComponents(values)
         return ComponentBank(owner: owner, components: units, dragState: componentDrag, destination: { point in
@@ -645,7 +650,7 @@ struct InstrumentView<LayerEffects: View>: View {
         },
                                      editable: acceptsEdits, editPending: editPending,
                                      canTransfer: canTransferComponents, commit: transferComponents, remove: { selection in
-            submit(.init(operation: .removeComponents, owner: owner, components: selection))
+            removeComponents(selection, owner: owner)
         }, toggleCollapse: { component in
             let path = componentCollapse(component)
             guard !path.isEmpty else { return }
@@ -1190,7 +1195,14 @@ struct InstrumentView<LayerEffects: View>: View {
         let modulationRoutes = modulationParent + [oscillator ? "oscillator_modulations" : "modulations"]
         let open = value(at: openPath, in: values)?.flag
         let remove: (() -> Void)? = component.map { component in
-            { submit(.init(operation: .removeComponent, owner: owner, component: component)) }
+            {
+                if component.kind == "lfo" || component.kind == "envelope" {
+                    let targets = selected ? visibleComponents(values).filter(componentDrag.selection.contains) : [component]
+                    removeComponents(targets, owner: owner)
+                } else {
+                    submit(.init(operation: .removeComponent, owner: owner, component: component))
+                }
+            }
         }
         return HStack(spacing: 0) {
             VStack(spacing: 0) {

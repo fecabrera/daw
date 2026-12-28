@@ -341,6 +341,7 @@ struct SoundDeskWorkspace: View {
     @State private var midiNoteClipboardFocused = false
     @State private var clipKeyboardScope: ClipKeyboardScope?
     @FocusState private var keyboardFocus: SoundDeskKeyboardFocus?
+    @FocusedValue(\.soundDeskUnitDeleteFocused) private var unitDeleteFocused
     @FocusState private var trackPanelFocus: SoundDeskProject.Row.ID?
     @State private var catalogCancelled = false
     @State private var timelineFrame: CGRect = .zero
@@ -4530,6 +4531,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func deleteTimelineSelection(unmodified: Bool) -> Bool {
+        guard unitDeleteFocused != true else { return false }
         let fromAudioEditor: Bool
         if keyboardFocus == .editor {
             guard lowerPane == .editor, let track = editorTrack else { return false }
@@ -5022,6 +5024,9 @@ struct SoundDeskWorkspace: View {
             } else {
                 performClipCommand(.mute)
             }
+        case .installProvider(let track, let owner, let entry, _):
+            selectTrack(.init(track: track))
+            requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [entry], track: track, owner: owner)))
         case .instrument(let track, let edit):
             selectTrack(.init(track: track))
             requestTimingEdit(.catalogUnits(.init(kind: .components, entries: [], track: track, instrument: edit)))

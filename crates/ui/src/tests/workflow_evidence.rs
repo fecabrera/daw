@@ -1167,6 +1167,68 @@ fn capture_eq_handle_selection(scale: f32, output: &Path) {
             count
         );
     }
+    let graph = &app.effects_bounds.multiband_eq_units[0].graph;
+    let left = graph.nodes[0].center();
+    let right = graph.nodes[1].center();
+    let start = Pos2::new(left.x - 13.0, left.y.min(right.y) - 13.0);
+    let bottom = left.y.max(right.y) + 13.0;
+    for (shift, end, count, name) in [
+        (
+            false,
+            Pos2::new(right.x + 13.0, bottom),
+            2,
+            "eq-handle-marquee",
+        ),
+        (
+            true,
+            Pos2::new(left.x + 13.0, bottom),
+            1,
+            "eq-handle-marquee-toggle",
+        ),
+    ] {
+        let modifiers = egui::Modifiers {
+            shift,
+            ..Default::default()
+        };
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        };
+        capture_ui_frames(
+            &ctx,
+            &mut textures,
+            output,
+            name,
+            [WIDTH, HEIGHT],
+            &mut |frame| match frame {
+                0 => vec![
+                    egui::Event::ModifiersChanged(modifiers),
+                    egui::Event::PointerMoved(start),
+                    button(start, true),
+                ],
+                1 => vec![egui::Event::PointerMoved(end)],
+                _ => vec![],
+            },
+            |ui| show_capture_app(&mut app, ui),
+        );
+        assert_eq!(
+            app.effects_bounds.multiband_eq_units[0]
+                .graph
+                .selected_handles
+                .len(),
+            count
+        );
+        frame(&mut app, &ctx, vec![button(end, false)]);
+        assert_eq!(
+            app.effects_bounds.multiband_eq_units[0]
+                .graph
+                .selected_handles
+                .len(),
+            count
+        );
+    }
 }
 
 fn capture_knob_release(scale: f32, output: &Path) {

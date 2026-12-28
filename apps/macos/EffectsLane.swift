@@ -213,7 +213,7 @@ struct EffectsLane: View {
             case .expectSelection(let id):
                 precondition(selection == [id], "Arrow key did not select the next effect")
             case .reorder(let id, let before): reorder([id], before)
-            case .remove(let id): remove([id])
+            case .remove(let id): removeFromMenu(id)
             case .edit(let request): edit(request)
             }
         }
@@ -258,12 +258,22 @@ struct EffectsLane: View {
                 try? await clock.sleep(until: max(deadline, clock.now + .milliseconds(5)), tolerance: .milliseconds(2))
             }
         }
-        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
-            guard canEditSelection, press.modifiers.isEmpty, !selection.isEmpty else { return .ignored }
-            focus = .lane
-            remove(effects.map(\.id).filter(selection.contains))
-            return .handled
+        .onUnitDelete(focused: focus != nil) {
+            guard canEditSelection else { return }
+            removeUnits(selection)
         }
+    }
+
+    private func removeFromMenu(_ id: UUID) {
+        removeUnits(selection.contains(id) ? selection : [id])
+    }
+
+    private func removeUnits(_ ids: Set<UUID>) {
+        guard acceptsEdits else { return }
+        let ordered = effects.map(\.id).filter(ids.contains)
+        guard !ordered.isEmpty else { return }
+        focus = .lane
+        remove(ordered)
     }
 
     private var canEditSelection: Bool {
@@ -457,7 +467,7 @@ struct EffectsLane: View {
                                 editable: editable && !ghost,
                                 power: { edit(.init(operation: .power, id: effect.id, enabled: $0)) },
                                 collapse: { edit(.init(operation: .collapse, id: effect.id, enabled: $0)) },
-                                remove: { edit(.init(operation: .remove, id: effect.id)) }) {
+                                remove: { removeFromMenu(effect.id) }) {
                     EmptyView()
                 }
             }

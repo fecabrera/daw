@@ -10,7 +10,10 @@ Expanded band labels align with the **Response** and **Out** footers.
 ## Response graph
 
 Shift-click a numbered handle to add it to or remove it from the selection.
-A plain click selects one handle. Dragging edits the grabbed band.
+A plain click selects one handle. Drag from empty plot space to select the
+handles inside the box. Hold Shift when you start the drag to toggle the
+enclosed handles and keep the selection outside the box. Press Escape to
+cancel the selection drag.
 
 In the desktop app, right-click a band handle to **Disable** or **Enable**
 that band, or choose **Remove** to delete it. Right-click a selected handle
@@ -28,7 +31,7 @@ there is no later bass-detail transition. In SoundDesk, the spectrum clears whil
 playback is stopped or paused. A narrow graph can combine details that fall within
 one screen pixel. Monitoring does not change the sound or add playback latency.
 
-Drag a numbered band point left or right to change Frequency. For Bell and shelf bands, drag up or down to change Gain. On these bands, the first drag direction selects the control. Move at least 12 points across the other axis to switch. Hold Command on macOS or Ctrl on Windows/Linux during the drag to adjust Q. Up or right increases Q. Down or left decreases it. Press or release the modifier without releasing the mouse to switch modes. Each switch retains the current Frequency, Gain, and Q. Hold Shift for fine adjustment. The selected point shows Frequency, Gain where available, and Q. Click away from the points to deselect the band.
+Drag a numbered band point left or right to change Frequency. For Bell and shelf bands, drag up or down to change Gain. On these bands, the first drag direction selects the control. Move at least 12 points across the other axis to switch. Hold Command on macOS or Ctrl on Windows/Linux during the drag to adjust Q. Up or right increases Q. Down or left decreases it. Press or release the modifier without releasing the mouse to switch modes. Each switch retains the current Frequency, Gain, and Q. Hold Shift for fine adjustment. The selected point shows Frequency, Gain where available, and Q. Click empty plot space to clear the selection.
 
 Dragging previews the curve, knobs, and sound. Release to apply the values. Escape or loss of focus restores the original values. In SoundDesk, release creates one Undo step for all Frequency, Gain, and Q changes made during that drag, including mode switches. Audible previews use the audio preparation worker and can follow the pointer with a delay in large projects. Standalone plugins send normal host parameter gestures during the preview. Modulation indicators retain the saved base values while the curves follow effective values.
 

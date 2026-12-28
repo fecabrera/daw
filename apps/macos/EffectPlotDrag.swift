@@ -165,6 +165,30 @@ struct EffectPlotBandActions: Sendable {
     let remove: @MainActor @Sendable ([UUID]) -> Void
 }
 
+private struct EffectPlotMarquee {
+    let origin: CGPoint
+    let previous: [EffectPlotControl.ID]
+    let toggle: Bool
+    private(set) var active = false
+
+    mutating func move(to point: CGPoint, chart: CGRect, regions: [EffectPlotRegion])
+        -> (rect: CGRect, selection: [EffectPlotControl.ID])? {
+        active = active || hypot(point.x - origin.x, point.y - origin.y) > 6
+        guard active else { return nil }
+        let rect = CGRect(x: min(origin.x, point.x), y: min(origin.y, point.y),
+                          width: max(1, abs(point.x - origin.x)), height: max(1, abs(point.y - origin.y)))
+            .intersection(chart)
+        let hits = regions.compactMap { region in
+            region.control.kind == .equalizer && rect.contains(CGPoint(x: region.rect.midX, y: region.rect.midY))
+                ? region.control.id : nil
+        }
+        guard toggle else { return (rect, hits) }
+        let previousIDs = Set(previous)
+        let enclosed = Set(hits)
+        return (rect, previous.filter { !enclosed.contains($0) } + hits.filter { !previousIDs.contains($0) })
+    }
+}
+
 #if os(macOS)
 struct EffectPlotInput: NSViewRepresentable {
     typealias ControlID = EffectPlotControl.ID
@@ -181,6 +205,7 @@ struct EffectPlotInput: NSViewRepresentable {
     let commit: (EffectPlotDrag) -> Void
     let removeBand: (UUID) -> Void
     var bandActions: EffectPlotBandActions? = nil
+    var marqueePreview: (CGRect?) -> Void = { _ in }
 
     func makeNSView(context: Context) -> Monitor { Monitor() }
 
@@ -199,6 +224,10 @@ struct EffectPlotInput: NSViewRepresentable {
                     || input?.regions.contains(where: { $0.control == drag.control }) != true {
                     cancel()
                 }
+                if marquee != nil && (input?.editable != true || input?.editPending == true
+                    || input?.bandActions == nil || input?.regions.map({ $0.control.id }) != oldValue?.regions.map({ $0.control.id })) {
+                    cancel()
+                }
                 if input?.regions != oldValue?.regions || input?.editable != oldValue?.editable {
                     removeAllToolTips()
                     if let input, input.editable, !ownsPress {
@@ -212,6 +241,7 @@ struct EffectPlotInput: NSViewRepresentable {
         private var tracking: NSTrackingArea?
         private var hovered: ControlID?
         private var drag: EffectPlotDrag?
+        private var marquee: EffectPlotMarquee?
         private var pressOrigin: CGPoint?
         private var ownsPress = false
 
@@ -344,6 +374,16 @@ struct EffectPlotInput: NSViewRepresentable {
                     removeAllToolTips()
                     return nil
                 }
+                if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
+                   input.editable, !input.editPending, input.bandActions != nil,
+                   region(at: point) == nil, input.chart.contains(point), visibleRect.contains(point),
+                   window?.makeFirstResponder(self) == true {
+                    marquee = .init(origin: point, previous: input.selected, toggle: event.modifierFlags.contains(.shift))
+                    ownsPress = true
+                    clearHover()
+                    removeAllToolTips()
+                    return nil
+                }
                 if window?.firstResponder === self {
                     _ = window?.makeFirstResponder(nil)
                 } else if !input.selected.isEmpty {
@@ -352,6 +392,7 @@ struct EffectPlotInput: NSViewRepresentable {
             case .flagsChanged where drag != nil:
                 update(with: nil, modifiers: event.modifierFlags)
             case .leftMouseDragged where ownsPress:
+                updateMarquee(to: point)
                 update(with: point, modifiers: event.modifierFlags)
                 if let drag {
                     (drag.control.kind == .equalizer || drag.control.kind == .dynamics
@@ -359,6 +400,8 @@ struct EffectPlotInput: NSViewRepresentable {
                 }
                 return nil
             case .leftMouseUp where ownsPress:
+                updateMarquee(to: point)
+                if let marquee, !marquee.active && !marquee.toggle { input.select([]) }
                 update(with: point, modifiers: event.modifierFlags)
                 let released = drag
                 if pressOrigin != nil, let released, allowsMultipleSelection(released.control, in: input),
@@ -429,12 +472,24 @@ struct EffectPlotInput: NSViewRepresentable {
             }
         }
 
+        private func updateMarquee(to point: CGPoint) {
+            guard let input, var marquee else { return }
+            if let update = marquee.move(to: point, chart: input.chart.intersection(visibleRect), regions: input.regions) {
+                input.marqueePreview(update.rect)
+                if update.selection != input.selected { input.select(update.selection) }
+            }
+            self.marquee = marquee
+        }
+
         private func cancel() {
             if let drag, drag.values != drag.control.values { input?.preview(nil) }
+            if let marquee { input?.select(marquee.previous) }
             finish()
         }
 
         private func finish() {
+            if marquee != nil { input?.marqueePreview(nil) }
+            marquee = nil
             drag = nil
             pressOrigin = nil
             ownsPress = false
@@ -467,24 +522,58 @@ struct EffectPlotInput: View {
     let commit: (EffectPlotDrag) -> Void
     let removeBand: (UUID) -> Void
     var bandActions: EffectPlotBandActions? = nil
+    var marqueePreview: (CGRect?) -> Void = { _ in }
     @State private var drag: EffectPlotDrag?
+    @State private var marquee: EffectPlotMarquee?
+
     var body: some View {
         Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance: 0)
             .onChanged { move in
                 guard editable, !editPending else { return }
-                if drag == nil {
-                    guard let region = regions.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(move.startLocation) }) else { return }
-                    select([region.control.id])
-                    drag = .init(control: region.control, point: move.startLocation, command: false)
+                if drag == nil && marquee == nil {
+                    if let region = regions.last(where: { $0.rect.insetBy(dx: -6, dy: -6).contains(move.startLocation) }) {
+                        select([region.control.id])
+                        drag = .init(control: region.control, point: move.startLocation, command: false)
+                    } else if bandActions != nil && chart.contains(move.startLocation) {
+                        marquee = .init(origin: move.startLocation, previous: selected,
+                                         toggle: SoundDeskEvent.modifierFlags.contains(.shift))
+                    }
                 }
-                drag?.move(to: move.location, size: chart.size, modifiers: [])
-                preview(drag)
+                if drag != nil {
+                    drag?.move(to: move.location, size: chart.size, modifiers: [])
+                    preview(drag)
+                } else {
+                    updateMarquee(to: move.location)
+                }
             }
-            .onEnded { _ in
-                if let drag, drag.values != drag.control.values { commit(drag) }
-                preview(nil)
-                drag = nil
+            .onEnded { move in
+                if editable && !editPending {
+                    updateMarquee(to: move.location)
+                    if let marquee, !marquee.active && !marquee.toggle { select([]) }
+                    if let drag, drag.values != drag.control.values { commit(drag) }
+                }
+                resetGesture()
             })
+            .onChange(of: editable && !editPending) { _, available in
+                if !available {
+                    if let marquee { select(marquee.previous) }
+                    resetGesture()
+                }
+            }
+    }
+
+    private func updateMarquee(to point: CGPoint) {
+        if let update = marquee?.move(to: point, chart: chart, regions: regions) {
+            marqueePreview(update.rect)
+            select(update.selection)
+        }
+    }
+
+    private func resetGesture() {
+        if drag != nil { preview(nil) }
+        if marquee != nil { marqueePreview(nil) }
+        drag = nil
+        marquee = nil
     }
 }
 #endif

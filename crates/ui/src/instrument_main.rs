@@ -147,6 +147,7 @@ impl DawUi {
                             if self.component_drag.as_ref().is_some_and(|d| d.active) {
                                 drag::scroll_drag(ui, drag::Axis::Horizontal, 360.0, self.edit_environment_available(), Rect::from_x_y_ranges(ui.clip_rect().x_range(), rect.y_range()));
                             }
+                            let mut removals = Vec::new();
                             for &component in &units {
                                 let selected = self.instrument_ui.selected_components.iter()
                                     .filter(|(id, _)| *id == bus.id)
@@ -199,6 +200,9 @@ impl DawUi {
                                     }
                                     _ => None,
                                 }).inner;
+                                if menu.removing() {
+                                    removals.extend(targets.iter().copied());
+                                }
                                 if let Some(enable) = menu.action() {
                                     for target in targets {
                                         if let Some(state) = crate::unit_power::bus_enabled(bus, target) { *state = enable; }
@@ -207,6 +211,9 @@ impl DawUi {
                                 if let Some(rect) = rect {
  self.register_component_slot(ui, bus.id, component, rect);
  }
+                            }
+                            if !removals.is_empty() {
+                                bus.remove_components(&removals);
                             }
 
                         });

@@ -21,6 +21,29 @@ extension View {
             return navigate(press.key == .rightArrow || press.key == .downArrow)
         }
     }
+
+    @ViewBuilder
+    func onUnitDelete(focused: Bool, remove: @escaping () -> Void) -> some View {
+#if os(macOS)
+        focusedValue(\.soundDeskUnitDeleteFocused, focused ? true : nil)
+        .background {
+            if focused {
+                WorkspaceZoomInput(delete: { unmodified in
+                    if unmodified && SoundDeskEvent.pressedMouseButtons == 0 { remove() }
+                    return true
+                }) { _, _ in false }
+            }
+        }
+#else
+        onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
+            guard focused, press.modifiers.intersection([.shift, .control, .option, .command]).isEmpty else {
+                return .ignored
+            }
+            remove()
+            return .handled
+        }
+#endif
+    }
 }
 
 extension InstrumentEdit.Component {
@@ -151,12 +174,10 @@ struct ComponentBank<Content: View>: View {
             dragState.select(components, owner: owner)
             return .handled
         }
-        .onKeyPress(keys: [.delete, .deleteForward], phases: .down) { press in
-            guard canEditSelection, press.modifiers.isEmpty, dragState.owner == owner else { return .ignored }
+        .onUnitDelete(focused: focused && dragState.owner == owner) {
+            guard canEditSelection else { return }
             let selection = components.filter(dragState.selection.contains)
-            guard !selection.isEmpty else { return .ignored }
-            remove(selection)
-            return .handled
+            if !selection.isEmpty { remove(selection) }
         }
     }
 

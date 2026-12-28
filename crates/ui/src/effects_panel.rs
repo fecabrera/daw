@@ -1037,7 +1037,7 @@ impl DawUi {
         .filter(|s| daw_unit_core::ModulationScope::Shared.accepts(s.scope))
         .collect::<Vec<_>>();
         crate::audio_sidechain::append_sources(&mut modulation_sources, &self.session.project);
-        let mut remove = None;
+        let mut remove = Vec::new();
         let mut slots = Vec::with_capacity(effects.len());
         let mut lane = ui.new_child(
             egui::UiBuilder::new()
@@ -1156,8 +1156,8 @@ impl DawUi {
             );
         }
 
-        if let Some(id) = remove {
-            effects.retain(|effect| effect.id != id);
+        if !remove.is_empty() {
+            effects.retain(|effect| !remove.contains(&effect.id));
         }
         None
     }
@@ -1416,7 +1416,7 @@ impl DawUi {
         ui: &mut egui::Ui,
         effects: &mut [daw_core::EffectInstance],
         controls: UnitLane<'_>,
-    ) -> (Vec<(Id, Rect)>, Option<Id>) {
+    ) -> (Vec<(Id, Rect)>, Vec<Id>) {
         let UnitLane {
             compact,
             height,
@@ -1425,7 +1425,7 @@ impl DawUi {
             sources: modulation_sources,
         } = controls;
         let mut slots = Vec::with_capacity(effects.len());
-        let mut remove = None;
+        let mut remove = Vec::new();
         let order: Vec<_> = if let Some(target @ EffectTarget::Layer { .. }) = target {
             self.effect_chain(target).map_or_else(
                 || effects.iter().map(|e| e.id).collect(),
@@ -2228,7 +2228,7 @@ impl DawUi {
                                 })
                                 .inner
                                 {
-                                    remove = Some(effect.id);
+                                    remove.clone_from(&targets);
                                 }
                             });
                         }

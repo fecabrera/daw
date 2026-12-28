@@ -54,6 +54,7 @@ struct SoundDeskWorkflowScenario: Equatable {
         case selectClips([UUID])
         case clipPower(context: UUID?)
         case instrument(UUID, InstrumentEdit)
+        case installProvider(UUID, UUID, String, request: UUID)
     }
 
     enum EffectAction: Equatable {
@@ -204,6 +205,12 @@ struct SoundDeskWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
+            logStage("Delete selected provider units")
+            try await captureProviderDeletion(window, output: output, manifest: manifest, recovery: recovery)
+            scenario = nil
+            self.project = try await playback.loadDocument()
+            self.playback = playback
+            fixtureID = "demo"
             try await captureProjectSettings(in: window, output: output)
             try captureSettingsSections(output: output)
             logStage("Capture Mixer stack overflow")
@@ -603,17 +610,7 @@ struct SoundDeskWorkflowEvidence: View {
         typealias Workspace = SoundDeskWorkflowScenario.Workspace
 
         func awaitProject(_ stage: String, where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
-            let deadline = ContinuousClock.now + .seconds(8)
-            while ContinuousClock.now < deadline {
-                let project = try await playback.loadDocument()
-                if matches(project) {
-                    // Allow the workspace to consume the worker reply and render the committed state.
-                    try await Task.sleep(for: .milliseconds(175))
-                    return project
-                }
-                try await Task.sleep(for: .milliseconds(30))
-            }
-            throw AudioPreferences.Error(message: "Editing workflow did not complete: \(stage).")
+            try await awaitEditedProject(stage, using: playback, where: matches)
         }
 
         func shot(_ name: String) throws {
@@ -880,16 +877,154 @@ struct SoundDeskWorkflowEvidence: View {
         scenario?.effects = .expectSelection(effects[0].id)
         try await Task.sleep(for: .milliseconds(300))
         try shot("effects-keyboard-after.png")
-        scenario?.effects = .select([effects[1].id, effects[0].id])
-        try await Task.sleep(for: .milliseconds(300))
+        let effectOrder = [effects[1].id, effects[0].id]
+        try await selectUnits(effectOrder, in: window, stage: "Effects Lane Delete")
         try shot("effects-lane-selected.png")
         print("EDITING PASS effects-reorder")
-        scenario?.effects = .remove(effects[0].id)
-        _ = try await awaitProject("Effects Lane delete") { chain($0).map(\.id) == [effects[1].id] }
-        scenario?.effects = .remove(effects[1].id)
-        _ = try await awaitProject("Effects Lane delete last effect") { chain($0).isEmpty }
+        try await sendUnitDelete(to: window, forward: true, stage: "Effects Lane Delete")
+        _ = try await awaitProject("Effects Lane Delete removes both selected effects") { chain($0).isEmpty }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
+
+        scenario?.effects = .add("daw.eq3")
+        _ = try await awaitProject("add the first effect for Remove") { chain($0).count == 1 }
+        scenario?.effects = .add("daw.drive-v2")
+        let menuProject = try await awaitProject("add the second effect for Remove") { chain($0).count == 2 }
+        let menuEffects = chain(menuProject).map(\.id)
+        scenario?.effects = .select(menuEffects)
+        try await Task.sleep(for: .milliseconds(175))
+        scenario?.effects = .remove(menuEffects[0])
+        _ = try await awaitProject("Effects Lane Remove removes both selected effects") { chain($0).isEmpty }
+    }
+
+    private func awaitEditedProject(_ stage: String, using playback: SoundDeskPlayback,
+                                    where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+        let deadline = ContinuousClock.now + .seconds(8)
+        while ContinuousClock.now < deadline {
+            let project = try await playback.loadDocument()
+            if matches(project) {
+                // Allow the workspace to consume the worker reply and render the committed state.
+                try await Task.sleep(for: .milliseconds(175))
+                return project
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        throw AudioPreferences.Error(message: "Editing workflow did not complete: \(stage).")
+    }
+
+    private func captureProviderDeletion(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                            recoveryRoot: recovery.appending(path: "provider-deletion"))
+        _ = try await playback.loadDocument()
+        try await addTrack("midi", using: playback)
+        let fixture = try await playback.loadDocument()
+        guard let track = fixture.tracks.first(where: { $0.kind == "midi" })?.id else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        self.project = fixture
+        self.playback = playback
+        fixtureID = "provider-deletion"
+        try await Task.sleep(for: .milliseconds(250))
+
+        func shot(_ name: String) throws {
+            try save(window, to: output.appending(path: name))
+            print("SCREENSHOT \(name)")
+        }
+
+        let providerCases: [(SoundDeskWorkflowScenario.UnitCase.Page, String, String, Bool)] = [
+            (.lfos, "lfos", "daw.lfo", false), (.envelopes, "envelopes", "daw.envelope", true)
+        ]
+        for (page, field, entry, forward) in providerCases {
+            func bus(_ project: SoundDeskProject) -> SoundDeskProject.Instrument.Bus? {
+                let instrument = project.tracks.first { $0.id == track }?.instrument
+                return page == .lfos ? instrument?.lfoLane : instrument?.envelopeLane
+            }
+            func installed(_ project: SoundDeskProject) -> [UUID] {
+                bus(project)?.state[field]?.array?.compactMap { value in
+                    guard let fields = value.object, fields["present"]?.flag != false else { return nil }
+                    return fields["id"]?.choice.flatMap(UUID.init(uuidString:))
+                } ?? []
+            }
+            let previous = try await playback.loadDocument()
+            guard let owner = bus(previous)?.id else { throw CocoaError(.fileReadCorruptFile) }
+            let existing = installed(previous)
+            var next = previous
+            for count in 1...2 {
+                scenario = .init(workspace: .instrument, catalog: .components,
+                                 editing: .installProvider(track, owner, entry, request: UUID()))
+                next = try await awaitEditedProject("install \(field) unit \(count)", using: playback) {
+                    installed($0).count == existing.count + count
+                }
+            }
+            let ids = installed(next).filter { !existing.contains($0) }
+            if page == .envelopes {
+                let collapsed = ids.map { InstrumentEdit.Parameter(path: [$0.uuidString, "collapsed"], value: .flag(true)) }
+                scenario?.editing = .instrument(track, .init(operation: .parameters, owner: owner,
+                                                               path: [field], values: collapsed))
+                _ = try await awaitEditedProject("collapse the two Envelopes for the compact viewport", using: playback) { project in
+                    let units = bus(project)?.state[field]?.array ?? []
+                    return ids.allSatisfy { id in
+                        units.contains {
+                            $0.object?["id"]?.choice.flatMap(UUID.init(uuidString:)) == id
+                                && $0.object?["collapsed"]?.flag == true
+                        }
+                    }
+                }
+            }
+            scenario = .init(workspace: .instrument, catalog: .components,
+                             unitCase: .init(image: "", track: track, page: page, layer: nil))
+            try await selectUnits(ids, in: window, stage: "\(field) Delete")
+            try shot("\(field)-delete-before.png")
+            try await sendUnitDelete(to: window, forward: forward, stage: "\(field) Delete")
+            _ = try await awaitEditedProject("Delete removes both selected \(field)", using: playback) { installed($0) == existing }
+            try shot("\(field)-delete-after.png")
+        }
+    }
+
+    private func selectUnits(_ ids: [UUID], in window: NSWindow, stage: String) async throws {
+        var matchingMonitor = "none"
+        func locations(in view: NSView) -> [CGPoint]? {
+            if let monitor = view as? EffectStripDragInput.Monitor,
+               let handle = monitor.dragHandle, ids.allSatisfy(monitor.strips.contains) {
+                matchingMonitor = "enabled \(monitor.enabled), visible \(monitor.visibleRect), starts \(monitor.layout.starts)"
+                guard monitor.enabled else { return nil }
+                let points = ids.compactMap { id in
+                    monitor.strips.firstIndex(of: id).flatMap { index -> CGPoint? in
+                        guard monitor.layout.starts.indices.contains(index) else { return nil }
+                        let point = CGPoint(x: monitor.layout.starts[index] + handle.midX, y: handle.midY)
+                        return monitor.visibleRect.contains(point) ? monitor.convert(point, to: nil) : nil
+                    }
+                }
+                if points.count == ids.count { return points }
+            }
+            return view.subviews.lazy.compactMap { locations(in: $0) }.first
+        }
+        try await requireKeyWindow(window, for: stage)
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            if let content = window.contentView, let points = locations(in: content) {
+                for (index, point) in points.enumerated() {
+                    try clickWindow(at: point, in: window, modifiers: index == 0 ? [] : .shift)
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                return
+            }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        throw AudioPreferences.Error(message: "\(stage): no visible selection endpoints. Matching monitor: \(matchingMonitor).")
+    }
+
+    private func sendUnitDelete(to window: NSWindow, forward: Bool, stage: String) async throws {
+        try await requireKeyWindow(window, for: stage)
+        let character = forward ? "\u{f728}" : "\u{7f}"
+        for type: NSEvent.EventType in [.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero,
+                modifierFlags: forward ? [.function, .numericPad] : [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false,
+                keyCode: forward ? 117 : 51) else { throw CocoaError(.featureUnsupported) }
+            NSApp.sendEvent(event)
+        }
     }
 
     private func captureModulationCopy(_ window: NSWindow, output: URL, playback: SoundDeskPlayback,
@@ -1591,6 +1726,35 @@ struct SoundDeskWorkflowEvidence: View {
                 throw AudioPreferences.Error(message: "Multiband EQ handle selection did not match \(image).")
             }
             try capture(image)
+        }
+        let left = regions[0].rect, right = regions[1].rect
+        let start = CGPoint(x: left.midX - 13, y: min(left.midY, right.midY) - 13)
+        let bottom = max(left.midY, right.midY) + 13
+        for (shift, finish, expected, image) in [
+            (false, CGPoint(x: right.midX + 13, y: bottom), regions.map(\.control.id), "eq-handle-marquee.png"),
+            (true, CGPoint(x: left.midX + 13, y: bottom), [regions[1].control.id], "eq-handle-marquee-toggle.png")
+        ] {
+            func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
+                guard let event = NSEvent.mouseEvent(with: type, location: graph.convert(point, to: nil),
+                    modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                    pressure: type == .leftMouseUp ? 0 : 1) else { throw CocoaError(.featureUnsupported) }
+                NSApp.sendEvent(event)
+            }
+            try send(.leftMouseDown, at: start)
+            try send(.leftMouseDragged, at: finish)
+            let deadline = ContinuousClock.now + .seconds(2)
+            while graph.input?.selected != expected && ContinuousClock.now < deadline {
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            guard graph.input?.selected == expected else {
+                throw AudioPreferences.Error(message: "Multiband EQ marquee selection did not match \(image).")
+            }
+            try capture(image)
+            try send(.leftMouseUp, at: finish)
+            guard graph.input?.selected == expected else {
+                throw AudioPreferences.Error(message: "Multiband EQ marquee selection did not survive release.")
+            }
         }
     }
 

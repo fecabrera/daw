@@ -250,7 +250,7 @@ fn oscillator_header_menu_separates_power_and_removes_the_whole_unit() {
 }
 
 #[test]
-fn effect_power_menu_changes_group_or_unselected_target() {
+fn effect_menu_powers_and_removes_the_group_or_unselected_target() {
     for target in ["track", "master", "layer"] {
         for selected in [false, true] {
             let mut app = DawUi::default();
@@ -308,11 +308,12 @@ fn effect_power_menu_changes_group_or_unselected_target() {
             };
             let pos = unit_slot_point(rect);
             click_at(&mut app, &ctx, pos);
-            app.selected_effects = if selected {
+            let selection: HashSet<_> = if selected {
                 ids.iter().copied().collect()
             } else {
                 [ids[1]].into_iter().collect()
             };
+            app.selected_effects = selection.clone();
             app.instrument_ui.effects_layer = (target == "layer").then_some(owner);
             let before = app.session.project.clone();
             let item = open_menu(&mut app, &ctx, pos, "Disable");
@@ -331,6 +332,31 @@ fn effect_power_menu_changes_group_or_unselected_target() {
             assert_eq!(app.selected_effects.len(), if selected { 2 } else { 1 });
             assert_eq!(effects[0].unit.enabled_mut().copied(), Some(false));
             assert_eq!(effects[1].unit.enabled_mut().copied(), Some(!selected));
+            app.perform_history_action(HistoryAction::Undo, &ctx);
+            assert_eq!(app.session.project, before);
+            frame(&mut app, &ctx, vec![]);
+            click_at(&mut app, &ctx, pos);
+            app.selected_effects = selection;
+            app.instrument_ui.effects_layer = (target == "layer").then_some(owner);
+            let item = open_menu(&mut app, &ctx, pos, "Remove");
+            click_at(&mut app, &ctx, item);
+            let remaining = match target {
+                "master" => &app.session.project.master.effects,
+                "layer" => {
+                    &app.session.project.tracks[0]
+                        .instrument
+                        .as_ref()
+                        .unwrap()
+                        .layers[0]
+                        .effects
+                }
+                _ => &app.session.project.tracks[0].effects,
+            };
+            let expected = if selected { &ids[2..] } else { &ids[1..] };
+            assert_eq!(
+                remaining.iter().map(|effect| effect.id).collect::<Vec<_>>(),
+                expected
+            );
             app.perform_history_action(HistoryAction::Undo, &ctx);
             assert_eq!(app.session.project, before);
         }
@@ -449,6 +475,106 @@ fn every_component_menu_toggles_in_expanded_and_collapsed_rows() {
                     "{kind}, compact={compact}"
                 );
             }
+        }
+    }
+}
+
+#[test]
+fn provider_lanes_remove_selected_units_from_the_menu_or_keyboard() {
+    use crate::instrument_workspace::InstrumentSubview;
+    for subview in [InstrumentSubview::Lfos, InstrumentSubview::Envelopes] {
+        let mut app = DawUi::default();
+        let track = app.session.project.add_midi_track().unwrap();
+        let instrument = app.session.project.tracks[0].instrument.as_mut().unwrap();
+        instrument.lfo_lane.lfos = (0..3)
+            .map(|_| daw_core::LfoInstance {
+                collapsed: true,
+                ..Default::default()
+            })
+            .collect();
+        instrument.envelope_lane.envelopes = (0..3)
+            .map(|_| daw_core::EnvelopeInstance {
+                collapsed: true,
+                ..Default::default()
+            })
+            .collect();
+        let owner = if subview == InstrumentSubview::Lfos {
+            instrument.lfo_lane.id
+        } else {
+            instrument.envelope_lane.id
+        };
+        let ctx = context();
+        app.select_track(track, false);
+        app.set_view_mode(ViewMode::Instrument, &ctx);
+        app.set_instrument_subview(subview, &ctx);
+        let before = app.session.project.clone();
+        for via_menu in [true, false] {
+            for _ in 0..3 {
+                frame(&mut app, &ctx, vec![]);
+            }
+            let slots: Vec<_> = app
+                .instrument_ui
+                .component_slots
+                .iter()
+                .filter_map(|(id, unit, rect)| (*id == owner).then_some((*unit, *rect)))
+                .collect();
+            let &[(first, rect), (_, _), (last, last_rect)] = slots.as_slice() else {
+                panic!("Expected three units in {subview:?}");
+            };
+            let pos = unit_title_point(rect);
+            click_at(&mut app, &ctx, pos);
+            let pos_last = unit_title_point(last_rect);
+            for pressed in [true, false] {
+                frame(
+                    &mut app,
+                    &ctx,
+                    vec![
+                        egui::Event::ModifiersChanged(egui::Modifiers::SHIFT),
+                        egui::Event::PointerMoved(pos_last),
+                        egui::Event::PointerButton {
+                            pos: pos_last,
+                            button: egui::PointerButton::Primary,
+                            pressed,
+                            modifiers: egui::Modifiers::SHIFT,
+                        },
+                    ],
+                );
+            }
+            assert_eq!(
+                app.instrument_ui.selected_components,
+                [(owner, first), (owner, last)].into_iter().collect()
+            );
+            frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::ModifiersChanged(egui::Modifiers::NONE)],
+            );
+            if via_menu {
+                let item = open_menu(&mut app, &ctx, pos, "Remove");
+                click_at(&mut app, &ctx, item);
+            } else {
+                frame(
+                    &mut app,
+                    &ctx,
+                    vec![egui::Event::Key {
+                        key: egui::Key::Delete,
+                        physical_key: Some(egui::Key::Delete),
+                        pressed: true,
+                        repeat: false,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                );
+            }
+            frame(&mut app, &ctx, vec![]);
+            let bus = app.session.project.tracks[0]
+                .instrument
+                .as_ref()
+                .unwrap()
+                .bus(owner)
+                .unwrap();
+            assert_eq!(bus.visible_components(), [slots[1].0]);
+            app.perform_history_action(HistoryAction::Undo, &ctx);
+            assert_eq!(app.session.project, before);
         }
     }
 }

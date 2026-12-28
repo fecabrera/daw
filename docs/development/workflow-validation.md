@@ -170,6 +170,7 @@ playback smoke during a local native run.
 | --- | --- |
 | Workspace tests | Individual results for project and source handling, editing, MIDI, beats, transport, effects, instruments, settings, and audio processing. |
 | CLI | Project validation, source collection, compound audio, deterministic exports, and error paths. |
+| Multiband EQ box selection | Compare `eq-handle-toggled-off.png`, `eq-handle-marquee.png`, and `eq-handle-marquee-toggle.png` in both desktop apps. The plain box selects both handles. The Shift box encloses and deselects the first handle, retaining the second. |
 | Audio input monitoring | Compare the `{timeline,mixer,instrument}-input-monitor-{before,after,off}.png` captures in both desktop apps. I sits beside R and has an active fill only when enabled. Confirm that turning off the last I button silences its input while the track stays selected. The evidence uses simulated selection and requires no microphone. |
 | egui titlebars | Compare `toolbar-custom-titlebar.png` with `toolbar-native-titlebar.png`. The custom row places the transport controls after the project title and divider. On Windows and Linux, native titlebar mode places the application menu before the divider and transport controls on the same row. |
 | egui transport capsules | Compare the readouts and Timeline zoom in both titlebar captures and `toolbar-timeline-light.png` with the editor zoom in `timeline-midi-editor.png`. Fit and row-size controls remain outside the zoom capsule. |
@@ -236,7 +237,7 @@ or duplicate result fails the run.
 | Create MIDI and Beat clips | Empty lane and Beat creation tests check the new pattern and its selection. | Timeline creates both clip types through the workspace action. Playback smoke checks the resulting patterns and placement. |
 | Add, rename, reorder, group, ungroup, and delete tracks | Input tests cover track commands and direct Mixer strip reordering. They also verify that dragging selected strips into and out of a group preserves their order. | The workspace scenario verifies each edit in Timeline, Mixer, and Instrument, including a Mixer header drag. It records `<view>-tracks-grouped.png` for each view. |
 | Edit instrument layers, components, and Beat subtracks | Input tests cover layer and component editing, Macro names, and Beat subtrack creation, rename, reorder, and deletion. | Playback smoke checks layer add, reorder and delete, grouping layers for a move, and renaming a Macro. Workspace scenarios cover adding, renaming, reordering and deleting Beat subtracks, with separate focus checks in Timeline and the Beat Editor. |
-| Add, reorder, and delete Effects Lane units | The screenshot scenario drives catalog and installed effect drags, then deletes through the keyboard. | The screenshot scenario invokes the lane's add, reorder, and remove actions and verifies the chain by unit ID. |
+| Add, reorder, and delete Effects Lane units | The screenshot scenario drives catalog and installed effect drags, then deletes the selection through the keyboard. The input tests also choose Remove on selected and unselected effects and check Undo. | The screenshot scenario invokes add and reorder, clicks two rendered effect headers, and sends Forward Delete through AppKit. It verifies that both effects leave the chain. |
 
 Both desktop apps record `effects-lane-before.png`, `effects-lane-added.png`,
 `effects-lane-reordered.png`, `effects-lane-selected.png`, and
@@ -245,6 +246,12 @@ two-point inset accent stroke and seven-point corners. Native scenarios
 call the view actions directly except where they explicitly exercise a pointer
 or a focused field. Track grouping applies to project tracks. Beat subtracks
 stay inside their parent, and instrument layers can be selected and moved together.
+
+The macOS workflow also Shift-clicks two units in each provider lane. It sends
+Backspace in LFOs and Forward Delete in Envelopes, then checks that both selected
+providers leave their lane. The `lfos-delete-before.png`, `lfos-delete-after.png`,
+`envelopes-delete-before.png`, and `envelopes-delete-after.png` screenshots record
+both selections and the result.
 
 Both apps press and drag the second Mixer strip before the first. The check
 verifies that the saved order stays fixed while the pointer is held and after

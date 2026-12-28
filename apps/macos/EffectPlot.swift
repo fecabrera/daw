@@ -84,6 +84,7 @@ struct EffectPlot: View, Equatable {
     var bandActions: EffectPlotBandActions?
     @State private var selected: [EffectPlotControl.ID] = []
     @State private var hovered: EffectPlotControl.ID?
+    @State private var marquee: CGRect?
 
     nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.kind == rhs.kind && lhs.accent == rhs.accent && lhs.points == rhs.points
@@ -116,8 +117,17 @@ struct EffectPlot: View, Equatable {
                                             editPending: editPending, canRemoveBand: canRemoveBand, selected: selected,
                                             select: { selected = $0 }, hover: { hovered = $0 },
                                             preview: preview, commit: commit, removeBand: removeBand,
-                                            bandActions: bandActions)
+                                            bandActions: bandActions, marqueePreview: { marquee = $0 })
                 }
+            }
+        }
+        .overlay(alignment: .topLeading) {
+            if let marquee {
+                Rectangle().fill(accent.opacity(0.15))
+                    .overlay { Rectangle().strokeBorder(accent, lineWidth: 1) }
+                    .frame(width: marquee.width, height: marquee.height)
+                    .offset(x: marquee.minX, y: marquee.minY)
+                    .allowsHitTesting(false)
             }
         }
         .onChange(of: controls.map(\.id)) { _, ids in
