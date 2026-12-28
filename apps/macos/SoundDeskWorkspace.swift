@@ -291,7 +291,15 @@ struct SoundDeskWorkspace: View {
 #endif
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @Environment(\.soundDeskWorkflowFixture) private var workflowFixture
     @State private var workflowTrackProbe: SoundDeskWorkflowScenario.TrackKeyboardStart?
+    @State private var workflowRequestedEdit: SoundDeskWorkflowScenario.Editing?
+    @State private var workflowHandledEdit: SoundDeskWorkflowScenario.Editing?
+
+    private struct WorkflowEditRequest: Equatable {
+        let edit: SoundDeskWorkflowScenario.Editing?
+        let ready: Bool
+    }
 #endif
 
     @State private var modulationRevision: UInt64 = 0
@@ -1659,7 +1667,12 @@ struct SoundDeskWorkspace: View {
                 if trackPanelFocus != nil { trackPanelFocus = nil }
                 cancelSamplerClipDrag()
             }, primaryDrag: routeSamplerClipDrag, delete: { unmodified in
-                if unitDeleteInput.handle(unmodified: unmodified) { return true }
+                if unitDeleteInput.handle(unmodified: unmodified) {
+#if WORKFLOW_EVIDENCE
+                    displaySnapshot.workflowUnitDeletes += 1
+#endif
+                    return true
+                }
                 return workspace == .timeline && deleteTimelineSelection(unmodified: unmodified)
             }, keyDown: handleTrackHeaderKey) { _, _ in false }
 #else
@@ -1831,8 +1844,22 @@ struct SoundDeskWorkspace: View {
             .padding(.horizontal, 10)
         }
 #endif
+        .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
+            playbackReadings.frame = frame
+            restoreDisplay(project.display)
+            previewTracks = project.tracks
+            catalogAssets = project.assets
+            catalogLibrary = SoundDeskPlayback.catalogs()
+            engineTrackIDs = Set(project.tracks.map(\.id))
+            restoreTrackControls(project.tracks)
+            restoreLoop(from: project)
+        }
 #if WORKFLOW_EVIDENCE
         .onChange(of: workflowScenario, initial: true) { _, scenario in
+            defer {
+                workflowRequestedEdit = scenario?.effects == nil ? scenario?.editing : nil
+                displaySnapshot.workflowAppliedScenario = scenario
+            }
             guard let scenario else { return }
             // The Effects Lane consumes these actions without changing workspace selection.
             if scenario.effects != nil { return }
@@ -1886,10 +1913,7 @@ struct SoundDeskWorkspace: View {
                 Task { await prepareTrackKeyboardFixture(start) }
                 return
             }
-            if let editing = scenario.editing {
-                performWorkflowEdit(editing)
-                return
-            }
+            if scenario.editing != nil { return }
             editorPlayheadDrag = .init()
             if let frame = scenario.editorPlayheadPreview {
                 editorPlayheadDrag.update(frame)
@@ -1917,7 +1941,15 @@ struct SoundDeskWorkspace: View {
                     else { audioViewport.workflowMove += 1 }
                 }
                 if scenario.timelineDropSpace {
-                    Task { await workflowTimelineDropSpace(clip: clip, trackID: track.id) }
+                    displaySnapshot.workflowDropSpace = nil
+                    Task {
+                        do {
+                            try await workflowTimelineDropSpace(clip: clip, trackID: track.id)
+                            displaySnapshot.workflowDropSpace = .success(())
+                        } catch {
+                            displaySnapshot.workflowDropSpace = .failure(error)
+                        }
+                    }
                     return
                 }
                 if track.kind == "beat" {
@@ -1936,16 +1968,6 @@ struct SoundDeskWorkspace: View {
             }
         }
 #endif
-        .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
-            playbackReadings.frame = frame
-            restoreDisplay(project.display)
-            previewTracks = project.tracks
-            catalogAssets = project.assets
-            catalogLibrary = SoundDeskPlayback.catalogs()
-            engineTrackIDs = Set(project.tracks.map(\.id))
-            restoreTrackControls(project.tracks)
-            restoreLoop(from: project)
-        }
         .onChange(of: editorViewportFolder, initial: true) { _, folder in
             if editorViewportsReady {
                 rememberEditorViewports()
@@ -1963,6 +1985,31 @@ struct SoundDeskWorkspace: View {
             if editorViewportsReady { rememberEditorViewports() }
         }
 #if WORKFLOW_EVIDENCE
+        .onChange(of: WorkflowEditRequest(edit: workflowRequestedEdit, ready: canEditTracks), initial: true) { _, request in
+            guard let edit = request.edit else {
+                workflowHandledEdit = nil
+                return
+            }
+            // The project can publish an edit before this workspace has consumed its worker reply.
+            guard request.ready, workflowHandledEdit != edit else { return }
+            workflowHandledEdit = edit
+            performWorkflowEdit(edit)
+        }
+        .onChange(of: selectedClips, initial: true) { _, clips in
+            displaySnapshot.workflowClipSelection = clips
+        }
+        .onChange(of: workflowFixture, initial: true) { _, fixture in
+            displaySnapshot.workflowFixture = fixture
+        }
+        .onChange(of: lowerPane == .editor ? selectedEditorClip?.id : nil, initial: true) { _, clip in
+            displaySnapshot.workflowEditorClip = clip
+        }
+        .onChange(of: lowerPane == .effects ? catalogSelectedRow?.id : nil, initial: true) { _, row in
+            displaySnapshot.workflowEffectsRow = row
+        }
+        .onChange(of: samplerDropFrame, initial: true) { _, frame in
+            displaySnapshot.workflowSamplerDropFrame = frame
+        }
         .onChange(of: canEditTracks, initial: true) { _, ready in
             displaySnapshot.workflowCanEditTracks = ready
         }
@@ -2438,29 +2485,35 @@ struct SoundDeskWorkspace: View {
         instrumentCatalog = .components
         savedLowerPane = LowerPane.none.rawValue
         defer { workflowCatalogFolder = nil }
-        for _ in 0..<60 where !canEditTracks {
-            try await Task.sleep(for: .milliseconds(50))
-        }
         catalogBinding(.components).wrappedValue = true
-        // Track selection resets the page to All. Wait for the selected track's tabs first.
-        for _ in 0..<60 where instrumentEffectTabs.frames[firstLayer.id] == nil {
-            try await Task.sleep(for: .milliseconds(50))
+        // Track selection resets the Instrument page. Wait for the mounted tabs before selecting Layer 1.
+        let tabDeadline = ContinuousClock.now + .seconds(8)
+        while (instrumentEffectTabs.frames[firstLayer.id] == nil || !canEditTracks),
+              ContinuousClock.now < tabDeadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        guard instrumentEffectTabs.frames[firstLayer.id] != nil, canEditTracks else {
+            throw AudioPreferences.Error(message: "The component fixture did not reveal the editable Layer 1 tab. "
+                + "Workspace: \(workspace). Tracks: \(selectedTracks). Layer tabs: \(instrumentEffectTabs.frames).")
         }
         let originalLayers = Set(catalogComponentLayers.map(\.id))
         let firstPage = InstrumentPage.layer(firstLayer.id)
-        for _ in 0..<60 {
+        let laneDeadline = ContinuousClock.now + .seconds(8)
+        var addTab = CGRect.null
+        repeat {
             if instrumentPage != firstPage { instrumentPage = firstPage }
-            if instrumentEffectTabs.componentLanes[firstLayer.id] != nil,
-               !instrumentEffectTabs.addLayerTab.intersection(instrumentPanelFrame).isEmpty { break }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        let addTab = instrumentEffectTabs.addLayerTab.intersection(instrumentPanelFrame)
-        guard !addTab.isEmpty, instrumentPage == firstPage,
+            addTab = instrumentEffectTabs.addLayerTab.intersection(instrumentPanelFrame)
+            if !addTab.isEmpty, instrumentEffectTabs.componentLanes[firstLayer.id] != nil, canEditTracks { break }
+            try await Task.sleep(for: .milliseconds(25))
+        } while ContinuousClock.now < laneDeadline
+        guard !addTab.isEmpty, instrumentPage == firstPage, canEditTracks,
               instrumentEffectTabs.componentLanes[firstLayer.id] != nil else {
-            throw AudioPreferences.Error(message: "The Layer 1 page and its Add Layer button must be visible.")
+            throw AudioPreferences.Error(message: "Layer 1 and Add Layer are not ready. "
+                + "Page: \(instrumentPage). Panel: \(instrumentPanelFrame). Add Layer: \(instrumentEffectTabs.addLayerTab). "
+                + "Layer lanes: \(instrumentEffectTabs.componentLanes). Editable: \(canEditTracks).")
         }
         try await capture.requireKey()
-        try capture.save("instrument-layer-add-before")
+        try await capture.save("instrument-layer-add-before")
         try capture.click(CGPoint(x: addTab.midX, y: addTab.midY))
         for _ in 0..<60 {
             if let id = instrumentPage.layer, !originalLayers.contains(id),
@@ -2472,7 +2525,7 @@ struct SoundDeskWorkspace: View {
               instrumentEffectTabs.componentLanes[secondLayer.id] != nil else {
             throw AudioPreferences.Error(message: "The Add Layer button must open the newly added layer.")
         }
-        try capture.save("instrument-layer-add-after")
+        try await capture.save("instrument-layer-add-after")
 
         func drag(_ entry: String, to frame: () -> CGRect?, expectedOwner: UUID?, inLane: Bool,
                   image: String? = nil) async throws {
@@ -2492,8 +2545,6 @@ struct SoundDeskWorkspace: View {
                 let end = CGPoint(x: frame.midX - monitor.origin.x, y: frame.midY - monitor.origin.y)
                 try monitor.workflowEvent(.leftMouseDown, at: start)
                 try monitor.workflowEvent(.leftMouseDragged, at: end)
-                // SwiftUI needs a layout pass to paint the ghost before the screenshot.
-                if image != nil { try await Task.sleep(for: .milliseconds(150)) }
                 // AppKit cancels the gesture when the window loses focus. Retry only before release.
                 if !capture.window.isKeyWindow, catalogDrag == nil, pendingTimingEdit == nil, !retriedFocusLoss {
                     retriedFocusLoss = true
@@ -2508,7 +2559,7 @@ struct SoundDeskWorkspace: View {
                         + "Actual owner: \(String(describing: catalogUnitTarget?.owner)), "
                         + "lane: \(String(describing: catalogUnitTarget?.componentLane)).")
                 }
-                if let image { try capture.save(image) }
+                if let image { try await capture.save(image) }
                 let ghost = catalogComponentGhost
                 guard ghost?.owner == (inLane ? expectedOwner : nil),
                       ghost?.entries.map(\.id) == (inLane ? [entry] : nil) else {
@@ -2544,7 +2595,6 @@ struct SoundDeskWorkspace: View {
         }
         try await drag("daw.lfo", to: { instrumentEffectTabs.componentLanes[secondLayer.id] },
                        expectedOwner: nil, inLane: false)
-        try await Task.sleep(for: .milliseconds(100))
         guard catalogDrag == nil, catalogUnitTarget == nil, pendingTimingEdit == nil else {
             throw AudioPreferences.Error(message: "An incompatible component drop must cancel cleanly.")
         }
@@ -3393,20 +3443,28 @@ struct SoundDeskWorkspace: View {
     }
 
 #if WORKFLOW_EVIDENCE
-    private func workflowTimelineDropSpace(clip: SoundDeskProject.Clip, trackID: UUID) async {
-        // Let the new track height and lower pane settle before scrolling to the end.
-        try? await Task.sleep(for: .milliseconds(250))
-        verticalScrollPosition.scrollTo(edge: .bottom)
-        try? await Task.sleep(for: .milliseconds(250))
+    private func workflowTimelineDropSpace(clip: SoundDeskProject.Clip, trackID: UUID) async throws {
         let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
         let occupiedHeight = CGFloat(rows.count) * rowHeight
-        let lastBottom = laneTop + occupiedHeight - verticalOffset
-        let end = CGPoint(x: headerWidth + gutter + 20, y: lastBottom + rowHeight / 2)
-        guard occupiedHeight > scrollingTrackBottom - laneTop,
-              scrollingTrackBottom - lastBottom >= rowHeight - 2,
-              timelineDropRowIndex(at: end) == rows.count,
-              let source = rows.first(where: { $0.id == .init(track: trackID) }) else {
-            preconditionFailure("The overflowing Timeline must expose a full drop row above Master.")
+        guard let source = rows.first(where: { $0.id == .init(track: trackID) }) else {
+            throw AudioPreferences.Error(message: "The Timeline drop-space source track is missing.")
+        }
+        let deadline = ContinuousClock.now + .seconds(5)
+        var end: CGPoint?
+        repeat {
+            let lastBottom = laneTop + occupiedHeight - verticalOffset
+            let point = CGPoint(x: headerWidth + gutter + 20, y: lastBottom + rowHeight / 2)
+            if occupiedHeight > scrollingTrackBottom - laneTop,
+               scrollingTrackBottom - lastBottom >= rowHeight - 2,
+               timelineDropRowIndex(at: point) == rows.count {
+                end = point
+                break
+            }
+            verticalScrollPosition.scrollTo(edge: .bottom)
+            try await Task.sleep(for: .milliseconds(25))
+        } while ContinuousClock.now < deadline
+        guard let end else {
+            throw AudioPreferences.Error(message: "The overflowing Timeline did not expose a full drop row above Master.")
         }
         let originalIDs = previewTracks.map(\.id)
         beginClipDrag(track: source, clip: clip, mode: .move, origin: end)
@@ -5017,7 +5075,6 @@ struct SoundDeskWorkspace: View {
     }
 
     private func performWorkflowEdit(_ edit: SoundDeskWorkflowScenario.Editing) {
-        precondition(canEditTracks, "The editing fixture requires an editable workspace. \(playbackError ?? "")")
         switch edit {
         case .select(let row, let showEffects):
             if workspace == .mixer { selectMixerChannel(row, extend: false) }

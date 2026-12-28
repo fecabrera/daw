@@ -61,7 +61,6 @@ struct SoundDeskWorkflowScenario: Equatable {
     enum EffectAction: Equatable {
         case add(String)
         case select([UUID])
-        case expectSelection(UUID)
         case reorder(UUID, before: UUID)
         case remove(UUID)
         case edit(EffectEdit)
@@ -88,6 +87,8 @@ struct SoundDeskWorkflowScenario: Equatable {
 
 extension EnvironmentValues {
     @Entry var soundDeskWorkflowScenario: SoundDeskWorkflowScenario?
+    @Entry var soundDeskWorkflowFixture: String?
+    @Entry var soundDeskWorkflowDisplay: DisplaySnapshot?
 }
 
 struct SoundDeskWorkflowEvidence: View {
@@ -139,8 +140,10 @@ struct SoundDeskWorkflowEvidence: View {
         .tint(accent)
         .environment(\.soundDeskThemePalette, theme.palette)
         .environment(\.soundDeskWorkflowScenario, scenario)
+        .environment(\.soundDeskWorkflowFixture, fixtureID)
+        .environment(\.soundDeskWorkflowDisplay, display)
         .preferredColorScheme(.dark)
-        .background(WindowReader(reference: windowReference))
+        .background(WindowReader(reference: windowReference, pageFrameEnabled: pageFrameEnabled))
         .sheet(isPresented: $showingProjectSettings) {
             if let project {
                 ProjectSettingsDialog(project: project, location: editorViewportFolder, frameTint: nil,
@@ -162,6 +165,7 @@ struct SoundDeskWorkflowEvidence: View {
         DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(900), execute: deadline)
         defer { deadline.cancel() }
         do {
+            logStage("Prepare the demo fixture and open the evidence window")
             guard let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_SCREENSHOTS"],
                   let manifest = Bundle.main.url(forResource: "project", withExtension: "json", subdirectory: "demo") else {
                 throw CocoaError(.fileNoSuchFile)
@@ -206,124 +210,108 @@ struct SoundDeskWorkflowEvidence: View {
             guard let window = windowReference.window, window.isVisible else {
                 throw CocoaError(.featureUnsupported)
             }
-            logStage("Delete selected provider units")
-            try await captureProviderDeletion(window, output: output, manifest: manifest, recovery: recovery)
-            scenario = nil
-            self.project = try await playback.loadDocument()
-            self.playback = playback
-            fixtureID = "demo"
-            logStage("Select catalog items and toggle folders")
-            try await captureCatalogClicks(window, output: output)
-            try await captureProjectSettings(in: window, output: output)
-            try captureSettingsSections(output: output)
-            logStage("Capture Mixer stack overflow")
-            try await captureMixerStackOverflow(window, output: output, manifest: manifest, recovery: recovery)
-            self.project = try await playback.loadDocument()
-            self.playback = playback
-            fixtureID = "demo"
-            try await requireKeyWindow(window, for: "instrument component drops")
-            display.workflowComponentCapture = (window, {
-                try await requireKeyWindow(window, for: "instrument component drops")
-            }, { point in
-                try clickWorkspace(at: point, in: window)
-            }, { name in
-                try save(window, to: output.appending(path: name + ".png"))
-                print("SCREENSHOT \(name).png")
-            })
-            logStage("Instrument component drops")
-            scenario = .init(workspace: .instrument, catalog: .components, componentCatalogDrop: midi.id)
-            for _ in 0..<480 where display.workflowComponentDrop == nil {
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            display.workflowComponentCapture = nil
-            guard let drop = display.workflowComponentDrop else {
-                throw AudioPreferences.Error(message: "Instrument component drag workflow timed out.")
-            }
-            try drop.get()
-            try save(window, to: output.appending(path: "instrument-component-drop.png"))
-            print("SCREENSHOT instrument-component-drop.png")
+            try await waitForWorkspace("Open the demo workspace")
             for workspace in SoundDeskWorkflowScenario.Workspace.allCases {
                 for catalog in CatalogKind.allCases {
                     scenario = .init(workspace: workspace, catalog: catalog)
-                    // Let SwiftUI apply the selection and lay out the workspace and toolbar.
-                    try await Task.sleep(for: .milliseconds(250))
                     let name = "\(workspace.rawValue)-\(catalog.rawValue).png"
+                    try await waitForScenario("Display \(name)")
                     try save(window, to: output.appending(path: name))
-                    print("SCREENSHOT \(name)")
+                    writeReceipt("SCREENSHOT \(name)")
                 }
             }
             for (trackSize, height) in [(1.0, 42), (0.0, 22)] {
                 scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: trackSize)
-                try await Task.sleep(for: .milliseconds(250))
-                guard display.display?.trackHeight?.value == trackSize else {
-                    throw AudioPreferences.Error(message: "Timeline did not apply the \(height)-point track height.")
+                try await waitFor("Display \(height)-point Timeline tracks") {
+                    display.display?.trackHeight?.value == trackSize
                 }
                 let name = "timeline-track-height-\(height).png"
                 try save(window, to: output.appending(path: name))
-                print("SCREENSHOT \(name)")
+                writeReceipt("SCREENSHOT \(name)")
             }
             scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 2)
-            try await Task.sleep(for: .milliseconds(250))
+            try await waitForScenario("Restore default Timeline track height")
             guard let audioClip = initial.tracks.first(where: { $0.kind == "audio" })?.clips.first else {
                 throw CocoaError(.fileReadCorruptFile)
             }
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id, clipOptions: true)
-            try await Task.sleep(for: .milliseconds(500))
+            try await waitFor("Show Clip Options and close the lower editor") {
+                display.workflowAppliedScenario == scenario && display.workflowEditorKind == nil
+            }
             try save(window, to: output.appending(path: "timeline-clip-options.png"))
-            print("SCREENSHOT timeline-clip-options.png")
+            writeReceipt("SCREENSHOT timeline-clip-options.png")
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id)
-            try await Task.sleep(for: .milliseconds(500))
+            try await waitForEditor(audioClip.id, step: "Open the Audio Editor")
             try save(window, to: output.appending(path: "timeline-audio-editor.png"))
-            print("SCREENSHOT timeline-audio-editor.png")
+            writeReceipt("SCREENSHOT timeline-audio-editor.png")
             scenario = .init(workspace: .timeline, catalog: .sources, timelineTrackSize: 3,
                              timelineDropSpace: true, editorClip: audioClip.id)
-            try await Task.sleep(for: .milliseconds(850))
+            try await waitFor("Finish the Timeline drop-space fixture") { display.workflowDropSpace != nil }
+            try display.workflowDropSpace?.get()
             try save(window, to: output.appending(path: "timeline-drop-space.png"))
-            print("SCREENSHOT timeline-drop-space.png")
+            writeReceipt("SCREENSHOT timeline-drop-space.png")
             for (editor, id, other) in [("audio", audioClip.id, beatClip.id), ("beat", beatClip.id, audioClip.id)] {
                 scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
-                try await Task.sleep(for: .milliseconds(350))
+                try await waitForEditor(id, step: "Open the \(editor) editor before moving its viewport")
+                let original = display.display?.editorViewports
                 scenario?.moveEditorViewport = true
-                try await Task.sleep(for: .milliseconds(350))
+                try await waitFor("Move the \(editor) editor viewport") {
+                    display.display?.editorViewports != original
+                }
                 let before = editor + "-viewport-before.png"
                 try save(window, to: output.appending(path: before))
-                print("SCREENSHOT " + before)
+                writeReceipt("SCREENSHOT " + before)
                 for (away, hidden, stage) in [(id, true, "reopened"), (other, false, "returned")] {
                     scenario = .init(workspace: .timeline, catalog: .sources, editorClip: away, clipOptions: hidden)
-                    try await Task.sleep(for: .milliseconds(350))
+                    if hidden {
+                        try await waitFor("Hide the \(editor) editor behind Clip Options") {
+                            display.workflowAppliedScenario == scenario && display.workflowEditorKind == nil
+                        }
+                    } else {
+                        try await waitForEditor(away, step: "Switch away from the \(editor) editor")
+                    }
                     scenario = .init(workspace: .timeline, catalog: .sources, editorClip: id)
-                    try await Task.sleep(for: .milliseconds(350))
+                    try await waitForEditor(id, step: "Restore the \(editor) editor (\(stage))")
                     let file = editor + "-viewport-" + stage + ".png"
                     try save(window, to: output.appending(path: file))
-                    print("SCREENSHOT " + file)
+                    writeReceipt("SCREENSHOT " + file)
                 }
             }
             try await captureRepeatedAudio(window, output: output, manifest: manifest, recovery: recovery, clip: audioClip)
-            try await Task.sleep(for: .milliseconds(300))
+            try await waitForWorkspace("Restore the demo before opening MIDI")
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
-            try await Task.sleep(for: .milliseconds(500))
+            try await waitForEditor(clip.id, step: "Open the MIDI Editor")
             try save(window, to: output.appending(path: "timeline-midi-editor.png"))
-            print("SCREENSHOT timeline-midi-editor.png")
+            writeReceipt("SCREENSHOT timeline-midi-editor.png")
             scenario?.midiHorizontalRailHovered = true
-            try await Task.sleep(for: .milliseconds(250))
+            try await waitForScenario("Show the MIDI horizontal scrollbar hover")
             try save(window, to: output.appending(path: "timeline-midi-horizontal-scrollbar-hover.png"))
-            print("SCREENSHOT timeline-midi-horizontal-scrollbar-hover.png")
+            writeReceipt("SCREENSHOT timeline-midi-horizontal-scrollbar-hover.png")
             scenario?.midiHorizontalRailHovered = false
             scenario?.editorPlayheadPreview = 12_000
-            try await Task.sleep(for: .milliseconds(250))
+            try await waitForScenario("Show the MIDI playhead preview")
             try save(window, to: output.appending(path: "timeline-midi-editor-playhead-preview.png"))
-            print("SCREENSHOT timeline-midi-editor-playhead-preview.png")
+            writeReceipt("SCREENSHOT timeline-midi-editor-playhead-preview.png")
+            let pianoBefore = display.display?.editorViewports?.midi
             scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id, movePianoViewport: true)
-            try await Task.sleep(for: .milliseconds(350))
+            try await waitFor("Move the piano roll viewport") {
+                display.workflowAppliedScenario == scenario && display.display?.editorViewports?.midi != pianoBefore
+            }
             try save(window, to: output.appending(path: "piano-viewport-before.png"))
-            print("SCREENSHOT piano-viewport-before.png")
+            writeReceipt("SCREENSHOT piano-viewport-before.png")
             for (options, name) in [(true, "piano-viewport-reopened"), (false, "piano-viewport-returned")] {
                 scenario = .init(workspace: .timeline, catalog: .sources, editorClip: audioClip.id, clipOptions: options)
-                try await Task.sleep(for: .milliseconds(350))
+                if options {
+                    try await waitFor("Hide the piano roll behind Clip Options") {
+                        display.workflowAppliedScenario == scenario && display.workflowEditorKind == nil
+                    }
+                } else {
+                    try await waitForEditor(audioClip.id, step: "Switch from the piano roll to Audio")
+                }
                 scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip.id)
-                try await Task.sleep(for: .milliseconds(350))
+                try await waitForEditor(clip.id, step: "Display \(name)")
                 try save(window, to: output.appending(path: name + ".png"))
-                print("SCREENSHOT " + name + ".png")
+                writeReceipt("SCREENSHOT " + name + ".png")
             }
             guard let displayToSave = display.display, let expected = displayToSave.editorViewports else {
                 throw CocoaError(.fileReadCorruptFile)
@@ -348,6 +336,18 @@ struct SoundDeskWorkflowEvidence: View {
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
             window.setContentSize(originalSize)
+            scenario = nil
+            self.project = try await playback.loadDocument()
+            self.playback = playback
+            fixtureID = "demo"
+            logStage("Select catalog items and toggle folders")
+            try await captureCatalogClicks(window, output: output)
+            logStage("Open and close Project Settings")
+            try await captureProjectSettings(in: window, output: output)
+            logStage("Capture App Settings sections")
+            try captureSettingsSections(output: output)
+            logStage("Capture Mixer stack overflow")
+            try await captureMixerStackOverflow(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Capture input monitoring")
             try await captureInputMonitoring(window, output: output, manifest: manifest, recovery: recovery)
             scenario = nil
@@ -355,7 +355,7 @@ struct SoundDeskWorkflowEvidence: View {
             self.project = try await playback.loadDocument()
             self.playback = playback
             fixtureID = "demo"
-            try await Task.sleep(for: .milliseconds(350))
+            try await waitForWorkspace("Restore the editable demo")
             logStage("Rename Beat subtracks")
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
             logStage("Delete MIDI notes")
@@ -365,9 +365,9 @@ struct SoundDeskWorkflowEvidence: View {
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
                                    ("mixer-resize-after", MixerStripMetrics.defaultFaderHeight - 42)] {
                 scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: height)
-                try await Task.sleep(for: .milliseconds(250))
+                try await waitForScenario("Display \(name)")
                 try save(window, to: output.appending(path: "\(name).png"))
-                print("SCREENSHOT \(name).png")
+                writeReceipt("SCREENSHOT \(name).png")
             }
             try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
             try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
@@ -375,17 +375,53 @@ struct SoundDeskWorkflowEvidence: View {
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
+            scenario = nil
+            let componentPlayback = try SoundDeskPlayback(manifest: editorFolder.appending(path: "project.json"),
+                                                          accessURL: nil, recoveryRoot: recovery.appending(path: "component-drops"))
+            self.project = try await componentPlayback.loadDocument()
+            self.playback = componentPlayback
+            fixtureID = "component-drops"
+            try await waitForWorkspace("Open the dedicated Instrument component fixture")
+            scenario = .init(workspace: .instrument, catalog: .components,
+                             unitCase: .init(image: "", track: midi.id, page: .main, layer: nil))
+            try await waitFor("Select the component fixture's instrument track") {
+                display.workflowAppliedScenario == scenario
+                    && display.workflowTrackKeyboard.selection == [.init(track: midi.id)]
+            }
+            try await requireKeyWindow(window, for: "instrument component drops")
+            display.workflowComponentCapture = (window, {
+                try await requireKeyWindow(window, for: "instrument component drops")
+            }, { point in
+                try clickWorkspace(at: point, in: window)
+            }, { name in
+                try await saveSettled(window, to: output.appending(path: name + ".png"))
+                writeReceipt("SCREENSHOT \(name).png")
+            })
+            logStage("Instrument component drops")
+            scenario = .init(workspace: .instrument, catalog: .components, componentCatalogDrop: midi.id)
+            for _ in 0..<480 where display.workflowComponentDrop == nil {
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            display.workflowComponentCapture = nil
+            guard let drop = display.workflowComponentDrop else {
+                throw AudioPreferences.Error(message: "Instrument component drag workflow timed out.")
+            }
+            try drop.get()
+            try save(window, to: output.appending(path: "instrument-component-drop.png"))
+            writeReceipt("SCREENSHOT instrument-component-drop.png")
+            logStage("Delete selected provider units")
+            try await captureProviderDeletion(window, output: output, manifest: manifest, recovery: recovery)
             try await captureUnits(window, output: output, recovery: recovery)
-            print("Native workflow capture completed.")
+            writeReceipt("Native workflow capture completed.")
             NSApp.terminate(nil)
         } catch {
-            FileHandle.standardError.write(Data("Native workflow capture failed: \(error)\n".utf8))
+            FileHandle.standardError.write(Data("Native workflow capture failed: [\(display.workflowStage)] \(error)\n".utf8))
             if let path = ProcessInfo.processInfo.environment["DAW_WORKFLOW_SCREENSHOTS"],
                let window = windowReference.window, window.isVisible {
                 do {
                     let name = "native-workflow-failure.png"
                     try save(window, to: URL(filePath: path, directoryHint: .isDirectory).appending(path: name))
-                    print("SCREENSHOT \(name)")
+                    writeReceipt("SCREENSHOT \(name)")
                 } catch {
                     FileHandle.standardError.write(Data("Could not save the failure screenshot: \(error)\n".utf8))
                 }
@@ -406,14 +442,7 @@ struct SoundDeskWorkflowEvidence: View {
         project = loaded
         playback = monitorPlayback
         fixtureID = "input-monitor"
-        try await Task.sleep(for: .milliseconds(350))
-        let readyDeadline = ContinuousClock.now + .seconds(5)
-        while !display.workflowCanEditTracks && ContinuousClock.now < readyDeadline {
-            try await Task.sleep(for: .milliseconds(25))
-        }
-        guard display.workflowCanEditTracks else {
-            throw AudioPreferences.Error(message: "The input monitoring fixture did not become editable.")
-        }
+        try await waitForWorkspace("Open the input monitoring fixture")
 
         let audioTracks = loaded.tracks.filter { $0.kind == nil || $0.kind == "audio" }
         guard audioTracks.count >= 2, let midi = loaded.tracks.first(where: { $0.kind == "midi" }) else {
@@ -428,17 +457,13 @@ struct SoundDeskWorkflowEvidence: View {
             ] {
                 scenario = .init(workspace: workspace, catalog: .effects,
                                  editing: .inputMonitors(monitors, .init(track: current)))
-                let deadline = ContinuousClock.now + .seconds(5)
-                while display.workflowInputMonitors != monitors && ContinuousClock.now < deadline {
-                    try await Task.sleep(for: .milliseconds(25))
+                try await waitFor("Apply \(workspace.rawValue) input monitoring (\(stage))") {
+                    display.workflowAppliedScenario == scenario && display.workflowInputMonitors == monitors
+                        && display.workflowTrackKeyboard.selection == [.init(track: current)]
                 }
-                guard display.workflowInputMonitors == monitors else {
-                    throw AudioPreferences.Error(message: "Input monitoring did not match the \(workspace.rawValue) \(stage) fixture.")
-                }
-                try await Task.sleep(for: .milliseconds(175))
                 let name = "\(workspace.rawValue)-input-monitor-\(stage).png"
                 try save(window, to: output.appending(path: name))
-                print("SCREENSHOT \(name)")
+                writeReceipt("SCREENSHOT \(name)")
             }
             for mode in [SoundDeskProject.Track.MIDIInput.Monitor.on, .off] {
                 scenario = .init(workspace: workspace, catalog: .effects,
@@ -448,13 +473,52 @@ struct SoundDeskWorkflowEvidence: View {
                 }
                 let name = "\(workspace.rawValue)-midi-input-monitor-\(mode.rawValue).png"
                 try save(window, to: output.appending(path: name))
-                print("SCREENSHOT \(name)")
+                writeReceipt("SCREENSHOT \(name)")
             }
         }
     }
 
+    private func writeReceipt(_ line: String) {
+        // Keep receipts already earned if the process exits before stdio can flush.
+        FileHandle.standardOutput.write(Data("\(line)\n".utf8))
+    }
+
     private func logStage(_ name: String) {
+        display.workflowStage = name
         FileHandle.standardError.write(Data("Native workflow stage: \(name)\n".utf8))
+    }
+
+    private func waitFor(_ step: String, timeout: Duration = .seconds(8), detail: () -> String = { "" },
+                         until ready: () -> Bool) async throws {
+        logStage(step)
+        let deadline = ContinuousClock.now + timeout
+        repeat {
+            if ready() { return }
+            try await Task.sleep(for: .milliseconds(25))
+        } while ContinuousClock.now < deadline
+        let state = detail()
+        throw AudioPreferences.Error(message: "Timed out waiting for \(step)." + (state.isEmpty ? "" : " " + state))
+    }
+
+    private func waitForWorkspace(_ step: String) async throws {
+        try await waitFor(step, detail: {
+            "Expected fixture \(fixtureID), active fixture \(display.workflowFixture ?? "none"), editable \(display.workflowCanEditTracks)."
+        }) {
+            display.workflowFixture == fixtureID && display.workflowCanEditTracks
+        }
+    }
+
+    private func waitForScenario(_ step: String) async throws {
+        try await waitFor(step) {
+            display.workflowFixture == fixtureID && display.workflowAppliedScenario == scenario
+        }
+    }
+
+    private func waitForEditor(_ clip: UUID, step: String) async throws {
+        try await waitFor(step, detail: { "Active editor clip: \(String(describing: display.workflowEditorClip))." }) {
+            display.workflowFixture == fixtureID && display.workflowAppliedScenario == scenario
+                && display.workflowEditorClip == clip
+        }
     }
 
     @MainActor
@@ -463,16 +527,15 @@ struct SoundDeskWorkflowEvidence: View {
         scenario = nil
         project = nil
         playback = nil
-        try await Task.sleep(for: .milliseconds(250))
         let reopened = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
         let loaded = try await reopened.loadDocument()
         guard let baseline = expected ?? loaded.display?.editorViewports else { throw CocoaError(.fileReadCorruptFile) }
         project = loaded
         playback = reopened
         fixtureID = suffix
-        // Wait for the new workspace to install its tracks before selecting a clip.
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitForWorkspace("Open the \(suffix) viewport fixture")
         for (editor, before) in [("audio", baseline.audio), ("midi", baseline.midi), ("beat", baseline.beat)] {
+            logStage("Restore the \(editor) viewport (\(suffix))")
             guard let before, let clip = loaded.tracks.first(where: { $0.kind == editor && !$0.clips.isEmpty })?.clips.first else {
                 throw CocoaError(.fileReadCorruptFile)
             }
@@ -501,7 +564,7 @@ struct SoundDeskWorkflowEvidence: View {
             }
             let file = editor + "-viewport-" + suffix + ".png"
             try save(window, to: output.appending(path: file))
-            print("SCREENSHOT " + file)
+            writeReceipt("SCREENSHOT " + file)
         }
     }
 
@@ -526,16 +589,15 @@ struct SoundDeskWorkflowEvidence: View {
         self.playback = playback
         fixtureID = "editor-repeat"
         scenario = .init(workspace: .timeline, catalog: .sources)
-        // Let the new workspace load its tracks before selecting the clip.
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitForWorkspace("Open the repeated Audio fixture")
         scenario?.fitAudioRepeat = true
         scenario?.editorClip = clip.id
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitForEditor(clip.id, step: "Open repeated Audio in the editor")
         let file = "timeline-audio-editor-repeat.png"
         let url = output.appending(path: file)
         try save(window, to: url)
         try checkRepeatedAudioOutline(url)
-        print("SCREENSHOT \(file)")
+        writeReceipt("SCREENSHOT \(file)")
     }
 
     private func checkRepeatedAudioOutline(_ url: URL) throws {
@@ -566,15 +628,16 @@ struct SoundDeskWorkflowEvidence: View {
         self.playback = playback
         fixtureID = "arrangement-borders"
         scenario = .init(workspace: .timeline, catalog: .effects)
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitForWorkspace("Open the Timeline arrangement fixture")
+        try await waitForScenario("Show the Timeline arrangement lanes")
         let file = "timeline-arrangement-borders.png"
         try save(window, to: output.appending(path: file))
-        print("SCREENSHOT \(file)")
+        writeReceipt("SCREENSHOT \(file)")
         scenario?.arrangementPreview = true
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitForScenario("Preview the Timeline arrangement drag")
         let preview = "timeline-arrangement-drag.png"
         try save(window, to: output.appending(path: preview))
-        print("SCREENSHOT \(preview)")
+        writeReceipt("SCREENSHOT \(preview)")
         scenario?.arrangementPreview = false
     }
 
@@ -585,15 +648,15 @@ struct SoundDeskWorkflowEvidence: View {
         self.playback = playback
         fixtureID = "timeline-group-gutters"
         scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0)
-        try await Task.sleep(for: .milliseconds(500))
+        try await waitForWorkspace("Open the Timeline group gutter fixture")
 
         func stage(_ value: TimelineGroupGutterStage) {
             scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0, groupGutter: value)
         }
         func waitForGrouping(_ grouped: Bool) async throws {
             for _ in 0..<100 {
-                if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped {
-                    try await Task.sleep(for: .milliseconds(250))
+                if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped,
+                   display.workflowCanEditTracks, display.workflowAppliedScenario == scenario {
                     return
                 }
                 try await Task.sleep(for: .milliseconds(50))
@@ -606,13 +669,13 @@ struct SoundDeskWorkflowEvidence: View {
         for (state, name) in [(TimelineGroupGutterStage.prepare, "before"), (.hold, "hold"), (.outside, "outside"),
                               (.enter, "enter"), (.leave, "leave")] {
             stage(state)
-            try await Task.sleep(for: .milliseconds(250))
+            try await waitForScenario("Show the Timeline group gutter \(name)")
             guard try await playback.loadDocument().tracks.map(\.groupId) == original else {
                 throw AudioPreferences.Error(message: "Timeline group preview changed project membership.")
             }
             let file = "timeline-group-gutter-\(name).png"
             try save(window, to: output.appending(path: file))
-            print("SCREENSHOT \(file)")
+            writeReceipt("SCREENSHOT \(file)")
         }
         stage(.finish)
         try await waitForGrouping(false)
@@ -630,7 +693,7 @@ struct SoundDeskWorkflowEvidence: View {
 
         func shot(_ name: String) throws {
             try save(window, to: output.appending(path: name))
-            print("SCREENSHOT \(name)")
+            writeReceipt("SCREENSHOT \(name)")
         }
 
         let initialClips = try await playback.loadDocument().tracks.flatMap(\.clips)
@@ -639,7 +702,9 @@ struct SoundDeskWorkflowEvidence: View {
             initialClips.contains { $0.id == id && $0.muted != true }
         }) else { throw CocoaError(.fileReadCorruptFile) }
         scenario = .init(workspace: .timeline, catalog: .effects, editing: .selectClips(targets))
-        try await Task.sleep(for: .milliseconds(175))
+        try await waitFor("Select the two Timeline clips") {
+            display.workflowClipSelection == Set(targets)
+        }
         try shot("timeline-clip-power-before.png")
         for (context, muted, stage) in [(targets.first, true, "disabled"), (nil, false, "enabled")] {
             scenario?.editing = .clipPower(context: context)
@@ -664,6 +729,7 @@ struct SoundDeskWorkflowEvidence: View {
             guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
             let keyboardStage = "\(workspace.rawValue) track keyboard navigation"
             let request = UUID()
+            logStage("\(keyboardStage): reveal the unselected track header")
             scenario = .init(workspace: workspace, catalog: .effects, showMixerEffectRows: workspace == .mixer,
                              trackKeyboard: .init(row: topRows[0].id, request: request))
             var header: CGRect?
@@ -693,13 +759,16 @@ struct SoundDeskWorkflowEvidence: View {
                     .filter { keyboard.selection.contains($0.id) }.map(\.name)
                 throw AudioPreferences.Error(message: "Track keyboard workflow did not reach \(row.name) in \(workspace.rawValue) after \(action). "
                     + "Actual selection: \(selected). Navigation owner: \(String(describing: keyboard.navigationOwner)). "
+                    + "AppKit arrow count: \(display.workflowTrackArrowCount). "
                     + "Pressed mouse buttons: \(NSEvent.pressedMouseButtons). Track label frame: \(header). \(inputState(window))")
             }
             try await requireKeyWindow(window, for: keyboardStage)
+            logStage("\(keyboardStage): click \(topRows[0].name)")
             try clickWorkspace(at: CGPoint(x: header.midX, y: header.midY), in: window)
             try await awaitSelection(topRows[0], after: "clicking the track header")
             try shot("\(workspace.rawValue)-tracks-keyboard-before.png")
             for (forward, row) in [(true, topRows[1]), (false, topRows[0]), (true, topRows[1])] {
+                logStage("\(keyboardStage): \(forward ? "Right Arrow" : "Left Arrow") to \(row.name)")
                 let sent = ContinuousClock.now
                 let inputCount = display.workflowTrackArrowCount
                 try await sendArrow(to: window, forward: forward, stage: keyboardStage)
@@ -708,7 +777,7 @@ struct SoundDeskWorkflowEvidence: View {
                     throw AudioPreferences.Error(message: "Expected one AppKit track header action in \(workspace.rawValue). "
                         + "Observed \(display.workflowTrackArrowCount - inputCount).")
                 }
-                print("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
+                writeReceipt("TRACK KEYBOARD \(workspace.rawValue) \(sent.duration(to: .now))")
             }
             try shot("\(workspace.rawValue)-tracks-keyboard-after.png")
             let kind = workspace == .instrument ? "midi" : "audio"
@@ -729,7 +798,7 @@ struct SoundDeskWorkflowEvidence: View {
                     $0.tracks.prefix(2).map(\.id) == [second.id, first.id]
                 }
                 try shot("mixer-track-drag-after.png")
-                print("EDITING PASS mixer-track-drag")
+                writeReceipt("EDITING PASS mixer-track-drag")
             } else {
                 _ = try await run(.reorder(track.id, before: first.id), "reorder track") { $0.tracks.first?.id == track.id }
             }
@@ -747,7 +816,7 @@ struct SoundDeskWorkflowEvidence: View {
                     && project.tracks.contains { $0.id == first.id && $0.groupId == nil }
             }
             _ = try await run(.remove([row]), "delete track") { !$0.tracks.contains { $0.id == row.track } }
-            print("EDITING PASS tracks-\(workspace.rawValue)")
+            writeReceipt("EDITING PASS tracks-\(workspace.rawValue)")
 
             if workspace == .instrument { continue }
             let original = initial.tracks.first { $0.id == beat }?.beat?.subtracks.map(\.id) ?? []
@@ -767,7 +836,7 @@ struct SoundDeskWorkflowEvidence: View {
                 $0.tracks.first { $0.id == beat }?.beat?.subtracks.map(\.id) == original
             }
         }
-        print("EDITING PASS beat-subtracks")
+        writeReceipt("EDITING PASS beat-subtracks")
 
         let initial = try await playback.loadDocument()
         for kind in ["midi", "beat"] {
@@ -776,7 +845,7 @@ struct SoundDeskWorkflowEvidence: View {
             _ = try await awaitProject("create \(kind) clip in Timeline") {
                 $0.tracks.first { $0.id == track.id }?.clips.count == track.clips.count + 1
             }
-            print("EDITING PASS create-\(kind)")
+            writeReceipt("EDITING PASS create-\(kind)")
         }
 
         guard let track = initial.tracks.first(where: { $0.kind == "audio" && ($0.effects ?? []).isEmpty }),
@@ -793,7 +862,7 @@ struct SoundDeskWorkflowEvidence: View {
                       where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
             scenario = .init(workspace: .timeline, catalog: .sources, editing: .placeClip(edit))
             let result = try await awaitProject(item, where: matches)
-            print("EDITING PASS \(item)")
+            writeReceipt("EDITING PASS \(item)")
             return result
         }
         let placed = try await editClip(.init(tracks: [], clips: [], catalog: .init(kind: .sources,
@@ -809,7 +878,7 @@ struct SoundDeskWorkflowEvidence: View {
         ])
         for (phase, name) in [(TimelineClipReleaseStage.preview(move), "preview"), (.release, "pending")] {
             scenario = .init(workspace: .timeline, catalog: .sources, clipRelease: phase)
-            try await Task.sleep(for: .milliseconds(250))
+            try await waitForScenario("Display the Timeline clip move \(name)")
             try shot("timeline-clip-move-\(name).png")
         }
         scenario = .init(workspace: .timeline, catalog: .sources, clipRelease: .finish)
@@ -817,7 +886,7 @@ struct SoundDeskWorkflowEvidence: View {
             clips($0).contains { $0.id == clip.id && $0.startFrame == movedFrame && $0.lengthFrames == clip.lengthFrames }
         }
         try shot("timeline-clip-move-committed.png")
-        print("EDITING PASS move-clip")
+        writeReceipt("EDITING PASS move-clip")
         let cut = max(1, clip.lengthFrames / 4)
         _ = try await editClip(.init(tracks: [], clips: [], edge: .init(kind: .trim, primary: clip.id, clips: [clip.id],
                                                                      left: false, delta: -Int64(cut))), "trim-clip") {
@@ -841,13 +910,15 @@ struct SoundDeskWorkflowEvidence: View {
         _ = try await awaitProject("reorder instrument layer") { layerIDs($0) == [layer] + originalLayers }
         scenario?.editing = .instrument(midi.id, .init(operation: .removeLayers, layers: [layer]))
         _ = try await awaitProject("delete instrument layer") { layerIDs($0) == originalLayers }
-        print("EDITING PASS instrument-layers")
+        writeReceipt("EDITING PASS instrument-layers")
 
         func chain(_ project: SoundDeskProject) -> [SoundDeskProject.Effect] {
             project.tracks.first { $0.id == track.id }?.effects ?? []
         }
         scenario = .init(workspace: .timeline, catalog: .effects, editing: .select(.init(track: track.id), showEffects: true))
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitFor("Open the Effects Lane for the selected track") {
+            display.workflowEffectsRow == .init(track: track.id) && display.workflowCanEditTracks
+        }
         try shot("effects-lane-before.png")
         scenario?.effects = .add("daw.eq3")
         _ = try await awaitProject("Effects Lane add 3-band EQ") { chain($0).map(\.unit.typeId) == ["daw.eq3"] }
@@ -858,11 +929,11 @@ struct SoundDeskWorkflowEvidence: View {
         let effects = chain(installed)
         try shot("effects-lane-added.png")
         pageFrameEnabled = false
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitFor("Remove the page frame") { windowReference.pageFrameEnabled == false }
         try shot("effects-lane-frameless.png")
         pageFrameEnabled = true
-        try await Task.sleep(for: .milliseconds(300))
-        print("EDITING PASS effects-add")
+        try await waitFor("Restore the page frame") { windowReference.pageFrameEnabled == true }
+        writeReceipt("EDITING PASS effects-add")
         scenario?.effects = .reorder(effects[1].id, before: effects[0].id)
         _ = try await awaitProject("Effects Lane reorder") { chain($0).map(\.id) == [effects[1].id, effects[0].id] }
         try shot("effects-lane-reordered.png")
@@ -885,25 +956,27 @@ struct SoundDeskWorkflowEvidence: View {
         }
         try await captureModulationCopy(window, output: output, playback: playback, track: track.id, effect: modulated)
         scenario?.effects = .select([effects[1].id])
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitFor("Select the first effect before the arrow key") {
+            display.workflowEffectSelection == [effects[1].id]
+        }
         try shot("effects-keyboard-before.png")
         try await sendArrow(to: window, forward: true, stage: "Effects Lane keyboard navigation")
-        try await Task.sleep(for: .milliseconds(300))
-        scenario?.effects = .expectSelection(effects[0].id)
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitFor("Effects Lane Right Arrow selects the next effect") {
+            display.workflowEffectSelection == [effects[0].id]
+        }
         try shot("effects-keyboard-after.png")
         let effectOrder = [effects[1].id, effects[0].id]
         try await selectUnits(effectOrder, in: window, stage: "Effects Lane Delete")
         try shot("effects-lane-selected.png")
-        print("EDITING PASS effects-reorder")
+        writeReceipt("EDITING PASS effects-reorder")
         let clipsBeforeUnitDelete = try await playback.loadDocument().tracks.flatMap(\.clips).map(\.id)
-        try await sendUnitDelete(to: window, forward: true, stage: "Effects Lane Delete")
+        try await sendUnitDelete(effectOrder, to: window, forward: true, stage: "Effects Lane Delete")
         let afterUnitDelete = try await awaitProject("Effects Lane Delete removes both selected effects") { chain($0).isEmpty }
         guard afterUnitDelete.tracks.flatMap(\.clips).map(\.id) == clipsBeforeUnitDelete else {
             throw AudioPreferences.Error(message: "Effects Lane Delete also removed Timeline clips.")
         }
         try shot("effects-lane-deleted.png")
-        print("EDITING PASS effects-delete")
+        writeReceipt("EDITING PASS effects-delete")
 
         scenario?.effects = .add("daw.eq3")
         _ = try await awaitProject("add the first effect for Remove") { chain($0).count == 1 }
@@ -911,24 +984,25 @@ struct SoundDeskWorkflowEvidence: View {
         let menuProject = try await awaitProject("add the second effect for Remove") { chain($0).count == 2 }
         let menuEffects = chain(menuProject).map(\.id)
         scenario?.effects = .select(menuEffects)
-        try await Task.sleep(for: .milliseconds(175))
+        try await waitFor("Select both effects before invoking Remove") {
+            display.workflowEffectSelection == Set(menuEffects)
+        }
         scenario?.effects = .remove(menuEffects[0])
         _ = try await awaitProject("Effects Lane Remove removes both selected effects") { chain($0).isEmpty }
     }
 
     private func awaitEditedProject(_ stage: String, using playback: SoundDeskPlayback,
                                     where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+        logStage(stage)
         let deadline = ContinuousClock.now + .seconds(8)
-        while ContinuousClock.now < deadline {
+        var modelMatched = false
+        repeat {
             let project = try await playback.loadDocument()
-            if matches(project) {
-                // Allow the workspace to consume the worker reply and render the committed state.
-                try await Task.sleep(for: .milliseconds(175))
-                return project
-            }
-            try await Task.sleep(for: .milliseconds(30))
-        }
-        throw AudioPreferences.Error(message: "Editing workflow did not complete: \(stage).")
+            modelMatched = matches(project)
+            if modelMatched, display.workflowFixture == fixtureID, display.workflowCanEditTracks { return project }
+            try await Task.sleep(for: .milliseconds(25))
+        } while ContinuousClock.now < deadline
+        throw AudioPreferences.Error(message: "Edit timed out. Project matched: \(modelMatched). Workspace editable: \(display.workflowCanEditTracks).")
     }
 
     private func captureCatalogClicks(_ window: NSWindow, output: URL) async throws {
@@ -936,13 +1010,13 @@ struct SoundDeskWorkflowEvidence: View {
         let folder = "EQ"
         scenario = .init(workspace: .timeline, catalog: .effects)
         try await requireKeyWindow(window, for: "Effects catalog clicks")
-        try await Task.sleep(for: .milliseconds(200))
+        try await waitForScenario("Open the Effects catalog")
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
 
         func shot(_ stage: String) throws {
             let name = "catalog-click-\(stage).png"
             try save(window, to: output.appending(path: name))
-            print("SCREENSHOT \(name)")
+            writeReceipt("SCREENSHOT \(name)")
         }
         func entryMonitor(open: Bool) async throws -> CatalogDragInput.Monitor? {
             let deadline = ContinuousClock.now + .seconds(2)
@@ -954,6 +1028,9 @@ struct SoundDeskWorkflowEvidence: View {
             throw AudioPreferences.Error(message: "The Effects catalog folder did not \(open ? "open" : "close").")
         }
 
+        try await waitFor("Reveal the EQ catalog folder label") {
+            CatalogFolderProbe.LabelView.find(folder, in: content) != nil
+        }
         guard let label = CatalogFolderProbe.LabelView.find(folder, in: content) else {
             throw AudioPreferences.Error(message: "The EQ folder label is not visible.")
         }
@@ -971,7 +1048,6 @@ struct SoundDeskWorkflowEvidence: View {
         guard monitor.workflowIsSelected?(entry) == true else {
             throw AudioPreferences.Error(message: "The first catalog click did not select the effect on release.")
         }
-        try await Task.sleep(for: .milliseconds(80))
         try shot("after")
 
         guard let expanded = CatalogFolderProbe.LabelView.find(folder, in: content) else {
@@ -993,14 +1069,15 @@ struct SoundDeskWorkflowEvidence: View {
         guard let track = fixture.tracks.first(where: { $0.kind == "midi" })?.id else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        scenario = nil
         self.project = fixture
         self.playback = playback
         fixtureID = "provider-deletion"
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitForWorkspace("Open the provider deletion fixture")
 
         func shot(_ name: String) throws {
             try save(window, to: output.appending(path: name))
-            print("SCREENSHOT \(name)")
+            writeReceipt("SCREENSHOT \(name)")
         }
 
         let providerCases: [(SoundDeskWorkflowScenario.UnitCase.Page, String, String, Bool)] = [
@@ -1047,7 +1124,7 @@ struct SoundDeskWorkflowEvidence: View {
                              unitCase: .init(image: "", track: track, page: page, layer: nil))
             try await selectUnits(ids, in: window, stage: "\(field) Delete")
             try shot("\(field)-delete-before.png")
-            try await sendUnitDelete(to: window, forward: forward, stage: "\(field) Delete")
+            try await sendUnitDelete(ids, to: window, forward: forward, stage: "\(field) Delete")
             _ = try await awaitEditedProject("Delete removes both selected \(field)", using: playback) { installed($0) == existing }
             try shot("\(field)-delete-after.png")
         }
@@ -1055,47 +1132,84 @@ struct SoundDeskWorkflowEvidence: View {
 
     private func selectUnits(_ ids: [UUID], in window: NSWindow, stage: String) async throws {
         var matchingMonitor = "none"
-        func locations(in view: NSView) -> [CGPoint]? {
+        func endpoint(in view: NSView, for id: UUID) -> (EffectStripDragInput.Monitor, CGPoint)? {
             if let monitor = view as? EffectStripDragInput.Monitor,
-               let handle = monitor.dragHandle, ids.allSatisfy(monitor.strips.contains) {
+               let handle = monitor.dragHandle, ids.allSatisfy(monitor.strips.contains),
+               let index = monitor.strips.firstIndex(of: id), monitor.layout.starts.indices.contains(index) {
                 matchingMonitor = "enabled \(monitor.enabled), visible \(monitor.visibleRect), starts \(monitor.layout.starts)"
-                guard monitor.enabled else { return nil }
-                let points = ids.compactMap { id in
-                    monitor.strips.firstIndex(of: id).flatMap { index -> CGPoint? in
-                        guard monitor.layout.starts.indices.contains(index) else { return nil }
-                        let point = CGPoint(x: monitor.layout.starts[index] + handle.midX, y: handle.midY)
-                        return monitor.visibleRect.contains(point) ? monitor.convert(point, to: nil) : nil
+                if monitor.enabled && !monitor.isHiddenOrHasHiddenAncestor {
+                    let point = CGPoint(x: monitor.layout.starts[index] + handle.midX, y: handle.midY)
+                    return (monitor, point)
+                }
+            }
+            return view.subviews.lazy.compactMap { endpoint(in: $0, for: id) }.first
+        }
+        func ownsInput() -> Bool { NSApp.isActive && window.isKeyWindow }
+        for _ in 0..<3 {
+            try await requireKeyWindow(window, for: stage)
+            var selectedCount = 0
+            for (index, id) in ids.enumerated() {
+                var point: CGPoint?
+                try await waitFor("\(stage): reveal selection endpoint \(index + 1)", detail: { matchingMonitor }) {
+                    if !ownsInput() { return true }
+                    guard let content = window.contentView, let (monitor, hit) = endpoint(in: content, for: id) else {
+                        return false
                     }
+                    if !monitor.visibleRect.contains(hit) {
+                        // Wide effects can require scrolling between clicks. Keep the first selection intact.
+                        _ = monitor.scrollToVisible(CGRect(x: hit.x - 12, y: hit.y - 4, width: 24, height: 8))
+                        return false
+                    }
+                    point = monitor.convert(hit, to: nil)
+                    return true
                 }
-                if points.count == ids.count { return points }
-            }
-            return view.subviews.lazy.compactMap { locations(in: $0) }.first
-        }
-        try await requireKeyWindow(window, for: stage)
-        let deadline = ContinuousClock.now + .seconds(5)
-        while ContinuousClock.now < deadline {
-            if let content = window.contentView, let points = locations(in: content) {
-                for (index, point) in points.enumerated() {
-                    try clickWindow(at: point, in: window, modifiers: index == 0 ? [] : .shift)
-                    try await Task.sleep(for: .milliseconds(100))
+                guard ownsInput(), let point else { break }
+                try clickWindow(at: point, in: window, modifiers: index == 0 ? [] : .shift)
+                let expected = Set(ids.prefix(index + 1))
+                try await waitFor("\(stage): confirm selection and Delete owner after click \(index + 1)", detail: {
+                    "Expected \(expected). Actual \(String(describing: unitDeleteOwner(in: window))). \(inputState(window))"
+                }) {
+                    if !ownsInput() { return true }
+                    let owner = unitDeleteOwner(in: window)
+                    return owner?.selection == expected && owner?.editable == true && NSEvent.pressedMouseButtons == 0
                 }
-                return
+                guard ownsInput() else { break }
+                selectedCount += 1
             }
-            try await Task.sleep(for: .milliseconds(30))
+            if selectedCount == ids.count { return }
+            logStage("\(stage): restore window focus and restart selection before Delete")
         }
-        throw AudioPreferences.Error(message: "\(stage): no visible selection endpoints. Matching monitor: \(matchingMonitor).")
+        throw AudioPreferences.Error(message: "Lost the key window during unit selection. \(inputState(window))")
     }
 
-    private func sendUnitDelete(to window: NSWindow, forward: Bool, stage: String) async throws {
+    private func unitDeleteOwner(in window: NSWindow) -> (selection: Set<UUID>, editable: Bool)? {
+        window.contentView.flatMap { UnitDeleteInput.workflowOwner(in: $0) }
+    }
+
+    private func sendUnitDelete(_ ids: [UUID], to window: NSWindow, forward: Bool, stage: String) async throws {
+        logStage("\(stage): verify the selected units still own Delete before dispatch")
         try await requireKeyWindow(window, for: stage)
-        let character = forward ? "\u{f728}" : "\u{7f}"
-        for type: NSEvent.EventType in [.keyDown, .keyUp] {
-            guard let event = NSEvent.keyEvent(with: type, location: .zero,
-                modifierFlags: forward ? [.function, .numericPad] : [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: character, charactersIgnoringModifiers: character, isARepeat: false,
-                keyCode: forward ? 117 : 51) else { throw CocoaError(.featureUnsupported) }
-            NSApp.sendEvent(event)
+        func ready() -> Bool {
+            let owner = unitDeleteOwner(in: window)
+            return owner?.selection == Set(ids) && owner?.editable == true && NSEvent.pressedMouseButtons == 0
+        }
+        if !ready() {
+            // A screenshot or window activation can update focus. Reselect before sending a destructive key.
+            try await selectUnits(ids, in: window, stage: stage)
+        }
+        guard ready() else {
+            throw AudioPreferences.Error(message: "Expected Delete owner for \(Set(ids)), got "
+                + "\(String(describing: unitDeleteOwner(in: window))). \(inputState(window))")
+        }
+        logStage("\(stage): dispatch through the workspace AppKit handler")
+        let previous = display.workflowUnitDeletes
+        try postKey(to: window, code: forward ? 117 : 51, character: forward ? "\u{f728}" : "\u{7f}",
+                    modifiers: forward ? [.function, .numericPad] : [])
+        try await waitFor("\(stage): receive one AppKit Delete dispatch", detail: { inputState(window) }) {
+            display.workflowUnitDeletes > previous
+        }
+        guard display.workflowUnitDeletes == previous + 1 else {
+            throw AudioPreferences.Error(message: "Expected one Delete dispatch. Observed \(display.workflowUnitDeletes - previous).")
         }
     }
 
@@ -1113,17 +1227,26 @@ struct SoundDeskWorkflowEvidence: View {
             return view.subviews.lazy.compactMap { findMonitor($0) }.first
         }
         try await requireKeyWindow(window, for: "modulation drag copy")
-        guard let content = window.contentView, let monitor = findMonitor(content) else {
-            throw AudioPreferences.Error(message: "Modulation copy: the route drag monitor is unavailable.")
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        var endpoints: (monitor: EffectStripDragInput.Monitor, source: CGPoint, end: CGPoint,
+                        between: CGPoint, middle: CGPoint)?
+        var detail = "The route drag monitor is unavailable."
+        try await waitFor("Reveal all modulation drag endpoints", detail: { detail }) {
+            guard let monitor = findMonitor(content), monitor.layout.widths.count == ids.count else { return false }
+            let source = CGPoint(x: 4, y: monitor.bounds.midY)
+            let end = CGPoint(x: monitor.layout.insertionOffset(at: ids.count) + monitor.layout.gap + 4, y: source.y)
+            let between = CGPoint(x: source.x + monitor.layout.starts[1], y: source.y)
+            let middle = CGPoint(x: monitor.layout.widths[0] * 0.35, y: source.y)
+            let visible = monitor.visibleRect
+            guard [source, end, between, middle].allSatisfy(visible.contains) else {
+                detail = "Source \(source), end \(end), visible \(visible), window \(content.bounds.size)."
+                _ = monitor.scrollToVisible(CGRect(x: source.x - 4, y: source.y - 4, width: end.x + 12, height: 8))
+                return false
+            }
+            endpoints = (monitor, source, end, between, middle)
+            return true
         }
-        let source = CGPoint(x: 4, y: monitor.bounds.midY)
-        let end = CGPoint(x: monitor.layout.insertionOffset(at: ids.count) + monitor.layout.gap + 4, y: source.y)
-        let between = CGPoint(x: source.x + monitor.layout.starts[1], y: source.y)
-        let middle = CGPoint(x: monitor.layout.widths[0] * 0.35, y: source.y)
-        guard monitor.visibleRect.contains(source), monitor.visibleRect.contains(end),
-              monitor.visibleRect.contains(middle) else {
-            throw AudioPreferences.Error(message: "Modulation copy: both drag endpoints must be visible.")
-        }
+        guard let (monitor, source, end, between, middle) = endpoints else { throw CocoaError(.featureUnsupported) }
         func send(_ type: NSEvent.EventType, at point: CGPoint, modifiers: NSEvent.ModifierFlags) throws {
             guard let event = NSEvent.mouseEvent(with: type, location: monitor.convert(point, to: nil),
                 modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime,
@@ -1134,7 +1257,7 @@ struct SoundDeskWorkflowEvidence: View {
         func shot(_ stage: String) throws {
             let file = "modulation-copy-\(stage).png"
             try save(window, to: output.appending(path: file))
-            print("SCREENSHOT \(file)")
+            writeReceipt("SCREENSHOT \(file)")
         }
         guard let frame = content.superview ?? window.contentView else { throw CocoaError(.fileReadCorruptFile) }
         // The Source heading in the ghost must stay at the same x as in the move capture.
@@ -1174,20 +1297,20 @@ struct SoundDeskWorkflowEvidence: View {
         try send(.leftMouseUp, at: end, modifiers: [])
         try send(.leftMouseDown, at: source, modifiers: [])
         try send(.leftMouseDragged, at: middle, modifiers: [])
-        try await Task.sleep(for: .milliseconds(175))
-        try shot("move-preview")
+        try await saveSettled(window, to: output.appending(path: "modulation-copy-move-preview.png"))
+        writeReceipt("SCREENSHOT modulation-copy-move-preview.png")
         try send(.leftMouseDragged, at: middle, modifiers: .option)
         guard monitor.dragging, await routes().map(\.id) == ids else {
             throw AudioPreferences.Error(message: "Modulation copy: the drag must preview before editing the project.")
         }
-        try await Task.sleep(for: .milliseconds(175))
-        try shot("preview")
+        try await saveSettled(window, to: output.appending(path: "modulation-copy-preview.png"))
+        writeReceipt("SCREENSHOT modulation-copy-preview.png")
         guard try abs(headingCenter("move-preview") - headingCenter("preview")) <= 3 else {
             throw AudioPreferences.Error(message: "Modulation copy: Option shifted the ghost away from the pointer grip.")
         }
         try send(.leftMouseDragged, at: end, modifiers: .option)
-        try await Task.sleep(for: .milliseconds(175))
-        try shot("end-preview")
+        try await saveSettled(window, to: output.appending(path: "modulation-copy-end-preview.png"))
+        writeReceipt("SCREENSHOT modulation-copy-end-preview.png")
         try send(.leftMouseDragged, at: between, modifiers: .option)
         try send(.leftMouseUp, at: between, modifiers: .option)
         let deadline = ContinuousClock.now + .seconds(8)
@@ -1196,8 +1319,8 @@ struct SoundDeskWorkflowEvidence: View {
             if saved.count == 3, saved[0].id == route.id, saved[2].id == original[1].id, !ids.contains(saved[1].id),
                saved[1].destination == route.destination, saved[1].source == route.source,
                saved[1].sidechain == route.sidechain, saved[1].amount == route.amount, saved[1].enabled == route.enabled {
-                try await Task.sleep(for: .milliseconds(175))
-                try shot("after")
+                try await saveSettled(window, to: output.appending(path: "modulation-copy-after.png"))
+                writeReceipt("SCREENSHOT modulation-copy-after.png")
                 return
             }
             try await Task.sleep(for: .milliseconds(30))
@@ -1218,31 +1341,56 @@ struct SoundDeskWorkflowEvidence: View {
         var remaining = try await noteIDs()
         guard remaining.count >= 4 else { throw CocoaError(.fileReadCorruptFile) }
         scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
-        try await Task.sleep(for: .milliseconds(350))
+        try await waitForEditor(clip, step: "Open MIDI for note deletion")
+        try await waitFor("Reveal an editable point inside the MIDI note grid") {
+            display.workflowCanEditTracks && display.workflowMIDIRollFrame.height >= 100
+                && display.workflowMIDIRollFrame.width >= 180
+        }
         let keys: [(UInt16, String, NSEvent.ModifierFlags, Int)] = [
             (117, "\u{f728}", [.function, .numericPad], 2), (51, "\u{7f}", [], 1)
         ]
         for (code, character, modifiers, count) in keys {
-            let selected = Set(remaining.prefix(count))
-            scenario?.midiNoteDeletionSelection = selected
-            try await Task.sleep(for: .milliseconds(250))
+            let selected = Set(remaining.sorted { $0.uuidString < $1.uuidString }.prefix(count))
             try await requireKeyWindow(window, for: "MIDI note deletion")
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: modifiers,
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code) else {
-                throw CocoaError(.featureUnsupported)
+            try await waitFor("MIDI note editor is editable before key code \(code)", detail: { inputState(window) }) {
+                display.workflowCanEditTracks
             }
-            NSApp.sendEvent(event)
-            remaining.subtract(selected)
-            let deadline = ContinuousClock.now + .seconds(3)
-            while try await noteIDs() != remaining {
-                guard ContinuousClock.now < deadline else {
-                    throw AudioPreferences.Error(message: "Key code \(code) did not remove only the selected MIDI notes.")
+            if !display.workflowMIDIDeleteReady {
+                let grid = display.workflowMIDIRollFrame
+                try clickWorkspace(at: CGPoint(x: grid.midX, y: grid.midY + 20), in: window, queued: true)
+                try await waitFor("Give the rendered MIDI note grid keyboard focus", detail: { inputState(window) }) {
+                    display.workflowMIDIDeleteReady && NSEvent.pressedMouseButtons == 0
                 }
+            }
+            scenario?.midiNoteDeletionSelection = selected
+            try await waitFor("Focus the MIDI note grid with \(count) notes selected for key code \(code)", detail: {
+                "Selection: \(display.workflowMIDINoteSelection). Delete ready: \(display.workflowMIDIDeleteReady). \(inputState(window))"
+            }) {
+                display.workflowMIDINoteSelection == selected && display.workflowMIDIDeleteReady
+                    && NSApp.isActive && window.isKeyWindow && NSEvent.pressedMouseButtons == 0
+            }
+            logStage("Dispatch MIDI note Delete for key code \(code)")
+            display.workflowMIDIDeleted = []
+            try postKey(to: window, code: code, character: character, modifiers: modifiers)
+            try await waitFor("Receive MIDI note Delete for key code \(code)", detail: {
+                "Expected \(selected), received \(display.workflowMIDIDeleted). "
+                    + "Delete ready: \(display.workflowMIDIDeleteReady). \(inputState(window))"
+            }) {
+                display.workflowMIDIDeleted == selected
+            }
+            remaining.subtract(selected)
+            let deadline = ContinuousClock.now + .seconds(8)
+            logStage("Publish the MIDI note deletion for key code \(code)")
+            var actual = try await noteIDs()
+            while actual != remaining && ContinuousClock.now < deadline {
                 try await Task.sleep(for: .milliseconds(25))
+                actual = try await noteIDs()
+            }
+            guard actual == remaining else {
+                throw AudioPreferences.Error(message: "Expected MIDI notes \(remaining), found \(actual).")
             }
         }
-        print("MIDI note Delete and Backspace passed.")
+        writeReceipt("MIDI note Delete and Backspace passed.")
     }
 
     private func requireKeyWindow(_ window: NSWindow, for stage: String) async throws {
@@ -1271,34 +1419,42 @@ struct SoundDeskWorkflowEvidence: View {
             + "First responder: \(String(describing: window.firstResponder))."
     }
 
-    private func clickWorkspace(at point: CGPoint, in window: NSWindow) throws {
+    private func clickWorkspace(at point: CGPoint, in window: NSWindow, queued: Bool = false) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
-        try clickWindow(at: location, in: window)
+        try clickWindow(at: location, in: window, queued: queued)
     }
 
-    private func clickWindow(at location: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws {
+    private func clickWindow(at location: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
+                             queued: Bool = false) throws {
         for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
                 eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
                 throw CocoaError(.featureUnsupported)
             }
-            NSApp.sendEvent(event)
+            if queued { NSApp.postEvent(event, atStart: false) }
+            else { NSApp.sendEvent(event) }
         }
     }
 
     private func sendArrow(to window: NSWindow, forward: Bool, stage: String) async throws {
         try await requireKeyWindow(window, for: stage)
         let arrow = String(UnicodeScalar(forward ? NSRightArrowFunctionKey : NSLeftArrowFunctionKey)!)
+        try postKey(to: window, code: forward ? 124 : 123, character: arrow, modifiers: [.numericPad, .function])
+    }
+
+    private func postKey(to window: NSWindow, code: UInt16, character: String,
+                         modifiers: NSEvent.ModifierFlags) throws {
+        // Use AppKit's event queue so local monitors receive both events through the normal event loop.
         for type: NSEvent.EventType in [.keyDown, .keyUp] {
-            guard let key = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: [.numericPad, .function],
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                characters: arrow, charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: forward ? 124 : 123) else {
+                characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: code) else {
                 throw CocoaError(.featureUnsupported)
             }
-            NSApp.sendEvent(key)
+            NSApp.postEvent(event, atStart: false)
         }
     }
 
@@ -1357,14 +1513,16 @@ struct SoundDeskWorkflowEvidence: View {
             monitor.receiveWorkflowEvent(input)
         }
         for cancel in [true, false] {
+            logStage("\(name): reveal both endpoints before \(cancel ? "the cancellation check" : "the reorder")")
             let (monitor, sourcePoint, targetPoint) = try await waitForVisibleEndpoints()
             if cancel {
-                print("MIXER DRAG \(name) source \(sourcePoint), target \(targetPoint), visible \(monitor.visibleRect), window \(window.contentView?.bounds.size ?? .zero)")
+                writeReceipt("MIXER DRAG \(name) source \(sourcePoint), target \(targetPoint), visible \(monitor.visibleRect), window \(window.contentView?.bounds.size ?? .zero)")
                 try save(window, to: output.appending(path: "\(name)-before.png"))
-                print("SCREENSHOT \(name)-before.png")
+                writeReceipt("SCREENSHOT \(name)-before.png")
             }
             let start = monitor.convert(sourcePoint, to: nil)
             let end = monitor.convert(targetPoint, to: nil)
+            logStage("\(name): begin the drag preview")
             try event(.leftMouseDown, at: start, to: monitor)
             try event(.leftMouseDragged, at: end, to: monitor)
             guard monitor.dragging else {
@@ -1380,10 +1538,10 @@ struct SoundDeskWorkflowEvidence: View {
                     keyCode: 53) else { throw CocoaError(.featureUnsupported) }
                 monitor.receiveWorkflowEvent(escape)
             } else {
-                try await Task.sleep(for: .milliseconds(175))
-                try save(window, to: output.appending(path: "\(name)-preview.png"))
-                print("SCREENSHOT \(name)-preview.png")
+                try await saveSettled(window, to: output.appending(path: "\(name)-preview.png"))
+                writeReceipt("SCREENSHOT \(name)-preview.png")
             }
+            logStage("\(name): \(cancel ? "cancel the preview" : "commit the reorder")")
             try event(.leftMouseUp, at: end, to: monitor)
             if cancel {
                 guard !monitor.dragging, try await readOrder() == original else {
@@ -1401,9 +1559,9 @@ struct SoundDeskWorkflowEvidence: View {
         }
         let original = try await name()
         scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
-        try await Task.sleep(for: .milliseconds(300))
+        try await waitForEditor(clip, step: "Open Beat for subtrack rename")
         try save(window, to: output.appending(path: "subtrack-rename-before.png"))
-        print("SCREENSHOT subtrack-rename-before.png")
+        writeReceipt("SCREENSHOT subtrack-rename-before.png")
 
         for (location, stage, expected) in [
             (TrackNameEdit.Location.trackHeader, "timeline", "Timeline renamed"),
@@ -1414,7 +1572,7 @@ struct SoundDeskWorkflowEvidence: View {
             let (field, editor, delegate) = try await awaitSubtrackNameField(in: window, stage: stage)
             let image = "subtrack-rename-\(stage).png"
             try save(window, to: output.appending(path: image))
-            print("SCREENSHOT \(image)")
+            writeReceipt("SCREENSHOT \(image)")
             editor.string = expected
             guard delegate.control(field, textView: editor, doCommandBy: #selector(NSResponder.insertNewline(_:))) else {
                 throw CocoaError(.fileWriteUnknown)
@@ -1429,7 +1587,10 @@ struct SoundDeskWorkflowEvidence: View {
                 throw AudioPreferences.Error(message: "Subtrack rename did not commit in \(stage).")
             }
             scenario?.trackRenameLocation = nil
-            try await Task.sleep(for: .milliseconds(200))
+            try await waitFor("Close the \(stage) subtrack rename field") {
+                display.workflowAppliedScenario == scenario
+                    && window.contentView.map { subtrackNameFields(in: $0).isEmpty } == true
+            }
         }
     }
 
@@ -1508,15 +1669,18 @@ struct SoundDeskWorkflowEvidence: View {
                                            axis: .vertical, ids: original, readOrder: order)
                 try FileManager.default.copyItem(at: output.appending(path: "mixer-effect-drag-before.png"),
                                                  to: output.appending(path: "mixer-effect-stack.png"))
-                print("SCREENSHOT mixer-effect-stack.png")
+                writeReceipt("SCREENSHOT mixer-effect-stack.png")
                 for _ in 0..<200 {
                     if try await order() == Array(original.reversed()), display.workflowCanEditTracks {
                         scenario = .init(workspace: .mixer, catalog: .sources, mixerFaderHeight: 48,
                                          showMixerEffectRows: true, editing: .select(.init(track: track.id)))
-                        try await Task.sleep(for: .milliseconds(300))
+                        try await waitFor("Select the reordered Mixer effects and open their lane") {
+                            display.workflowAppliedScenario == scenario
+                                && display.workflowTrackKeyboard.selection == [.init(track: track.id)]
+                        }
                         try save(window, to: output.appending(path: "mixer-effect-drag-after.png"))
-                        print("SCREENSHOT mixer-effect-drag-after.png")
-                        print("EDITING PASS mixer-effect-drag")
+                        writeReceipt("SCREENSHOT mixer-effect-drag-after.png")
+                        writeReceipt("EDITING PASS mixer-effect-drag")
                         return
                     }
                     try await Task.sleep(for: .milliseconds(25))
@@ -1563,6 +1727,7 @@ struct SoundDeskWorkflowEvidence: View {
             throw AudioPreferences.Error(message: "The Mixer overflow fixture needs populated effects and sends.")
         }
         self.project = project
+        self.playback = playback
         fixtureID = "mixer-stack-overflow"
         scenario = .init(workspace: .mixer, catalog: .sources, showMixerEffectRows: true)
         window.setContentSize(NSSize(width: 1200, height: 800))
@@ -1607,32 +1772,58 @@ struct SoundDeskWorkflowEvidence: View {
             }
             return result
         }
-        let idle = "mixer-stack-overflow-idle.png"
-        try await requireKeyWindow(window, for: "Mixer stack scrollbar hover")
-        try await Task.sleep(for: OverlayScrollers.hideDelay)
-        try save(window, to: output.appending(path: idle))
-        print("SCREENSHOT \(idle)")
         func hoverProbe(in view: NSView, for stack: NSScrollView) -> OverlayScrollers.Attachment? {
             if let probe = view as? OverlayScrollers.Attachment,
                probe.hoverEntireViewport, probe.enclosingScrollView === stack { return probe }
             return view.subviews.lazy.compactMap { hoverProbe(in: $0, for: stack) }.first
         }
-        for (name, stack) in zip(["effects", "sends"], stacks) {
+        let probes = stacks.compactMap { hoverProbe(in: $0, for: $0) }
+        guard probes.count == stacks.count else {
+            throw AudioPreferences.Error(message: "Both Mixer stacks need their own hover overlay.")
+        }
+        func moveEvent(in stack: NSScrollView) throws -> NSEvent {
             let center = CGPoint(x: stack.visibleRect.midX, y: stack.visibleRect.midY)
-            guard let probe = hoverProbe(in: stack, for: stack),
-                  let event = NSEvent.mouseEvent(with: .mouseMoved,
-                    location: stack.convert(center, to: nil), modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else {
-                throw AudioPreferences.Error(message: "The \(name) stack needs its own hover overlay.")
+            guard let event = NSEvent.mouseEvent(with: .mouseMoved,
+                location: stack.convert(center, to: nil), modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else {
+                throw CocoaError(.featureUnsupported)
             }
-            probe.mouseMoved(with: event)
-            try await Task.sleep(for: .milliseconds(120))
+            return event
+        }
+        try await requireKeyWindow(window, for: "Mixer stack scrollbar hover")
+        let hoverEvents = try stacks.map(moveEvent(in:))
+        probes.forEach { $0.workflowExitPointer() }
+        defer { probes.forEach { $0.workflowReleasePointer() } }
+        try await waitFor("Leave both Mixer stack overlays idle") {
+            probes.allSatisfy { !$0.workflowIsHovering }
+        }
+        let idle = "mixer-stack-overflow-idle.png"
+        try save(window, to: output.appending(path: idle))
+        writeReceipt("SCREENSHOT \(idle)")
+        for (index, name) in ["effects", "sends"].enumerated() {
+            let probe = probes[index]
+            let other = probes[1 - index]
+            let event = hoverEvents[index]
+            let before = probe.workflowVerticalFlashes
+            let otherBefore = other.workflowVerticalFlashes
+            try await requireKeyWindow(window, for: "Mixer \(name) scrollbar hover")
+            probe.workflowMovePointer(with: event)
+            // Observe a repeat flash to check that the overlay stays awake under a stationary pointer.
+            try await waitFor("Keep only the hovered Mixer \(name) scrollbar awake", detail: {
+                "Flashes: \(probe.workflowVerticalFlashes - before), other: \(other.workflowVerticalFlashes - otherBefore). "
+                    + inputState(window)
+            }) {
+                probe.workflowIsHovering && probe.workflowVerticalFlashes > before + 1
+                    && !other.workflowIsHovering && other.workflowVerticalFlashes == otherBefore
+            }
             let hovered = "mixer-stack-overflow-\(name)-hover.png"
             try save(window, to: output.appending(path: hovered))
-            print("SCREENSHOT \(hovered)")
-            probe.mouseExited(with: event)
-            try await Task.sleep(for: OverlayScrollers.hideDelay)
+            writeReceipt("SCREENSHOT \(hovered)")
+            probe.workflowExitPointer()
+            try await waitFor("Stop flashing the Mixer \(name) scrollbar after hover") {
+                !probe.workflowIsHovering
+            }
         }
         for (index, stack) in stacks.enumerated() {
             let enclosing = enclosingScrollViews(of: stack)
@@ -1654,7 +1845,7 @@ struct SoundDeskWorkflowEvidence: View {
         stacks.forEach { $0.flashScrollers() }
         let scrolled = "mixer-stack-overflow-scrolled.png"
         try save(window, to: output.appending(path: scrolled))
-        print("SCREENSHOT \(scrolled)")
+        writeReceipt("SCREENSHOT \(scrolled)")
     }
 
     @MainActor
@@ -1689,15 +1880,18 @@ struct SoundDeskWorkflowEvidence: View {
         self.playback = playback
         fixtureID = "sampler-clip-drop"
         scenario = .init(workspace: .timeline, catalog: .effects)
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitForWorkspace("Open the Sampler drop fixture")
+        try await waitForScenario("Show Timeline for the Sampler drag")
         try saveSamplerDrop("before", window: window, output: output)
         scenario?.samplerClipAction = .moveInTimeline(clip.id)
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitForScenario("Preview the Audio clip move in Timeline")
         try saveSamplerDrop("timeline-move", window: window, output: output)
         scenario?.samplerClipAction = .begin
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitFor("Reveal the Sampler drop target after the Instrument handoff") {
+            display.workflowAppliedScenario == scenario && !display.workflowSamplerDropFrame.isEmpty
+        }
         scenario?.samplerClipAction = .hover
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitForScenario("Preview the Sampler source drop")
         try saveSamplerDrop("hover", window: window, output: output)
         scenario?.samplerClipAction = .release
         let dropDeadline = ContinuousClock.now + .seconds(10)
@@ -1715,7 +1909,7 @@ struct SoundDeskWorkflowEvidence: View {
         fixtureID = "sampler-clip-dropped"
         scenario = .init(workspace: .instrument, catalog: .components,
                          unitCase: .init(image: "sampler-clip-after.png", track: track.id, page: .layer, layer: layer.id))
-        try await Task.sleep(for: .milliseconds(250))
+        try await waitForScenario("Display the Sampler with its assigned source")
         try saveSamplerDrop("after", window: window, output: output)
     }
 
@@ -1723,7 +1917,7 @@ struct SoundDeskWorkflowEvidence: View {
     private func saveSamplerDrop(_ state: String, window: NSWindow, output: URL) throws {
         let name = "sampler-clip-\(state).png"
         try save(window, to: output.appending(path: name))
-        print("SCREENSHOT \(name)")
+        writeReceipt("SCREENSHOT \(name)")
     }
 
     private struct UnitFixture: Decodable {
@@ -1753,12 +1947,14 @@ struct SoundDeskWorkflowEvidence: View {
                 let workspace: SoundDeskWorkflowScenario.Workspace = unitCase.page == .effects ? .timeline : .instrument
                 scenario = .init(workspace: workspace, catalog: workspace == .timeline ? .effects : .components,
                                  unitCase: unitCase)
-                // Allow the production track selection and instrument page to settle.
-                try await Task.sleep(for: .milliseconds(250))
+                try await waitFor("Display \(unitCase.image)") {
+                    display.workflowFixture == fixtureID && display.workflowAppliedScenario == scenario
+                        && display.workflowTrackKeyboard.selection == [.init(track: unitCase.track)]
+                }
                 let url = output.appending(path: unitCase.image)
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try save(window, to: url)
-                print("SCREENSHOT \(unitCase.image)")
+                writeReceipt("SCREENSHOT \(unitCase.image)")
                 if unitCase.image == "units/effect-multiband-equalizer/added-band.png" {
                     try await captureEQHandleSelection(window, output: output)
                 }
@@ -1769,34 +1965,61 @@ struct SoundDeskWorkflowEvidence: View {
     @MainActor
     private func captureEQHandleSelection(_ window: NSWindow, output: URL) async throws {
         func findGraph(in view: NSView) -> EffectPlotInput.Monitor? {
-            if let graph = view as? EffectPlotInput.Monitor, graph.input?.bandActions?.enabled.count == 2 {
+            if let graph = view as? EffectPlotInput.Monitor, let input = graph.input,
+               input.editable, !input.editPending, input.bandActions?.enabled.count == 2,
+               graph.window === window, !graph.isHiddenOrHasHiddenAncestor {
                 return graph
             }
             return view.subviews.lazy.compactMap { findGraph(in: $0) }.first
         }
         func capture(_ name: String) throws {
             try save(window, to: output.appending(path: name))
-            print("SCREENSHOT \(name)")
+            writeReceipt("SCREENSHOT \(name)")
         }
         try await requireKeyWindow(window, for: "Multiband EQ handle selection")
-        guard let graph = window.contentView.flatMap(findGraph), let regions = graph.input?.regions,
-              regions.count == 2, regions.allSatisfy({ graph.visibleRect.contains(CGPoint(x: $0.rect.midX, y: $0.rect.midY)) })
-        else { throw AudioPreferences.Error(message: "The Multiband EQ fixture needs two visible handles.") }
+        var visibleGraph: EffectPlotInput.Monitor?
+        try await waitFor("Reveal both Multiband EQ handles") {
+            guard let graph = window.contentView.flatMap(findGraph), let regions = graph.input?.regions,
+                  regions.count == 2 else { return false }
+            let handles = regions.reduce(CGRect.null) { $0.union($1.rect) }.insetBy(dx: -15, dy: -15)
+            guard graph.visibleRect.contains(handles) else {
+                _ = graph.scrollToVisible(handles)
+                return false
+            }
+            visibleGraph = graph
+            return true
+        }
+        guard let graph = visibleGraph, let regions = graph.input?.regions else {
+            throw CocoaError(.featureUnsupported)
+        }
+        func send(_ type: NSEvent.EventType, at point: CGPoint, shifted: Bool) throws {
+            guard let event = NSEvent.mouseEvent(with: type, location: graph.convert(point, to: nil),
+                modifierFlags: shifted ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: type == .leftMouseUp ? 0 : 1) else { throw CocoaError(.featureUnsupported) }
+            NSApp.postEvent(event, atStart: false)
+        }
+        func confirmSelection(_ expected: [EffectPlotControl.ID], step: String, pressed: Bool) async throws {
+            try await waitFor(step, detail: {
+                "Expected \(expected), selected \(String(describing: graph.input?.selected)). "
+                    + "Graph first responder: \(window.firstResponder === graph). Graph owns press: \(graph.workflowOwnsPress). "
+                    + inputState(window)
+            }) {
+                graph.input?.selected == expected && graph.workflowOwnsPress == pressed
+                    && window.firstResponder === graph
+            }
+        }
         for (index, shifted, expected, image) in [
             (0, false, [regions[0].control.id], "eq-handle-single-selected.png"),
             (1, true, regions.map(\.control.id), "eq-handle-multiple-selected.png"),
             (1, true, [regions[0].control.id], "eq-handle-toggled-off.png"),
         ] {
+            try await requireKeyWindow(window, for: image)
             let rect = regions[index].rect
-            let location = graph.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
-            try clickWindow(at: location, in: window, modifiers: shifted ? .shift : [])
-            let deadline = ContinuousClock.now + .seconds(2)
-            while graph.input?.selected != expected, ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            guard graph.input?.selected == expected else {
-                throw AudioPreferences.Error(message: "Multiband EQ handle selection did not match \(image).")
-            }
+            let location = CGPoint(x: rect.midX, y: rect.midY)
+            try send(.leftMouseDown, at: location, shifted: shifted)
+            try send(.leftMouseUp, at: location, shifted: shifted)
+            try await confirmSelection(expected, step: "Apply EQ handle selection for \(image)", pressed: false)
             try capture(image)
         }
         let left = regions[0].rect, right = regions[1].rect
@@ -1806,27 +2029,13 @@ struct SoundDeskWorkflowEvidence: View {
             (false, CGPoint(x: right.midX + 13, y: bottom), regions.map(\.control.id), "eq-handle-marquee.png"),
             (true, CGPoint(x: left.midX + 13, y: bottom), [regions[1].control.id], "eq-handle-marquee-toggle.png")
         ] {
-            func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
-                guard let event = NSEvent.mouseEvent(with: type, location: graph.convert(point, to: nil),
-                    modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
-                    windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
-                    pressure: type == .leftMouseUp ? 0 : 1) else { throw CocoaError(.featureUnsupported) }
-                NSApp.sendEvent(event)
-            }
-            try send(.leftMouseDown, at: start)
-            try send(.leftMouseDragged, at: finish)
-            let deadline = ContinuousClock.now + .seconds(2)
-            while graph.input?.selected != expected && ContinuousClock.now < deadline {
-                try await Task.sleep(for: .milliseconds(25))
-            }
-            guard graph.input?.selected == expected else {
-                throw AudioPreferences.Error(message: "Multiband EQ marquee selection did not match \(image).")
-            }
+            try await requireKeyWindow(window, for: image)
+            try send(.leftMouseDown, at: start, shifted: shift)
+            try send(.leftMouseDragged, at: finish, shifted: shift)
+            try await confirmSelection(expected, step: "Preview EQ marquee selection for \(image)", pressed: true)
             try capture(image)
-            try send(.leftMouseUp, at: finish)
-            guard graph.input?.selected == expected else {
-                throw AudioPreferences.Error(message: "Multiband EQ marquee selection did not survive release.")
-            }
+            try send(.leftMouseUp, at: finish, shifted: shift)
+            try await confirmSelection(expected, step: "Release EQ marquee selection for \(image)", pressed: false)
         }
     }
 
@@ -1876,7 +2085,7 @@ struct SoundDeskWorkflowEvidence: View {
             throw AudioPreferences.Error(message: "Project Settings did not open.")
         }
         try save(sheet, to: output.appending(path: "project-settings.png"))
-        print("SCREENSHOT project-settings.png")
+        writeReceipt("SCREENSHOT project-settings.png")
         showingProjectSettings = false
         for _ in 0..<100 where window.attachedSheet != nil {
             try await Task.sleep(for: .milliseconds(50))
@@ -1918,11 +2127,29 @@ struct SoundDeskWorkflowEvidence: View {
         defer { window.close() }
         window.orderFront(nil)
         try save(window, to: output.appending(path: file))
-        print("SCREENSHOT \(file)")
+        writeReceipt("SCREENSHOT \(file)")
     }
 
     @MainActor
+    private func saveSettled(_ window: NSWindow, to url: URL) async throws {
+        var previous: Data?
+        try await waitFor("Render \(url.lastPathComponent)") {
+            guard let image = try? bitmap(window), let bytes = image.bitmapData else { return false }
+            let frame = Data(bytes: bytes, count: image.bytesPerRow * image.pixelsHigh)
+            defer { previous = frame }
+            return previous == frame
+        }
+        try save(window, to: url)
+    }
+
     private func save(_ window: NSWindow, to url: URL) throws {
+        guard let data = try bitmap(window).representation(using: .png, properties: [:]) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        try data.write(to: url)
+    }
+
+    private func bitmap(_ window: NSWindow) throws -> NSBitmapImageRep {
         guard let content = window.contentView else { throw CocoaError(.fileWriteUnknown) }
         let frame = content.superview ?? content
         frame.layoutSubtreeIfNeeded()
@@ -1938,18 +2165,17 @@ struct SoundDeskWorkflowEvidence: View {
         }
         bitmap.size = bounds.size
         frame.cacheDisplay(in: bounds, to: bitmap)
-        guard let data = bitmap.representation(using: .png, properties: [:]) else {
-            throw CocoaError(.fileWriteUnknown)
-        }
-        try data.write(to: url)
+        return bitmap
     }
 
     private final class WindowReference {
         weak var window: NSWindow?
+        var pageFrameEnabled: Bool?
     }
 
     private struct WindowReader: NSViewRepresentable {
         let reference: WindowReference
+        let pageFrameEnabled: Bool
 
         func makeNSView(context: Context) -> WindowProbe {
             let view = WindowProbe()
@@ -1957,7 +2183,9 @@ struct SoundDeskWorkflowEvidence: View {
             return view
         }
 
-        func updateNSView(_ view: WindowProbe, context: Context) {}
+        func updateNSView(_ view: WindowProbe, context: Context) {
+            reference.pageFrameEnabled = pageFrameEnabled
+        }
 
         final class WindowProbe: NSView {
             var reference: WindowReference?

@@ -146,15 +146,22 @@ click and each Right, Left, and Right Arrow press. AppKit receives a
 key-down and key-up for each press. Each press must reach the shared
 track header handler exactly once. The Mixer starts with its headers in view.
 
-The evidence report lists the capture error first and records missing
-screenshots and checklist results separately. When a capture throws
-with a visible native window, the app tries to save
-`native-workflow-failure.png`. The track keyboard error reports the
-expected and actual selection, navigation owner, label bounds, active
-app, key window, and first responder.
-Screenshot workspaces use the default mono input without enumerating audio
-devices on each project open. The playback smoke check covers real devices.
-The screenshot app logs its stage and exits if capture takes 15 minutes.
+Native capture waits for the current fixture and scenario to reach the
+workspace. Input checks wait for visible targets and the expected selection,
+then verify input dispatch and the published edit. The Mixer overflow check
+verifies that each stack uses an auto-hiding native overlay and that only
+the hovered stack keeps requesting a scrollbar flash. The viewport handoffs run before the editing checklist.
+The playback smoke check covers real devices. Screenshot workspaces use
+the default mono input and skip device enumeration on each project open.
+
+The evidence report identifies the build, smoke, capture, or screenshot
+verification step that failed. The capture log gives the exact input or
+state being checked. Missing screenshots and checklist receipts are listed
+separately. If a capture fails with a visible window, the app tries to save
+`native-workflow-failure.png`. The playback smoke check has a five-minute
+deadline in the evidence job, and the screenshot app has a 15-minute
+deadline. A failed smoke run still lets the screenshot app and both
+handoffs run.
 Native evidence uses the release Rust audio library. The test-profile library
 crashed in CoreAudio device enumeration during local playback validation.
 Both macOS packages use the same job SDK for Cargo. The Native Preview
@@ -163,8 +170,17 @@ macOS Test has a 120-minute limit. Swift evidence has a 75-minute job limit, wit
 60 minutes for evidence collection so the job has time to upload partial
 output after a timeout. To exercise the split locally, export fixtures with
 `--export-egui-fixtures <directory>` and pass the same directory to the next
-run with `--native-fixtures <directory>`. Use `--screenshots-only` to skip
-playback smoke during a local native run.
+run with `--native-fixtures <directory>`. Use the same command as CI to
+include project smoke, playback smoke, screenshot verification, and both
+handoffs.
+
+```sh
+python3 tools/check_workflows.py --output-root /tmp/sounddesk-swift-ci \
+  --native-fixtures /tmp/sounddesk-egui-fixtures
+```
+
+Use `--screenshots-only` for screenshot debugging when playback smoke is
+outside the scope of the run.
 
 | Check | Evidence |
 | --- | --- |

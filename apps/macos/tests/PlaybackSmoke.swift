@@ -113,6 +113,15 @@ struct PlaybackSmoke {
             }
             return
         }
+        let deadline = DispatchWorkItem {
+            FileHandle.standardError.write(Data("Native smoke failed: Playback smoke exceeded five minutes.\n".utf8))
+            exit(EXIT_FAILURE)
+        }
+        if ProcessInfo.processInfo.environment["DAW_PLAYBACK_SMOKE_DEADLINE"] == "1" {
+            DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(300), execute: deadline)
+        }
+        defer { deadline.cancel() }
+
         try checkRecordingReadings()
         try checkSidechainPresentation()
         try checkExportDefaults()
@@ -122,12 +131,18 @@ struct PlaybackSmoke {
         let manifest = URL(fileURLWithPath: CommandLine.arguments[1])
         let original = try Data(contentsOf: manifest)
         let project = try await SoundDeskProject.load(manifest)
+        smokeStep("Prepare the project and device catalog")
         try await checkAudioDefaults(manifest)
+        smokeStep("Finder and Sampler input")
         try await checkFinderDrop(manifest)
         try await checkLayerSampleClip(manifest)
+        smokeStep("Recording and input monitoring")
         try await checkRecording()
+        smokeStep("Crash recovery")
         try await checkCrashRecovery()
+        smokeStep("Live MIDI note pitch")
         try await checkLiveNotePitch()
+        smokeStep("Transport, metering and device changes")
         let playback = try playbackFixture(manifest: manifest, accessURL: nil)
 
         try await wait(for: "prepared project", in: playback) { playback.status.ready }
@@ -245,21 +260,36 @@ struct PlaybackSmoke {
         }
         try check(playback.pause(), "Pause explicitly")
         try await wait(for: "explicit pause", in: playback) { !playback.status.playing }
+        smokeStep("Clip placement")
         try await checkPlacement(project, waveforms: waveforms, in: playback)
+        smokeStep("Timing edits")
         try await checkTimingEdits(manifest, project: project)
+        smokeStep("Arrangement edits")
         try await checkArrangementEdits(manifest, rate: UInt64(project.sampleRateHz))
+        smokeStep("Catalog and unit editing")
         try await checkCatalogs(manifest, project: project)
+        smokeStep("Clip commands")
         try await checkClipCommands(manifest, project: project)
+        smokeStep("Whole clip clipboard")
         try await checkWholeClipClipboard(manifest)
         if CommandLine.arguments.count > 2 {
+            smokeStep("Stem separation")
             _ = try await checkStemSeparation(manifest, model: CommandLine.arguments[2], expectedCount: 4)
         }
+        smokeStep("History")
         try await checkHistory(manifest, project: project)
+        smokeStep("Mixer sends")
         try await checkMixerSends(manifest, project: project)
+        smokeStep("Document commands")
         try await checkDocumentCommands(manifest)
+        smokeStep("Project waveforms")
         try await checkOpenedProjectWaveforms(manifest, project: project, original: original)
         try check(Data(contentsOf: manifest) == original, "Playback must preserve the project manifest")
         print("Timeline playback smoke checks passed.")
+    }
+
+    private static func smokeStep(_ name: String) {
+        FileHandle.standardError.write(Data("Native playback stage: \(name)\n".utf8))
     }
 
     private static func checkExportDefaults() throws {
@@ -1059,9 +1089,11 @@ struct PlaybackSmoke {
         try check(meterOnly?.output?.count == 2 && meterOnly?.spectrum == nil && meterOnly?.soloBands == nil,
                   "Keep collapsed effect meters without collecting a spectrum or band data")
         let request = CatalogUnitEdit(kind: .effects, entries: [], track: nil, effect: graphDraft)
+        let beforePreview = playback.status.frame
         playback.previewEffect(request)
-        try await Task.sleep(for: .milliseconds(120))
-        try check(playback.status.playing, "The temporary graph edit preserves playback")
+        try await wait(for: "the playhead advances during a temporary graph edit", in: playback) {
+            playback.status.playing && playback.status.frame > beforePreview
+        }
         playback.previewEffect(nil)
         let cancelledCurve = await playback.effectResponse(eq.id)
         try check(cancelledCurve.points == updatedCurve.points, "Cancel leaves the committed EQ response intact")

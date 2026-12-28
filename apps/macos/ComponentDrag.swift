@@ -25,6 +25,17 @@ final class UnitDeleteInput {
         if owner === view { owner = nil }
     }
 
+#if WORKFLOW_EVIDENCE
+    static func workflowOwner(in view: NSView) -> (selection: Set<UUID>, editable: Bool)? {
+        if let attachment = view as? UnitDeleteRegistration.Attachment,
+           attachment.input?.owner === attachment, attachment.window?.isKeyWindow == true,
+           !attachment.isHiddenOrHasHiddenAncestor {
+            return attachment.workflowState?()
+        }
+        return view.subviews.lazy.compactMap { workflowOwner(in: $0) }.first
+    }
+#endif
+
     func handle(unmodified: Bool) -> Bool {
         guard let owner, owner.window?.isKeyWindow == true, !owner.isHiddenOrHasHiddenAncestor,
               let remove = owner.remove else { return false }
@@ -39,12 +50,16 @@ extension EnvironmentValues {
 
 private struct UnitDeleteRegistration: NSViewRepresentable {
     @Environment(\.unitDeleteInput) private var input
+    let workflowState: () -> (Set<UUID>, Bool)
     let remove: () -> Void
 
     func makeNSView(context: Context) -> Attachment { Attachment() }
 
     func updateNSView(_ view: Attachment, context: Context) {
         view.remove = remove
+#if WORKFLOW_EVIDENCE
+        view.workflowState = workflowState
+#endif
         view.bind(input)
     }
 
@@ -54,7 +69,10 @@ private struct UnitDeleteRegistration: NSViewRepresentable {
     }
 
     final class Attachment: NSView {
-        private weak var input: UnitDeleteInput?
+        fileprivate weak var input: UnitDeleteInput?
+#if WORKFLOW_EVIDENCE
+        var workflowState: (() -> (Set<UUID>, Bool))?
+#endif
         var remove: (() -> Void)?
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -89,11 +107,12 @@ extension View {
     }
 
     @ViewBuilder
-    func onUnitDelete(focused: Bool, remove: @escaping () -> Void) -> some View {
+    func onUnitDelete(focused: Bool, workflowState: @escaping () -> (Set<UUID>, Bool),
+                      remove: @escaping () -> Void) -> some View {
 #if os(macOS)
         background {
             if focused {
-                UnitDeleteRegistration(remove: remove).accessibilityHidden(true)
+                UnitDeleteRegistration(workflowState: workflowState, remove: remove).accessibilityHidden(true)
             }
         }
 #else
@@ -236,7 +255,8 @@ struct ComponentBank<Content: View>: View {
             dragState.select(components, owner: owner)
             return .handled
         }
-        .onUnitDelete(focused: focused && dragState.owner == owner) {
+        .onUnitDelete(focused: focused && dragState.owner == owner,
+                      workflowState: { (selected, canEditSelection) }) {
             guard canEditSelection else { return }
             let selection = components.filter(dragState.selection.contains)
             if !selection.isEmpty { remove(selection) }

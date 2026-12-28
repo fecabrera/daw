@@ -31,6 +31,15 @@ Read the instruction files that apply to your task before starting work.
 - Report what changed, what was checked, and any remaining limits. Distinguish automated checks from native UI, device, and platform checks.
 - Use Conventional Commits for commit messages, for example `feat: add clip stretching` or `fix: preserve trimmed source bounds`. Do not commit or push unless requested.
 
+## Swift CI evidence
+
+- Wait for observable readiness before taking a screenshot or sending input. Wait for the expected fixture and view to mount and for the target to be visible in the runner's viewport. Before dispatching input, check that the target accepts it. Use bounded polling with a named step and report the observed state on timeout. Fixed sleeps cannot establish readiness. Keep elapsed-time checks for behavior that depends on elapsed time.
+- Keep native input checks on the AppKit path. Queue both key events for a key press. Before Delete, verify the key window, exact selection, and active input owner. Check ownership again after applying a selection. A selected MIDI note does not establish that the piano roll owns Delete. Check that the intended handler received the input and that the edit published to the project. If focus is lost before dispatch, restore focus and rebuild the selection before sending the key. Never replay a mutating action after dispatch.
+- Preserve coverage at the compact CI window size. Reveal both endpoints before starting a drag. For selections that span a scrollable lane, reveal each target before clicking it and check that the earlier selection survives the scroll. Give independent scenarios their own fixture when prior workspace state can affect the result.
+- Keep Mixer Effects and Sends scrollbars visible only during hover or scrolling. Verify that the stacks scroll independently, recover their overlay style after a legacy scrollbar retile, and request continued flashes only for the hovered stack. Check the AppKit overlay state directly because window bitmaps can omit the native scrollbar.
+- Name the exact failing build, smoke, capture, or screenshot verification step. Write screenshot and editing receipts as each step completes. Report missing evidence separately. Keep both Swift and egui viewport handoffs independent of later editing failures, and require the Swift project export from the current run. When fixing the runner, keep the original assertions and add a regression check for the failure that the change addresses.
+- For changes that affect Swift evidence, run the [local Swift CI command](docs/development/workflow-validation.md) with the egui fixture export and playback smoke enabled. Avoid concurrent builds in the same checkout while validation uses the native binaries and Rust library under `target/`. Record project smoke, playback smoke, screenshot verification, and both handoff results. Report any incomplete check explicitly.
+
 ## Project context and reference documents
 
 Use the [DAW lock release skill](.agents/skills/daw-lock-release/SKILL.md) to

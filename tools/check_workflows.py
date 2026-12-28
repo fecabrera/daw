@@ -166,6 +166,40 @@ class Evidence:
                 "logs": logs,
             })
 
+    @staticmethod
+    def native_capture_errors(lines, command_error):
+        build_stage = None
+        workflow_stage = None
+        playback_stage = None
+        capture_crash = None
+        errors = []
+        for line in lines:
+            if line.startswith("Native build stage: "):
+                build_stage = line.removeprefix("Native build stage: ")
+            elif line.startswith("Native workflow stage: "):
+                workflow_stage = line.removeprefix("Native workflow stage: ")
+            elif line.startswith("Native playback stage: "):
+                playback_stage = line.removeprefix("Native playback stage: ")
+            elif line.startswith("Native smoke failed: "):
+                if line == "Native smoke failed: Run playback smoke." and playback_stage:
+                    line += f" Last playback step: {playback_stage}."
+                errors.append(line)
+            elif line.startswith("Native workflow capture failed: "):
+                if not line.startswith("Native workflow capture failed: [") and workflow_stage:
+                    line += f" Last capture step: {workflow_stage}."
+                    if capture_crash:
+                        line += f" {capture_crash}"
+                errors.append(line)
+            elif build_stage == "Capture native workflow screenshots" and (
+                "Precondition failed:" in line or "Fatal error:" in line
+            ):
+                capture_crash = line
+        if errors and build_stage == "Verify native workflow screenshot contents":
+            # A smoke failure can be followed by a separate screenshot assertion failure.
+            if "Native build passed: Verify native workflow screenshot contents" not in lines:
+                errors.append(f"{build_stage}: {command_error}")
+        return errors or [f"{build_stage}: {command_error}" if build_stage else command_error]
+
     def captures(self, name, label, command, *, env=None, required=(), editing=False, checkpoints=()):
         directory = self.screenshots / name
         directory.mkdir()
@@ -180,8 +214,7 @@ class Evidence:
         errors = []
         incomplete = []
         if not completed:
-            native_failure = next((line for line in lines if line.startswith("Native workflow capture failed:")), None)
-            errors.append(native_failure or result["error"])
+            errors.extend(self.native_capture_errors(lines, result["error"]))
         expected = {line.partition(" ")[2] for line in lines if line.startswith("SCREENSHOT ")}
         valid = {path.relative_to(directory).as_posix(): dimensions for path in images if (dimensions := png_dimensions(path))}
         result["screenshot_dimensions"] = {self.relative(directory / name): size for name, size in valid.items()}
@@ -212,8 +245,10 @@ class Evidence:
                 print(error, flush=True)
         for checkpoint, receipts in checkpoints:
             missing = sorted(set(receipts) - (valid.keys() & expected))
+            status = "failed" if missing else "passed"
+            print(f"{status} — {checkpoint}", flush=True)
             self.results.append({
-                "name": checkpoint, "status": "failed" if missing else "passed", "logs": result["logs"],
+                "name": checkpoint, "status": status, "logs": result["logs"],
                 "error": f"Missing verified screenshots: {', '.join(missing)}." if missing else None,
             })
 

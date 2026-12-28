@@ -184,13 +184,27 @@ struct SoundDeskDocumentUpdate: Identifiable {
 final class DisplaySnapshot {
     var display: SoundDeskProject.Display?
 #if WORKFLOW_EVIDENCE
+    var workflowStage = "Launch"
+    var workflowDropSpace: Result<Void, Error>?
+    var workflowClipSelection: Set<UUID> = []
+    var workflowFixture: String?
+    var workflowAppliedScenario: SoundDeskWorkflowScenario?
     var workflowCanEditTracks = false
+    var workflowUnitDeletes = 0
+    var workflowEditorClip: UUID?
+    var workflowSamplerDropFrame: CGRect = .null
+    var workflowEffectsRow: SoundDeskProject.Row.ID?
+    var workflowEffectSelection: Set<UUID> = []
+    var workflowMIDINoteSelection: Set<UUID> = []
+    var workflowMIDIDeleteReady = false
+    var workflowMIDIRollFrame = CGRect.null
+    var workflowMIDIDeleted: Set<UUID> = []
     var workflowInputMonitors: Set<UUID> = []
     var workflowEditorKind: String?
     var workflowBeatOffsetY: CGFloat?
     var workflowComponentDrop: Result<Void, Error>?
     var workflowComponentCapture: (window: NSWindow, requireKey: () async throws -> Void,
-                                   click: (CGPoint) throws -> Void, save: (String) throws -> Void)?
+                                   click: (CGPoint) throws -> Void, save: (String) async throws -> Void)?
     var workflowTrackHeader: (request: UUID, frame: CGRect)?
     struct TrackKeyboardState: Equatable {
         var selection: Set<SoundDeskProject.Row.ID> = []

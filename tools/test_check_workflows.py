@@ -111,6 +111,25 @@ sys.exit(1)
             self.assertEqual(reverse["status"], "failed")
             self.assertIn("did not export", reverse["error"])
 
+    def test_native_report_keeps_smoke_and_capture_failures(self):
+        lines = [
+            "Native build stage: Run playback smoke",
+            "Native playback stage: Prepare the device catalog",
+            "Native smoke failed: Run playback smoke.",
+            "Native build stage: Capture native workflow screenshots",
+            "Native workflow stage: Select both LFOs",
+            "Precondition failed: Selection fixture is still busy.",
+            "Native workflow capture failed: App exited before confirming completion.",
+        ]
+        self.assertEqual(Evidence.native_capture_errors(lines, "Command exited with status 1."), [
+            "Native smoke failed: Run playback smoke. Last playback step: Prepare the device catalog.",
+            "Native workflow capture failed: App exited before confirming completion. Last capture step: Select both LFOs. "
+            "Precondition failed: Selection fixture is still busy.",
+        ])
+        self.assertEqual(Evidence.native_capture_errors(
+            ["Native build stage: Compile playback smoke"], "Command exited with status 1."),
+            ["Compile playback smoke: Command exited with status 1."])
+
     def test_capture_reports_png_dimensions(self):
         with tempfile.TemporaryDirectory() as temp:
             evidence = Evidence(Path(temp))

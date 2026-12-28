@@ -182,6 +182,30 @@ struct OverlayScrollers: NSViewRepresentable {
         private weak var dimmedScroller: NSScroller?
         private var previousAlpha: CGFloat = 1
 
+#if WORKFLOW_EVIDENCE
+        private var workflowPointer: CGPoint?
+        private var workflowOwnsPointer = false
+        private(set) var workflowVerticalFlashes = 0
+        var workflowIsHovering: Bool { hoverTask != nil }
+
+        func workflowMovePointer(with event: SoundDeskEvent) {
+            workflowOwnsPointer = true
+            workflowPointer = event.locationInWindow
+            updateHover(event)
+        }
+
+        func workflowExitPointer() {
+            workflowOwnsPointer = true
+            workflowPointer = nil
+            stopHover()
+        }
+
+        func workflowReleasePointer() {
+            workflowExitPointer()
+            workflowOwnsPointer = false
+        }
+#endif
+
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
             if window == nil { detach() } else { scheduleStyle() }
@@ -253,9 +277,21 @@ struct OverlayScrollers: NSViewRepresentable {
             }
         }
 
-        override func mouseEntered(with event: SoundDeskEvent) { updateHover(event) }
-        override func mouseMoved(with event: SoundDeskEvent) { updateHover(event) }
-        override func mouseExited(with event: SoundDeskEvent) { stopHover() }
+        override func mouseEntered(with event: SoundDeskEvent) { mouseMoved(with: event) }
+
+        override func mouseMoved(with event: SoundDeskEvent) {
+#if WORKFLOW_EVIDENCE
+            guard !workflowOwnsPointer else { return }
+#endif
+            updateHover(event)
+        }
+
+        override func mouseExited(with event: SoundDeskEvent) {
+#if WORKFLOW_EVIDENCE
+            guard !workflowOwnsPointer else { return }
+#endif
+            stopHover()
+        }
 
         private func updateHover(_ event: SoundDeskEvent) {
             guard let scrollView, let hoveredRail = rail(at: event.locationInWindow, in: scrollView) else {
@@ -266,23 +302,37 @@ struct OverlayScrollers: NSViewRepresentable {
             restoreTask?.cancel()
             restoreTask = nil
             dim(hoveredRail == .horizontal ? scrollView.verticalScroller : scrollView.horizontalScroller)
-            scrollView.flashScrollers()
+            flashScrollers(in: scrollView, rail: hoveredRail)
             // AppKit fades a flash even while the pointer is stationary over the rail.
             hoverTask = Task { [weak self] in
                 while !Task.isCancelled {
                     guard let self, let scrollView = self.scrollView,
                           let window = scrollView.window, window.isKeyWindow,
-                          let rail = self.rail(at: window.mouseLocationOutsideOfEventStream, in: scrollView) else {
+                          let rail = self.rail(at: self.hoverLocation(in: window), in: scrollView) else {
                         self?.stopHover()
                         return
                     }
                     // Flashing a scroll view wakes both native scrollers. Mask the other
                     // scroller without changing its geometry or AppKit's fade animation.
                     self.dim(rail == .horizontal ? scrollView.verticalScroller : scrollView.horizontalScroller)
-                    scrollView.flashScrollers()
+                    self.flashScrollers(in: scrollView, rail: rail)
                     try? await Task.sleep(for: .milliseconds(150))
                 }
             }
+        }
+
+        private func hoverLocation(in window: NSWindow) -> CGPoint {
+#if WORKFLOW_EVIDENCE
+            if let workflowPointer { return workflowPointer }
+#endif
+            return window.mouseLocationOutsideOfEventStream
+        }
+
+        private func flashScrollers(in scrollView: NSScrollView, rail: Rail) {
+#if WORKFLOW_EVIDENCE
+            if rail == .vertical { workflowVerticalFlashes += 1 }
+#endif
+            scrollView.flashScrollers()
         }
 
         private func rail(at location: CGPoint, in scrollView: NSScrollView) -> Rail? {

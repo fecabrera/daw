@@ -244,6 +244,9 @@ struct EffectPlotInput: NSViewRepresentable {
         private var marquee: EffectPlotMarquee?
         private var pressOrigin: CGPoint?
         private var ownsPress = false
+#if WORKFLOW_EVIDENCE
+        var workflowOwnsPress: Bool { ownsPress }
+#endif
 
         override var isFlipped: Bool { true }
         override var acceptsFirstResponder: Bool { true }

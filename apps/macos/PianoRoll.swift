@@ -90,6 +90,7 @@ struct PianoRoll: View {
     @State private var horizontalRailHovered = false
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
 #endif
     private var showsHorizontalRailForHover: Bool {
 #if WORKFLOW_EVIDENCE
@@ -314,6 +315,11 @@ struct PianoRoll: View {
                 },
                 secondaryClick: { selectNoteForContextMenu(at: $0, unit: unit) }))
             .modifier(TimelineClipHoverPointer { point in noteHoverPointer(at: point, unit: unit) })
+#if WORKFLOW_EVIDENCE
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                workflowDisplay?.workflowMIDIRollFrame = $0
+            }
+#endif
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
                 guard viewportAttached else { return }
                 let value = geometry.visibleRect.origin
@@ -609,6 +615,12 @@ struct PianoRoll: View {
         }
         .onChange(of: auditionEnabled) { _, enabled in if !enabled { stopAudition() } }
 #if WORKFLOW_EVIDENCE
+        .onChange(of: selection, initial: true) { _, notes in
+            workflowDisplay?.workflowMIDINoteSelection = Set(notes.map(\.note))
+        }
+        .onChange(of: noteFocus && noteEditsAvailable, initial: true) { _, ready in
+            workflowDisplay?.workflowMIDIDeleteReady = ready
+        }
         .onChange(of: workflowScenario?.midiNoteDeletionSelection) { _, ids in
             guard let ids else { return }
             focusNoteGrid()
@@ -1091,6 +1103,9 @@ struct PianoRoll: View {
             clipCommand(.delete, clip)
         } else {
             guard !selection.isEmpty else { return false }
+#if WORKFLOW_EVIDENCE
+            workflowDisplay?.workflowMIDIDeleted = Set(selection.map(\.note))
+#endif
             deleteNotes(selection)
         }
         return true

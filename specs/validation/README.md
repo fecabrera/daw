@@ -19,8 +19,23 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Sidechain | [Beat subtrack sources](#beat-subtrack-sidechain-sources), [Filter frequency knobs](#sidechain-filter-frequency-knobs), [Live source and mapping](#live-sidechain-source-and-mapping-2026-12-15) |
 | Knobs | [Catalog frequency knobs](#catalog-frequency-knobs), [Catalog drive knobs](#catalog-drive-knobs), [Catalog Q knobs](#catalog-q-knobs), [Native knob arc](#native-knob-arc), [Knob base arc theme colors](#knob-base-arc-theme-colors) |
 | Modulation | [Live Macro value edits](#live-macro-value-edits), [Native instrument and hosted controls](#native-instrument-and-hosted-modulation-display) |
-| Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
+| Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
+
+## Swift CI readiness
+
+The Swift evidence job waits for the intended fixture, selection, input
+owner, and published edit before continuing. Local runs exercised project
+and playback smoke, multi-unit LFO and Envelope Delete, and both editor
+viewport handoffs. The Mixer workflow checks the native scroller style and
+the hover controller's flash requests because the window bitmap omits the
+native overlay. A capture interrupted by another app retains any handoff
+receipts already written.
+
+The full local Swift CI command passed using the existing egui fixture
+export. It passed project smoke, playback smoke, all 16 editing checklist
+items, screenshot verification, all 343 unit screenshot cases, and both
+viewport handoffs. The workflow runner passed all 11 tests.
 
 ## MIDI input monitoring control
 

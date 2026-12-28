@@ -131,6 +131,7 @@ struct EffectsLane: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
     @State private var handledWorkflowEffect: SoundDeskWorkflowScenario.EffectAction?
 
     private struct WorkflowEffectRequest: Equatable {
@@ -197,6 +198,9 @@ struct EffectsLane: View {
             }
         }
 #if WORKFLOW_EVIDENCE
+        .onChange(of: selection, initial: true) { _, ids in
+            workflowDisplay?.workflowEffectSelection = ids
+        }
         .onChange(of: workflowEffectRequest, initial: true) { _, request in
             guard let action = request.action else {
                 handledWorkflowEffect = nil
@@ -210,8 +214,6 @@ struct EffectsLane: View {
                 for (index, id) in ids.enumerated() {
                     selectEffect(id, modifiers: index == 0 ? [] : .shift, clickCount: 1)
                 }
-            case .expectSelection(let id):
-                precondition(selection == [id], "Arrow key did not select the next effect")
             case .reorder(let id, let before): reorder([id], before)
             case .remove(let id): removeFromMenu(id)
             case .edit(let request): edit(request)
@@ -258,7 +260,7 @@ struct EffectsLane: View {
                 try? await clock.sleep(until: max(deadline, clock.now + .milliseconds(5)), tolerance: .milliseconds(2))
             }
         }
-        .onUnitDelete(focused: focus != nil) {
+        .onUnitDelete(focused: focus != nil, workflowState: { (selection, canEditSelection) }) {
             guard canEditSelection else { return }
             removeUnits(selection)
         }

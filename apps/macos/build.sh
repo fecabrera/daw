@@ -51,6 +51,13 @@ swift_xcrun() (
     exec xcrun --sdk macosx "$@"
 )
 
+report_stage() {
+    if [ "$workflow_evidence" = 1 ]; then
+        printf 'Native build stage: %s\n' "$1"
+    fi
+}
+
+report_stage 'Check the Xcode toolchain'
 if ! swift_xcrun xcodebuild -version >/dev/null; then
     echo 'Native Preview requires full Xcode for SwiftUI compiler plug-ins.' >&2
     echo 'Install and open Xcode, or set DEVELOPER_DIR to the installed Xcode Contents/Developer directory.' >&2
@@ -117,6 +124,7 @@ trap 'exit 1' HUP INT TERM
 
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Frameworks" \
     "$bundle/Contents/Resources/demo" "$bundle/Contents/Resources/audio" "$bundle/Contents/Resources/licenses"
+report_stage 'Build the release Rust audio library'
 build_audio_library
 library=libdaw_macos_audio.dylib
 cp "$root_dir/target/$artifact_profile/$library" "$bundle/Contents/Frameworks/$library"
@@ -133,12 +141,14 @@ done
 if [ "$workflow_evidence" = 1 ]; then
     set -- -D WORKFLOW_EVIDENCE "$@"
 fi
+report_stage 'Compile the Swift evidence app'
 compile "$swift_optimization" "$@" -import-objc-header "$source_dir/audio/include/TimelineAudio.h" \
     -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -o "$bundle/Contents/MacOS/SoundDeskTimelinePreview"
 # Xcode can migrate these keys to generated build settings. The standalone
 # bundle still needs its own identity, executable and recording permission.
+report_stage 'Package and sign the Swift evidence app'
 plist="$bundle/Contents/Info.plist"
 cp "$source_dir/Info.plist" "$plist"
 plutil -replace CFBundleExecutable -string SoundDeskTimelinePreview "$plist"
@@ -166,14 +176,19 @@ mv "$bundle" "$destination"
 bundle="$destination"
 printf '%s\n' "$bundle"
 
+smoke_failed=0
 if [ "$build_mode" = "--check" ] || [ "$build_mode" = "--check-playback" ] || [ "$workflow_evidence" = 1 ]; then
-    echo 'Building and running Timeline project smoke checks.'
+    report_stage 'Compile project smoke'
     compile_project_smoke
-    "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json"
+    report_stage 'Run project smoke'
+    "$build_dir/project-smoke" "$bundle/Contents/Resources/demo/project.json" || {
+        if [ "$workflow_evidence" = 0 ]; then exit 1; fi
+        echo 'Native smoke failed: Run project smoke.' >&2
+        smoke_failed=1
+    }
 fi
 
-if [ "$build_mode" = "--check-playback" ]; then
-    echo 'Building and running Timeline playback smoke checks.'
+compile_playback_smoke() {
     compile "$source_dir/SoundDeskProject.swift" "$source_dir/ProjectClock.swift" \
         "$source_dir/ClipPattern.swift" "$source_dir/SoundDeskPlayback.swift" "$source_dir/TimelineArrangementEdit.swift" \
         "$source_dir/CatalogData.swift" \
@@ -185,13 +200,30 @@ if [ "$build_mode" = "--check-playback" ]; then
         -L "$bundle/Contents/Frameworks" -ldaw_macos_audio \
         -Xlinker -rpath -Xlinker "$bundle/Contents/Frameworks" \
         -o "$build_dir/playback-smoke"
-    "$build_dir/playback-smoke" "$bundle/Contents/Resources/demo/project.json" \
-        "$root_dir/vendor/charon-audio/tests/fixtures/identity_4stems.onnx"
+}
+
+if [ "$build_mode" = "--check-playback" ]; then
+    report_stage 'Compile playback smoke'
+    if ! compile_playback_smoke; then
+        if [ "$workflow_evidence" = 0 ]; then exit 1; fi
+        echo 'Native smoke failed: Compile playback smoke.' >&2
+        smoke_failed=1
+    elif [ "$workflow_evidence" = 1 ]; then
+        report_stage 'Run playback smoke'
+        DAW_PLAYBACK_SMOKE_DEADLINE=1 "$build_dir/playback-smoke" "$bundle/Contents/Resources/demo/project.json" \
+            "$root_dir/vendor/charon-audio/tests/fixtures/identity_4stems.onnx" || {
+            echo 'Native smoke failed: Run playback smoke.' >&2
+            smoke_failed=1
+        }
+    else
+        "$build_dir/playback-smoke" "$bundle/Contents/Resources/demo/project.json" \
+            "$root_dir/vendor/charon-audio/tests/fixtures/identity_4stems.onnx"
+    fi
 fi
 
 if [ "$workflow_evidence" = 1 ]; then
     # Launch through Launch Services so AppKit can give the window keyboard focus.
-    echo 'Launching native workflow screenshot capture.'
+    report_stage 'Capture native workflow screenshots'
     status=0
     /usr/bin/open -n -W -a "$bundle" -o "$stage/workflow.stdout" --stderr "$stage/workflow.stderr" \
         --env "DAW_WORKFLOW_SCREENSHOTS=$DAW_WORKFLOW_SCREENSHOTS" \
@@ -202,10 +234,15 @@ if [ "$workflow_evidence" = 1 ]; then
     for log in "$stage/workflow.stdout" "$stage/workflow.stderr"; do
         if [ -f "$log" ]; then cat "$log"; fi
     done
-    if [ "$status" != 0 ]; then exit "$status"; fi
-    if ! grep -Fxq 'Native workflow capture completed.' "$stage/workflow.stdout"; then
-        echo 'Native workflow capture failed: App exited before confirming completion.' >&2
+    if [ "$status" != 0 ] || ! grep -Fxq 'Native workflow capture completed.' "$stage/workflow.stdout"; then
+        if ! grep -Fq 'Native workflow capture failed:' "$stage/workflow.stderr" 2>/dev/null; then
+            echo "Native workflow capture failed: App exited without confirming completion (Launch Services status $status)." >&2
+        fi
         exit 1
     fi
+    report_stage 'Verify native workflow screenshot contents'
     "$build_dir/project-smoke" --workflow-screenshots "$DAW_WORKFLOW_SCREENSHOTS" "$root_dir/crates/theme/assets"
+    echo 'Native build passed: Verify native workflow screenshot contents'
 fi
+
+exit "$smoke_failed"
