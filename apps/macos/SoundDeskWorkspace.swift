@@ -31,7 +31,24 @@ private final class BeatEditorDropGeometry {
     var rows: [UUID: CGRect] = [:]
 }
 
+@MainActor
+private final class WorkspaceInputGeometry {
+    var clipDropRoot = CGRect.zero
+    var height: CGFloat = 1
+    var verticalScrollLimit: CGFloat = 0
 #if os(macOS)
+    var pane = CGRect.zero
+#endif
+}
+
+#if os(macOS)
+/// Keep the workspace hierarchy inside one native toolbar view.
+private struct WorkspaceToolbarControls<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View { AnyView(content()) }
+}
+
 @MainActor
 private final class InstrumentTabDropArea {
     weak var view: NSView?
@@ -345,7 +362,11 @@ struct SoundDeskWorkspace: View {
     @FocusedValue(\.soundDeskUnitDeleteFocused) private var unitDeleteFocused
     @FocusState private var trackPanelFocus: SoundDeskProject.Row.ID?
     @State private var catalogCancelled = false
+#if os(macOS)
+    private var timelineFrame: CGRect { inputGeometry.pane }
+#else
     @State private var timelineFrame: CGRect = .zero
+#endif
     @State private var effectsDropArea = EffectDropArea()
     @State private var catalogUnitTarget: CatalogUnitTarget?
     @State private var catalogUnitSnap = TimelineSnapFeedback<CatalogUnitTarget>()
@@ -379,7 +400,9 @@ struct SoundDeskWorkspace: View {
     @State private var samplerClipDrag: SamplerClipDrag?
     @State private var instrumentTabDropArea = InstrumentTabDropArea()
     @State private var samplerDropFrame = CGRect.null
-    @State private var clipDropRootFrame = CGRect.zero
+    // Geometry used by input handlers can update without laying out the workspace again.
+    @State private var inputGeometry = WorkspaceInputGeometry()
+    private var clipDropRootFrame: CGRect { inputGeometry.clipDropRoot }
     @State private var beatEditorDropGeometry = BeatEditorDropGeometry()
     @State private var beatEditorHeaderFocused = false
     @State private var beatEditorReordering = false
@@ -472,9 +495,9 @@ struct SoundDeskWorkspace: View {
     @State private var fittingArrangement = false
     @State private var trackSize = SoundDeskDefaults.shared.timelineDisplay.trackHeight.value
     @State private var viewportWidth: CGFloat = 1
-    @State private var workspaceHeight: CGFloat = 1
+    private var workspaceHeight: CGFloat { inputGeometry.height }
     @State private var verticalOffset: CGFloat = 0
-    @State private var verticalScrollLimit: CGFloat = 0
+    private var verticalScrollLimit: CGFloat { inputGeometry.verticalScrollLimit }
     @State private var verticalScrollPosition = ScrollPosition(y: 0)
     @State private var horizontalOffset: CGFloat = 0
     @State private var pendingZoomOffset: CGFloat?
@@ -638,21 +661,23 @@ struct SoundDeskWorkspace: View {
 
                 ScrollView(.vertical) {
                     HStack(alignment: .top, spacing: 0) {
-                        ZStack(alignment: .topLeading) {
-                            timelineDragGutters(in: rows, target: destinationGutter)
+                        LazyVStack(alignment: .leading, spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
                                 let nextDepth = index + 1 < rows.count ? rows[index + 1].depth : 0
                                 timelineTrackHeader(track, separatorDepth: nextDepth,
                                                     isCollapsed: shownCollapsed.contains(track.id.track),
                                                     destination: destinationGutter)
-                                    .modifier(trackRowPosition(track, index: index))
+                                    .modifier(trackRowPosition(track, index: index, inStack: true))
                             }
-                            ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, track in
+                            ForEach(ghosts) { track in
                                 trackHeader(track, separatorDepth: 0, isCollapsed: false)
                                     .opacity(0.65)
                                     .allowsHitTesting(false)
-                                    .offset(y: CGFloat(rows.count + index) * rowHeight)
                             }
+                        }
+                        .animation(trackStackAnimation, value: rows.map(\.id))
+                        .background(alignment: .topLeading) {
+                            timelineDragGutters(in: rows, target: destinationGutter)
                         }
                         .frame(width: headerWidth)
                         .frame(minHeight: height, alignment: .top)
@@ -689,17 +714,17 @@ struct SoundDeskWorkspace: View {
                                 grid.lines(.lanes)
                                     .frame(width: viewport)
                                     .offset(x: horizontalOffset)
-                                ZStack(alignment: .topLeading) {
+                                LazyVStack(alignment: .leading, spacing: 0) {
                                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
                                         lane(track, index: index, width: width, grid: grid)
-                                            .modifier(trackRowPosition(track, index: index))
+                                            .modifier(trackRowPosition(track, index: index, inStack: true))
                                     }
-                                    ForEach(Array(ghosts.enumerated()), id: \.element.id) { index, track in
+                                    ForEach(ghosts) { track in
                                         lane(track, index: rows.count, width: width, grid: grid, isNew: true)
                                             .allowsHitTesting(false)
-                                            .offset(y: CGFloat(rows.count + index) * rowHeight)
                                     }
                                 }
+                                .animation(trackStackAnimation, value: rows.map(\.id))
                                 let occupiedHeight = CGFloat(layoutRowCount) * rowHeight
                                 if height > occupiedHeight {
                                     Color.clear
@@ -764,7 +789,7 @@ struct SoundDeskWorkspace: View {
                 .onScrollGeometryChange(for: CGFloat.self) {
                     max(0, $0.contentSize.height - $0.containerSize.height)
                 } action: { _, value in
-                    verticalScrollLimit = value
+                    inputGeometry.verticalScrollLimit = value
                 }
                 .scrollPosition($verticalScrollPosition)
 
@@ -843,7 +868,7 @@ struct SoundDeskWorkspace: View {
                 }
             }
             .onChange(of: viewport, initial: true) { _, width in viewportWidth = width }
-            .onChange(of: geometry.size.height, initial: true) { _, height in workspaceHeight = height }
+            .onChange(of: geometry.size.height, initial: true) { _, height in inputGeometry.height = height }
         }
     }
 
@@ -1324,7 +1349,7 @@ struct SoundDeskWorkspace: View {
             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { instrumentPanelFrame = $0 }
         }
         .coordinateSpace(.named(Self.timelineCoordinates))
-        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { workspaceHeight = $0 })
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { inputGeometry.height = $0 }
         .background {
             WorkspaceZoomInput(secondaryClick: selectTrackForContextMenu, cancelGesture: effectKnobSession.cancel,
                               escape: handleEscape) { action, point in
@@ -1343,14 +1368,17 @@ struct SoundDeskWorkspace: View {
             trackToolbar.frame(height: rulerHeight)
             Rectangle().fill(trackBorder).frame(height: 1)
             ScrollView(.vertical) {
-                ZStack(alignment: .topLeading) {
-                    Color.clear
+                LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                         let belowDepth = rows.indices.contains(index + 1) ? rows[index + 1].depth : 0
                         trackHeader(row, separatorDepth: min(row.depth, belowDepth),
                                     isCollapsed: collapsedTracks.contains(row.id.track))
-                            .modifier(trackRowPosition(row, index: index))
+                            .modifier(trackRowPosition(row, index: index, inStack: true))
                     }
+                }
+                .animation(trackStackAnimation, value: rows.map(\.id))
+                .frame(width: headerWidth, height: CGFloat(rows.count) * rowHeight, alignment: .top)
+                .overlay(alignment: .topLeading) {
                     if let guide = trackDropGuide(in: rows) {
                         Rectangle().fill(accent.opacity(guide.height > 2 ? 0.22 : 1))
                             .frame(width: min(headerWidth - guide.minX, guide.width), height: guide.height)
@@ -1358,7 +1386,6 @@ struct SoundDeskWorkspace: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .frame(width: headerWidth, height: CGFloat(rows.count) * rowHeight)
             }
             .scrollPosition($verticalScrollPosition)
             .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y }) { _, value in
@@ -1367,7 +1394,7 @@ struct SoundDeskWorkspace: View {
                 refreshInstalledEffectDrop()
             }
             .onScrollGeometryChange(for: CGFloat.self, of: { max(0, $0.contentSize.height - $0.containerSize.height) }) { _, value in
-                verticalScrollLimit = value
+                inputGeometry.verticalScrollLimit = value
             }
             .background { OverlayScrollers().accessibilityHidden(true) }
             .contextMenu { trackCreationContextMenu(parent: nil) }
@@ -1399,7 +1426,13 @@ struct SoundDeskWorkspace: View {
                     case .mixer: mixerBody
                     }
                 }
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { timelineFrame = $0 }
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+#if os(macOS)
+                    inputGeometry.pane = $0
+#else
+                    timelineFrame = $0
+#endif
+                }
                 if let inspector = visibleInspector, inspectorWidth > 0 {
                     Rectangle().fill(trackBorder).frame(width: 1)
                     VStack(alignment: .leading, spacing: 0) {
@@ -1614,7 +1647,7 @@ struct SoundDeskWorkspace: View {
                 }
             }
         }
-        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { clipDropRootFrame = $0 }
+        .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { inputGeometry.clipDropRoot = $0 }
         .background {
 #if os(macOS)
             WorkspaceZoomInput(primaryClick: { _ in
@@ -1726,31 +1759,33 @@ struct SoundDeskWorkspace: View {
             ToolbarSpacer(.flexible, placement: .primaryAction)
 
             ToolbarItem(placement: .primaryAction) {
-                switch workspace {
-                case .mixer: mixerBankControls
-                case .timeline:
-                    HStack(spacing: 10) {
-                        timelinePanelControls
-                        Divider().frame(height: 20)
-                        displayControls
-                    }
-                case .instrument:
-                    HStack(spacing: 10) {
-                        glassControls {
-                            toolbarPanelToggle(Inspector.mixer.rawValue, icon: Inspector.mixer.icon,
-                                               visible: inspectorBinding(.mixer), position: .leading)
+                WorkspaceToolbarControls {
+                    switch workspace {
+                    case .mixer: mixerBankControls
+                    case .timeline:
+                        HStack(spacing: 10) {
+                            timelinePanelControls
+                            Divider().frame(height: 20)
+                            displayControls
                         }
-                        .toggleStyle(.button)
-                        Divider().frame(height: 20)
-                        HStack(spacing: 4) {
-                            Image(systemName: "arrow.up.and.down").accessibilityHidden(true)
-                            ZoomSlider(value: $trackSize, range: WorkspaceZoom.trackHeightRange, label: "Track height",
-                                               accent: accent, increment: WorkspaceZoom.trackHeightStep,
-                                               pointerValue: WorkspaceZoom.trackHeightAtPointer)
-                                .frame(width: 64)
+                    case .instrument:
+                        HStack(spacing: 10) {
+                            glassControls {
+                                toolbarPanelToggle(Inspector.mixer.rawValue, icon: Inspector.mixer.icon,
+                                                   visible: inspectorBinding(.mixer), position: .leading)
+                            }
+                            .toggleStyle(.button)
+                            Divider().frame(height: 20)
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.up.and.down").accessibilityHidden(true)
+                                ZoomSlider(value: $trackSize, range: WorkspaceZoom.trackHeightRange, label: "Track height",
+                                           accent: accent, increment: WorkspaceZoom.trackHeightStep,
+                                           pointerValue: WorkspaceZoom.trackHeightAtPointer)
+                                    .frame(width: 64)
+                            }
+                            .padding(.horizontal, 8)
+                            .background(.quaternary, in: .capsule)
                         }
-                        .padding(.horizontal, 8)
-                        .background(.quaternary, in: .capsule)
                     }
                 }
             }
@@ -5035,14 +5070,19 @@ struct SoundDeskWorkspace: View {
     }
 #endif
 
-    private func trackRowPosition(_ row: SoundDeskProject.Row, index: Int) -> TrackRowPosition {
+    private var trackStackAnimation: Animation? {
+        let reordering = trackDragPointer != nil || pendingTrackMove?.tracks != nil
+        return reordering && !reduceMotion ? .easeOut(duration: 0.16) : nil
+    }
+
+    private func trackRowPosition(_ row: SoundDeskProject.Row, index: Int, inStack: Bool = false) -> TrackRowPosition {
+        let rowY = CGFloat(index) * rowHeight
+        let stackY = inStack ? rowY : 0
         if let pointer = trackDragPointer, let origin = trackDragOrigins[row.id] {
-            return TrackRowPosition(y: origin.y + trackDragDelta(at: pointer),
+            return TrackRowPosition(y: origin.y + trackDragDelta(at: pointer) - stackY,
                                     dragging: true, animation: nil)
         }
-        let reordering = trackDragPointer != nil || pendingTrackMove?.tracks != nil
-        return TrackRowPosition(y: CGFloat(index) * rowHeight, dragging: false,
-                                animation: reordering && !reduceMotion ? .easeOut(duration: 0.16) : nil)
+        return TrackRowPosition(y: rowY - stackY, dragging: false, animation: trackStackAnimation)
     }
 
     private struct TimelineGutterPreview {

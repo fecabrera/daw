@@ -27,6 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reduce delays when switching to Timeline or Instrument and opening the Timeline Editor in larger macOS projects.
+
 - Select macOS catalog items and open or close folders as soon as a click is released. Both the folder label and chevron toggle it.
 
 - Keep macOS editor playheads and track meters updating independently during playback. Pause Timeline follow while Instrument or Mixer is open.

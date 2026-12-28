@@ -22,6 +22,27 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native workspace layout and toolbar
+
+An optimized diagnostic build recorded native input timestamps and the first
+changed WindowServer frame. Each trial started with an empty project and then
+repeated the same commands on a stopped, synthetic 48-track project. The
+empty median was 298 ms before and 312 ms after across 12 switches per build.
+The slowest observed empty switch fell from 531 ms to 365 ms. On the loaded
+fixture the median fell from 2,972 ms to 1,697 ms across six paced switches per
+build. The loaded median for entering Mixer stayed near 1.6–1.7 seconds.
+
+Individual loaded Audio, MIDI and Beat Editor opens fell from 4.42, 5.50 and
+5.87 seconds to 2.49, 3.23 and 3.69 seconds. Catalog and lower-pane timings
+were also collected with the empty project. Native vertical scrolling exposed
+later track headers and kept the visible lanes aligned. These observations
+cover sampled interactions up to the first changed compositor frame on one Mac.
+
+The native project smoke tests, screenshot workflow, and both project
+handoffs passed. All 225 egui track tests selected by `track_` and the
+workflow runner tests passed. A separate native playback smoke run stalled at
+CoreAudio output-device discovery and was stopped after sampling its stack.
+
 ## Native catalog clicks
 
 The native workflow opens EQ by clicking its label, selects 3-band EQ on the
