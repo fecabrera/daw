@@ -2715,7 +2715,10 @@ struct SoundDeskWorkspace: View {
             return workflowScenario.showMixerEffectsLane ? .effects : .none
         }
         if let unitCase = workflowScenario?.unitCase { return unitCase.page == .effects ? .effects : .none }
-        if case .inputMonitors = workflowScenario?.editing { return .none }
+        switch workflowScenario?.editing {
+        case .inputMonitors, .midiMonitor: return .none
+        default: break
+        }
 #endif
         let pane = LowerPane(rawValue: savedLowerPane) ?? (legacyEditorVisible ? .editor : .none)
         return workspace != .timeline && pane == .editor ? .none : pane
@@ -3659,6 +3662,14 @@ struct SoundDeskWorkspace: View {
     private func editMIDIInput(_ track: UUID, _ input: SoundDeskProject.Track.MIDIInput) {
         guard canEditTracks else { return }
         requestTrackEdit(.init(operation: .midiInput, trackId: track, midiInput: input))
+    }
+
+    private func setMIDIMonitor(_ track: UUID, mode: SoundDeskProject.Track.MIDIInput.Monitor) {
+        guard let source = previewTracks.first(where: { $0.id == track && $0.kind == "midi" }),
+              var options = catalogLibrary.midiOptions(for: source.midiOptions),
+              options.monitor != mode else { return }
+        options.monitor = mode
+        editMIDIInput(track, options)
     }
 
     private var canEditTracks: Bool {
@@ -5019,6 +5030,12 @@ struct SoundDeskWorkspace: View {
             for pin in pins.subtracting(inputMonitors) { setInputMonitor(pin, enabled: true) }
             if workspace == .mixer { selectMixerChannel(row, extend: false) }
             else { selectTrack(row) }
+        case .midiMonitor(let row, let mode):
+            verticalScrollPosition.scrollTo(edge: .top)
+            mixerSourceScroll.scrollTo(edge: .leading)
+            if workspace == .mixer { selectMixerChannel(row, extend: false) }
+            else { selectTrack(row) }
+            setMIDIMonitor(row.track, mode: mode)
         case .add(let kind):
             addTrack(kind: kind)
         case .rename(let id, let name):
@@ -5687,27 +5704,24 @@ struct SoundDeskWorkspace: View {
             .disabled(!adjustsMix || recordingBusy)
             if track.canArm {
                 SoundDeskLiveView {
-                    if track.icon == "waveform" {
-                        MixTogglePair(
-                            label: "Record Arm and Input Monitoring",
-                            leading: recordArm(track, isSegment: true),
-                            trailing: monitorToggle(track)
-                        )
-                    } else {
-                        recordArm(track)
-                    }
+                    let midiTarget = track.icon == "pianokeys" && midiTargets.contains(track.id.track)
+                    MixTogglePair(
+                        label: "Record Arm and Input Monitoring",
+                        leading: recordArm(track, midiTarget: midiTarget),
+                        trailing: monitorToggle(track, midiTarget: midiTarget)
+                    )
                 }
             }
         }
     }
 
-    private func recordArm(_ track: SoundDeskProject.Row, isSegment: Bool = false) -> MixToggle {
+    private func recordArm(_ track: SoundDeskProject.Row, midiTarget: Bool) -> MixToggle {
         let explicit = armedTracks.contains(track.id)
         let selected = recordingSelection == track.id.track
         let fallback = if track.icon == "waveform" {
             recordingBusy ? frozenAudioTracks.contains(track.id.track) : audioRecordingTargets.contains(track.id.track)
         } else {
-            selected && midiTargets.contains(track.id.track)
+            selected && midiTarget
         }
         let peak = playbackReadings.recording.inputPeaks[track.id.track]
         let tooltip = peak.map { value in
@@ -5720,19 +5734,33 @@ struct SoundDeskWorkspace: View {
                 guard !recordingBusy else { return }
                 if armed { armedTracks.insert(track.id) } else { armedTracks.remove(track.id) }
             }),
-            fill: AudioRecording.tint.opacity(0.28), isSegment: isSegment,
+            fill: AudioRecording.tint.opacity(0.28), isSegment: true,
             foreground: explicit || fallback ? AudioRecording.tint : nil, enabled: !recordingBusy
         )
     }
 
-    private func monitorToggle(_ track: SoundDeskProject.Row) -> MixToggle {
-        let enabled = inputMonitors.contains(track.id.track)
+    private func monitorToggle(_ track: SoundDeskProject.Row, midiTarget: Bool) -> MixToggle {
+        let midi = track.icon == "pianokeys"
+        let enabled: Bool
+        if midi {
+            let mode = track.midiMonitor ?? catalogLibrary.midiOptionsDefaults?.monitor
+            enabled = mode == .on || (mode == .auto && midiTarget)
+        } else {
+            enabled = inputMonitors.contains(track.id.track)
+        }
         let label = enabled ? "Disable input monitoring" : "Enable input monitoring"
         return MixToggle(
             symbol: "I", label: "Input Monitoring \(track.name)", tooltip: label,
-            isOn: Binding(get: { enabled }, set: { setInputMonitor(track.id.track, enabled: $0) }),
+            isOn: Binding(get: { enabled }, set: { monitor in
+                if midi {
+                    setMIDIMonitor(track.id.track, mode: monitor ? .on : .off)
+                } else {
+                    setInputMonitor(track.id.track, enabled: monitor)
+                }
+            }),
             fill: accent.opacity(0.28), isSegment: true,
-            foreground: enabled ? accent : nil
+            foreground: enabled ? accent : nil,
+            enabled: !midi || (canEditTracks && catalogLibrary.midiOptionsDefaults != nil)
         )
     }
 

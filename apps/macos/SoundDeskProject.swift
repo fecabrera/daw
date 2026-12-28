@@ -190,6 +190,7 @@ struct SoundDeskProject: Decodable, Sendable {
         let mix: Mix
         let canArm: Bool
         let canExpand: Bool
+        var midiMonitor: Track.MIDIInput.Monitor? = nil
     }
 
     struct Clip: Decodable, Identifiable, Sendable, Equatable {
@@ -518,7 +519,7 @@ struct SoundDeskProject: Decodable, Sendable {
                 clips: track.clips, color: color, muted: track.muted == true, soloed: track.soloed == true,
                 mix: Mix(gainDb: track.gainDb, pan: track.pan),
                 canArm: track.kind == nil || track.kind == "audio" || track.kind == "midi",
-                canExpand: track.kind == "group" || !subtracks.isEmpty
+                canExpand: track.kind == "group" || !subtracks.isEmpty, midiMonitor: track.midiOptions?.monitor
             ))
             guard !collapsed.contains(track.id) else { continue }
             let childColors = ancestors + [color]

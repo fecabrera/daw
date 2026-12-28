@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Use I beside R on MIDI tracks in Timeline, Mixer, and Instrument to enable or disable live MIDI input. Choose Auto in the MIDI Input menu to follow the current recording target.
+
 - Use I beside R on Audio tracks to hear live input through the mix. Enable I on each track you want to monitor. R controls recording independently.
 
 - Right-click a Multiband EQ response handle to enable, disable, or remove its band. Shift-click or drag a selection box from empty plot space to select multiple bands. Hold Shift when starting the box to toggle the enclosed bands. Apply the same commands to the group. Press Delete while the graph has focus to remove the selection.

@@ -22,6 +22,21 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## MIDI input monitoring control
+
+The Timeline, Mixer, and Instrument screenshot scenarios capture the
+selected MIDI track with Monitor On and Off. The egui scenario also
+checks that Auto monitors the selected MIDI track before any edit. MIDI
+I changes the existing Monitor setting, which uses the same edit and
+routing path as the MIDI Input menu. The egui library suite passed
+1,229 tests, including the compact control layout. The debug and
+release MIDI Options tests passed.
+In each of the six Swift and egui screenshot pairs, the pixel changes
+were confined to the MIDI I button.
+The egui screenshot workflow and both project handoffs passed. Two
+native runs captured all MIDI monitoring screenshots before subsequent
+effect editing checks stopped the full workflow.
+
 ## Native workspace Delete routing
 
 The native workspace input handler routes Delete to the focused unit lane.

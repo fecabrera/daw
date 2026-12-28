@@ -123,6 +123,8 @@ pub(super) struct Arm {
     pub input_peak: Option<f32>,
     pub audio: bool,
     pub monitor: bool,
+    pub monitor_editable: bool,
+    pub monitor_changed: bool,
 }
 impl DawUi {
     pub(super) fn midi_arm(&self, track: &daw_core::Track) -> Option<Arm> {
@@ -139,6 +141,8 @@ impl DawUi {
                 editable: !self.midi.busy(),
                 audio: true,
                 monitor: self.midi.input_monitors.contains(&track.id),
+                monitor_editable: true,
+                monitor_changed: false,
                 input_peak: peak
                     .map(|peak| f32::from_bits(peak.load(std::sync::atomic::Ordering::Relaxed))),
             });
@@ -152,13 +156,20 @@ impl DawUi {
             .tracks
             .iter()
             .any(|t| t.kind == daw_core::TrackKind::Midi && self.midi.armed.contains(&t.id));
+        let armed = self.midi.armed.contains(&track.id);
+        let fallback = !any_armed && self.selected_track == Some(track.id);
         Some(Arm {
-            armed: self.midi.armed.contains(&track.id),
-            fallback: !any_armed && self.selected_track == Some(track.id),
+            armed,
+            fallback,
             editable: !self.midi.busy(),
             input_peak: None,
             audio: false,
-            monitor: false,
+            monitor: track
+                .midi_options
+                .monitor
+                .allows_live_input(armed || fallback),
+            monitor_editable: self.editing_enabled(),
+            monitor_changed: false,
         })
     }
     pub(super) fn apply_midi_arm(&mut self, id: Id, arm: Option<Arm>) {
@@ -168,6 +179,29 @@ impl DawUi {
                     self.midi.input_monitors.insert(id);
                 } else {
                     self.midi.input_monitors.remove(&id);
+                }
+            }
+            if !arm.audio
+                && arm.monitor_changed
+                && self.editing_enabled()
+                && let Some(track) = self
+                    .session
+                    .project
+                    .tracks
+                    .iter()
+                    .find(|track| track.id == id && track.kind == daw_core::TrackKind::Midi)
+            {
+                let mut options = track.midi_options;
+                options.monitor = if arm.monitor {
+                    daw_core::MidiMonitor::On
+                } else {
+                    daw_core::MidiMonitor::Off
+                };
+                if options != track.midi_options {
+                    self.edit(daw_core::Edit::SetMidiOptions {
+                        track_id: id,
+                        options,
+                    });
                 }
             }
             if !arm.editable {

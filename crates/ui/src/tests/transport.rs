@@ -977,6 +977,8 @@ fn multiple_midi_arms_and_implicit_selection_are_transient() {
             Some(crate::midi::Arm {
                 audio: false,
                 monitor: false,
+                monitor_editable: true,
+                monitor_changed: false,
                 input_peak: None,
                 armed: true,
                 fallback: false,

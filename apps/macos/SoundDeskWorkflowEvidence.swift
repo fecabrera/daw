@@ -42,6 +42,7 @@ struct SoundDeskWorkflowScenario: Equatable {
         case select(SoundDeskProject.Row.ID, showEffects: Bool = false)
         case add(String)
         case inputMonitors(Set<UUID>, SoundDeskProject.Row.ID)
+        case midiMonitor(SoundDeskProject.Row.ID, SoundDeskProject.Track.MIDIInput.Monitor)
         case rename(SoundDeskProject.Row.ID, String)
         case reorder(UUID, before: UUID)
         case group(Set<SoundDeskProject.Row.ID>)
@@ -398,6 +399,8 @@ struct SoundDeskWorkflowEvidence: View {
         typealias Workspace = SoundDeskWorkflowScenario.Workspace
         let monitorPlayback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
                                                      recoveryRoot: recovery.appending(path: "input-monitor"))
+        _ = try await monitorPlayback.loadDocument()
+        try await addTrack("midi", using: monitorPlayback)
         let loaded = try await monitorPlayback.loadDocument()
         scenario = nil
         project = loaded
@@ -413,8 +416,8 @@ struct SoundDeskWorkflowEvidence: View {
         }
 
         let audioTracks = loaded.tracks.filter { $0.kind == nil || $0.kind == "audio" }
-        guard audioTracks.count >= 2 else {
-            throw AudioPreferences.Error(message: "Input monitoring evidence requires two Audio tracks.")
+        guard audioTracks.count >= 2, let midi = loaded.tracks.first(where: { $0.kind == "midi" }) else {
+            throw AudioPreferences.Error(message: "Input monitoring evidence requires two Audio tracks and one MIDI track.")
         }
         let audioA = audioTracks[0].id, audioB = audioTracks[1].id
         for workspace in [Workspace.timeline, .mixer, .instrument] {
@@ -434,6 +437,16 @@ struct SoundDeskWorkflowEvidence: View {
                 }
                 try await Task.sleep(for: .milliseconds(175))
                 let name = "\(workspace.rawValue)-input-monitor-\(stage).png"
+                try save(window, to: output.appending(path: name))
+                print("SCREENSHOT \(name)")
+            }
+            for mode in [SoundDeskProject.Track.MIDIInput.Monitor.on, .off] {
+                scenario = .init(workspace: workspace, catalog: .effects,
+                                 editing: .midiMonitor(.init(track: midi.id), mode))
+                _ = try await awaitEditedProject("set MIDI monitoring \(mode.rawValue)", using: monitorPlayback) {
+                    $0.tracks.first(where: { $0.id == midi.id })?.midiOptions?.monitor == mode
+                }
+                let name = "\(workspace.rawValue)-midi-input-monitor-\(mode.rawValue).png"
                 try save(window, to: output.appending(path: name))
                 print("SCREENSHOT \(name)")
             }

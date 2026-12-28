@@ -7,10 +7,13 @@ pub(super) const KNOB_GAP: f32 = 4.0;
 
 pub(super) fn arm_group_width(size: f32, kind: daw_core::TrackKind) -> f32 {
     match kind {
-        daw_core::TrackKind::Audio => GROUP_GAP + 2.0 * size + rows::GROUP_DIVIDER_WIDTH,
-        daw_core::TrackKind::Midi => GROUP_GAP + size,
+        daw_core::TrackKind::Audio | daw_core::TrackKind::Midi => record_monitor_width(size),
         _ => 0.0,
     }
+}
+
+fn record_monitor_width(size: f32) -> f32 {
+    GROUP_GAP + 2.0 * size + rows::GROUP_DIVIDER_WIDTH
 }
 
 fn mix_button(
@@ -66,9 +69,9 @@ fn record_arm(ui: &mut Ui, size: f32, arm: &mut crate::midi::Arm, corners: egui:
                 "Arm audio recording"
             }
         } else if arm.armed {
-            "Disable MIDI reception"
+            "Disarm MIDI recording"
         } else {
-            "Enable MIDI reception"
+            "Arm MIDI recording"
         };
         let tooltip = match arm.input_peak {
             Some(peak) if peak > 0.0 => {
@@ -135,16 +138,7 @@ fn mute_solo_arm_with_size(
         return ui
             .allocate_ui_with_layout(
                 egui::Vec2::new(
-                    2.0 * size
-                        + rows::GROUP_DIVIDER_WIDTH
-                        + arm_group_width(
-                            size,
-                            if arm.audio {
-                                daw_core::TrackKind::Audio
-                            } else {
-                                daw_core::TrackKind::Midi
-                            },
-                        ),
+                    2.0 * size + rows::GROUP_DIVIDER_WIDTH + record_monitor_width(size),
                     size,
                 ),
                 egui::Layout::left_to_right(egui::Align::Center),
@@ -155,69 +149,68 @@ fn mute_solo_arm_with_size(
                             mute_solo_arm_with_size(ui, muted, soloed, tooltips, size, None)
                         })
                         .inner;
-                    if arm.audio {
-                        let fill = crate::theme::palette(ui.ctx()).button_background;
-                        let group = egui::Frame::new()
-                            .fill(fill)
-                            .corner_radius(5)
-                            .show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.x = rows::GROUP_DIVIDER_WIDTH;
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
-                                    ui.spacing_mut().interact_size = egui::Vec2::splat(size);
-                                    rows::panel_button_style(ui);
-                                    let leading = egui::CornerRadius {
-                                        nw: 5,
-                                        sw: 5,
-                                        ne: 0,
-                                        se: 0,
-                                    };
-                                    let trailing = egui::CornerRadius {
-                                        nw: 0,
-                                        sw: 0,
-                                        ne: 5,
-                                        se: 5,
-                                    };
-                                    ui.add_enabled_ui(arm.editable, |ui| {
-                                        record_arm(ui, size, arm, leading)
-                                    });
-                                    let label = if arm.monitor {
-                                        "Disable input monitoring"
-                                    } else {
-                                        "Enable input monitoring"
-                                    };
-                                    let accent = crate::theme::accent(ui.ctx());
-                                    let response = mix_button(
-                                        ui,
-                                        size,
-                                        "I",
-                                        accent,
-                                        arm.monitor,
-                                        false,
-                                        trailing,
-                                    )
-                                    .on_hover_text(label);
-                                    response.widget_info(|| {
-                                        egui::WidgetInfo::selected(
-                                            egui::WidgetType::Button,
-                                            ui.is_enabled(),
+                    let fill = crate::theme::palette(ui.ctx()).button_background;
+                    let group = egui::Frame::new()
+                        .fill(fill)
+                        .corner_radius(5)
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = rows::GROUP_DIVIDER_WIDTH;
+                            ui.spacing_mut().interact_size = egui::Vec2::splat(size);
+                            ui.horizontal(|ui| {
+                                ui.spacing_mut().button_padding = egui::Vec2::new(2.0, 0.0);
+                                rows::panel_button_style(ui);
+                                let leading = egui::CornerRadius {
+                                    nw: 5,
+                                    sw: 5,
+                                    ne: 0,
+                                    se: 0,
+                                };
+                                let trailing = egui::CornerRadius {
+                                    nw: 0,
+                                    sw: 0,
+                                    ne: 5,
+                                    se: 5,
+                                };
+                                ui.add_enabled_ui(arm.editable, |ui| {
+                                    record_arm(ui, size, arm, leading)
+                                });
+                                let label = if arm.monitor {
+                                    "Disable input monitoring"
+                                } else {
+                                    "Enable input monitoring"
+                                };
+                                let accent = crate::theme::accent(ui.ctx());
+                                let response = ui
+                                    .add_enabled_ui(arm.monitor_editable, |ui| {
+                                        mix_button(
+                                            ui,
+                                            size,
+                                            "I",
+                                            accent,
                                             arm.monitor,
-                                            "Input monitoring",
+                                            false,
+                                            trailing,
                                         )
-                                    });
-                                    if response.clicked() {
-                                        arm.monitor = !arm.monitor;
-                                    }
-                                    response
-                                })
-                                .inner
-                            });
-                        rows::group_separator(ui, group.response.rect, group.inner.rect.left());
-                    } else {
-                        ui.add_enabled_ui(arm.editable, |ui| {
-                            record_arm(ui, size, arm, egui::CornerRadius::same(5));
+                                    })
+                                    .inner
+                                    .on_hover_text(label);
+                                response.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::Button,
+                                        ui.is_enabled() && arm.monitor_editable,
+                                        arm.monitor,
+                                        "Input monitoring",
+                                    )
+                                });
+                                if response.clicked() {
+                                    arm.monitor = !arm.monitor;
+                                    arm.monitor_changed = true;
+                                }
+                                response
+                            })
+                            .inner
                         });
-                    }
+                    rows::group_separator(ui, group.response.rect, group.inner.rect.left());
                     toggles
                 },
             )
@@ -449,6 +442,8 @@ mod tests {
                 input_peak: None,
                 audio: false,
                 monitor: false,
+                monitor_editable: true,
+                monitor_changed: false,
             };
             let mut buttons = [Rect::NOTHING; 2];
             let mut output = ctx.run_ui(Default::default(), |ui| {
@@ -467,13 +462,16 @@ mod tests {
                 .shapes
                 .iter()
                 .filter_map(|shape| match &shape.shape {
-                    egui::Shape::Text(text) if ["M", "S", "R"].contains(&text.galley.text()) => {
+                    egui::Shape::Text(text)
+                        if ["M", "S", "R", "I"].contains(&text.galley.text()) =>
+                    {
                         Some(text)
                     }
                     _ => None,
                 })
                 .collect();
-            assert_eq!(labels.len(), 3);
+            assert_eq!(labels.len(), 4);
+            assert!((labels[2].pos.y - labels[3].pos.y).abs() < 0.1);
             assert!((labels[1].pos.y - labels[2].pos.y).abs() < 0.1);
             if armed || fallback {
                 assert_eq!(
@@ -512,7 +510,15 @@ mod tests {
             } else {
                 assert_ne!(surface.fill, ctx.global_style().visuals.selection.bg_fill);
             }
-            assert_eq!(surface.corner_radius, egui::CornerRadius::same(5));
+            assert_eq!(
+                surface.corner_radius,
+                egui::CornerRadius {
+                    nw: 5,
+                    sw: 5,
+                    ne: 0,
+                    se: 0
+                }
+            );
             output.textures_delta.clear();
         }
     }

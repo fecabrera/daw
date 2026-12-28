@@ -59,6 +59,13 @@ after a callback stall. Keep the recorded stream's timing and integrity
 independent of monitor queue pressure. Keep live input out of offline renders,
 exports, and project state.
 
+On MIDI tracks, the same I control displays the effective live-input
+state of the saved MIDI Monitor mode. Auto follows the existing MIDI
+record targets. Clicking I sets On or Off through the existing MIDI
+Options edit and preserves all other MIDI options. The MIDI Input menu
+can restore Auto. An explicit Off suppresses live input even when the
+track is targeted for recording.
+
 ## Publication and storage
 
 A versioned Audio or mixed take journal records a durable base, route IDs,

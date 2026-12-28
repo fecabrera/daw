@@ -1065,6 +1065,34 @@ fn capture_input_monitoring(scale: f32, output: &Path) {
             output,
             &format!("{name}-input-monitor-off"),
         );
+        let midi = app.session.project.add_midi_track().unwrap();
+        app.select_track(midi, false);
+        assert!(
+            app.midi_arm(app.session.project.tracks.last().unwrap())
+                .unwrap()
+                .monitor
+        );
+        for (monitor, mode) in [
+            (true, daw_core::MidiMonitor::On),
+            (false, daw_core::MidiMonitor::Off),
+        ] {
+            let mut arm = app
+                .midi_arm(app.session.project.tracks.last().unwrap())
+                .unwrap();
+            arm.monitor = monitor;
+            arm.monitor_changed = true;
+            app.apply_midi_arm(midi, Some(arm));
+            let track = app.session.project.tracks.last().unwrap();
+            assert_eq!(track.midi_options.monitor, mode);
+            let state = if monitor { "on" } else { "off" };
+            capture(
+                &mut app,
+                &ctx,
+                &mut textures,
+                output,
+                &format!("{name}-midi-input-monitor-{state}"),
+            );
+        }
     }
 }
 

@@ -5,6 +5,8 @@
 1. Choose the MIDI input and channel under **Settings > MIDI**.
 2. Select a MIDI track, or enable R on several MIDI tracks.
 
+Use **I** beside **R** to [control live MIDI monitoring](audio-recording.md#monitor-audio-input).
+
 ### Count-in
 
 Choose Transport > Count-in or use the Numbers button after the metronome. Set its

@@ -37,6 +37,13 @@ channels available on the open input stream.
 
 Use headphones when monitoring a microphone to avoid speaker feedback.
 
+On MIDI tracks, **I** beside **R** shows whether live MIDI input reaches
+the instrument. Click **I** to set **On** or **Off**. **On** keeps live
+input enabled when you select another track. **Off** silences live input
+while keeping the track available for recording. To restore the default
+record-target behavior, choose **Auto** under **Monitor** in the **MIDI
+Input** menu. The project saves the MIDI monitor mode.
+
 ## Record and finish a take
 
 1. Set the playhead and turn Loop off.
