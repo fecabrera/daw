@@ -8,7 +8,6 @@ import SwiftUI
 extension FocusedValues {
     @Entry var soundDeskFocusedEditTarget: EditTarget?
     @Entry var soundDeskTextEditing: Bool?
-    @Entry var soundDeskUnitDeleteFocused: Bool?
 }
 
 enum SoundDeskKeyboardFocus: Hashable {

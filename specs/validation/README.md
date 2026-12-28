@@ -22,6 +22,38 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native workspace Delete routing
+
+The native workspace input handler routes Delete to the focused unit lane.
+The lane keeps its existing batch edit. The workspace reads the active owner
+during key dispatch and does not observe unit focus in its SwiftUI body.
+
+Optimized diagnostic builds tested an empty project first and then the same
+stopped 48-track fixture. The first changed compositor frame was measured
+in milliseconds. Each switch result uses six matched transitions. Each zoom
+and wheel result uses four inputs.
+
+| Input | Empty before | Empty after | Loaded before | Loaded after |
+| --- | ---: | ---: | ---: | ---: |
+| Workspace switch | 491 | 87 | 2,381 | 664 |
+| Timeline zoom | 346 | 57 | 1,448 | 234 |
+| Vertical Timeline wheel | — | — | 3,739 | 215 |
+
+The empty switch comparison uses Timeline to Mixer and Instrument to
+Timeline because the baseline capture did not detect the Instrument marker.
+All three transitions rendered in the repaired build. Zoom used the slider
+with an empty project and the slider's arrow keys with the loaded fixture.
+The empty horizontal scrollbar accepted both target positions in both
+builds. Synthetic horizontal wheel input did not move the empty view.
+Catalog folder clicks and Effects Lane toggles worked in both fixtures.
+These trials measure the first changed frame. Physical gestures and
+continuous frame cadence were outside the test.
+
+The native screenshot workflow passed on retry. It removed both selected
+effects with one Delete press and checked that the Timeline clips were
+still present. Native LFO and envelope multi-selection deletion, both
+project handoffs, and six egui unit tests passed.
+
 ## Native workspace layout and toolbar
 
 An optimized diagnostic build recorded native input timestamps and the first

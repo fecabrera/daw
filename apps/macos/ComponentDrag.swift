@@ -13,6 +13,72 @@ func adjacentUnit<Unit: Hashable>(in order: [Unit], selected: Set<Unit>, forward
     return order.indices.contains(next) ? order[next] : nil
 }
 
+#if os(macOS)
+/// Window-local owner read by the workspace input monitor only during Delete dispatch.
+@MainActor
+final class UnitDeleteInput {
+    private weak var owner: UnitDeleteRegistration.Attachment?
+
+    fileprivate func register(_ view: UnitDeleteRegistration.Attachment) { owner = view }
+
+    fileprivate func unregister(_ view: UnitDeleteRegistration.Attachment) {
+        if owner === view { owner = nil }
+    }
+
+    func handle(unmodified: Bool) -> Bool {
+        guard let owner, owner.window?.isKeyWindow == true, !owner.isHiddenOrHasHiddenAncestor,
+              let remove = owner.remove else { return false }
+        if unmodified && SoundDeskEvent.pressedMouseButtons == 0 { remove() }
+        return true
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var unitDeleteInput: UnitDeleteInput? = nil
+}
+
+private struct UnitDeleteRegistration: NSViewRepresentable {
+    @Environment(\.unitDeleteInput) private var input
+    let remove: () -> Void
+
+    func makeNSView(context: Context) -> Attachment { Attachment() }
+
+    func updateNSView(_ view: Attachment, context: Context) {
+        view.remove = remove
+        view.bind(input)
+    }
+
+    static func dismantleNSView(_ view: Attachment, coordinator: ()) {
+        view.bind(nil)
+        view.remove = nil
+    }
+
+    final class Attachment: NSView {
+        private weak var input: UnitDeleteInput?
+        var remove: (() -> Void)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func bind(_ input: UnitDeleteInput?) {
+            guard self.input !== input else { return }
+            self.input?.unregister(self)
+            self.input = input
+            if window != nil { input?.register(self) }
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            input?.unregister(self)
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if window != nil { input?.register(self) }
+        }
+    }
+}
+#endif
+
 extension View {
     func onUnitArrowPress(_ navigate: @escaping (Bool) -> KeyPress.Result) -> some View {
         onKeyPress(keys: [.leftArrow, .rightArrow, .upArrow, .downArrow], phases: [.down, .repeat]) { press in
@@ -25,13 +91,9 @@ extension View {
     @ViewBuilder
     func onUnitDelete(focused: Bool, remove: @escaping () -> Void) -> some View {
 #if os(macOS)
-        focusedValue(\.soundDeskUnitDeleteFocused, focused ? true : nil)
-        .background {
+        background {
             if focused {
-                WorkspaceZoomInput(delete: { unmodified in
-                    if unmodified && SoundDeskEvent.pressedMouseButtons == 0 { remove() }
-                    return true
-                }) { _, _ in false }
+                UnitDeleteRegistration(remove: remove).accessibilityHidden(true)
             }
         }
 #else

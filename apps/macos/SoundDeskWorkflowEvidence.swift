@@ -883,8 +883,12 @@ struct SoundDeskWorkflowEvidence: View {
         try await selectUnits(effectOrder, in: window, stage: "Effects Lane Delete")
         try shot("effects-lane-selected.png")
         print("EDITING PASS effects-reorder")
+        let clipsBeforeUnitDelete = try await playback.loadDocument().tracks.flatMap(\.clips).map(\.id)
         try await sendUnitDelete(to: window, forward: true, stage: "Effects Lane Delete")
-        _ = try await awaitProject("Effects Lane Delete removes both selected effects") { chain($0).isEmpty }
+        let afterUnitDelete = try await awaitProject("Effects Lane Delete removes both selected effects") { chain($0).isEmpty }
+        guard afterUnitDelete.tracks.flatMap(\.clips).map(\.id) == clipsBeforeUnitDelete else {
+            throw AudioPreferences.Error(message: "Effects Lane Delete also removed Timeline clips.")
+        }
         try shot("effects-lane-deleted.png")
         print("EDITING PASS effects-delete")
 

@@ -359,7 +359,9 @@ struct SoundDeskWorkspace: View {
     @State private var midiNoteClipboardFocused = false
     @State private var clipKeyboardScope: ClipKeyboardScope?
     @FocusState private var keyboardFocus: SoundDeskKeyboardFocus?
-    @FocusedValue(\.soundDeskUnitDeleteFocused) private var unitDeleteFocused
+#if os(macOS)
+    @State private var unitDeleteInput = UnitDeleteInput()
+#endif
     @FocusState private var trackPanelFocus: SoundDeskProject.Row.ID?
     @State private var catalogCancelled = false
 #if os(macOS)
@@ -832,8 +834,7 @@ struct SoundDeskWorkspace: View {
                     updateModifiers(shift: modifiers.contains(.shift), option: modifiers.contains(.option),
                                     command: modifiers.contains(.command))
                 }, primaryClick: focusTimelineClipboard, secondaryClick: selectTrackForContextMenu,
-                   cancelGesture: effectKnobSession.cancel, escape: handleEscape,
-                   delete: deleteTimelineSelection) { action, point in
+                   cancelGesture: effectKnobSession.cancel, escape: handleEscape) { action, point in
                     let x = point.x - headerWidth - gutter
                     guard (0..<geometry.size.width).contains(point.x),
                           (0..<max(0, geometry.size.height - masterHeight)).contains(point.y) else { return false }
@@ -1625,6 +1626,9 @@ struct SoundDeskWorkspace: View {
         }
 #endif
         .environment(\.soundDeskKnobSession, effectKnobSession)
+#if os(macOS)
+        .environment(\.unitDeleteInput, unitDeleteInput)
+#endif
         .onChange(of: editorResize == nil) { _, idle in
             if idle { editorResizeCancelled = false }
         }
@@ -1654,7 +1658,10 @@ struct SoundDeskWorkspace: View {
                 if case .trackHeader = clipKeyboardScope { clipKeyboardScope = nil }
                 if trackPanelFocus != nil { trackPanelFocus = nil }
                 cancelSamplerClipDrag()
-            }, primaryDrag: routeSamplerClipDrag, keyDown: handleTrackHeaderKey) { _, _ in false }
+            }, primaryDrag: routeSamplerClipDrag, delete: { unmodified in
+                if unitDeleteInput.handle(unmodified: unmodified) { return true }
+                return workspace == .timeline && deleteTimelineSelection(unmodified: unmodified)
+            }, keyDown: handleTrackHeaderKey) { _, _ in false }
 #else
             WorkspaceZoomInput { _, _ in false }
 #endif
@@ -4567,7 +4574,6 @@ struct SoundDeskWorkspace: View {
     }
 
     private func deleteTimelineSelection(unmodified: Bool) -> Bool {
-        guard unitDeleteFocused != true else { return false }
         let fromAudioEditor: Bool
         if keyboardFocus == .editor {
             guard lowerPane == .editor, let track = editorTrack else { return false }
