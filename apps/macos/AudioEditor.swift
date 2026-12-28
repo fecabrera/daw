@@ -32,7 +32,7 @@ struct AudioEditor: View {
     let headerBackground: Color
     let palette: SoundDeskTheme.Palette?
     let clock: ProjectClock
-    let playhead: UInt64
+    let playhead: () -> UInt64
     let playing: Bool
     let sampleRate: UInt32
     let editable: Bool
@@ -277,8 +277,12 @@ struct AudioEditor: View {
                 .modifier(EditorNavigation(position: $scroll, zoom: $savedViewport.zoom, range: zoomRange,
                     rulerHeight: rulerHeight + 1,
                     verticalZoom: { savedViewport.waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
-                    playhead: .init(frame: playhead, x: x(playhead, scale), playing: playing && !clipControls.active && playheadDrag.preview == nil,
-                                    looping: loopEnabled)))
+                    livePlayhead: {
+                        let frame = playhead()
+                        return .init(frame: frame, x: x(frame, scale),
+                                     playing: playing && !clipControls.active && playheadDrag.preview == nil,
+                                     looping: loopEnabled)
+                    }))
                 .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
                     guard viewportAttached else { return }
                     let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
@@ -296,17 +300,19 @@ struct AudioEditor: View {
                 }
             }
             .overlay(alignment: .topLeading) {
-                let position = x(playhead, scale) - horizontalOffset
-                let band = TimelineRulerMetrics.loopBandHeight
-                if (0..<viewport).contains(position) {
-                    VStack(spacing: 0) {
-                        Image(systemName: "triangle.fill").font(.system(size: 9)).rotationEffect(.degrees(180))
-                        Rectangle().fill(accent.opacity(0.85)).frame(width: 1)
+                SoundDeskLiveView {
+                    let position = x(playhead(), scale) - horizontalOffset
+                    let band = TimelineRulerMetrics.loopBandHeight
+                    if (0..<viewport).contains(position) {
+                        VStack(spacing: 0) {
+                            Image(systemName: "triangle.fill").font(.system(size: 9)).rotationEffect(.degrees(180))
+                            Rectangle().fill(accent.opacity(0.85)).frame(width: 1)
+                        }
+                        .foregroundStyle(accent)
+                        .frame(width: 10, height: max(0, geometry.size.height - band))
+                        .offset(x: position + 0.5 - 5, y: band)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                     }
-                    .foregroundStyle(accent)
-                    .frame(width: 10, height: max(0, geometry.size.height - band))
-                    .offset(x: position + 0.5 - 5, y: band)
-                    .allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
             .clipped()

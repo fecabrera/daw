@@ -22,7 +22,7 @@ struct PianoRoll: View {
     let patterns: [UUID: Pattern]
     let clock: ProjectClock
     let sampleRate: UInt32
-    let playhead: UInt64
+    let playhead: () -> UInt64
     let playing: Bool
     let accent: Color
     let border: Color
@@ -302,8 +302,12 @@ struct PianoRoll: View {
                 touchSelection: { selectNotesFromTouch(at: $0, phase: $1, unit: unit) },
                 selectedNoteCount: { selection.count },
                 verticalZoom: { noteHeight = min(2, max(0.5, noteHeight * $0)) },
-                playhead: .init(frame: playhead, x: x(Double(playhead), unit), playing: playing && !clipControls.active && playheadDrag.preview == nil,
-                                looping: loopEnabled),
+                livePlayhead: {
+                    let frame = playhead()
+                    return .init(frame: frame, x: x(Double(frame), unit),
+                                 playing: playing && !clipControls.active && playheadDrag.preview == nil,
+                                 looping: loopEnabled)
+                },
                 primaryClick: { pressNote(at: $0, unit: unit) },
                 primaryRelease: {
                     if auditioningPressedNote && noteDrag == nil { endAudition() }
@@ -415,10 +419,20 @@ struct PianoRoll: View {
                 VelocityTile.paint(grid, rect: cell.rect, value: velocityStroke?.changes[cell.id] ?? cell.note.velocity,
                                    accent: accent, luminance: luminance, opacity: 1)
             }
-            let cursor = keyWidth + x(Double(playhead), unit) - offset.x
-            grid.fill(Path(CGRect(x: cursor, y: 0, width: 1, height: height)), with: .color(accent.opacity(0.85)))
         }
         .frame(height: height)
+        .overlay(alignment: .topLeading) {
+            SoundDeskLiveView {
+                Rectangle().fill(accent.opacity(0.85))
+                    .frame(width: 1, height: height)
+                    .offset(x: x(Double(playhead()), unit) - offset.x)
+                    .frame(width: visible.width, height: height, alignment: .topLeading)
+                    .clipped()
+                    .offset(x: keyWidth)
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
         .background(headerBackground)
         .contentShape(Rectangle())
         .gesture(velocityGesture(cells: cells, visible: visible))
@@ -826,17 +840,19 @@ struct PianoRoll: View {
             Rectangle().fill(border).frame(width: 1, height: viewport.height)
                 .offset(x: offset.x + keyWidth - 1, y: offset.y)
                 .allowsHitTesting(false).accessibilityHidden(true)
-            let cursor = keyWidth + x(Double(playhead), unit)
-            let band = TimelineRulerMetrics.loopBandHeight
-            if (keyWidth + offset.x..<offset.x + viewport.width).contains(cursor) {
-                VStack(spacing: 0) {
-                    Image(systemName: "triangle.fill").font(.system(size: 9)).rotationEffect(.degrees(180))
-                    Rectangle().fill(accent.opacity(0.85)).frame(width: 1)
+            SoundDeskLiveView {
+                let cursor = keyWidth + x(Double(playhead()), unit)
+                let band = TimelineRulerMetrics.loopBandHeight
+                if (keyWidth + offset.x..<offset.x + viewport.width).contains(cursor) {
+                    VStack(spacing: 0) {
+                        Image(systemName: "triangle.fill").font(.system(size: 9)).rotationEffect(.degrees(180))
+                        Rectangle().fill(accent.opacity(0.85)).frame(width: 1)
+                    }
+                        .foregroundStyle(accent)
+                        .frame(width: 10, height: max(0, viewport.height - band))
+                        .offset(x: cursor + 0.5 - 5, y: offset.y + band)
+                        .allowsHitTesting(false).accessibilityHidden(true)
                 }
-                    .foregroundStyle(accent)
-                    .frame(width: 10, height: max(0, viewport.height - band))
-                    .offset(x: cursor + 0.5 - 5, y: offset.y + band)
-                    .allowsHitTesting(false).accessibilityHidden(true)
             }
         }
         .frame(width: width + keyWidth, height: height + top, alignment: .topLeading)
@@ -1846,7 +1862,8 @@ struct PianoRoll: View {
         } else {
             guard let target = entries.first(where: { $0.id == destination }) else { return }
             entry = target
-            frame = entry.time.firstSpan.contains(Double(playhead)) ? Double(playhead) : Double(entry.clip.startFrame)
+            let currentFrame = Double(playhead())
+            frame = entry.time.firstSpan.contains(currentFrame) ? currentFrame : Double(entry.clip.startFrame)
         }
         let anchor = clock.quarter(at: frame)
         guard let notes = clipboard.pastedNotes(in: entry.bounds, tickAtOffset: {

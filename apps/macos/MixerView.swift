@@ -829,27 +829,29 @@ struct StereoMeterBars: View {
     }
 
     var body: some View {
-        HStack(spacing: spacing) {
-            bar(levels.left, peak: levels.heldLeft)
-            bar(levels.right, peak: levels.heldRight)
+        Canvas { context, _ in
+            drawBar(in: context, x: 0, amplitude: levels.left, peak: levels.heldLeft)
+            drawBar(in: context, x: width + spacing, amplitude: levels.right, peak: levels.heldRight)
         }
+        .frame(width: width * 2 + spacing, height: height)
     }
 
-    private func bar(_ amplitude: Float, peak: Float) -> some View {
-        ZStack(alignment: .top) {
-            rail
-            Rectangle()
-                .fill(levels.clipped ? .red : .green)
-                .frame(height: height * fraction(amplitude))
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            if levels.clipped { Rectangle().fill(.red).frame(height: 3) }
-            if peak > 0 {
-                Rectangle().fill(.secondary).frame(height: 1)
-                    .offset(y: min(height - 1, max(0, height * (1 - fraction(peak)) - 0.5)))
-            }
+    private func drawBar(in context: GraphicsContext, x: CGFloat, amplitude: Float, peak: Float) {
+        let bounds = CGRect(x: x, y: 0, width: width, height: height)
+        let outline = Path(roundedRect: bounds, cornerRadius: 2)
+        var bar = context
+        bar.clip(to: outline)
+        bar.fill(Path(bounds), with: .color(rail))
+        let fill = height * fraction(amplitude)
+        bar.fill(Path(CGRect(x: x, y: height - fill, width: width, height: fill)),
+                 with: .color(levels.clipped ? .red : .green))
+        if levels.clipped {
+            bar.fill(Path(CGRect(x: x, y: 0, width: width, height: 3)), with: .color(.red))
         }
-        .frame(width: width, height: height)
-        .clipShape(.rect(cornerRadius: 2))
+        if peak > 0 {
+            let y = min(height - 1, max(0, height * (1 - fraction(peak)) - 0.5))
+            bar.fill(Path(CGRect(x: x, y: y, width: width, height: 1)), with: .color(.secondary))
+        }
     }
 }
 

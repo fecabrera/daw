@@ -22,6 +22,36 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native catalog clicks
+
+The native workflow opens EQ by clicking its label, selects 3-band EQ on the
+first mouse release, and closes the folder by clicking its chevron.
+`catalog-click-before.png` shows the closed folder. `catalog-click-after.png`
+shows the open folder and the selected effect. All 78 egui catalog tests passed.
+The release check reads the folder state immediately after clicking either
+the label or chevron. The final native run passed the catalog and component
+drop checks, the full editing checklist, and both editor handoffs.
+
+## Native playback and monitor preparation
+
+A CPU sample of the optimized native build on a six-track project showed
+1.8% process CPU with Timeline idle. Samples during Instrument and Mixer
+playback showed sustained use of roughly one core. SwiftUI layout and
+accessibility updates dominated the main-thread stacks. Mixer process CPU
+over two one-second intervals was 92–124% in both the baseline and the
+comparison build with the track meter and Timeline follow changes. These
+samples measure process CPU and stack activity.
+
+With Input Monitoring off, the idle sample showed the `audio-preparation`
+worker waiting on its condition variable. It also waited throughout the
+Instrument playback sample. This worker warms playback and
+seek caches after opening a project, even with every Input Monitoring button
+off. Software input monitoring opens the input device on the recording
+writer only when at least one monitor route is enabled. Recording can open
+the device independently. The idle checkpoint and stopped input routing
+tests passed. The native playback smoke tests passed against the release
+audio library. These checks used software fixtures.
+
 ## Removing selected units from lanes
 
 The egui input tests open the real Remove menu on selected and unselected

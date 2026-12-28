@@ -211,6 +211,8 @@ struct SoundDeskWorkflowEvidence: View {
             self.project = try await playback.loadDocument()
             self.playback = playback
             fixtureID = "demo"
+            logStage("Select catalog items and toggle folders")
+            try await captureCatalogClicks(window, output: output)
             try await captureProjectSettings(in: window, output: output)
             try captureSettingsSections(output: output)
             logStage("Capture Mixer stack overflow")
@@ -910,6 +912,59 @@ struct SoundDeskWorkflowEvidence: View {
             try await Task.sleep(for: .milliseconds(30))
         }
         throw AudioPreferences.Error(message: "Editing workflow did not complete: \(stage).")
+    }
+
+    private func captureCatalogClicks(_ window: NSWindow, output: URL) async throws {
+        let entry = "daw.eq3"
+        let folder = "EQ"
+        scenario = .init(workspace: .timeline, catalog: .effects)
+        try await requireKeyWindow(window, for: "Effects catalog clicks")
+        try await Task.sleep(for: .milliseconds(200))
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+
+        func shot(_ stage: String) throws {
+            let name = "catalog-click-\(stage).png"
+            try save(window, to: output.appending(path: name))
+            print("SCREENSHOT \(name)")
+        }
+        func entryMonitor(open: Bool) async throws -> CatalogDragInput.Monitor? {
+            let deadline = ContinuousClock.now + .seconds(2)
+            while ContinuousClock.now < deadline {
+                let monitor = CatalogDragInput.Monitor.workflowSource(in: content, entry: entry, kind: .effects)
+                if (monitor != nil) == open { return monitor }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            throw AudioPreferences.Error(message: "The Effects catalog folder did not \(open ? "open" : "close").")
+        }
+
+        guard let label = CatalogFolderProbe.LabelView.find(folder, in: content) else {
+            throw AudioPreferences.Error(message: "The EQ folder label is not visible.")
+        }
+        _ = try await entryMonitor(open: false)
+        try shot("before")
+        try clickWindow(at: label.convert(CGPoint(x: 35, y: label.bounds.midY), to: nil), in: window)
+        guard label.isOpen?() == true else {
+            throw AudioPreferences.Error(message: "The EQ label did not open its folder on mouse release.")
+        }
+        guard let monitor = try await entryMonitor(open: true), let row = monitor.rows[entry] else {
+            throw CocoaError(.featureUnsupported)
+        }
+        let point = monitor.convert(CGPoint(x: row.midX, y: row.midY), to: nil)
+        try clickWindow(at: point, in: window)
+        guard monitor.workflowIsSelected?(entry) == true else {
+            throw AudioPreferences.Error(message: "The first catalog click did not select the effect on release.")
+        }
+        try await Task.sleep(for: .milliseconds(80))
+        try shot("after")
+
+        guard let expanded = CatalogFolderProbe.LabelView.find(folder, in: content) else {
+            throw CocoaError(.featureUnsupported)
+        }
+        try clickWindow(at: expanded.convert(CGPoint(x: -8, y: expanded.bounds.midY), to: nil), in: window)
+        guard expanded.isOpen?() == false else {
+            throw AudioPreferences.Error(message: "The EQ chevron did not close its folder on mouse release.")
+        }
+        _ = try await entryMonitor(open: false)
     }
 
     private func captureProviderDeletion(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {

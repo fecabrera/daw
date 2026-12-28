@@ -152,7 +152,7 @@ struct LowerEditorPane: View {
             Group {
                 if let track, track.kind == "midi" {
                     PianoRoll(track: track, activeClip: clip, patterns: midiPatterns, clock: clock,
-                                      sampleRate: sampleRate, playhead: playhead(), playing: playing, accent: accent, border: border,
+                                      sampleRate: sampleRate, playhead: playhead, playing: playing, accent: accent, border: border,
                                       headerBackground: headerBackground, palette: palette,
                                       loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled,
                                       loopTint: loopTint, frameLimit: frameLimit, seek: seek, playheadDrag: $playheadDrag,
@@ -264,7 +264,7 @@ struct LowerEditorPane: View {
     private func audioEditor(_ track: SoundDeskProject.Track) -> some View {
         AudioEditor(
             track: track, clip: clip, asset: asset, selection: selectedAudio, selectedAudio: selectedAudio, accent: accent, border: border,
-            headerBackground: headerBackground, palette: palette, clock: clock, playhead: playhead(), playing: playing,
+            headerBackground: headerBackground, palette: palette, clock: clock, playhead: playhead, playing: playing,
             sampleRate: sampleRate, editable: editable, showsClipOptions: showsClipOptions,
             optionHeld: optionHeld, savedViewport: audioViewport, clipControls: clipControls,
             clipEditMenu: clipEditMenu,
@@ -311,7 +311,7 @@ struct MIDIInputChoices: View {
 }
 
 /// Follow the focused clip without rebuilding the editor at the playhead rate.
-struct BeatClipFocus<Content: View>: View {
+struct EditorClipFocus<Content: View>: View {
     let clips: [SoundDeskProject.Clip]
     let selected: SoundDeskProject.Clip?
     let playhead: () -> UInt64
@@ -321,7 +321,7 @@ struct BeatClipFocus<Content: View>: View {
     var body: some View {
         content(selected ?? clips.first { $0.id == following } ?? clips.first)
             .background {
-                if selected == nil {
+                if selected == nil && !clips.isEmpty {
                     SoundDeskLiveView {
                         let frame = playhead()
                         let id = clips.first { $0.startFrame <= frame && frame < $0.endFrame }?.id

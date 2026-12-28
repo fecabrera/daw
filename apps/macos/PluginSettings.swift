@@ -2,24 +2,24 @@ import SwiftUI
 
 #if os(macOS)
 struct PluginSettings: View {
-    struct Status: Decodable {
+    struct Status: Decodable, Equatable {
         struct Folder: Codable, Hashable {
             let format: String
             let path: String
         }
 
-        struct Entry: Decodable {
+        struct Entry: Decodable, Equatable {
             let candidate: Folder
             let present: Bool
             let plugins: [Plugin]
             let state: ScanState
 
-            struct ScanState: Decodable {
+            struct ScanState: Decodable, Equatable {
                 let status: String
                 let reason: String?
             }
 
-            struct Plugin: Decodable {
+            struct Plugin: Decodable, Equatable {
                 let name: String
             }
         }
@@ -136,7 +136,8 @@ struct PluginSettings: View {
     private func refresh() {
         guard let raw = timeline_plugins_status() else { return }
         defer { timeline_audio_free_string(raw) }
-        status = try? JSONDecoder().decode(Status.self, from: Data(bytes: raw, count: strlen(raw)))
+        let next = try? JSONDecoder().decode(Status.self, from: Data(bytes: raw, count: strlen(raw)))
+        if status != next { status = next }
     }
 }
 #endif

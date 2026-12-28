@@ -161,6 +161,12 @@ lane shows no unit ghost.
 
 ## Instrument catalog folders
 
+On macOS, the catalog pointer handler selects an item on the first click release.
+A double-click adds the item. Crossing the drag threshold uses the existing
+drag action. Clicking the folder label or chevron opens or closes it on release
+without an expansion animation. The disclosure control keeps its native
+appearance and accessibility actions.
+
 The component catalog groups registered entries in this order:
 
 | Category | Components, in display order |

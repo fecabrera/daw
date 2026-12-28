@@ -23,6 +23,7 @@ private final class SoundDeskPlaybackReadings {
     var master = SoundDeskPlayback.Levels()
     let recording = RecordingReadings()
     @ObservationIgnored var trackMeterIDs: Set<UUID> = []
+    @ObservationIgnored var timelineFollow = TimelinePlayheadFollow()
 }
 
 @MainActor
@@ -478,7 +479,6 @@ struct SoundDeskWorkspace: View {
     @State private var horizontalOffset: CGFloat = 0
     @State private var pendingZoomOffset: CGFloat?
     @State private var scrollPosition = ScrollPosition(x: 0)
-    @State private var playheadFollow = TimelinePlayheadFollow()
     @State private var panningTimeline = false
     @State private var timelineTouchPanOrigin: CGPoint?
 
@@ -729,7 +729,7 @@ struct SoundDeskWorkspace: View {
                         }
                         .onScrollPhaseChange { _, phase in
                             panningTimeline = phase == .tracking || phase == .interacting || phase == .decelerating
-                            if panningTimeline { playheadFollow.suspend() }
+                            if panningTimeline { playbackReadings.timelineFollow.suspend() }
                         }
                     }
                     .background { OverlayScrollers().accessibilityHidden(true) }
@@ -814,11 +814,11 @@ struct SoundDeskWorkspace: View {
                           (0..<max(0, geometry.size.height - masterHeight)).contains(point.y) else { return false }
                     switch action {
                     case .panTime(let delta):
-                        playheadFollow.suspend()
+                        playbackReadings.timelineFollow.suspend()
                         let next = min(width - viewport, max(0, horizontalOffset + delta))
                         scrollPosition.scrollTo(x: next)
                     case .panTracks(let delta):
-                        playheadFollow.suspend()
+                        playbackReadings.timelineFollow.suspend()
                         if bank.height > 0, point.y >= bank.top {
                             let limit = max(0, CGFloat(returns.count) * rowHeight - bank.height)
                             returnScrollPosition.scrollTo(y: min(limit, max(0, returnScrollOffset + delta)))
@@ -881,7 +881,7 @@ struct SoundDeskWorkspace: View {
             switch phase {
             case .began:
                 guard canEditTimeline, !arrangementDragging, catalogDrag == nil else { return }
-                playheadFollow.suspend()
+                playbackReadings.timelineFollow.suspend()
                 beginClipDrag(track: track, clip: clip, mode: mode, origin: point)
                 updateClipDrag(at: location)
             case .changed:
@@ -901,7 +901,7 @@ struct SoundDeskWorkspace: View {
             if phase == .ended || phase == .cancelled { timelineTouchPanOrigin = nil }
         }
         if phase == .began {
-            playheadFollow.suspend()
+            playbackReadings.timelineFollow.suspend()
             timelineTouchPanOrigin = CGPoint(x: horizontalOffset, y: verticalOffset)
         }
         guard phase != .cancelled, let origin = timelineTouchPanOrigin else { return }
@@ -915,7 +915,7 @@ struct SoundDeskWorkspace: View {
         switch phase {
         case .began:
             guard canEditTimeline else { return }
-            playheadFollow.suspend()
+            playbackReadings.timelineFollow.suspend()
             clipKeyboardScope = .timeline
             keyboardFocus = .timeline
             selectionDrag = ClipSelectionDrag(mode: .marquee(toggle: shiftHeld), origin: lanePoint(point),
@@ -2367,15 +2367,18 @@ struct SoundDeskWorkspace: View {
     }
 
     private var catalogSidebar: some View {
-        CatalogSidebar(library: catalogLibrary, assets: catalogAssets,
+        let destinations = Dictionary(uniqueKeysWithValues: CatalogKind.allCases.compactMap { kind in
+            catalogDestination(kind).map { (kind, $0) }
+        })
+        return CatalogSidebar(library: catalogLibrary, assets: catalogAssets,
                                headerHeight: rulerHeight, footerHeight: masterHeight,
                                background: trackBackground, border: trackBorder, accent: accent,
                                enabled: canEditTracks && !arrangementDragging,
                                effectsOnly: workspace == .mixer,
                                instrument: workspace == .instrument,
-                               available: catalogEntryAvailable,
+                               available: catalogAvailability,
                                componentLayers: catalogComponentLayers, componentLayer: $catalogComponentLayer,
-                               destination: catalogDestination, add: addCatalogEntries,
+                               destination: { destinations[$0] }, add: addCatalogEntries,
                                audition: auditionCatalogChord, updateDrag: dragCatalogEntries,
                                finishDrag: finishCatalogDrop, cancelDrag: endCatalogDrag, kind: workspaceCatalog)
 #if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
@@ -2587,12 +2590,19 @@ struct SoundDeskWorkspace: View {
         return row.subtrack ?? row.track
     }
 
-    private func catalogEntryAvailable(_ kind: CatalogKind, _ entry: String) -> Bool {
-        if workspace == .instrument && kind == .components {
-            if entry.hasPrefix("hosted:") { return selectedInstrument != nil && instrumentPage.layer != nil }
-            return selectedInstrument != nil && instrumentPage.accepts(entry, midi: catalogSelectedRow?.id.subtrack == nil)
+    private var catalogAvailability: (CatalogKind, String) -> Bool {
+        guard workspace == .instrument else { return { _, _ in true } }
+        let page = instrumentPage
+        let hasInstrument = selectedInstrument != nil
+        let midi = catalogSelectedRow?.id.subtrack == nil
+        return { kind, entry in
+            guard kind == .components else { return true }
+            return hasInstrument && (entry.hasPrefix("hosted:") ? page.layer != nil : page.accepts(entry, midi: midi))
         }
-        return true
+    }
+
+    private func catalogEntryAvailable(_ kind: CatalogKind, _ entry: String) -> Bool {
+        catalogAvailability(kind, entry)
     }
 
     private var catalogSelectedRow: SoundDeskProject.Row? {
@@ -3367,8 +3377,8 @@ struct SoundDeskWorkspace: View {
 #endif
 
     private func followPlayhead(_ status: TimelineAudioStatus) {
-        guard status.playing else {
-            if playheadFollow.isTracking { playheadFollow = .init() }
+        guard workspace == .timeline, status.playing else {
+            if playbackReadings.timelineFollow.isTracking { playbackReadings.timelineFollow = .init() }
             return
         }
         let scale = timelineScale
@@ -3377,7 +3387,7 @@ struct SoundDeskWorkspace: View {
             && pendingZoomOffset == nil && !status.buffering
             && SoundDeskEvent.pressedMouseButtons == 0 && rulerPointer == nil
             && editorPlayheadDrag.preview == nil && clipDrag == nil
-        if let offset = playheadFollow.offset(
+        if let offset = playbackReadings.timelineFollow.offset(
             frame: status.frame, x: x, offset: horizontalOffset, viewport: viewportWidth,
             contentWidth: scrollExtent * scale, playing: status.playing, canScroll: canScroll, looping: loopEnabled
         ) {
@@ -3393,7 +3403,7 @@ struct SoundDeskWorkspace: View {
         let current = fittingArrangement ? scale : zoom
         let next = min(max(3000, current), max(min(1, current), proposed))
         guard next != current else { return }
-        playheadFollow.suspend()
+        playbackReadings.timelineFollow.suspend()
         pendingZoomOffset = WorkspaceZoom.offset(
             from: pendingZoomOffset ?? horizontalOffset, at: anchor, oldScale: current,
             newScale: next, duration: scrollExtent, viewport: viewport
@@ -3702,17 +3712,8 @@ struct SoundDeskWorkspace: View {
         let destination = selection.flatMap { clip in pending?.request.clips.first { $0.id == clip.id }?.track }
         let track = pending?.track(over: original, destination: destination) ?? original
         let selected = selection.flatMap { clip in track?.clips.first { $0.id == clip.id } }
-        if let track, track.kind == "beat" {
-            BeatClipFocus(clips: track.clips, selected: selected, playhead: { timelinePlayhead }) { clip in
-                lowerEditor(track: track, focused: clip)
-            }
-        } else {
-            SoundDeskLiveView {
-                let frame = timelinePlayhead
-                let focused = selected ?? track?.clips.first { $0.startFrame <= frame && frame < $0.endFrame }
-                    ?? track?.clips.first
-                lowerEditor(track: track, focused: focused)
-            }
+        EditorClipFocus(clips: track?.clips ?? [], selected: selected, playhead: { timelinePlayhead }) { clip in
+            lowerEditor(track: track, focused: clip)
         }
     }
 
@@ -7901,7 +7902,7 @@ struct SoundDeskWorkspace: View {
             ), range: min(0, log2(currentZoom))...max(log2(3000), log2(currentZoom)), label: "Timeline zoom"),
             compact: viewportWidth < 660, railWidth: railWidth
         ) {
-            playheadFollow.suspend()
+            playbackReadings.timelineFollow.suspend()
             pendingZoomOffset = nil
             fittingArrangement = true
             scrollPosition.scrollTo(x: 0)

@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Select macOS catalog items and open or close folders as soon as a click is released. Both the folder label and chevron toggle it.
+
+- Keep macOS editor playheads and track meters updating independently during playback. Pause Timeline follow while Instrument or Mixer is open.
+
 - Remove all selected units in the Effects, Layer Effects, LFOs, and Envelopes lanes. Choose Remove on a selected unit or press Delete while the lane has focus. Undo restores the group in one step.
 
 - Match the Refresh Themes button size to the Copy and Open Themes Folder buttons in Swift App Settings.

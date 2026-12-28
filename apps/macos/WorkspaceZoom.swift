@@ -546,7 +546,6 @@ struct EditorNavigation: ViewModifier {
     var touchSelection: (CGPoint, WorkspaceZoom.TouchPhase) -> Void = { _, _ in }
     var selectedNoteCount: () -> Int = { 0 }
     var verticalZoom: ((Double) -> Void)? = nil
-    var playhead: Playhead? = nil
     var livePlayhead: (() -> Playhead)? = nil
     var primaryClick: (CGPoint) -> Void = { _ in }
     var primaryRelease: () -> Void = {}
@@ -562,9 +561,6 @@ struct EditorNavigation: ViewModifier {
             .onScrollPhaseChange { _, phase in
                 motion.panning = phase == .tracking || phase == .interacting || phase == .decelerating
                 if motion.panning { motion.follow.suspend() }
-            }
-            .onChange(of: playhead, initial: true) { _, playhead in
-                if let playhead { followPlayback(playhead) }
             }
             .onChange(of: zoom) { _, _ in
                 if let zoomOffset = motion.zoomOffset {

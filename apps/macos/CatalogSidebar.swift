@@ -30,6 +30,7 @@ struct CatalogSidebar: View {
     @State private var expanded: [CatalogKind: Set<String>] = [:]
     @State private var selected: Set<String> = []
     @State private var chordRoot: String?
+    private let listInset: CGFloat = 12
     @FocusState private var hasKeyboardFocus: Bool
 #if WORKFLOW_EVIDENCE || targetEnvironment(simulator)
     @Environment(\.workflowCatalogFolder) private var workflowCatalogFolder
@@ -79,14 +80,7 @@ struct CatalogSidebar: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(folders) { folder in
-                        DisclosureGroup(isExpanded: Binding(get: { isOpen(folder.name) }, set: {
-                            if $0 {
-                                expanded[kind, default: []].insert(folder.name)
-                            } else {
-                                expanded[kind, default: []].remove(folder.name)
-                                selected.subtract(folder.entries.map(\.id))
-                            }
-                        })) {
+                        DisclosureGroup(isExpanded: Binding(get: { isOpen(folder.name) }, set: { setExpanded($0, for: folder) })) {
                             VStack(alignment: .leading, spacing: 0) {
                                 ForEach(folder.entries) { entry in row(entry) }
                             }
@@ -98,16 +92,24 @@ struct CatalogSidebar: View {
                                 .tint(.primary)
                                 .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
                                 .contentShape(Rectangle())
+#if os(macOS)
+                                .anchorPreference(key: CatalogRowBounds.self, value: .bounds) {
+                                    .init(folders: [folder.name: $0])
+                                }
+#endif
+#if WORKFLOW_EVIDENCE && os(macOS)
+                                .background { CatalogFolderProbe(name: folder.name, isOpen: { isOpen(folder.name) }) }
+#endif
                         }
                     }
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, listInset)
                 .padding(.vertical, 10)
-                .backgroundPreferenceValue(CatalogDragRows.self) { rows in
+                .backgroundPreferenceValue(CatalogRowBounds.self) { bounds in
                     GeometryReader { proxy in
                         CatalogDragInput(enabled: canUseCatalog, kind: kind,
                                                  origin: proxy.frame(in: .global).origin,
-                                                 rows: rows.filter { canDrag($0.key) }.mapValues { proxy[$0] }) { entry in
+                                                 rows: bounds.entries.filter { canDrag($0.key) }.mapValues { proxy[$0] }) { entry in
                             let entries = CatalogLibrary.dragSelection(from: entry, selected: selected,
                                                                                visible: visible.map(\.id).filter(canDrag))
                             if !selected.contains(entry) { selected = [entry] }
@@ -118,6 +120,21 @@ struct CatalogSidebar: View {
                             if let point { finishDrag(point) }
                             else { cancelDrag() }
                         }
+#if os(macOS)
+                        .onCatalogClick(activate)
+                        .onFolderClick(bounds.folders.mapValues { anchor in
+                            let label = proxy[anchor]
+                            return CGRect(x: listInset, y: label.minY,
+                                          width: max(0, label.maxX - listInset), height: label.height)
+                        }) { name in
+                            if let folder = folders.first(where: { $0.name == name }) {
+                                setExpanded(!isOpen(name), for: folder)
+                            }
+                        }
+#endif
+#if WORKFLOW_EVIDENCE && os(macOS)
+                        .onCatalogSelectionProbe { selected.contains($0) }
+#endif
                         .accessibilityHidden(true)
                     }
                 }
@@ -182,40 +199,68 @@ struct CatalogSidebar: View {
         return expanded[kind, default: []].contains(folder)
     }
 
+    private func setExpanded(_ open: Bool, for folder: CatalogLibrary.Folder) {
+        guard canUseCatalog else { return }
+#if os(macOS)
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { updateExpansion(open, for: folder) }
+#else
+        updateExpansion(open, for: folder)
+#endif
+    }
+
+    private func updateExpansion(_ open: Bool, for folder: CatalogLibrary.Folder) {
+        if open {
+            expanded[kind, default: []].insert(folder.name)
+        } else {
+            expanded[kind, default: []].remove(folder.name)
+            selected.subtract(folder.entries.map(\.id))
+        }
+    }
+
+    private func activate(_ id: String, modifiers: SoundDeskEvent.ModifierFlags, clicks: Int) {
+        guard canUseCatalog else { return }
+        if clicks == 2 {
+            guard available(kind, id), destination(kind) != nil else { return }
+            add(kind, [id])
+        } else if clicks == 1 {
+            select(id, extending: !modifiers.intersection([.shift, .command]).isEmpty)
+        }
+    }
+
     private func row(_ entry: CatalogLibrary.Entry) -> some View {
         catalogTreeLabel(entry.name, icon: kind == .sources ? "doc" : kind.icon)
             .lineLimit(1)
             .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture(count: 2) {
-                guard canUseCatalog, available(kind, entry.id), destination(kind) != nil else { return }
-                add(kind, [entry.id])
-            }
+#if !os(macOS)
+            .onTapGesture(count: 2) { activate(entry.id, modifiers: [], clicks: 2) }
             .onTapGesture {
-                let modifiers = SoundDeskInput.event?.modifierFlags ?? SoundDeskEvent.modifierFlags
-                select(entry, extending: !modifiers.intersection([.shift, .command]).isEmpty)
+                activate(entry.id, modifiers: SoundDeskInput.event?.modifierFlags ?? SoundDeskEvent.modifierFlags, clicks: 1)
             }
-            .anchorPreference(key: CatalogDragRows.self, value: .bounds) { [entry.id: $0] }
+#endif
+            .anchorPreference(key: CatalogRowBounds.self, value: .bounds) { .init(entries: [entry.id: $0]) }
             .background(selected.contains(entry.id) ? accent.opacity(0.19) : Color.clear, in: .rect(cornerRadius: 5))
             .accessibilityAddTraits(selected.contains(entry.id) ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { select(entry, extending: false) }
+            .accessibilityAction { select(entry.id, extending: false) }
             .contextMenu {
                 Button("Add to \(destination(kind) ?? "Timeline")") { add(kind, [entry.id]) }
                     .disabled(!canUseCatalog || !available(kind, entry.id) || destination(kind) == nil)
                 if kind == .chords && !effectsOnly && !instrument { Button("Audition") { audition(entry.id) } }
             }
-            .disabled((effectsOnly && kind != .effects) || (instrument && kind == .chords) || !canDrag(entry.id))
+            .disabled(!canUseCatalog || !canDrag(entry.id))
     }
 
-    private func select(_ entry: CatalogLibrary.Entry, extending: Bool) {
-        guard (!effectsOnly || kind == .effects), (!instrument || kind != .chords), canDrag(entry.id) else { return }
+    private func select(_ id: String, extending: Bool) {
+        guard canUseCatalog, canDrag(id) else { return }
         hasKeyboardFocus = true
         if extending {
-            if selected.remove(entry.id) == nil { selected.insert(entry.id) }
+            if selected.remove(id) == nil { selected.insert(id) }
         } else {
-            selected = [entry.id]
+            selected = [id]
         }
-        if kind == .chords, selected.contains(entry.id) { audition(entry.id) }
+        if kind == .chords, selected.contains(id) { audition(id) }
     }
 
     private func moveSelection(by amount: Int) -> KeyPress.Result {
@@ -224,7 +269,7 @@ struct CatalogSidebar: View {
         let current = entries.firstIndex { selected.contains($0.id) }
         let index = current.map { min(entries.count - 1, max(0, $0 + amount)) }
             ?? (amount < 0 ? entries.count - 1 : 0)
-        select(entries[index], extending: false)
+        select(entries[index].id, extending: false)
         return .handled
     }
 }
@@ -296,13 +341,43 @@ private struct CatalogSwitcher: View {
 }
 #endif
 
-private struct CatalogDragRows: PreferenceKey {
-    static let defaultValue: [String: Anchor<CGRect>] = [:]
+private struct CatalogRowBounds: PreferenceKey {
+    var entries: [String: Anchor<CGRect>] = [:]
+    var folders: [String: Anchor<CGRect>] = [:]
 
-    static func reduce(value: inout [String: Anchor<CGRect>], nextValue: () -> [String: Anchor<CGRect>]) {
-        value.merge(nextValue(), uniquingKeysWith: { _, next in next })
+    static let defaultValue = Self()
+
+    static func reduce(value: inout Self, nextValue: () -> Self) {
+        let next = nextValue()
+        value.entries.merge(next.entries, uniquingKeysWith: { _, latest in latest })
+        value.folders.merge(next.folders, uniquingKeysWith: { _, latest in latest })
     }
 }
+
+#if WORKFLOW_EVIDENCE && os(macOS)
+struct CatalogFolderProbe: NSViewRepresentable {
+    let name: String
+    let isOpen: () -> Bool
+
+    func makeNSView(context: Context) -> LabelView { LabelView() }
+    func updateNSView(_ view: LabelView, context: Context) {
+        view.name = name
+        view.isOpen = isOpen
+    }
+
+    final class LabelView: NSView {
+        var name = ""
+        var isOpen: (() -> Bool)?
+
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        static func find(_ name: String, in view: NSView) -> LabelView? {
+            if let label = view as? LabelView, label.name == name, !label.visibleRect.isEmpty { return label }
+            return view.subviews.lazy.compactMap { find(name, in: $0) }.first
+        }
+    }
+}
+#endif
 
 #if os(macOS)
 struct CatalogDragInput: NSViewRepresentable {
@@ -313,6 +388,33 @@ struct CatalogDragInput: NSViewRepresentable {
     let selection: (String) -> [String]
     let moved: ([String], CGPoint) -> Void
     let ended: (CGPoint?) -> Void
+    var click: ((String, NSEvent.ModifierFlags, Int) -> Void)? = nil
+    var folders: [String: CGRect] = [:]
+    var toggleFolder: ((String) -> Void)? = nil
+#if WORKFLOW_EVIDENCE
+    var selectionProbe: ((String) -> Bool)? = nil
+#endif
+
+    func onCatalogClick(_ action: @escaping (String, NSEvent.ModifierFlags, Int) -> Void) -> Self {
+        var input = self
+        input.click = action
+        return input
+    }
+
+    func onFolderClick(_ folders: [String: CGRect], toggle: @escaping (String) -> Void) -> Self {
+        var input = self
+        input.folders = folders
+        input.toggleFolder = toggle
+        return input
+    }
+
+#if WORKFLOW_EVIDENCE
+    func onCatalogSelectionProbe(_ probe: @escaping (String) -> Bool) -> Self {
+        var input = self
+        input.selectionProbe = probe
+        return input
+    }
+#endif
 
     func makeNSView(context: Context) -> Monitor { Monitor() }
 
@@ -325,6 +427,12 @@ struct CatalogDragInput: NSViewRepresentable {
         view.selection = selection
         view.moved = moved
         view.ended = ended
+        view.click = click
+        view.folders = folders
+        view.toggleFolder = toggleFolder
+#if WORKFLOW_EVIDENCE
+        view.workflowIsSelected = selectionProbe
+#endif
     }
 
     static func dismantleNSView(_ view: Monitor, coordinator: ()) {
@@ -339,21 +447,44 @@ struct CatalogDragInput: NSViewRepresentable {
         var selection: ((String) -> [String])?
         var moved: (([String], CGPoint) -> Void)?
         var ended: ((CGPoint?) -> Void)?
+        var click: ((String, NSEvent.ModifierFlags, Int) -> Void)?
+        var folders: [String: CGRect] = [:]
+        var toggleFolder: ((String) -> Void)?
         private var monitor: Any?
         private var lossOfFocus: NSObjectProtocol?
-        private var press: (entry: String, point: CGPoint)?
+
+        private enum Target {
+            case entry(String)
+            case folder(String)
+        }
+
+        private struct Press {
+            let target: Target
+            let point: CGPoint
+            let modifiers: NSEvent.ModifierFlags
+            let clicks: Int
+            var cancelled = false
+
+            func moved(to position: CGPoint) -> Bool {
+                hypot(point.x - position.x, point.y - position.y) >= 4
+            }
+        }
+
+        private var press: Press?
         private var entries: [String] = []
 
         override var isFlipped: Bool { true }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
 #if WORKFLOW_EVIDENCE
-        static func workflowSource(in view: NSView, entry: String) -> Monitor? {
-            if let monitor = view as? Monitor, monitor.enabled, monitor.kind == .components,
+        var workflowIsSelected: ((String) -> Bool)?
+
+        static func workflowSource(in view: NSView, entry: String, kind: CatalogKind = .components) -> Monitor? {
+            if let monitor = view as? Monitor, monitor.enabled, monitor.kind == kind,
                let row = monitor.rows[entry], monitor.visibleRect.contains(CGPoint(x: row.midX, y: row.midY)) {
                 return monitor
             }
-            return view.subviews.lazy.compactMap { workflowSource(in: $0, entry: entry) }.first
+            return view.subviews.lazy.compactMap { workflowSource(in: $0, entry: entry, kind: kind) }.first
         }
 
         func workflowEvent(_ type: NSEvent.EventType, at point: CGPoint) throws {
@@ -406,27 +537,54 @@ struct CatalogDragInput: NSViewRepresentable {
             switch event.type {
             case .leftMouseDown:
                 cancel()
-                guard enabled, visibleRect.contains(local), !event.modifierFlags.contains(.control),
-                      let entry = rows.first(where: { $0.value.contains(local) })?.key else { return event }
+                guard enabled, visibleRect.contains(local), !event.modifierFlags.contains(.control) else { return event }
+                let target: Target
+                if let folder = folders.first(where: { $0.value.contains(local) })?.key {
+                    target = .folder(folder)
+                } else if let entry = rows.first(where: { $0.value.contains(local) })?.key {
+                    target = .entry(entry)
+                } else {
+                    return event
+                }
                 if let content = window?.contentView,
                    content.hitTest(content.convert(event.locationInWindow, from: nil)) is NSScroller { return event }
-                press = (entry, event.locationInWindow)
+                press = Press(target: target, point: event.locationInWindow,
+                              modifiers: event.modifierFlags, clicks: event.clickCount)
+                // The catalog handles pointer clicks on the entire disclosure header.
+                if case .folder = target { return nil }
             case .leftMouseDragged:
                 guard let press else { return event }
+                guard case .entry(let entry) = press.target else {
+                    if press.moved(to: event.locationInWindow) { self.press?.cancelled = true }
+                    return nil
+                }
                 if entries.isEmpty {
-                    let current = event.locationInWindow
-                    guard enabled, hypot(press.point.x - current.x, press.point.y - current.y) >= 4,
-                          let selection = selection?(press.entry), !selection.isEmpty else { return event }
+                    guard enabled, press.moved(to: event.locationInWindow),
+                          let selection = selection?(entry), !selection.isEmpty else { return event }
                     entries = selection
                 }
                 moved?(entries, point)
                 return nil
             case .leftMouseUp:
+                let candidate = press
                 let wasDragging = !entries.isEmpty
                 reset()
                 if wasDragging {
                     ended?(point)
                     return nil
+                }
+                if let candidate {
+                    let clicked = enabled && !candidate.cancelled && visibleRect.contains(local)
+                        && !candidate.moved(to: event.locationInWindow)
+                    switch candidate.target {
+                    case .folder(let name):
+                        if clicked, folders[name]?.contains(local) == true { toggleFolder?(name) }
+                        return nil
+                    case .entry(let entry):
+                        if clicked, rows[entry]?.contains(local) == true {
+                            click?(entry, candidate.modifiers, candidate.clicks)
+                        }
+                    }
                 }
             case .keyDown where event.keyCode == 53 && press != nil:
                 cancel()
