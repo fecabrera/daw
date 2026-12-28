@@ -335,6 +335,8 @@ struct SoundDeskWorkflowEvidence: View {
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
+            logStage("Capture the fixed Timeline background at both scroll edges")
+            try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
             window.setContentSize(originalSize)
             scenario = nil
             self.project = try await playback.loadDocument()
@@ -639,6 +641,103 @@ struct SoundDeskWorkflowEvidence: View {
         try save(window, to: output.appending(path: preview))
         writeReceipt("SCREENSHOT \(preview)")
         scenario?.arrangementPreview = false
+    }
+
+    @MainActor
+    private func captureTimelineBackground(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        func trackScrollView(in view: NSView) -> NSScrollView? {
+            if let scroll = view as? NSScrollView, scroll.hasVerticalScroller, !scroll.hasHorizontalScroller,
+               scroll.bounds.width > content.bounds.width / 2, scroll.documentView != nil {
+                return scroll
+            }
+            return view.subviews.lazy.compactMap { trackScrollView(in: $0) }.first
+        }
+        func lightness(_ image: NSBitmapImageRep, at point: CGPoint) -> CGFloat? {
+            let frame = content.superview ?? content
+            let local = frame.convert(point, from: nil)
+            let bounds = frame.bounds
+            let x = Int((local.x - bounds.minX) / bounds.width * CGFloat(image.pixelsWide))
+            let top = frame.isFlipped ? local.y - bounds.minY : bounds.maxY - local.y
+            let y = Int(top / bounds.height * CGFloat(image.pixelsHigh))
+            guard (0..<image.pixelsWide).contains(x), (0..<image.pixelsHigh).contains(y),
+                  let color = image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB) else { return nil }
+            return (color.redComponent + color.greenComponent + color.blueComponent) / 3
+        }
+
+        var referencePanel: CGFloat?
+        var failures: [String] = []
+        for (name, source) in [("empty", nil), ("tracks", Optional(manifest))] {
+            let playback = try SoundDeskPlayback(manifest: source, accessURL: nil, recoveryRoot: recovery)
+            if source != nil {
+                for _ in 0..<12 { try await addTrack("audio", using: playback) }
+            }
+            project = try await playback.loadDocument()
+            self.playback = playback
+            fixtureID = "timeline-background-\(name)"
+            scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 2)
+            try await waitForWorkspace("Mount the \(name) Timeline background fixture")
+            try await waitForScenario("Show the \(name) Timeline background fixture")
+            try await waitFor("Lay out the \(name) Timeline scroll viewport", detail: {
+                let scroll = trackScrollView(in: content)
+                return "Clip bounds: \(String(describing: scroll?.contentView.bounds)). "
+                    + "Document frame: \(String(describing: scroll?.documentView?.frame))."
+            }) {
+                content.layoutSubtreeIfNeeded()
+                guard let scroll = trackScrollView(in: content), let document = scroll.documentView,
+                      scroll.scrollerStyle == .overlay, scroll.contentView.bounds.height > 100 else { return false }
+                return source == nil || document.frame.height > scroll.contentView.bounds.height + 48
+            }
+            guard let scroll = trackScrollView(in: content), let document = scroll.documentView else {
+                throw CocoaError(.featureUnsupported)
+            }
+            let clip = scroll.contentView
+            let viewport = clip.convert(clip.bounds, to: nil)
+            let original = clip.bounds.origin
+            let originalDocument = document.bounds.origin
+            let top = document.frame.minY
+            let bottom = max(top, document.frame.maxY - clip.bounds.height)
+            if source == nil {
+                referencePanel = lightness(try bitmap(window), at: CGPoint(x: viewport.minX + 50, y: viewport.midY))
+            }
+            defer {
+                document.setBoundsOrigin(originalDocument)
+                clip.scroll(to: original)
+                scroll.reflectScrolledClipView(clip)
+            }
+            for (edge, limit, shift, y) in [("top", top, -24.0, viewport.maxY - 12),
+                                          ("bottom", bottom, 24.0, viewport.minY + 12)] {
+                document.setBoundsOrigin(originalDocument)
+                clip.scroll(to: CGPoint(x: original.x, y: limit))
+                scroll.reflectScrolledClipView(clip)
+                // Move the document presentation within its viewport for one capture.
+                // AppKit constrains the clip bounds themselves back to the scroll range.
+                let exposedOrigin = originalDocument.y + shift
+                document.setBoundsOrigin(CGPoint(x: originalDocument.x, y: exposedOrigin))
+                let image = try bitmap(window)
+                let file = "timeline-background-\(name)-\(edge).png"
+                guard let png = image.representation(using: .png, properties: [:]) else {
+                    throw CocoaError(.fileWriteUnknown)
+                }
+                try png.write(to: output.appending(path: file))
+                writeReceipt("SCREENSHOT \(file)")
+                let panel = lightness(image, at: CGPoint(x: viewport.minX + 50, y: y))
+                let lane = (Int(viewport.midX)..<Int(viewport.maxX - 20)).compactMap {
+                    lightness(image, at: CGPoint(x: CGFloat($0), y: y))
+                }
+                guard abs(clip.bounds.minY - limit) < 1, abs(document.bounds.minY - exposedOrigin) < 1,
+                      let panel, let referencePanel, abs(panel - referencePanel) < 0.03,
+                      let light = lane.max(), let dark = lane.min(), light - dark > 0.025 else {
+                    failures.append("Timeline \(name) \(edge) background. "
+                        + "Clip origin: \(clip.bounds.minY) (expected \(limit)). "
+                        + "Document origin: \(document.bounds.minY) (expected \(exposedOrigin)). "
+                        + "Header: \(String(describing: panel)), reference: \(String(describing: referencePanel)). "
+                        + "Grid range: \((lane.max() ?? 0) - (lane.min() ?? 0)).")
+                    continue
+                }
+            }
+        }
+        guard failures.isEmpty else { throw AudioPreferences.Error(message: failures.joined(separator: " ")) }
     }
 
     @MainActor

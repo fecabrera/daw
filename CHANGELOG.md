@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Keep the Timeline grid and track-header background visible when tracks scroll vertically in the Swift app.
+
 - Reduce macOS delays when switching views, zooming or scrolling the Timeline, and opening the Timeline Editor in larger projects.
 
 - Select macOS catalog items and open or close folders as soon as a click is released. Both the folder label and chevron toggle it.

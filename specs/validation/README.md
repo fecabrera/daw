@@ -22,6 +22,39 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Fixed Timeline background during vertical scrolling
+
+A compact macOS evidence window captured the top and bottom edges for an
+empty project and an overflowing track list. The check positioned the
+AppKit clip view at each scroll limit and moved the document 24 points to
+expose the background. The previous build showed a dark strip in all four
+cases. The fixed build kept the track-header fill and time grid visible in
+each strip. The matched captures use
+`timeline-background-{empty,tracks}-{top,bottom}.png`. The controlled
+displacement does not measure physical trackpad bounce.
+
+The egui screenshot workflow passed. Its initial Timeline drop-space image
+and its scrolled image show different track rows against the same grid
+and pinned Master row.
+
+Formatting, strict Clippy, the debug and release workspace suites, and the
+CLI workflow passed. The sandboxed Audio Unit registration check could
+not register the component. All 22 registration tests passed when run
+outside the sandbox.
+
+The local Swift CI run passed project smoke, playback smoke, both viewport
+handoffs, and all four Timeline background captures. The locked macOS
+session stopped the catalog click check. After unlock, one retry timed out
+waiting for the MIDI note grid to accept Delete. The next run used the same
+build and passed native screenshot verification, both viewport handoffs,
+and all 16 editing checks. It produced 478 verified screenshot receipts,
+including all 343 unit fixtures.
+
+The iPad simulator workflow passed Timeline selection, pinch, pan, clip
+move, editor viewport restoration, project reopen, and export. The iPad
+pan check uses a horizontal swipe. The macOS edge captures supply the
+vertical background evidence.
+
 ## Swift CI readiness
 
 The Swift evidence job waits for the intended fixture, selection, input

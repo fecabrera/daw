@@ -537,6 +537,8 @@ def main():
             grouped_tracks = tuple(f"{view}-tracks-grouped.png" for view in ("timeline", "mixer", "instrument"))
             timeline_gutters = tuple(f"timeline-group-gutter-{stage}.png"
                                      for stage in ("before", "hold", "outside", "enter", "leave"))
+            timeline_background = tuple(f"timeline-background-{fixture}-{edge}.png"
+                                        for fixture in ("empty", "tracks") for edge in ("top", "bottom"))
             egui_handoff = tuple(f"{editor}-viewport-from-egui.png" for editor in ("audio", "midi", "beat"))
             modulation_copy = tuple(f"modulation-copy-{stage}.png"
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
@@ -547,6 +549,7 @@ def main():
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
+                              + timeline_background
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",
                                  "timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",

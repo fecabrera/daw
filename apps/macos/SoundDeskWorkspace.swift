@@ -700,8 +700,6 @@ struct SoundDeskWorkspace: View {
                                     if canEditTracks { trackCreationContextMenu(parent: nil) }
                                 }
                         }
-                        .background(trackBackground)
-                        .overlay(alignment: .trailing) { Rectangle().fill(trackBorder).frame(width: 1) }
 
                         ZStack(alignment: .topLeading) {
                             ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
@@ -721,9 +719,6 @@ struct SoundDeskWorkspace: View {
 
                         ScrollView(.horizontal) {
                             ZStack(alignment: .topLeading) {
-                                grid.lines(.lanes)
-                                    .frame(width: viewport)
-                                    .offset(x: horizontalOffset)
                                 LazyVStack(alignment: .leading, spacing: 0) {
                                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
                                         lane(track, index: index, width: width, grid: grid)
@@ -755,7 +750,6 @@ struct SoundDeskWorkspace: View {
                             }
                         }
                         .frame(width: viewport)
-                        .background(laneBackground)
                         .scrollPosition($scrollPosition)
                         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, value in
                             horizontalOffset = max(0, value)
@@ -767,22 +761,35 @@ struct SoundDeskWorkspace: View {
                             if panningTimeline { playbackReadings.timelineFollow.suspend() }
                         }
                     }
+                    .overlay(alignment: .topLeading) {
+                        if let row = installedEffectTarget?.row, installedEffectTarget?.owner == nil,
+                           installedEffectTarget?.insertion == nil, let index = rows.firstIndex(where: { $0.id == row }) {
+                            Rectangle().strokeBorder(accent, lineWidth: 1)
+                                .frame(width: geometry.size.width, height: rowHeight)
+                                .offset(y: CGFloat(index) * rowHeight)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
                     .background { OverlayScrollers().accessibilityHidden(true) }
                 }
                 .frame(width: geometry.size.width, alignment: .leading)
-                .background(laneBackground)
+                .background(alignment: .topLeading) {
+                    HStack(spacing: 0) {
+                        trackBackground.frame(width: headerWidth)
+                        Color.clear.frame(width: gutter)
+                        grid.lines(.lanes).frame(width: viewport)
+                    }
+                    .background(laneBackground)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
                 .overlay(alignment: .topLeading) {
-                    if let row = installedEffectTarget?.row, installedEffectTarget?.owner == nil,
-                              installedEffectTarget?.insertion == nil, let index = rows.firstIndex(where: { $0.id == row }) {
-                        Color.clear.overlay(alignment: .topLeading) {
-                            Rectangle().strokeBorder(accent, lineWidth: 1)
-                                .frame(width: geometry.size.width, height: rowHeight)
-                                .offset(y: CGFloat(index) * rowHeight - verticalOffset)
-                        }
-                        .clipped()
+                    Rectangle().fill(trackBorder)
+                        .frame(width: 1)
+                        .offset(x: headerWidth - 1)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
-                    }
                 }
                 .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, value in
                     verticalOffset = max(0, value)

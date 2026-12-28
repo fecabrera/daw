@@ -20,6 +20,12 @@ Horizontal separators below the ruler and between rows span the gap.
 In the SwiftUI preview, extend each lane's row shading and selection highlight
 through the gap.
 
+Draw the neutral track-header background, header divider, and time grid across
+the visible main track viewport. Keep these fixed on the vertical axis when
+the scroll document moves, including at elastic scroll edges. Use the ruler's
+horizontal grid coordinates. Scroll row shading, clips, and row drop targets
+with the tracks.
+
 ## Shared knob face
 
 Use the Native Preview knob face in the shared egui knob painter for Timeline,
