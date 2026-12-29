@@ -5795,7 +5795,7 @@ impl DawUi {
                                 panels::GroupPanel::track_color_strip(
                                     ui,
                                     panel,
-                                    theme::display_color(track.color),
+                                    theme::mixer_track_header(ui.ctx(), track.color),
                                 );
                                 ui.set_min_width(panel_width - 30.0);
                                 ui.set_min_height(content_height);
@@ -14546,7 +14546,7 @@ mod tests {
                 shapes
                     .iter()
                     .any(|shape| matches!(&shape.shape, egui::Shape::Rect(rect)
-                if rect.rect == stripe && rect.fill == theme::display_color(track_color)))
+                if rect.rect == stripe && rect.fill == theme::mixer_track_header(&ctx, track_color)))
             );
             assert!(
                 !shapes

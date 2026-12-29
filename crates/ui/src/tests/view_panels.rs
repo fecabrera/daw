@@ -2116,7 +2116,7 @@ fn instrument_paints_the_expanded_beat_gutter_and_empty_tab_divider() {
         Pos2::new(header.left(), header.bottom()),
         Pos2::new(child.left(), child.bottom()),
     );
-    let color = theme::clip_colors(app.session.project.tracks[0].color, None).body;
+    let color = theme::mixer_track_header(&ctx, app.session.project.tracks[0].color);
     assert!(shapes.iter().any(|item| {
         matches!(&item.shape, egui::Shape::Rect(rect) if rect.rect == gutter && rect.fill == color)
     }));

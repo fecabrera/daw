@@ -1068,6 +1068,10 @@ struct SoundDeskWorkspace: View {
             }
     }
 
+    private func mixerHeaderTint(_ rgb: SoundDeskProject.RGB?) -> Color {
+        trackBackground.mix(with: color(rgb), by: colorScheme == .dark ? 0.45 : 0.32)
+    }
+
     private var mixerBody: some View {
         let tracks = Dictionary(previewTracks.map { ($0.id, $0) }, uniquingKeysWith: { _, latest in latest })
         let returns = previewTracks.filter { $0.kind == "return" }
@@ -1076,11 +1080,9 @@ struct SoundDeskWorkspace: View {
         let sendSlots = visible.lazy.filter { $0.id.subtrack == nil }.map { tracks[$0.id.track]?.sends?.count ?? 0 }.max() ?? 0
         let effectSlots = max(visible.map { mixerEffects($0.id, tracks: tracks).count }.max() ?? 0,
                               mixerMasterVisible ? currentProject.master.effects?.count ?? 0 : 0)
-        let tintRatio = colorScheme == .dark ? 0.45 : 0.32
-        let headerTint: (SoundDeskProject.RGB?) -> Color = { trackBackground.mix(with: color($0), by: tintRatio) }
         return MixerView(tracks: previewTracks, rows: rows,
                       selection: selectedTracks,
-                      background: laneBackground, border: trackBorder, headerTint: headerTint,
+                      background: laneBackground, border: trackBorder, headerTint: mixerHeaderTint,
                       returnsVisible: mixerReturnsVisible, masterVisible: mixerMasterVisible,
                       dropArea: mixerDropArea, editable: canEditTracks, editPending: pendingTrackMove != nil,
                       catalogDragging: catalogDrag?.kind == .effects || installedEffectDrag != nil,
@@ -1094,7 +1096,7 @@ struct SoundDeskWorkspace: View {
                       reorderReturns: { requestTrackEdit(.init(operation: .reorderReturns, selection: $0)) },
                       sourceScroll: $mixerSourceScroll, returnScroll: $mixerReturnScroll,
                       faderHeight: $mixerFaderHeight, sendSlots: sendSlots, effectSlots: effectSlots) { row, ancestors, fader, gutter in
-            let tint = row.map { headerTint($0.color) } ?? trackBackground.mix(with: .primary, by: 0.09)
+            let tint = row.map { mixerHeaderTint($0.color) } ?? trackBackground.mix(with: .primary, by: 0.09)
             mixerStrip(row, tracks: tracks, returns: returns, ancestors: ancestors, tint: tint,
                        fader: fader, gutter: gutter, sendSlots: sendSlots)
         }
@@ -5191,7 +5193,7 @@ struct SoundDeskWorkspace: View {
     private func timelineGutters(_ colors: [SoundDeskProject.RGB]) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(colors.enumerated()), id: \.offset) { _, ancestor in
-                Rectangle().fill(color(ancestor)).frame(width: 7)
+                Rectangle().fill(mixerHeaderTint(ancestor)).frame(width: 7)
                 Rectangle().fill(trackBorder).frame(width: 1)
             }
         }
@@ -5652,7 +5654,7 @@ struct SoundDeskWorkspace: View {
         .overlay(alignment: .leading) {
             HStack(spacing: 0) {
                 timelineGutters(ancestors)
-                TrackColorStrip(color: color(track.color))
+                TrackColorStrip(color: mixerHeaderTint(track.color))
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

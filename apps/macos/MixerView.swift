@@ -212,7 +212,7 @@ private struct MixerResizeTouchInput: UIViewRepresentable {
 
 enum MixerHeader {
     static let height: CGFloat = 28
-    static let gutterHeight = height / 2
+    static let gutterHeight = height / 4
     static let maximumDepth = 3
 
     static func inset(for depth: Int) -> CGFloat {
@@ -373,6 +373,8 @@ struct MixerView<Strip: View>: View {
         let drag = orderMatches && (sourceDrag?.held == true || editPending) ? sourceDrag : nil
         let scope = drag?.scope
         let destination = drag.map { destinationAncestors(for: $0, rows: rows) } ?? []
+        let orderChanges = drag?.target.map { scope?.mixerOrder?.changesOrder(at: $0) == true } ?? false
+        let closesSourceGutters = drag?.trackDrop != nil || orderChanges
         let gutterTarget = destination.isEmpty ? nil : drag?.target.map { GutterTarget(slot: $0, parent: drag?.trackDrop?.parent) }
         let emptyWidth = max(0, width - CGFloat(rows.count) * Self.stripWidth)
         let last = rows.last?.id
@@ -386,9 +388,12 @@ struct MixerView<Strip: View>: View {
                             endDivider: row.id == last && drawsEndDivider, trimGutterDivider: drag != nil)
                         .overlay(alignment: .top) {
                             if let drop = drag?.trackDrop, drop.entersGroup,
-                               row.id.subtrack == nil, row.id.track == drop.parent {
-                                Rectangle().fill(.tint.opacity(0.3)).frame(height: MixerHeader.height)
-                                    .padding(.top, MixerHeader.inset(for: row.depth))
+                               row.id.subtrack == nil, row.id.track == drop.parent,
+                               let track = trackIndices[row.id.track] {
+                                let top = isEmptyGroup(at: track) ? MixerHeader.inset(for: row.depth) : gutter
+                                Rectangle().fill(.tint.opacity(0.3))
+                                    .frame(height: gutter + MixerHeader.height - top)
+                                    .padding(.top, top)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -396,9 +401,10 @@ struct MixerView<Strip: View>: View {
                         .background(alignment: .topLeading) {
                             if !row.ancestorColors.isEmpty {
                                 MixerGutters(colors: row.ancestorColors.prefix(MixerHeader.maximumDepth)
-                                    .map { headerTint($0) })
-                                    .scaleEffect(x: moving ? 0 : 1, y: 1, anchor: .leading)
-                                    .animation(reduceMotion || drag == nil ? nil : .stripSnap, value: moving)
+                                    .map { headerTint($0) }, border: border)
+                                    .scaleEffect(x: moving && closesSourceGutters ? 0 : 1, y: 1, anchor: .leading)
+                                    .animation(reduceMotion || drag == nil ? nil : .stripSnap,
+                                               value: moving && closesSourceGutters)
                                     .allowsHitTesting(false)
                             }
                         }
@@ -417,7 +423,7 @@ struct MixerView<Strip: View>: View {
                     Color.clear.frame(width: 0, height: 0)
                     if let gutterTarget, let scope, let order = scope.mixerOrder {
                         let start = CGFloat(order.firstRow + gutterTarget.slot) * Self.stripWidth
-                        MixerGutters(colors: destination.map { headerTint($0) })
+                        MixerGutters(colors: destination.map { headerTint($0) }, border: border)
                             .frame(width: scope.layout.widths[order.source])
                             .alignmentGuide(.leading) { _ in -start }
                             .id(gutterTarget)
@@ -430,19 +436,19 @@ struct MixerView<Strip: View>: View {
             .overlay(alignment: .topLeading) {
                 if let drag, let scope {
                     dragOverlay(drag, scope: scope, rows: rows, height: height, fader: fader,
-                                gutter: gutter, destinationDepth: destination.count, endDivider: drawsEndDivider)
+                                gutter: gutter, destinationDepth: closesSourceGutters ? destination.count : nil,
+                                endDivider: drawsEndDivider)
                 }
             }
             .effectStripMonitor(enabled: editable && !catalogDragging,
                                         strips: ids.map { $0.subtrack ?? $0.track }, layout: layout,
-                                        scopeAtPress: { index, point in
-                let top = MixerHeader.inset(for: rows[index].depth)
-                guard (top..<(top + MixerHeader.height)).contains(point.y),
-                      let order = MixerTrackOrder(at: index, in: rows, selected: selection) else { return nil }
+                                        handle: CGRect(x: 0, y: gutter, width: Self.stripWidth, height: MixerHeader.height),
+                                        scopeAtPress: { index, _ in
+                guard let order = MixerTrackOrder(at: index, in: rows, selected: selection) else { return nil }
                 return .init(order: order, stripWidth: Self.stripWidth)
             }, resolveDrop: { point, drag in
-                resolveTrackDrop(at: point, drag: drag, rows: rows, trackIndices: trackIndices)
-            }, catalogDragActive: catalogDragging) { preview in
+                resolveTrackDrop(at: point, drag: drag, rows: rows, trackIndices: trackIndices, gutter: gutter)
+            }, catalogDragActive: catalogDragging, allowsCrossAxisDrag: true) { preview in
                 if preview != nil { sourceDragOrder = ids }
                 sourceDrag = preview
             } commit: { _, _, drop in
@@ -453,7 +459,7 @@ struct MixerView<Strip: View>: View {
                     reorderSubtracks(source.track, order.selection.compactMap(\.subtrack), target)
                 }
             }
-            .background { OverlayScrollers().accessibilityHidden(true) }
+            .background { OverlayScrollers(applyOverlayOnMount: true).accessibilityHidden(true) }
         }
         .scrollPosition($sourceScroll)
         .defaultScrollAnchor(.topLeading)
@@ -470,23 +476,26 @@ struct MixerView<Strip: View>: View {
 
     private func dragOverlay(_ drag: EffectStripDragPreview, scope: EffectStripDragScope,
                              rows: [SoundDeskProject.Row], height: CGFloat, fader: CGFloat,
-                             gutter: CGFloat, destinationDepth: Int, endDivider: Bool) -> some View {
-        let inset = MixerHeader.inset(for: destinationDepth)
-        let remainingLevels = MixerHeader.maximumDepth - destinationDepth
-        return HStack(spacing: 0) {
+                             gutter: CGFloat, destinationDepth: Int?, endDivider: Bool) -> some View {
+        HStack(alignment: .top, spacing: 0) {
             ForEach(scope.mixerOrder?.movingBranches ?? [], id: \.lowerBound) { branch in
                 let rootDepth = rows[branch.lowerBound].depth
-                ForEach(rows[branch]) { row in
-                    let internalAncestors = Array(row.ancestorColors.dropFirst(rootDepth).prefix(remainingLevels))
-                    channelStrip(row, ancestors: internalAncestors, height: height - inset, fader: fader,
-                                 gutter: max(0, gutter - inset), endDivider: endDivider && row.id == rows.last?.id,
-                                 trimGutterDivider: true)
+                let depth = destinationDepth ?? min(rootDepth, MixerHeader.maximumDepth)
+                let inset = MixerHeader.inset(for: depth)
+                HStack(spacing: 0) {
+                    ForEach(rows[branch]) { row in
+                        let internalAncestors = Array(row.ancestorColors.dropFirst(rootDepth)
+                            .prefix(MixerHeader.maximumDepth - depth))
+                        channelStrip(row, ancestors: internalAncestors, height: height - inset, fader: fader,
+                                     gutter: max(0, gutter - inset), endDivider: endDivider && row.id == rows.last?.id,
+                                     trimGutterDivider: true)
+                    }
                 }
+                .padding(.top, inset)
+                .animation(reduceMotion ? nil : .stripSnap, value: inset)
             }
         }
         .fixedSize(horizontal: true, vertical: false)
-        .padding(.top, inset)
-        .animation(reduceMotion ? nil : .stripSnap, value: inset)
         .offset(x: scope.movingOrigin)
         .effectStripOffset(drag, index: drag.source, layout: scope.layout, animate: !reduceMotion)
         .allowsHitTesting(false)
@@ -508,18 +517,39 @@ struct MixerView<Strip: View>: View {
         return []
     }
 
+    private func isEmptyGroup(at index: Int) -> Bool {
+        tracks.dropFirst(index + 1).first?.groupId != tracks[index].id
+    }
+
     private func resolveTrackDrop(at point: CGPoint, drag: EffectStripDragPreview,
-                                  rows: [SoundDeskProject.Row], trackIndices: [UUID: Int]) -> EffectStripDragPreview {
-        guard let order = drag.scope?.mixerOrder, let target = drag.target,
+                                  rows: [SoundDeskProject.Row], trackIndices: [UUID: Int],
+                                  gutter: CGFloat) -> EffectStripDragPreview {
+        guard let scope = drag.scope, let order = scope.mixerOrder, let target = drag.target,
               rows[order.pressedRow].id.subtrack == nil else { return drag }
+        let groupCenter: ClosedRange<CGFloat> = 0.25...0.75
+        let previous = sourceDragOrder == rows.map(\.id) ? sourceDrag : nil
+        let groupPosition = rows.indices.lazy.compactMap { index -> CGFloat? in
+            let row = rows[index]
+            guard !order.containsMovingRow(index), row.id.subtrack == nil,
+                  let track = trackIndices[row.id.track], tracks[track].kind == "group" else { return nil }
+            let empty = isEmptyGroup(at: track)
+            let top = empty ? MixerHeader.inset(for: row.depth) : gutter
+            guard (top..<(gutter + MixerHeader.height)).contains(point.y) else { return nil }
+            let hit: ClosedRange<CGFloat> = empty ? 0...1 : groupCenter
+            let start = CGFloat(index) * Self.stripWidth
+            let offset = scope.offset(forStationaryRow: index, target: previous?.target)
+            let fraction = (point.x - start - offset) / Self.stripWidth
+            let original = (point.x - start) / Self.stripWidth
+            return hit.contains(fraction) ||
+                (previous?.trackDrop?.parent == row.id.track && hit.contains(original))
+                ? start + Self.stripWidth / 2 : nil
+        }.first ?? -Self.stripWidth
         let result = order.resolveProjectDrop(in: rows, tracks: tracks, trackIndices: trackIndices,
                                               target: target, position: point.x, rowExtent: Self.stripWidth,
                                               desiredDepth: Int(max(0, point.y) / MixerHeader.gutterHeight),
-                                              forward: drag.translation >= 0, groupCenter: 0.25...0.75,
-                                              insertsAtGroupStart: false) { depth, includeChild in
-            let top = MixerHeader.inset(for: depth)
-            let bottom = MixerHeader.inset(for: depth + (includeChild ? 1 : 0)) + MixerHeader.height
-            return (top..<bottom).contains(point.y)
+                                              forward: drag.translation >= 0, groupCenter: groupCenter,
+                                              insertsAtGroupStart: false, groupPosition: groupPosition) { depth, includeChild in
+            !includeChild || (MixerHeader.inset(for: depth + 1)..<(gutter + MixerHeader.height)).contains(point.y)
         }
         var preview = drag
         preview.target = result.slot
@@ -543,7 +573,7 @@ struct MixerView<Strip: View>: View {
             }
             .scrollTargetLayout()
             .effectStripMonitor(enabled: editable, strips: ids, layout: layout,
-                                        handle: CGRect(x: 0, y: 0, width: Self.stripWidth, height: MixerHeader.height + 1),
+                                        handle: CGRect(x: 0, y: gutter, width: Self.stripWidth, height: MixerHeader.height + 1),
                                         catalogDragActive: catalogDragging) { preview in
                 if preview != nil { returnDragOrder = ids }
                 returnDrag = preview
@@ -554,7 +584,7 @@ struct MixerView<Strip: View>: View {
                 order.insert(moved, at: target)
                 reorderReturns(order)
             }
-            .background { OverlayScrollers().accessibilityHidden(true) }
+            .background { OverlayScrollers(applyOverlayOnMount: true).accessibilityHidden(true) }
         }
         .scrollPosition($returnScroll)
         .defaultScrollAnchor(.topLeading)
@@ -603,11 +633,17 @@ struct MixerView<Strip: View>: View {
 
 private struct MixerGutters: View {
     let colors: [Color]
+    let border: Color
 
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(Array(colors.enumerated()), id: \.offset) { _, color in
+            ForEach(Array(colors.enumerated()), id: \.offset) { level, color in
                 Rectangle().fill(color).frame(height: MixerHeader.gutterHeight)
+                    .overlay(alignment: .top) {
+                        if level > 0 {
+                            Rectangle().fill(border).frame(height: 1).allowsHitTesting(false)
+                        }
+                    }
                     .accessibilityHidden(true)
             }
         }
@@ -659,13 +695,15 @@ struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: Vie
 
     var body: some View {
         let gutterInset = MixerHeader.inset(for: ancestors.count)
-        let effectsLimit = stackLimits.map { $0.effects + gutter + 6 - gutterInset }
+        let headerPadding = max(0, gutter - gutterInset)
+        let effectsLimit = stackLimits.map { $0.effects + 6 - max(0, gutterInset - gutter) }
         VStack(spacing: 0) {
-            MixerGutters(colors: ancestors)
+            MixerGutters(colors: ancestors, border: border)
             header()
                 .padding(.horizontal, 5)
                 .frame(maxWidth: .infinity)
                 .frame(height: MixerHeader.height)
+                .padding(.top, headerPadding)
                 .background(headerTint)
                 .overlay(alignment: .top) {
                     if !ancestors.isEmpty {
@@ -699,7 +737,7 @@ struct MixerStrip<Header: View, Input: View, Effects: View, Rack: View, Pan: Vie
                 effects().padding(.horizontal, 8)
             }
             .padding(.top, MixerStripMetrics.sectionPadding)
-            Spacer(minLength: effectsLimit == nil ? max(6, gutter - gutterInset) : 0)
+            Spacer(minLength: effectsLimit == nil ? 6 : 0)
             Rectangle().fill(border).frame(height: 1)
             ZStack(alignment: .bottom) {
                 Color.clear.allowsHitTesting(false)

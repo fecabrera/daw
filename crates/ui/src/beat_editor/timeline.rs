@@ -204,7 +204,11 @@ impl DawUi {
                 .iter()
                 .find(|track| track.id == parent)
             {
-                panels::GroupPanel::track_color_strip(ui, panel, theme::display_color(track.color));
+                panels::GroupPanel::track_color_strip(
+                    ui,
+                    panel,
+                    theme::mixer_track_header(ui.ctx(), track.color),
+                );
             }
             let meter = self.beat_subtrack_meter(row.id, row.mix.id);
             let levels = meter.map_or([(0.0, false); 2], |meter| meter.levels());

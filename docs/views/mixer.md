@@ -17,19 +17,23 @@ Selected tracks use a highlighted strip background without a selection outline.
 
 Audio track headers show a waveform icon. MIDI track headers show a keyboard icon. Master shows a boom box icon. Each header centers its icon and semibold name together. In Light mode, header names and icons use the standard dark text color. In Dark and Silver modes, they use white. Selected strips use the selection background. The icon-to-label gap matches the vertical padding around the icon. Master uses the neutral unit-header background color.
 
-Nested tracks have a colored gutter above their headers. Each gutter connects to its parent header and uses that parent’s color. Deeper groups add another gutter, up to three visible nesting levels. Header sizes stay the same, and the lower output controls remain aligned.
+Nested tracks have a colored gutter above their headers. Each gutter connects to its parent header and uses that parent’s color. The Timeline track stripe uses the same tint as its Mixer header. Each visible Group or Beat nesting level adds one quarter of the regular header height, up to three levels. Names, routing controls, and lower output controls align across tracks, Returns, and Master.
 
 Drag a track header left or right to reorder its
-strip. Command-click, Ctrl-click on Windows or Linux, or Shift-click to select several strips. Drag any
+strip. Drag the header upward to move a track out of its group. Command-click,
+Ctrl-click on Windows or Linux, or Shift-click to select several strips. Drag any
 selected header to move the selection together in its original order.
 Drop on the center of a group header to add tracks at the end of the group.
 Drag into the gap between an expanded group header and its first child to
 add tracks at the start. To move out,
-drop in the empty space to the right of the last strip, or drag up to the
-top gutter and drop between top-level strips. A group or beat track moves
+drop in the empty space to the right of the last strip, or drag above the
+Mixer source bank to reach the top level. The center of a nested group header
+accepts tracks into that group. Drop on the tinted header of an empty group
+to add its first track. A group or beat track moves
 with its children. In the native macOS Mixer, Beat subtracks reorder within their beat track.
-The native app gives haptic feedback as neighboring strips slide aside. Its
-gutters expand and shrink as you drag into or out of a group. The cross-platform
+The native app gives haptic feedback as neighboring strips slide aside. A
+held Group or Beat child floats below the ancestor gutter in the Mixer. The gutters
+expand and shrink as you drag into or out of a group. The cross-platform
 app marks the insertion boundary or highlights the destination group during the drag.
 Release to commit the move, or press Escape to cancel.
 

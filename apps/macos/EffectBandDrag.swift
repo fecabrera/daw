@@ -501,7 +501,12 @@ struct EffectStripDragInput: NSViewRepresentable {
             let translation = alongAxis(point).x - alongAxis(press.point).x
             let source = press.scope?.source ?? press.index
             let activeLayout = press.scope?.layout ?? layout
-            let target = visibleRect.contains(point) ? activeLayout.target(source: source, translation: translation) : nil
+            let visible = visibleRect
+            let order = press.scope?.mixerOrder
+            let aboveMixer = order != nil && order?.selection.first?.subtrack == nil && point.y < bounds.minY
+                && (visible.minX..<visible.maxX).contains(point.x)
+            let target = visible.contains(point) || aboveMixer
+                ? activeLayout.target(source: source, translation: translation) : nil
             let preview = EffectStripDragPreview(source: source, target: target,
                                                translation: translation, scope: press.scope,
                                                copying: allowsCopy && dragCopying)

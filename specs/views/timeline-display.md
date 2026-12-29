@@ -20,6 +20,9 @@ Horizontal separators below the ruler and between rows span the gap.
 In the SwiftUI preview, extend each lane's row shading and selection highlight
 through the gap.
 
+Use the corresponding Mixer header tint for each Timeline track stripe and
+ancestor gutter. Resolve the tint from the active theme and the stored track color.
+
 Draw the neutral track-header background, header divider, and time grid across
 the visible main track viewport. Keep these fixed on the vertical axis when
 the scroll document moves, including at elastic scroll edges. Use the ruler's

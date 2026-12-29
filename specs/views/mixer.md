@@ -220,32 +220,46 @@ edge of the native Mixer window toolbar. Use neutral selection highlights
 in both glass switchers. Draw a single divider between adjacent strips
 and along the exposed right edge of the last strip.
 
-Use the parent header’s tint for each ancestor gutter. Each gutter is half
-the header height and continues across its descendants. Start the leading
-strip divider at the nested header and draw a divider along that header’s
-top edge. Keep the controls visually steady during Group, Ungroup, and
-disclosure edits for groups and beat tracks. Keep the project status from
+Use the parent header’s tint for each ancestor gutter. Each gutter is one
+quarter of the regular header height and continues across its descendants.
+The tallest header area is 1.25 times the regular height with one visible
+nesting level and 1.5 times with two. Align the names
+and routing controls at the deepest visible gutter in the Mixer. Fill the
+space from each strip's last ancestor band to its name with its own tint.
+Start the leading strip divider where that tint begins. Continue the
+divider above a nested group header across the matching ancestor band on
+its descendants, including across a native drag gap. On macOS, apply the overlay scrollbar
+style to the source and Return banks when they mount so the first layout
+aligns their full strip height with Master. Keep the controls visually
+steady during Group, Ungroup, and disclosure edits for groups and beat tracks.
+Keep the project status from
 resizing the transport as the edit commits. Show committed values in idle
 Mixer fields and keep a draft only during editing. Update native control
 appearance only when a displayed property changes. Keep Mixer and Effects
 Lane controls visually steady when the window loses focus. Use focus to
 gate editing input.
 
-Drag source headers horizontally to reorder tracks or move them into or
-out of groups. Dragging a selected header moves the selection in project
+Drag source headers to reorder tracks or move them into or out of groups.
+Horizontal motion changes the insertion slot. Vertical motion can start the
+drag and chooses a visible nesting level. Drag above the Mixer source bank
+to target the top level. Dragging a selected header moves the selection in project
 order. Keep the grabbed strip under the pointer. Selected groups and beat
 tracks carry all descendants, including hidden descendants, and each strip
 moves once. Beat subtrack selections stay within their beat track. The
-center of a group header appends to the group. The slot between an expanded
+center of a group header appends to the group, including a nested group.
+An empty group accepts its first child anywhere on its own tinted header.
+Use the visible header position as strips slide during a native drag.
+The slot between an expanded
 group header and its first child inserts at the start of that group. Header
-edges and ancestor gutters target insertion at their nesting level. The
-floating strips omit their original ancestor gutters and keep the gutters
-within each moving group or beat branch. Paint uninterrupted destination
-ancestor colors across the full snapped gap, including for a collapsed
+edges and ancestor gutters target insertion at their nesting level. A
+floating strip starts below its parent gutter. Keep that gutter in the
+source slot until the drag targets a different position. Each held branch
+starts at its own depth until there is a destination. Carry the gutters
+within each moving Group or Beat branch with the branch. Paint uninterrupted
+destination ancestor colors across the full snapped gap, including for a collapsed
 destination. Animate the source and destination gutter transitions
 with the strip snap curve. Anchor the destination bands at the left edge so
-they expand from left to right. Keep the floating strips below
-these gutters and cap the combined depth at three levels. Empty space after
+they expand from left to right. Cap the combined depth at three levels. Empty space after
 the last source strip targets the end of the top-level track list at any
 height in the bank. Reuse the Effects Lane drag motion, midpoint snapping,
 haptic feedback, edge scrolling, and Escape cancellation. Honor Reduce

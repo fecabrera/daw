@@ -337,7 +337,10 @@ struct SoundDeskWorkflowEvidence: View {
                                                expected: nil, suffix: "from-egui")
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
+            logStage("Open a grouped project with overflowing Mixer banks")
+            try await captureOpenedMixerGutters(window, output: output, manifest: manifest, recovery: recovery)
             window.setContentSize(originalSize)
+            try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
             scenario = nil
             self.project = try await playback.loadDocument()
             self.playback = playback
@@ -372,7 +375,6 @@ struct SoundDeskWorkflowEvidence: View {
                 writeReceipt("SCREENSHOT \(name).png")
             }
             try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
-            try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
             try await captureArrangementBorders(window, output: output, recovery: recovery)
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
@@ -741,8 +743,97 @@ struct SoundDeskWorkflowEvidence: View {
     }
 
     @MainActor
+    private func captureOpenedMixerGutters(_ window: NSWindow, output: URL,
+                                           manifest: URL, recovery: URL) async throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let seed = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        let original = try await seed.loadDocument()
+        for _ in 0..<12 { try await addTrack("audio", using: seed) }
+        for _ in 0..<5 { try await addTrack("return", using: seed) }
+        let group = UUID()
+        try await editTrack(.init(operation: .group, selection: original.tracks.prefix(2).map(\.id),
+                                  trackId: group), using: seed)
+        let saved = try await seed.saveAs(parent: recovery, name: "Nested Mixer Open")
+        guard let folder = saved.folder else { throw CocoaError(.fileWriteUnknown) }
+        let reopened = try SoundDeskPlayback(manifest: URL(filePath: folder).appending(path: "project.json"),
+                                             accessURL: nil, recoveryRoot: recovery)
+        let snapshot = try await reopened.loadDocument()
+        guard snapshot.visibleRows(collapsed: Set(snapshot.tracks.filter { $0.groupCollapsed == true }.map(\.id)))
+            .contains(where: { $0.id.track != group && $0.depth > 0 }) else {
+            throw AudioPreferences.Error(message: "The reopened fixture must contain visible nested tracks.")
+        }
+        window.setContentSize(NSSize(width: 1120, height: 850))
+        project = snapshot
+        playback = reopened
+        fixtureID = "opened-mixer-gutters"
+        scenario = .init(workspace: .mixer, catalog: .effects)
+        try await waitForWorkspace("Reopen the grouped Mixer fixture")
+        try await waitForScenario("Show the reopened Mixer")
+
+        func banks(in view: NSView) -> [NSScrollView] {
+            if let scroll = view as? NSScrollView, scroll.hasHorizontalScroller, !scroll.hasVerticalScroller,
+               scroll.bounds.height > 200 {
+                return [scroll]
+            }
+            return view.subviews.flatMap { banks(in: $0) }
+        }
+        func waitForAlignment(_ step: String, requireOverflow: Bool) async throws {
+            try await waitFor(step, detail: {
+                banks(in: content).map { bank in
+                    "Bank \(bank.frame), clip \(bank.contentView.bounds), document "
+                        + "\(String(describing: bank.documentView?.frame)), style \(bank.scrollerStyle.rawValue)"
+                }.joined(separator: ". ")
+            }) {
+                content.layoutSubtreeIfNeeded()
+                let visible = banks(in: content)
+                return visible.count == 2 && visible.allSatisfy { bank in
+                    let clip = bank.contentView
+                    guard bank.scrollerStyle == .overlay, let document = bank.documentView,
+                          let outer = bank.enclosingScrollView?.documentView else { return false }
+                    let visible = clip.convert(clip.bounds, to: nil)
+                    let documentFrame = document.convert(document.bounds, to: nil)
+                    let outerFrame = outer.convert(outer.bounds, to: nil)
+                    return (!requireOverflow || documentFrame.width > visible.width + 1)
+                        && abs(visible.maxY - outerFrame.maxY) < 1
+                        && abs(documentFrame.maxY - visible.maxY) < 1
+                        && abs(documentFrame.height - visible.height) < 1
+                }
+            }
+        }
+        try await waitForAlignment("Align the reopened Mixer banks with Master", requireOverflow: true)
+        let scrollingBanks = banks(in: content)
+        for bank in scrollingBanks {
+            let clip = bank.contentView
+            let start = clip.bounds.origin
+            clip.scroll(to: CGPoint(x: start.x + 12, y: start.y))
+            bank.reflectScrolledClipView(clip)
+            guard clip.bounds.minX > start.x, clip.bounds.minY == start.y else {
+                throw AudioPreferences.Error(message: "The reopened Mixer bank must scroll horizontally.")
+            }
+            bank.scrollerStyle = .legacy
+        }
+        try await waitForAlignment("Align the Mixer banks after scrollbar retile", requireOverflow: true)
+        for bank in scrollingBanks {
+            let clip = bank.contentView
+            clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY))
+            bank.reflectScrolledClipView(clip)
+        }
+        window.setContentSize(NSSize(width: 1500, height: 850))
+        try await waitForAlignment("Reveal the reopened group's children in Mixer", requireOverflow: false)
+        let file = "mixer-opened-gutters.png"
+        try save(window, to: output.appending(path: file))
+        writeReceipt("SCREENSHOT \(file)")
+    }
+
+    @MainActor
     private func captureTimelineGroupGutters(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        _ = try await playback.loadDocument()
+        try await addTrack("beat", using: playback)
+        guard let beat = try await playback.loadDocument().tracks.first(where: { $0.kind == "beat" }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        for _ in 0..<2 { try await editTrack(.init(operation: .addSubtrack, trackId: beat.id), using: playback) }
         project = try await playback.loadDocument()
         self.playback = playback
         fixtureID = "timeline-group-gutters"
@@ -764,8 +855,30 @@ struct SoundDeskWorkflowEvidence: View {
         }
         stage(.prepare)
         try await waitForGrouping(true)
-        let original = try await playback.loadDocument().tracks.map(\.groupId)
-        for (state, name) in [(TimelineGroupGutterStage.prepare, "before"), (.hold, "hold"), (.outside, "outside"),
+        try save(window, to: output.appending(path: "timeline-group-gutter-before.png"))
+        writeReceipt("SCREENSHOT timeline-group-gutter-before.png")
+        scenario = .init(workspace: .mixer, catalog: .effects)
+        try await waitForScenario("Show the same grouped tracks in Mixer")
+        guard MixerHeader.inset(for: 1) == MixerHeader.height * 0.25,
+              MixerHeader.inset(for: 2) == MixerHeader.height * 0.5 else {
+            throw AudioPreferences.Error(message: "Mixer gutter depth must add one quarter of the regular header per level.")
+        }
+        try save(window, to: output.appending(path: "mixer-aligned-headers.png"))
+        writeReceipt("SCREENSHOT mixer-aligned-headers.png")
+        let mixerProject = try await playback.loadDocument()
+        let rows = mixerProject.visibleRows(collapsed: Set(mixerProject.tracks.filter { $0.groupCollapsed == true }.map(\.id)))
+        guard let child = rows.last(where: { $0.depth > 0 && $0.id.subtrack == nil }) else {
+            throw AudioPreferences.Error(message: "The Mixer gutter fixture must show Group children.")
+        }
+        try await captureHeldMixerGutter(window, output: output, row: child, name: "mixer-group-child")
+        let afterGroup = try await playback.loadDocument()
+        guard afterGroup.tracks.map(\.id) == mixerProject.tracks.map(\.id),
+              afterGroup.tracks.map(\.groupId) == mixerProject.tracks.map(\.groupId) else {
+            throw AudioPreferences.Error(message: "Releasing the Group child in its original slot changed the track order or membership.")
+        }
+
+        let original = afterGroup.tracks.map(\.groupId)
+        for (state, name) in [(TimelineGroupGutterStage.hold, "hold"), (.outside, "outside"),
                               (.enter, "enter"), (.leave, "leave")] {
             stage(state)
             try await waitForScenario("Show the Timeline group gutter \(name)")
@@ -778,6 +891,260 @@ struct SoundDeskWorkflowEvidence: View {
         }
         stage(.finish)
         try await waitForGrouping(false)
+
+        guard let firstTrack = try await playback.loadDocument().tracks.first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // Place the Beat and both children inside the compact Mixer's visible source bank.
+        guard playback.editTracks(.init(operation: .move, selection: [beat.id], before: firstTrack.id)) else {
+            throw AudioPreferences.Error(message: "Could not queue the Beat fixture move.")
+        }
+        let beatProject = try await awaitEditedProject("Place the Beat first in the Mixer fixture", using: playback) {
+            $0.tracks.first?.id == beat.id
+        }
+        project = beatProject
+        fixtureID = "mixer-beat-gutter"
+        scenario = .init(workspace: .mixer, catalog: .effects)
+        try await waitForWorkspace("Show the Beat gutter fixture in Mixer")
+        try await waitForScenario("Show the foreground Beat strips")
+        guard let beatChild = beatProject.visibleRows(collapsed: [])
+            .last(where: { $0.id.track == beat.id && $0.id.subtrack != nil }) else {
+            throw AudioPreferences.Error(message: "The Mixer gutter fixture must show Beat children.")
+        }
+        try await captureHeldMixerGutter(window, output: output, row: beatChild, name: "mixer-beat-child")
+        let after = try await playback.loadDocument()
+        guard after.tracks.map(\.id) == beatProject.tracks.map(\.id),
+              after.tracks.first(where: { $0.id == beat.id })?.beat?.subtracks.map(\.id)
+                == beatProject.tracks.first(where: { $0.id == beat.id })?.beat?.subtracks.map(\.id) else {
+            throw AudioPreferences.Error(message: "Releasing the Beat child in its original slot changed the strip order.")
+        }
+        try await captureNestedMixerMoves(window, output: output, manifest: manifest, recovery: recovery)
+    }
+
+    @MainActor
+    private func captureNestedMixerMoves(_ window: NSWindow, output: URL,
+                                         manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        let initial = try await playback.loadDocument()
+        let audio = initial.tracks.filter { $0.kind == "audio" }
+        guard audio.count >= 2, let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let source = audio[0].id
+        let child = audio[1].id
+        project = initial
+        self.playback = playback
+        fixtureID = "nested-mixer-moves"
+        try await waitForWorkspace("Open the two-level Mixer fixture")
+        try await waitForScenario("Show the two-level Mixer workspace")
+
+        func group(_ selection: [UUID], around track: UUID, inside parent: UUID?) async throws -> UUID {
+            let id = UUID()
+            guard playback.editTracks(.init(operation: .group, selection: selection, trackId: id)) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            _ = try await awaitEditedProject("Prepare the nested Mixer groups", using: playback) { project in
+                project.tracks.first(where: { $0.id == track })?.groupId == id
+                    && project.tracks.first(where: { $0.id == id })?.groupId == parent
+            }
+            return id
+        }
+        let outer = try await group([source, child], around: source, inside: nil)
+        let inner = try await group([child], around: child, inside: outer)
+        project = try await playback.loadDocument()
+        fixtureID = "nested-mixer-groups"
+        try await waitForWorkspace("Show the two-level Mixer groups")
+        try await waitForScenario("Show the nested Mixer rows")
+
+        func shot(_ stage: String) async throws {
+            let name = "mixer-nested-move-\(stage).png"
+            try await saveSettled(window, to: output.appending(path: name))
+            writeReceipt("SCREENSHOT \(name)")
+        }
+        func findMonitor(in view: NSView) -> EffectStripDragInput.Monitor? {
+            if let monitor = view as? EffectStripDragInput.Monitor, monitor.enabled, monitor.axis == .horizontal,
+               monitor.strips.contains(source), monitor.strips.contains(inner), monitor.dragHandle != nil { return monitor }
+            return view.subviews.lazy.compactMap { findMonitor(in: $0) }.first
+        }
+
+        func move(to destination: UUID?, y: CGFloat?, parent: UUID?, stage: String,
+                  acrossHeader fraction: CGFloat = 0.5, followsSlide: Bool = true) async throws {
+            try await waitFor("Mount the Mixer monitor for \(stage)") { findMonitor(in: content) != nil }
+            guard let monitor = findMonitor(in: content), let handle = monitor.dragHandle,
+                  let sourceIndex = monitor.strips.firstIndex(of: source),
+                  let destinationIndex = monitor.strips.firstIndex(of: destination ?? source) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            let start = CGPoint(x: monitor.layout.starts[sourceIndex] + handle.midX, y: handle.midY)
+            let end = CGPoint(x: monitor.layout.starts[destinationIndex] + handle.width * fraction, y: y ?? handle.midY)
+            // A folder after the source can slide into its old slot when the gap opens.
+            let release = destination != nil && followsSlide ? CGPoint(x: end.x - handle.width, y: end.y) : end
+            try await requireKeyWindow(window, for: stage)
+            try await waitFor("Reveal the Mixer drag endpoints for \(stage)", detail: {
+                "Source \(start), target \(end), release \(release), visible \(monitor.visibleRect)."
+            }) {
+                let visible = monitor.visibleRect
+                return visible.contains(start) && (visible.contains(end) ||
+                    (end.y < 0 && (visible.minX..<visible.maxX).contains(end.x)))
+                    && (destination == nil || visible.contains(release))
+                    && !monitor.controls.contains { $0.contains(start) }
+            }
+            func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
+                guard let event = NSEvent.mouseEvent(with: type, location: monitor.convert(point, to: nil),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { throw CocoaError(.featureUnsupported) }
+                monitor.receiveWorkflowEvent(event)
+            }
+            try send(.leftMouseDown, start)
+            try send(.leftMouseDragged, end)
+            try await waitFor("Start the Mixer drag for \(stage)") { monitor.dragging }
+            try await shot(stage)
+            if release != end { try send(.leftMouseDragged, release) }
+            try send(.leftMouseUp, release)
+            _ = try await awaitEditedProject("Publish the Mixer move for \(stage)", using: playback) { project in
+                guard let track = project.tracks.first(where: { $0.id == source }) else { return false }
+                return track.groupId == parent
+            }
+        }
+
+        try await shot("before")
+        try await waitFor("Mount the Mixer gutter border fixture") { findMonitor(in: content) != nil }
+        guard let monitor = findMonitor(in: content), let handle = monitor.dragHandle,
+              let folderIndex = monitor.strips.firstIndex(of: inner),
+              let childIndex = monitor.strips.firstIndex(of: child) else { throw CocoaError(.featureUnsupported) }
+        let folderX = monitor.layout.starts[folderIndex] + handle.midX
+        let childX = monitor.layout.starts[childIndex] + handle.midX
+        let seam = MixerHeader.inset(for: 1)
+        let image = try bitmap(window)
+        let folderLine = try mixerPixel(image, in: monitor, at: CGPoint(x: folderX, y: seam + 0.5))
+        let childLine = try mixerPixel(image, in: monitor, at: CGPoint(x: childX, y: seam + 0.5))
+        let childBand = try mixerPixel(image, in: monitor, at: CGPoint(x: childX, y: seam + 2))
+        func distanceSquared(_ a: SIMD3<Double>, _ b: SIMD3<Double>) -> Double {
+            let delta = a - b
+            return (delta * delta).sum()
+        }
+        guard distanceSquared(folderLine, childLine) < 0.0016,
+              distanceSquared(childLine, childBand) > 0.0036 else {
+            throw AudioPreferences.Error(message: "The nested Mixer gutter border breaks at the strip edge. Folder: \(folderLine), child: \(childLine), gutter fill: \(childBand).")
+        }
+        try await move(to: inner, y: nil, parent: inner, stage: "into-group")
+        try await move(to: nil, y: MixerHeader.inset(for: 1) + 1, parent: outer, stage: "out-one-level")
+        try await move(to: nil, y: -8, parent: nil, stage: "above-mixer")
+
+        guard playback.editTracks(.init(operation: .addChild, trackId: outer, kind: "group")) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        let emptyProject = try await awaitEditedProject("Create an empty nested Mixer group", using: playback) { project in
+            project.tracks.contains { $0.kind == "group" && $0.groupId == outer && $0.id != inner }
+        }
+        guard let empty = emptyProject.tracks.first(where: { $0.kind == "group" && $0.groupId == outer && $0.id != inner }),
+              !emptyProject.tracks.contains(where: { $0.groupId == empty.id }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        project = emptyProject
+        fixtureID = "empty-nested-mixer-group"
+        try await waitForWorkspace("Open the empty nested Mixer group")
+        try await waitForScenario("Show the empty nested Mixer group")
+        try await shot("empty-group-before")
+        try await move(to: empty.id, y: MixerHeader.inset(for: 1) + 2, parent: empty.id,
+                       stage: "into-empty-group", acrossHeader: 0.87, followsSlide: false)
+        try await shot("empty-group-after")
+    }
+
+    @MainActor
+    private func captureHeldMixerGutter(_ window: NSWindow, output: URL,
+                                        row: SoundDeskProject.Row, name: String) async throws {
+        guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
+        let id = row.id.subtrack ?? row.id.track
+        func findMonitor(in view: NSView) -> EffectStripDragInput.Monitor? {
+            if let monitor = view as? EffectStripDragInput.Monitor, monitor.enabled, monitor.axis == .horizontal,
+               monitor.strips.contains(id), monitor.dragHandle != nil { return monitor }
+            return view.subviews.lazy.compactMap { findMonitor(in: $0) }.first
+        }
+        try await waitFor("Mount the \(name) drag monitor") { findMonitor(in: content) != nil }
+        guard let monitor = findMonitor(in: content), let index = monitor.strips.firstIndex(of: id),
+              let handle = monitor.dragHandle, let scroll = monitor.enclosingScrollView,
+              let document = scroll.documentView else { throw CocoaError(.featureUnsupported) }
+        let startX = monitor.layout.starts[index]
+        let start = CGPoint(x: startX + handle.width * 0.7, y: handle.midY)
+        let translation: CGFloat = 18
+        let end = CGPoint(x: start.x + translation, y: start.y)
+        let gutterY = MixerHeader.inset(for: row.depth) - 2
+        let inside = CGPoint(x: startX + translation * 2, y: gutterY)
+        let outside = CGPoint(x: startX + handle.width + translation / 2, y: gutterY)
+        let clip = scroll.contentView
+        func visibleRegion() -> CGRect {
+            monitor.visibleRect.intersection(monitor.convert(clip.bounds, from: clip))
+        }
+        if !visibleRegion().contains(start) || !visibleRegion().contains(outside) {
+            let limit = max(0, document.bounds.width - clip.bounds.width)
+            let sourceX = document.convert(CGPoint(x: startX, y: start.y), from: monitor).x
+            clip.scroll(to: CGPoint(x: min(limit, max(0, sourceX - 20)), y: clip.bounds.minY))
+            scroll.reflectScrolledClipView(clip)
+        }
+        try await waitFor("Reveal both \(name) drag endpoints", detail: {
+            "Start \(start), end \(end), gutter probe \(outside), visible \(visibleRegion())."
+        }) {
+            let visible = visibleRegion()
+            return visible.contains(start) && visible.contains(end)
+                && visible.contains(inside) && visible.contains(outside)
+                && !monitor.controls.contains { $0.contains(start) }
+        }
+        try await requireKeyWindow(window, for: name)
+        func sample(_ image: NSBitmapImageRep, at position: CGPoint) throws -> SIMD3<Double> {
+            try mixerPixel(image, in: monitor, at: position)
+        }
+        func distance(_ lhs: SIMD3<Double>, _ rhs: SIMD3<Double>) -> Double {
+            let delta = lhs - rhs
+            return sqrt((delta * delta).sum())
+        }
+        let before = output.appending(path: "\(name)-before.png")
+        try save(window, to: before)
+        writeReceipt("SCREENSHOT \(before.lastPathComponent)")
+        let resting = try bitmap(window)
+        let ancestor = try sample(resting, at: inside)
+        let neighbor = try sample(resting, at: outside)
+        func send(_ type: NSEvent.EventType, at point: CGPoint) throws {
+            let location = monitor.convert(point, to: nil)
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            monitor.receiveWorkflowEvent(event)
+        }
+        try send(.leftMouseDown, at: start)
+        try send(.leftMouseDragged, at: end)
+        try await waitFor("Float the \(name) inside its gutter") { monitor.dragging }
+        let held = output.appending(path: "\(name)-held.png")
+        try await saveSettled(window, to: held)
+        writeReceipt("SCREENSHOT \(held.lastPathComponent)")
+        guard let image = NSBitmapImageRep(data: try Data(contentsOf: held)) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let heldInside = try sample(image, at: inside)
+        let heldOutside = try sample(image, at: outside)
+        // A shadow can darken either sample. Each must still match its original region more closely.
+        guard distance(ancestor, neighbor) > 0.08,
+              distance(heldInside, ancestor) < distance(heldInside, neighbor),
+              distance(heldOutside, neighbor) < distance(heldOutside, ancestor) else {
+            throw AudioPreferences.Error(message: "\(name) gutter moved with the strip. Resting: \(ancestor), \(neighbor). Held: \(heldInside), \(heldOutside).")
+        }
+        try send(.leftMouseUp, at: end)
+        try await waitFor("Release the \(name) in its original slot") { !monitor.dragging }
+    }
+
+    private func mixerPixel(_ image: NSBitmapImageRep, in monitor: NSView, at position: CGPoint) throws -> SIMD3<Double> {
+        guard let content = monitor.window?.contentView else { throw CocoaError(.featureUnsupported) }
+        let frame = content.superview ?? content
+        let point = frame.convert(monitor.convert(position, to: nil), from: nil)
+        let bounds = frame.bounds
+        let px = Int((point.x - bounds.minX) / bounds.width * CGFloat(image.pixelsWide))
+        let top = frame.isFlipped ? point.y - bounds.minY : bounds.maxY - point.y
+        let py = Int(top / bounds.height * CGFloat(image.pixelsHigh))
+        guard (0..<image.pixelsWide).contains(px), (0..<image.pixelsHigh).contains(py),
+              let color = image.colorAt(x: px, y: py)?.usingColorSpace(.deviceRGB) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        return SIMD3(Double(color.redComponent), Double(color.greenComponent), Double(color.blueComponent))
     }
 
     @MainActor
@@ -1578,7 +1945,8 @@ struct SoundDeskWorkflowEvidence: View {
             let origin = monitor.layout.starts[1] + monitor.layout.widths[1] / 2
             let target = monitor.layout.starts[0] + monitor.layout.widths[0] / 4
             if axis == .horizontal {
-                return (CGPoint(x: origin, y: MixerHeader.height / 2), CGPoint(x: target, y: MixerHeader.height / 2))
+                let y = monitor.dragHandle?.midY ?? MixerHeader.height / 2
+                return (CGPoint(x: origin, y: y), CGPoint(x: target, y: y))
             }
             return (CGPoint(x: monitor.bounds.midX, y: origin), CGPoint(x: monitor.bounds.midX, y: target))
         }

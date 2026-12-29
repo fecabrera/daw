@@ -2,11 +2,9 @@ use super::*;
 use daw_core::TrackKind;
 
 impl DawUi {
-    pub(crate) fn mixer_track_header(&self, id: Id, strip: Rect) -> Rect {
-        let depth = self.session.project.track_depth(id).min(3) as f32;
-        let top = strip.top() + depth * GROUP_GUTTER_HEIGHT;
+    pub(crate) fn mixer_track_header(strip: Rect, gutter: f32) -> Rect {
         Rect::from_min_size(
-            Pos2::new(strip.left(), top),
+            Pos2::new(strip.left(), strip.top() + gutter),
             Vec2::new(strip.width(), HEADER_HEIGHT),
         )
     }
@@ -16,6 +14,7 @@ impl DawUi {
         ui: &egui::Ui,
         strips: &[(Id, Rect)],
         viewport: Rect,
+        gutter: f32,
     ) {
         let Some(id) = self.track_drag else { return };
         let project = &self.session.project;
@@ -43,8 +42,9 @@ impl DawUi {
         });
         let pointer = ui
             .input(|i| i.pointer.latest_pos())
-            .filter(|p| viewport.contains(*p));
-        let target = pointer.and_then(|point| self.mixer_track_drop(strips, point, &track_ids));
+            .filter(|p| viewport.x_range().contains(p.x) && p.y <= viewport.bottom());
+        let target =
+            pointer.and_then(|point| self.mixer_track_drop(strips, point, &track_ids, gutter));
         let changed = target
             .filter(|(parent, index, _, _)| self.track_move_changed(&track_ids, *parent, *index));
         if let Some((_, _, x, group)) = changed {
@@ -98,6 +98,7 @@ impl DawUi {
         strips: &[(Id, Rect)],
         point: Pos2,
         selection: &[Id],
+        gutter: f32,
     ) -> Option<(Option<Id>, usize, f32, Option<Rect>)> {
         let project = &self.session.project;
         let moved = project.moving_track_indices(selection);
@@ -142,10 +143,19 @@ impl DawUi {
                 })
             })?;
             let track = &project.tracks[anchor];
-            let header = self.mixer_track_header(track.id, *rect);
+            let mut header = Self::mixer_track_header(*rect, gutter);
+            let empty_group = track.kind == TrackKind::Group
+                && project
+                    .tracks
+                    .get(anchor + 1)
+                    .is_none_or(|next| next.group_id != Some(track.id));
+            if empty_group {
+                header.min.y =
+                    rect.top() + project.track_depth(track.id).min(3) as f32 * GROUP_GUTTER_HEIGHT;
+            }
             let fraction = (point.x - rect.left()) / rect.width();
             if track.kind == TrackKind::Group
-                && (0.25..=0.75).contains(&fraction)
+                && (empty_group || (0.25..=0.75).contains(&fraction))
                 && header.contains(point)
             {
                 (Some(track.id), end(anchor)?, header.right(), Some(header))

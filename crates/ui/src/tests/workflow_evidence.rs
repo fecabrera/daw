@@ -916,6 +916,13 @@ fn capture_workflow_evidence() {
         }
     });
     println!("EDITING PASS mixer-track-drag");
+    let mut nested_app = DawUi::default();
+    let nested_ctx = context();
+    nested_ctx.set_pixels_per_point(scale);
+    let mut nested_textures = HashMap::new();
+    super::mixer::drag_nested_mixer_track(&mut nested_app, &nested_ctx, |app, name| {
+        capture(app, &nested_ctx, &mut nested_textures, &output, name);
+    });
     super::track_sends::check_mixer_stack_overflow(|app, interaction, name| {
         let screenshot = context();
         screenshot.set_pixels_per_point(scale);
@@ -954,6 +961,25 @@ fn capture_workflow_evidence() {
         println!("EDITING PASS {item}");
     }
     check_editing();
+    let (mut grouped, _, _, _) = super::track_groups::grouped_fixture();
+    let group_ctx = context();
+    group_ctx.set_pixels_per_point(scale);
+    let mut group_textures = HashMap::new();
+    capture(
+        &mut grouped,
+        &group_ctx,
+        &mut group_textures,
+        &output,
+        "timeline-group-gutter-before",
+    );
+    grouped.set_view_mode(ViewMode::Mixer, &group_ctx);
+    capture(
+        &mut grouped,
+        &group_ctx,
+        &mut group_textures,
+        &output,
+        "mixer-aligned-headers",
+    );
     let release_ctx = context();
     release_ctx.set_pixels_per_point(scale);
     capture_clip_release(&release_ctx, &mut HashMap::new(), &output);
@@ -1423,7 +1449,8 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
             })
             .expect("visible track name");
         let pos = if view == ViewMode::Mixer {
-            let header = app.mixer_track_header(first, app.mixer_bounds[&first]);
+            let header =
+                DawUi::mixer_track_header(app.mixer_bounds[&first], app.mixer_gutter_height());
             Pos2::new(header.right() - 2.0, header.center().y)
         } else {
             name_point

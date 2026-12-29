@@ -142,16 +142,30 @@ impl DawUi {
             ancestors.push(group);
             parent = group.group_id;
         }
-        let header_top = rect.top() + ancestors.len().min(3) as f32 * GROUP_GUTTER_HEIGHT;
+        let tint_top = rect.top() + ancestors.len().min(3) as f32 * GROUP_GUTTER_HEIGHT;
+        let header_top = rect.top()
+            + ui.stack()
+                .iter()
+                .find_map(|node| {
+                    node.tags()
+                        .get_downcast::<f32>(MIXER_HEADER_INSET_TAG)
+                        .copied()
+                })
+                .unwrap_or(tint_top - rect.top());
+        let border = Stroke::new(STRIP_BORDER, palette.border);
         for (level, group) in ancestors.into_iter().rev().take(3).enumerate() {
+            let top = rect.top() + level as f32 * GROUP_GUTTER_HEIGHT;
             ui.painter().rect_filled(
                 Rect::from_min_size(
-                    Pos2::new(rect.left(), rect.top() + level as f32 * GROUP_GUTTER_HEIGHT),
+                    Pos2::new(rect.left(), top),
                     Vec2::new(rect.width(), GROUP_GUTTER_HEIGHT),
                 ),
                 0.0,
                 theme::mixer_track_header(ui.ctx(), group.color),
             );
+            if level > 0 {
+                ui.painter().hline(rect.x_range(), top + 0.5, border);
+            }
         }
         ui.painter().rect_filled(
             Rect::from_min_size(
@@ -161,14 +175,23 @@ impl DawUi {
             0.0,
             header_fill,
         );
-        let border = Stroke::new(STRIP_BORDER, palette.border);
-        if header_top > rect.top() {
-            ui.painter().hline(rect.x_range(), header_top + 0.5, border);
+        if header_top > tint_top {
+            ui.painter().rect_filled(
+                Rect::from_min_max(
+                    Pos2::new(rect.left(), tint_top),
+                    Pos2::new(rect.right(), header_top),
+                ),
+                0.0,
+                header_fill,
+            );
+        }
+        if tint_top > rect.top() {
+            ui.painter().hline(rect.x_range(), tint_top + 0.5, border);
         }
         // The toolbar or open catalog owns the workspace's left separator.
         if left_divider {
             ui.painter()
-                .vline(rect.left() + 0.5, header_top..=rect.bottom(), border);
+                .vline(rect.left() + 0.5, tint_top..=rect.bottom(), border);
         }
         // The right toolbar owns the single outer divider in both workspaces.
         if target.is_master()

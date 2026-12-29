@@ -3835,7 +3835,8 @@ fn timeline_beat_children_use_group_geometry_and_saved_disclosure() {
             assert_eq!(owner, parent);
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
             super::track_header::assert_header_meter_insets(&shapes, panel, &ctx);
-            let color = theme::clip_colors(
+            let color = theme::mixer_track_header(
+                &ctx,
                 app.session
                     .project
                     .tracks
@@ -3843,9 +3844,7 @@ fn timeline_beat_children_use_group_geometry_and_saved_disclosure() {
                     .find(|t| t.id == parent)
                     .unwrap()
                     .color,
-                None,
-            )
-            .body;
+            );
             let stripe =
                 Rect::from_min_max(panel.min, Pos2::new(panel.left() + 16., panel.bottom()));
             let gutter = Rect::from_min_max(

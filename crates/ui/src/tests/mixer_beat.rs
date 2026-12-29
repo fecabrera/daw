@@ -154,10 +154,7 @@ fn beat_mixer_children_share_group_gutters_destinations_and_aligned_output_contr
             app.mixer_bounds[&rows[1]].left(),
             app.mixer_bounds[&rows[0]].right()
         );
-        assert_eq!(
-            app.mixer_gutter_height(),
-            2.0 * crate::mixer::GROUP_GUTTER_HEIGHT
-        );
+        assert_eq!(app.mixer_gutter_height(), panels::HEADER_HEIGHT / 2.0);
         let parent_color = theme::mixer_track_header(
             &ctx,
             app.session

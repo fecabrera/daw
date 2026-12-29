@@ -116,7 +116,8 @@ extension MixerTrackOrder {
     func resolveProjectDrop(in rows: [SoundDeskProject.Row], tracks: [SoundDeskProject.Track],
                             trackIndices: [UUID: Int], target: Int, position: CGFloat, rowExtent: CGFloat,
                             desiredDepth: Int, forward: Bool, groupCenter: ClosedRange<CGFloat>,
-                            insertsAtGroupStart: Bool, acceptsGroup: (Int, Bool) -> Bool)
+                            insertsAtGroupStart: Bool, groupPosition: CGFloat? = nil,
+                            acceptsGroup: (Int, Bool) -> Bool)
         -> (slot: Int?, drop: MixerTrackDrop?) {
         let order = self
         func changesParent(to parent: UUID?) -> Bool {
@@ -128,8 +129,9 @@ extension MixerTrackOrder {
             let changed = order.changesOrder(at: placement) || changesParent(to: nil)
             return (placement, changed ? .init(parent: nil, before: nil, entersGroup: false) : nil)
         }
-        let hovered = Int(max(0, position) / rowExtent)
-        let fraction = position / rowExtent - CGFloat(hovered)
+        let groupPosition = groupPosition ?? position
+        let hovered = Int(max(0, groupPosition) / rowExtent)
+        let fraction = groupPosition / rowExtent - CGFloat(hovered)
         var after = target > order.source || (target == order.source && forward)
         var anchorRow = target == order.source ? order.pressedRow : order.remainingRows[after ? target - 1 : target]
         var entersGroup = false

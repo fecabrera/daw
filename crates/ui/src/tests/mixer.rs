@@ -731,10 +731,10 @@ fn mixer_drag_moves_selected_tracks_into_a_group_and_out_through_the_gutter() {
     frame(&mut app, &ctx, vec![]);
     app.select_track(first, false);
     app.select_track(second, true);
-    let start = app
-        .mixer_track_header(first, app.mixer_bounds[&first])
-        .center();
-    let group_header = app.mixer_track_header(group, app.mixer_bounds[&group]);
+    let start =
+        DawUi::mixer_track_header(app.mixer_bounds[&first], app.mixer_gutter_height()).center();
+    let group_header =
+        DawUi::mixer_track_header(app.mixer_bounds[&group], app.mixer_gutter_height());
     frame(
         &mut app,
         &ctx,
@@ -764,9 +764,8 @@ fn mixer_drag_moves_selected_tracks_into_a_group_and_out_through_the_gutter() {
             .collect::<Vec<_>>(),
         [(group, None), (first, Some(group)), (second, Some(group))]
     );
-    let start = app
-        .mixer_track_header(first, app.mixer_bounds[&first])
-        .center();
+    let start =
+        DawUi::mixer_track_header(app.mixer_bounds[&first], app.mixer_gutter_height()).center();
     let group_strip = app.mixer_bounds[&group];
     let before_group = Pos2::new(group_strip.left() + 5.0, group_strip.top() + 3.0);
     frame(
@@ -791,6 +790,125 @@ fn mixer_drag_moves_selected_tracks_into_a_group_and_out_through_the_gutter() {
     );
 }
 
+pub(super) fn drag_nested_mixer_track(
+    app: &mut DawUi,
+    ctx: &egui::Context,
+    mut capture: impl FnMut(&mut DawUi, &str),
+) {
+    let project = &mut app.session.project;
+    let source = project.add_track().unwrap();
+    let child = project.add_track().unwrap();
+    let outer = Id::new_v4();
+    let inner = Id::new_v4();
+    for (track_ids, group_id, name) in [
+        (vec![source, child], outer, "Outer group"),
+        (vec![child], inner, "Nested group"),
+    ] {
+        project
+            .edit(Edit::GroupTracks {
+                track_ids,
+                group_id,
+                name: name.into(),
+            })
+            .unwrap();
+    }
+    app.effects_lane_open = false;
+    app.set_view_mode(ViewMode::Mixer, ctx);
+    capture(app, "mixer-nested-move-before");
+    frame(app, ctx, vec![]);
+
+    for (target, parent, name) in [
+        (Some(inner), Some(inner), "mixer-nested-move-into-group"),
+        (None, Some(outer), "mixer-nested-move-out-one-level"),
+        (None, None, "mixer-nested-move-above-mixer"),
+    ] {
+        let strip = app.mixer_bounds[&source];
+        let gutter = app.mixer_gutter_height();
+        let start = DawUi::mixer_track_header(strip, gutter).center();
+        let end = match target {
+            Some(id) => DawUi::mixer_track_header(app.mixer_bounds[&id], gutter).center(),
+            None => Pos2::new(
+                start.x,
+                strip.top()
+                    + if parent.is_some() {
+                        gutter / 2.0 + 1.0
+                    } else {
+                        -8.0
+                    },
+            ),
+        };
+        frame(
+            app,
+            ctx,
+            vec![egui::Event::PointerMoved(start), button(start, true)],
+        );
+        frame(app, ctx, vec![egui::Event::PointerMoved(end)]);
+        assert_eq!(app.track_drag, Some(source));
+        capture(app, name);
+        frame(app, ctx, vec![button(end, false)]);
+        frame(app, ctx, vec![]);
+        let project = &app.session.project;
+        let parent_of = |id| {
+            project
+                .tracks
+                .iter()
+                .find(|track| track.id == id)
+                .unwrap()
+                .group_id
+        };
+        assert_eq!(parent_of(source), parent, "{name}");
+        assert_eq!(parent_of(child), Some(inner), "{name}");
+    }
+
+    let empty = app
+        .session
+        .project
+        .add_track_in_group(outer, daw_core::TrackKind::Group)
+        .unwrap();
+    frame(app, ctx, vec![]);
+    assert!(
+        !app.session
+            .project
+            .tracks
+            .iter()
+            .any(|track| track.group_id == Some(empty))
+    );
+    capture(app, "mixer-nested-move-empty-group-before");
+    let folder = app.mixer_bounds[&empty];
+    let gutter = app.mixer_gutter_height();
+    let start = DawUi::mixer_track_header(app.mixer_bounds[&source], gutter).center();
+    let end = Pos2::new(
+        folder.left() + folder.width() * 0.87,
+        folder.top() + gutter / 2.0 + 2.0,
+    );
+    frame(
+        app,
+        ctx,
+        vec![egui::Event::PointerMoved(start), button(start, true)],
+    );
+    frame(app, ctx, vec![egui::Event::PointerMoved(end)]);
+    assert_eq!(app.track_drag, Some(source));
+    capture(app, "mixer-nested-move-into-empty-group");
+    frame(app, ctx, vec![button(end, false)]);
+    frame(app, ctx, vec![]);
+    assert_eq!(
+        app.session
+            .project
+            .tracks
+            .iter()
+            .find(|track| track.id == source)
+            .unwrap()
+            .group_id,
+        Some(empty)
+    );
+    capture(app, "mixer-nested-move-empty-group-after");
+}
+
+#[test]
+fn mixer_drag_enters_nested_group_and_lifts_vertically_to_ancestors() {
+    drag_nested_mixer_track(&mut DawUi::default(), &context(), |_, _| {});
+}
+
 pub(super) fn drag_mixer_track(
     app: &mut DawUi,
     ctx: &egui::Context,
@@ -801,10 +919,10 @@ pub(super) fn drag_mixer_track(
     capture(app, "mixer-track-drag-before");
     frame(app, ctx, vec![]);
     let original = app.session.project.clone();
-    let origin = app
-        .mixer_track_header(source, app.mixer_bounds[&source])
-        .center();
-    let header = app.mixer_track_header(destination, app.mixer_bounds[&destination]);
+    let origin =
+        DawUi::mixer_track_header(app.mixer_bounds[&source], app.mixer_gutter_height()).center();
+    let header =
+        DawUi::mixer_track_header(app.mixer_bounds[&destination], app.mixer_gutter_height());
     let target = Pos2::new(header.left() + header.width() * 0.25, header.center().y);
     for cancel in [true, false] {
         frame(
@@ -2506,8 +2624,10 @@ fn assert_destination_row(
             )),
             "Master has no recording input"
         );
-        let header =
-            Rect::from_min_size(strip.min, Vec2::new(strip.width(), panels::HEADER_HEIGHT));
+        let header = Rect::from_min_size(
+            Pos2::new(strip.left(), header_top),
+            Vec2::new(strip.width(), panels::HEADER_HEIGHT),
+        );
         assert!(
             shapes.iter().any(|shape| matches!(&shape.shape,
                 egui::Shape::Rect(rect) if rect.rect == header

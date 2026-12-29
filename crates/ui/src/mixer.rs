@@ -8,7 +8,7 @@ mod strip;
 use effects::effects_stack_height;
 
 pub(super) const STRIP_WIDTH: f32 = 120.0;
-pub(super) const GROUP_GUTTER_HEIGHT: f32 = HEADER_HEIGHT / 2.0;
+pub(super) const GROUP_GUTTER_HEIGHT: f32 = HEADER_HEIGHT / 4.0;
 const STRIP_BORDER: f32 = 1.0;
 const OUT_PADDING: f32 = 8.0;
 const STRIP_PADDING: Vec2 = Vec2::new(4.0, OUT_PADDING + STRIP_BORDER);
@@ -81,6 +81,7 @@ pub(super) fn input_menu(
 }
 
 const MIXER_SEND_HEIGHT_TAG: &str = "mixer-send-height";
+const MIXER_HEADER_INSET_TAG: &str = "mixer-header-inset";
 
 fn bounded_send_height(room: f32, effects: f32, sends: f32) -> f32 {
     let minimum = send_controls_height(0) + 2.0 * OUT_CONTROL_SPACING + STRIP_BORDER * 0.5;
@@ -470,7 +471,8 @@ impl DawUi {
     }
 
     fn mixer_scroll_content(&mut self, ui: &mut egui::Ui) {
-        let fixed = self.mixer_fixed_height(ui);
+        let gutter = self.mixer_gutter_height();
+        let fixed = self.mixer_fixed_height(ui, gutter);
         let effects = self.mixer_effects_height();
         let send_height = bounded_send_height(
             ui.available_height() - fixed,
@@ -491,31 +493,29 @@ impl DawUi {
                         .max_rect(rect)
                         .ui_stack_info(
                             egui::UiStackInfo::default()
-                                .with_tag_value(MIXER_SEND_HEIGHT_TAG, send_height),
+                                .with_tag_value(MIXER_SEND_HEIGHT_TAG, send_height)
+                                .with_tag_value(MIXER_HEADER_INSET_TAG, gutter),
                         ),
                 );
                 body.set_clip_rect(rect.intersect(ui.clip_rect()));
-                self.mixer_content(&mut body);
+                self.mixer_content(&mut body, gutter);
             });
     }
 
     pub(super) fn mixer_height(&self, ui: &mut egui::Ui) -> f32 {
-        (self.mixer_fixed_height(ui) + self.mixer_send_height() + self.mixer_effects_height())
-            .max(ui.available_height())
+        (self.mixer_fixed_height(ui, self.mixer_gutter_height())
+            + self.mixer_send_height()
+            + self.mixer_effects_height())
+        .max(ui.available_height())
     }
 
-    fn mixer_fixed_height(&self, ui: &mut egui::Ui) -> f32 {
+    fn mixer_fixed_height(&self, ui: &mut egui::Ui, gutter: f32) -> f32 {
         let output = Self::mixer_output_controls_height(
             self.fader_height_for_strip(),
             numeric_field_height(ui),
         );
         let routing = HEADER_HEIGHT + 2.0 * toolbars::CONTROL_HEIGHT + 3.0 * OUT_CONTROL_SPACING;
-        routing
-            + output
-            + OUT_CONTROL_SPACING
-            + STRIP_BORDER * 0.5
-            + STRIP_PADDING.y
-            + self.mixer_gutter_height()
+        routing + output + OUT_CONTROL_SPACING + STRIP_BORDER * 0.5 + STRIP_PADDING.y + gutter
     }
 
     fn fader_height_for_strip(&self) -> f32 {
@@ -577,7 +577,7 @@ impl DawUi {
         }
     }
 
-    fn mixer_content(&mut self, ui: &mut egui::Ui) {
+    fn mixer_content(&mut self, ui: &mut egui::Ui, gutter: f32) {
         // Hidden timeline geometry must never remain a destination for a file drop.
         self.timeline_bounds = Rect::NOTHING;
         self.lane_bounds.clear();
@@ -682,7 +682,7 @@ impl DawUi {
                             );
                             let mut strip_ui = ui
                                 .new_child(egui::UiBuilder::new().max_rect(rect).id_salt("strip"));
-                            let header = self.mixer_track_header(track.id, rect);
+                            let header = Self::mixer_track_header(rect, gutter);
                             let header_drag = ui.interact(
                                 header,
                                 ui.id().with("track-drag"),
@@ -771,7 +771,12 @@ impl DawUi {
                         self.mixer_beat_children(ui, &track, tracks_rect, &mut outlines);
                     }
                 });
-                self.mixer_track_reorder(ui, &outlines, tracks_rect.intersect(ui.clip_rect()));
+                self.mixer_track_reorder(
+                    ui,
+                    &outlines,
+                    tracks_rect.intersect(ui.clip_rect()),
+                    gutter,
+                );
                 self.navigate_track_panel(ui, &outlines, false);
             });
         // Each strip owns its left divider. Only the last exposed edge needs a right one.

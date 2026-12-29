@@ -1,6 +1,6 @@
 use super::*;
 use daw_core::{EffectChainTarget, EffectInstance, TrackKind};
-fn grouped_fixture() -> (DawUi, egui::Context, Id, [Id; 3]) {
+pub(super) fn grouped_fixture() -> (DawUi, egui::Context, Id, [Id; 3]) {
     let (mut app, ids, _) = multi_clip_fixture();
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
@@ -61,7 +61,7 @@ fn track_color_strips_cover_headers_and_only_the_group_nesting_gutter() {
                         Pos2::new(x, lane.top()),
                         Pos2::new(x + 16., lane.bottom()),
                     );
-                    let color = theme::display_color(track.color);
+                    let color = theme::mixer_track_header(&ctx, track.color);
                     let stripe = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == header && r.fill == color)).unwrap();
                     let title = shapes.iter().position(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text() == track.name)).unwrap();
                     assert!(
@@ -126,7 +126,24 @@ fn mixer_group_gutters_connect_ancestor_colors_and_keep_header_height_and_output
                 app.dirty = false;
                 let before = app.session.project.clone();
                 let shapes = frame_shapes(&mut app, &ctx, vec![], size);
-                let mut fader_y = None;
+                let band = panels::HEADER_HEIGHT / 4.0;
+                let expected_gutter = if collapsed { band } else { 2.0 * band };
+                assert_eq!(app.mixer_gutter_height(), expected_gutter);
+                let master =
+                    DawUi::mixer_track_header(app.master_bounds, app.mixer_gutter_height());
+                let master_title = shapes
+                    .iter()
+                    .find_map(|shape| match &shape.shape {
+                        egui::Shape::Text(text)
+                            if text.galley.text() == "Master" && master.contains(text.pos) =>
+                        {
+                            Some(text)
+                        }
+                        _ => None,
+                    })
+                    .unwrap();
+                let header_y = master_title.pos.y + master_title.galley.size().y / 2.0;
+                let fader_y = app.mixer_faders[&None].top();
                 for index in app.session.project.visible_tracks() {
                     let track = &app.session.project.tracks[index];
                     let strip = app.mixer_bounds[&track.id];
@@ -143,20 +160,28 @@ fn mixer_group_gutters_connect_ancestor_colors_and_keep_header_height_and_output
                         ancestors.push(group);
                         parent = group.group_id;
                     }
-                    let top = strip.top() + ancestors.len().min(3) as f32 * 12.0;
-                    let header = Rect::from_min_size(
-                        Pos2::new(strip.left(), top),
-                        Vec2::new(strip.width(), 24.0),
+                    let header = DawUi::mixer_track_header(strip, app.mixer_gutter_height());
+                    let tint = Rect::from_min_max(
+                        strip.min + Vec2::new(0.0, ancestors.len().min(3) as f32 * band),
+                        Pos2::new(header.right(), header.top()),
                     );
                     let header_color = theme::mixer_track_header(&ctx, track.color);
                     assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == header && r.fill == header_color)));
+                    if tint.height() > 0.0 {
+                        assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == tint && r.fill == header_color)));
+                    }
                     for (level, ancestor) in ancestors.into_iter().rev().take(3).enumerate() {
                         let gutter = Rect::from_min_size(
-                            strip.min + Vec2::new(0.0, level as f32 * 12.0),
-                            Vec2::new(strip.width(), 12.0),
+                            strip.min + Vec2::new(0.0, level as f32 * band),
+                            Vec2::new(strip.width(), band),
                         );
                         let color = theme::mixer_track_header(&ctx, ancestor.color);
                         assert!(shapes.iter().any(|s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect == gutter && r.fill == color)));
+                        if level > 0 {
+                            let y = gutter.top() + 0.5;
+                            assert_eq!(shapes.iter().filter(|s| matches!(&s.shape, egui::Shape::LineSegment { points, .. }
+                                if *points == [Pos2::new(strip.left(), y), Pos2::new(strip.right(), y)])).count(), 1);
+                        }
                         assert!(!shapes.iter().any(|s| matches!(&s.shape, egui::Shape::LineSegment { points, .. }
                             if points[0].x == strip.left() + 0.5 && points[0].y < gutter.bottom() && points[1].y > gutter.top())));
                     }
@@ -174,6 +199,8 @@ fn mixer_group_gutters_connect_ancestor_colors_and_keep_header_height_and_output
                     assert!(
                         (title.pos.y + title.galley.size().y / 2.0 - header.center().y).abs() < 1.0
                     );
+                    let y = title.pos.y + title.galley.size().y / 2.0;
+                    assert!((y - header_y).abs() < 1.0);
                     assert!(
                         title
                             .galley
@@ -183,10 +210,7 @@ fn mixer_group_gutters_connect_ancestor_colors_and_keep_header_height_and_output
                             .all(|section| section.format.color == crate::mixer::header_text(&ctx))
                     );
                     let fader = app.mixer_faders[&Some(track.id)];
-                    if let Some(y) = fader_y {
-                        assert_eq!(fader.top(), y);
-                    }
-                    fader_y = Some(fader.top());
+                    assert_eq!(fader.top(), fader_y);
                 }
                 assert_eq!(app.session.project, before);
                 assert!(!app.dirty);
@@ -537,21 +561,14 @@ fn track_and_master_icons_share_group_header_geometry_in_both_views() {
                         }
                         (_, id) => {
                             let strip = id.map_or(app.master_bounds, |id| app.mixer_bounds[&id]);
+                            let header =
+                                DawUi::mixer_track_header(strip, app.mixer_gutter_height());
                             (
                                 strip.left(),
-                                strip.top()
-                                    + id.map_or(0.0, |id| {
-                                        app.session.project.track_depth(id).min(3) as f32
-                                            * crate::mixer::GROUP_GUTTER_HEIGHT
-                                    }),
+                                header.top(),
                                 strip.bottom(),
                                 4.0,
-                                strip.top()
-                                    + id.map_or(0.0, |id| {
-                                        app.session.project.track_depth(id).min(3) as f32
-                                            * crate::mixer::GROUP_GUTTER_HEIGHT
-                                    })
-                                    + 12.0,
+                                header.center().y,
                             )
                         }
                     };

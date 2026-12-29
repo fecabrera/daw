@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Match Timeline track and group gutter colors to their Mixer strips. Align Mixer strip titles and routing controls across grouped tracks, Returns, and Master. Each visible nesting level adds one quarter of the regular Mixer header height. Keep the gutters visible when opening a project or dragging a Group or Beat child in the Swift Mixer.
+- Fix Mixer drops into nested groups, including empty folders, and keep gutter borders continuous across nested strips. Start track drags vertically and drop above the Mixer to move a track to the top level.
+
 - Keep the Timeline grid and track-header background visible when tracks scroll vertically in the Swift app.
 
 - Reduce macOS delays when switching views, zooming or scrolling the Timeline, and opening the Timeline Editor in larger projects.

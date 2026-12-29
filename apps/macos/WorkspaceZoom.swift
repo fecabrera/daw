@@ -160,8 +160,13 @@ struct OverlayScrollers: NSViewRepresentable {
     static let hideDelay: Duration = .seconds(1)
 
     var hoverEntireViewport = false
+    var applyOverlayOnMount = false
 
-    func makeNSView(context: Context) -> Attachment { Attachment() }
+    func makeNSView(context: Context) -> Attachment {
+        let attachment = Attachment()
+        attachment.applyOverlayOnMount = applyOverlayOnMount
+        return attachment
+    }
     func updateNSView(_ view: Attachment, context: Context) {
         view.hoverEntireViewport = hoverEntireViewport
         view.scheduleStyle()
@@ -172,6 +177,7 @@ struct OverlayScrollers: NSViewRepresentable {
         private enum Rail { case horizontal, vertical }
 
         var hoverEntireViewport = false
+        var applyOverlayOnMount = false
         private weak var scrollView: NSScrollView?
         private var clipFrameObservation: NSObjectProtocol?
         private var preferredStyleObservation: NSObjectProtocol?
@@ -208,7 +214,14 @@ struct OverlayScrollers: NSViewRepresentable {
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if window == nil { detach() } else { scheduleStyle() }
+            if window == nil {
+                detach()
+            } else if applyOverlayOnMount {
+                // The Mixer banks must measure their fixed-height strips with overlay scrollers on the first layout.
+                applyStyle()
+            } else {
+                scheduleStyle()
+            }
         }
 
         override func viewDidMoveToSuperview() {
@@ -488,6 +501,7 @@ struct OverlayScrollers: View {
     static let railHeight: CGFloat = 16
     static let hideDelay: Duration = .seconds(1)
     var hoverEntireViewport = false
+    var applyOverlayOnMount = false
     var body: some View { EmptyView() }
 }
 #endif

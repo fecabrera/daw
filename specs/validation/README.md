@@ -22,6 +22,88 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline gutter colors and Mixer header alignment
+
+The egui library suite passed 1,229 tests. The grouped-track tests checked
+track and ancestor paints against the Mixer tint in each theme. They also
+checked title and fader alignment with Master at two window heights,
+including expanded and collapsed groups. One visible nesting level adds
+one quarter of the regular header height. Two levels add one half. The
+egui tests cover nested groups and Beat subtracks. The Swift screenshot
+workflow checks both inset values.
+
+The egui and native macOS workflows captured the same grouped tracks in
+Timeline and Mixer within each app. The native group and nested track
+samples had identical Timeline and Mixer colors. The before-and-after
+comparisons show aligned Mixer names and routing controls below the
+ancestor bands. Native project smoke, playback smoke, screenshot
+verification, all 16 editing checks, and both viewport handoffs passed.
+The workspace debug and release suites and Audio Unit registration passed
+for the color and alignment changes. The egui library and both desktop
+screenshot workflows passed again after the gutter height change, along
+with strict Clippy and the release Mixer tests.
+
+## Swift Mixer gutters on project open
+
+An isolated macOS capture reproduced the missing gutters after opening a
+saved group with overflowing source and Return banks under legacy
+scrollbars. AppKit retained a 17-point difference between the source
+document and its available height after switching to overlay scrollbars.
+Applying the overlay style on mount aligned both banks with Master.
+
+The native workflow reopens the grouped fixture, checks both bank heights
+and top edges, scrolls each bank horizontally, and checks alignment again
+after forcing a legacy scrollbar retile. The wider
+`mixer-opened-gutters.png` capture shows the group gutter above Bass and
+Keys. Project smoke, playback smoke, native screenshot verification, and
+both viewport handoffs passed. The egui screenshot workflow, the egui
+library suite, formatting, and strict Clippy also passed.
+
+## Swift Mixer child drag gutters
+
+The native workflow captured Group and Beat children before and during a
+drag. In the held captures, the strip moves below the parent gutter and
+extends beyond its right edge. The sampled colors on each side of that
+edge confirm that the band stays in the Mixer. Releasing each child in
+its original slot preserves track order, Group membership, and Beat
+subtrack order. The screenshots use `mixer-{group,beat}-child-{before,held}.png`.
+Native project smoke, playback smoke, screenshot verification, and both
+viewport handoffs passed.
+The egui Mixer drag test and screenshot workflow passed with its insertion
+indicator and group drop behavior.
+
+## Moving strips through nested Mixer groups
+
+The 1024-point Swift workflow dropped a strip over a nested group after
+the header slid into the source slot. It then started two straight-up
+drags. Releasing in the ancestor gutter moved the strip out one level.
+Releasing above the source bank moved it to the top level. The egui
+workflow exercised the same changes in parent. Both workflows captured
+`mixer-nested-move-{before,into-group,out-one-level,above-mixer}.png`.
+The egui library suite passed 1,230 tests. Swift project and playback smoke
+passed. The capture retry passed screenshot verification, all editing
+checks, and both viewport handoffs.
+
+## Continuous Mixer gutter borders
+
+The Swift before-and-after captures of `mixer-nested-move-before.png`
+show the divider above the nested group continuing across its child’s
+ancestor gutter. The capture check compares the divider color on both
+strips with the fill below it. The egui geometry check requires one
+divider at each deeper gutter band. The egui screenshot workflow and all
+1,230 library tests passed. Swift project smoke, playback smoke, screenshot
+verification, editing checks, and both viewport handoffs passed.
+
+## Empty nested Mixer groups
+
+The previous Swift and egui builds failed to assign the strip to an empty
+nested group when dropped on the tinted header above and to the right of
+the title. The new fixture checks the saved parent and captures
+`mixer-nested-move-{empty-group-before,into-empty-group,empty-group-after}.png`.
+The egui workflow and all 1,230 library tests passed. Swift project and playback
+smoke passed. The native capture retry passed screenshot verification, all
+editing checks, and both viewport handoffs.
+
 ## Fixed Timeline background during vertical scrolling
 
 A compact macOS evidence window captured the top and bottom edges for an
