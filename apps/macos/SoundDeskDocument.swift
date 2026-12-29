@@ -190,6 +190,12 @@ final class DisplaySnapshot {
     var workflowFixture: String?
     var workflowAppliedScenario: SoundDeskWorkflowScenario?
     var workflowCanEditTracks = false
+    struct GutterEdit {
+        let fixture: String?
+        let stage: TimelineGroupGutterStage
+        let error: String?
+    }
+    var workflowGutterEdit: GutterEdit?
     var workflowUnitDeletes = 0
     var workflowEditorClip: UUID?
     var workflowSamplerDropFrame: CGRect = .null

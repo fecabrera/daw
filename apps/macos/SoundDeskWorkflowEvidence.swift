@@ -834,28 +834,59 @@ struct SoundDeskWorkflowEvidence: View {
             throw CocoaError(.fileReadCorruptFile)
         }
         for _ in 0..<2 { try await editTrack(.init(operation: .addSubtrack, trackId: beat.id), using: playback) }
-        project = try await playback.loadDocument()
+        let fixture = try await playback.loadDocument()
+        let members = fixture.tracks.filter { $0.kind == "audio" }.prefix(2).map(\.id)
+        guard members.count == 2 else { throw CocoaError(.fileReadCorruptFile) }
+        project = fixture
         self.playback = playback
         fixtureID = "timeline-group-gutters"
         scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0)
         try await waitForWorkspace("Open the Timeline group gutter fixture")
 
-        func stage(_ value: TimelineGroupGutterStage) {
-            scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0, groupGutter: value)
+        func stage(_ value: TimelineGroupGutterStage, edit: SoundDeskWorkflowScenario.Editing? = nil) {
+            scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0, groupGutter: value, editing: edit)
         }
-        func waitForGrouping(_ grouped: Bool) async throws {
-            for _ in 0..<100 {
-                if try await playback.loadDocument().tracks.contains(where: { $0.kind == "group" }) == grouped,
-                   display.workflowCanEditTracks, display.workflowAppliedScenario == scenario {
-                    return
+        func waitForGrouping(_ stage: TimelineGroupGutterStage, step: String,
+                             matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
+            logStage(step)
+            let expectedScenario = scenario
+            let deadline = ContinuousClock.now + .seconds(12)
+            var detail = "No project snapshot received."
+            repeat {
+                let model = try await playback.loadDocument()
+                let projectMatches = matches(model)
+                let activeFixture = display.workflowFixture
+                let appliedScenario = display.workflowAppliedScenario
+                let scenarioMatches = appliedScenario == expectedScenario
+                let receipt = display.workflowGutterEdit
+                let published = receipt?.fixture == fixtureID && receipt?.stage == stage
+                if published, let error = receipt?.error { throw AudioPreferences.Error(message: "\(step) failed: \(error)") }
+                if activeFixture == fixtureID, scenarioMatches, published, projectMatches {
+                    writeReceipt("GUTTER EDIT PUBLISHED \(stage)")
+                    return model
                 }
-                try await Task.sleep(for: .milliseconds(50))
-            }
-            throw AudioPreferences.Error(message: "Timeline gutter fixture did not finish grouping.")
+                let parents = model.tracks.filter { members.contains($0.id) }.map { "\($0.name)=\($0.groupId?.uuidString ?? "root")" }
+                detail = "Fixture: \(activeFixture ?? "none") (expected \(fixtureID)). "
+                    + "Scenario matches: \(scenarioMatches) (applied gutter stage: \(String(describing: appliedScenario?.groupGutter))). "
+                    + "Workspace published: \(published) (receipt: \(String(describing: receipt?.stage)), fixture: \(receipt?.fixture ?? "none")). "
+                    + "Project matches: \(projectMatches) (parents: \(parents.joined(separator: ", "))). "
+                    + "Workspace editable: \(display.workflowCanEditTracks)."
+                try await Task.sleep(for: .milliseconds(25))
+            } while ContinuousClock.now < deadline
+            throw AudioPreferences.Error(message: "Timed out waiting for \(step). \(detail)")
         }
-        stage(.prepare)
-        try await waitForGrouping(true)
-        try save(window, to: output.appending(path: "timeline-group-gutter-before.png"))
+        func groupID(in model: SoundDeskProject) -> UUID? {
+            let tracks = model.tracks.filter { members.contains($0.id) }
+            guard tracks.count == members.count, let group = tracks.first?.groupId,
+                  tracks.allSatisfy({ $0.groupId == group }),
+                  model.tracks.contains(where: { $0.id == group && $0.kind == "group" }) else { return nil }
+            return group
+        }
+        display.workflowGutterEdit = nil
+        stage(.prepare, edit: .group(Set(members.map { .init(track: $0) })))
+        let grouped = try await waitForGrouping(.prepare, step: "Publish the Timeline gutter group") { groupID(in: $0) != nil }
+        guard let group = groupID(in: grouped) else { throw CocoaError(.fileReadCorruptFile) }
+        try await saveSettled(window, to: output.appending(path: "timeline-group-gutter-before.png"))
         writeReceipt("SCREENSHOT timeline-group-gutter-before.png")
         scenario = .init(workspace: .mixer, catalog: .effects)
         try await waitForScenario("Show the same grouped tracks in Mixer")
@@ -889,17 +920,21 @@ struct SoundDeskWorkflowEvidence: View {
             try save(window, to: output.appending(path: file))
             writeReceipt("SCREENSHOT \(file)")
         }
-        stage(.finish)
-        try await waitForGrouping(false)
-
-        guard let firstTrack = try await playback.loadDocument().tracks.first else {
+        stage(.finish, edit: .ungroup(group))
+        let ungrouped = try await waitForGrouping(.finish, step: "Publish the Timeline gutter ungroup") { model in
+            !model.tracks.contains { $0.id == group } && members.allSatisfy { id in
+                model.tracks.contains { $0.id == id && $0.groupId == nil }
+            }
+        }
+        guard let firstTrack = ungrouped.tracks.first else {
             throw CocoaError(.fileReadCorruptFile)
         }
         // Place the Beat and both children inside the compact Mixer's visible source bank.
         guard playback.editTracks(.init(operation: .move, selection: [beat.id], before: firstTrack.id)) else {
             throw AudioPreferences.Error(message: "Could not queue the Beat fixture move.")
         }
-        let beatProject = try await awaitEditedProject("Place the Beat first in the Mixer fixture", using: playback) {
+        let beatProject = try await awaitEditedProject("Place the Beat first in the Mixer fixture", using: playback,
+                                                      requiresEditableWorkspace: false) {
             $0.tracks.first?.id == beat.id
         }
         project = beatProject
@@ -1458,6 +1493,7 @@ struct SoundDeskWorkflowEvidence: View {
     }
 
     private func awaitEditedProject(_ stage: String, using playback: SoundDeskPlayback,
+                                    requiresEditableWorkspace: Bool = true,
                                     where matches: (SoundDeskProject) -> Bool) async throws -> SoundDeskProject {
         logStage(stage)
         let deadline = ContinuousClock.now + .seconds(8)
@@ -1465,10 +1501,13 @@ struct SoundDeskWorkflowEvidence: View {
         repeat {
             let project = try await playback.loadDocument()
             modelMatched = matches(project)
-            if modelMatched, display.workflowFixture == fixtureID, display.workflowCanEditTracks { return project }
+            if modelMatched, display.workflowFixture == fixtureID,
+               !requiresEditableWorkspace || display.workflowCanEditTracks { return project }
             try await Task.sleep(for: .milliseconds(25))
         } while ContinuousClock.now < deadline
-        throw AudioPreferences.Error(message: "Edit timed out. Project matched: \(modelMatched). Workspace editable: \(display.workflowCanEditTracks).")
+        throw AudioPreferences.Error(message: "Edit timed out. Project matched: \(modelMatched). "
+            + "Fixture: \(display.workflowFixture ?? "none") (expected \(fixtureID)). "
+            + "Workspace editable: \(display.workflowCanEditTracks) (required: \(requiresEditableWorkspace)).")
     }
 
     private func captureCatalogClicks(_ window: NSWindow, output: URL) async throws {

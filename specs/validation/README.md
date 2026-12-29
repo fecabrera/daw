@@ -104,6 +104,21 @@ The egui workflow and all 1,230 library tests passed. Swift project and playback
 smoke passed. The native capture retry passed screenshot verification, all
 editing checks, and both viewport handoffs.
 
+## Swift Timeline gutter fixture readiness
+
+Swift CI timed out after the Timeline displayed the new group. The fixture
+now dispatches Group and Ungroup through the edit readiness observer, waits
+for the workspace to apply the edit reply, and checks the saved parent of
+both tracks. A compact local probe forced the reported edit-availability
+flag to false after publication. Both gutter edits completed. A separate
+probe forced a project mismatch and confirmed that the timeout identified
+the project mismatch and the completed workspace publication.
+The stale-flag probe also completed the Beat and nested Mixer captures.
+The Beat setup waits for its saved track order before mounting the Mixer,
+where the workflow checks that the drag monitor accepts input.
+The full local Swift workflow passed project smoke, playback smoke,
+screenshot verification, all editing checks, and both viewport handoffs.
+
 ## Fixed Timeline background during vertical scrolling
 
 A compact macOS evidence window captured the top and bottom edges for an

@@ -1906,6 +1906,14 @@ struct SoundDeskWorkspace: View {
                 return
             }
             if let gutterStage = scenario.groupGutter {
+                if scenario.editing != nil {
+                    clearTrackDrag()
+                    if gutterStage == .prepare {
+                        verticalScrollPosition.scrollTo(y: 0)
+                        scrollPosition.scrollTo(x: 0)
+                    }
+                    return // The readiness observer dispatches grouping and ungrouping.
+                }
                 do {
                     try workflowGroupGutter(gutterStage)
                 } catch {
@@ -4256,6 +4264,20 @@ struct SoundDeskWorkspace: View {
     private func finishTrackEdit(_ reply: SoundDeskPlayback.TrackMoveReply) {
         guard let pendingTrackMove else { return }
         self.pendingTrackMove = nil
+#if WORKFLOW_EVIDENCE
+        // The playback monitor can outlive the scenario value it captured at mount.
+        let gutterStage: TimelineGroupGutterStage? = switch pendingTrackMove.operation {
+        case .group: .prepare
+        case .ungroup: .finish
+        default: nil
+        }
+        defer {
+            if let gutterStage {
+                let error = reply.error ?? (reply.tracks == nil ? "The track edit returned no published tracks." : nil)
+                displaySnapshot.workflowGutterEdit = .init(fixture: workflowFixture, stage: gutterStage, error: error)
+            }
+        }
+#endif
         if let error = reply.error {
             playbackError = error
             return
