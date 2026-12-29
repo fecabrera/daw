@@ -196,6 +196,8 @@ final class DisplaySnapshot {
         let error: String?
     }
     var workflowGutterEdit: GutterEdit?
+    var workflowSubtrackRenameState = "No rename requested."
+    var workflowTimelineRenameRevealedRow = false
     var workflowUnitDeletes = 0
     var workflowEditorClip: UUID?
     var workflowSamplerDropFrame: CGRect = .null

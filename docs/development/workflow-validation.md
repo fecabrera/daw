@@ -51,8 +51,11 @@ show the dimmed repeat with its header, border, and grid visible in both channel
 Compare the lower pane header in the Audio, MIDI, and Beat captures for the
 editor title, clip or track name, and Close. Check that each toolbar spans the
 sidebar and canvas, with Edit actions on the left and Fit and zoom on the right.
-The native Beat editor is shown in
-`subtrack-rename-before.png`.
+The native Beat editor is shown in `subtrack-rename-before.png`. At the
+compact window size, the workflow reveals the initially offscreen Beat
+subtrack in the Timeline. For each pane it waits for one visible rename
+field to own AppKit focus before capturing `subtrack-rename-timeline.png`
+or `subtrack-rename-beat-editor.png` and checking the published name.
 
 Compare `audio-viewport-before.png` and `beat-viewport-before.png` with their
 `-reopened` and `-returned` captures in egui, native macOS, and iPad Simulator

@@ -1945,12 +1945,7 @@ struct SoundDeskWorkspace: View {
                     timelineInspector = .clips
                     return
                 }
-                if let location = scenario.trackRenameLocation, let row = track.beat?.subtracks.first {
-                    let id = SoundDeskProject.Row.ID(track: track.id, subtrack: row.id)
-                    selectBeatEditorSubtrack(row.id, on: track, extend: false)
-                    startTrackRename(id, name: row.name, in: location)
-                    return
-                }
+                if scenario.trackRenameLocation != nil { return }
                 if timelineInspector == .clips { timelineInspector = nil }
                 showLowerEditor(for: clip, track: .init(track: track.id))
                 if scenario.moveEditorViewport {
@@ -2002,6 +1997,10 @@ struct SoundDeskWorkspace: View {
             if editorViewportsReady { rememberEditorViewports() }
         }
 #if WORKFLOW_EVIDENCE
+        .task(id: workflowScenario?.trackRenameLocation) {
+            guard let location = workflowScenario?.trackRenameLocation, let clip = workflowScenario?.editorClip else { return }
+            await prepareWorkflowSubtrackRename(clip: clip, location: location)
+        }
         .onChange(of: WorkflowEditRequest(edit: workflowRequestedEdit, ready: canEditTracks), initial: true) { _, request in
             guard let edit = request.edit else {
                 workflowHandledEdit = nil
@@ -5070,6 +5069,60 @@ struct SoundDeskWorkspace: View {
     }
 
 #if WORKFLOW_EVIDENCE
+    private func prepareWorkflowSubtrackRename(clip: UUID, location: TrackNameEdit.Location) async {
+        let deadline = ContinuousClock.now + .seconds(8)
+        var timelineAtTop = false
+        var beatRevealRequested = false
+        displaySnapshot.workflowSubtrackRenameState = "Waiting for the Beat clip and first subtrack."
+        if location == .trackHeader { displaySnapshot.workflowTimelineRenameRevealedRow = false }
+        repeat {
+            if workspace == .timeline, lowerPane == .editor, selectedEditorClip?.id == clip,
+               let track = editorTrack, let subtrack = track.beat?.subtracks.first {
+                let row = SoundDeskProject.Row.ID(track: track.id, subtrack: subtrack.id)
+                let visible: Bool
+                if location == .trackHeader {
+                    collapsedTracks.remove(track.id)
+                    if !timelineAtTop {
+                        // Exercise the overflow path at the compact window size.
+                        timelineAtTop = abs(verticalOffset) <= 0.5
+                        if !timelineAtTop { verticalScrollPosition.scrollTo(y: 0) }
+                    }
+                    let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+                    let viewport = scrollingTrackBottom - laneTop
+                    if timelineAtTop, viewport > 0, let index = rows.firstIndex(where: { $0.id == row }) {
+                        let top = CGFloat(index) * rowHeight - verticalOffset
+                        visible = top >= -0.5 && top + rowHeight <= viewport + 0.5
+                        if !visible, revealTrackHeader(at: index, inReturnBank: false) {
+                            displaySnapshot.workflowTimelineRenameRevealedRow = true
+                        }
+                    } else {
+                        visible = false
+                    }
+                } else {
+                    if !beatRevealRequested {
+                        beatViewport.workflowRevealFirstRow += 1
+                        beatRevealRequested = true
+                    }
+                    let frame = beatEditorDropGeometry.rows[subtrack.id]
+                    visible = frame.map { !$0.isEmpty && $0.height >= BeatEditorRows.rowHeight - 0.5 } ?? false
+                }
+                let editable = location == .trackHeader ? canEditTracks : canEditLowerEditor
+                displaySnapshot.workflowSubtrackRenameState = "Subtrack visible: \(visible). Editable: \(editable)."
+                if visible, editable, !Task.isCancelled {
+                    if location == .trackHeader {
+                        selectBeatEditorSubtrack(subtrack.id, on: track, extend: false)
+                        startTrackRename(row, name: subtrack.name, in: .trackHeader)
+                    } else {
+                        renameBeatEditorSubtrack(subtrack.id, on: track)
+                    }
+                    displaySnapshot.workflowSubtrackRenameState = "Rename opened: \(trackRename?.matches(row, in: location) == true)."
+                    return
+                }
+            }
+            do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+        } while !Task.isCancelled && ContinuousClock.now < deadline
+    }
+
     private func prepareTrackKeyboardFixture(_ start: SoundDeskWorkflowScenario.TrackKeyboardStart) async {
         let deadline = ContinuousClock.now + .seconds(5)
         while !canEditTracks && ContinuousClock.now < deadline {

@@ -344,6 +344,7 @@ final class BeatScrollViewport {
 #endif
 #if WORKFLOW_EVIDENCE
     var workflowObservedY: CGFloat?
+    var workflowRevealFirstRow = 0
 #endif
 
     private(set) var x: CGFloat = 0
@@ -614,6 +615,13 @@ private struct BeatGrid: View {
                 .onChange(of: tickScale) { _, scale in
                     if viewportAttached { scrollViewport.scale = scale }
                 }
+#if WORKFLOW_EVIDENCE
+                .onChange(of: scrollViewport.workflowRevealFirstRow) {
+                    verticalRestore.begin(at: 0)
+                    verticalScroll.scrollTo(y: 0)
+                    if let verticalLayout { applyVerticalLayout(verticalLayout) }
+                }
+#endif
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
                 .onChange(of: scrollViewport.workflowMove) { _, _ in
                     scrollViewport.zoom += 1

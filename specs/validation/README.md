@@ -167,6 +167,13 @@ export. It passed project smoke, playback smoke, all 16 editing checklist
 items, screenshot verification, all 343 unit screenshot cases, and both
 viewport handoffs. The workflow runner passed all 11 tests.
 
+The local Swift CI run for Beat subtrack rename passed project smoke,
+playback smoke, screenshot verification, the editing checklist, and both
+Swift and egui viewport handoffs. At a 1024 × 674 point window size,
+the Timeline revealed the initially offscreen subtrack. The Timeline and
+Beat Editor each showed one focused rename field and published the new
+name. Both focus screenshots appear in the native report.
+
 ## MIDI input monitoring control
 
 The Timeline, Mixer, and Instrument screenshot scenarios capture the
