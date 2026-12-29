@@ -316,8 +316,8 @@ struct PianoRoll: View {
                 secondaryClick: { selectNoteForContextMenu(at: $0, unit: unit) }))
             .modifier(TimelineClipHoverPointer { point in noteHoverPointer(at: point, unit: unit) })
 #if WORKFLOW_EVIDENCE
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                workflowDisplay?.workflowMIDIRollFrame = $0
+            .onChange(of: workflowNotePoints(in: viewport.frame(in: .global), unit: unit), initial: true) { _, points in
+                workflowDisplay?.workflowMIDINotePoints = points
             }
 #endif
             .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
@@ -621,10 +621,9 @@ struct PianoRoll: View {
         .onChange(of: noteFocus && noteEditsAvailable, initial: true) { _, ready in
             workflowDisplay?.workflowMIDIDeleteReady = ready
         }
-        .onChange(of: workflowScenario?.midiNoteDeletionSelection) { _, ids in
-            guard let ids else { return }
-            focusNoteGrid()
-            selection = Set(editableNoteIDs.filter { ids.contains($0.note) })
+        .onDisappear {
+            workflowDisplay?.workflowMIDIDeleteReady = false
+            workflowDisplay?.workflowMIDINotePoints = [:]
         }
 #endif
 #if os(iOS)
@@ -1369,6 +1368,20 @@ struct PianoRoll: View {
                       width: max(2, (end - start) * unit), height: pitchHeight - 1)
     }
 
+#if WORKFLOW_EVIDENCE
+    private func workflowNotePoints(in viewport: CGRect, unit: Double) -> [UUID: CGPoint] {
+        guard let entry = entries.first(where: { $0.id == activeClip?.id }) else { return [:] }
+        let visible = viewport.intersection(CGRect(x: viewport.minX + keyWidth, y: viewport.minY + top,
+                                                   width: viewport.width, height: viewport.height))
+        return Dictionary(uniqueKeysWithValues: entry.pattern.notes.compactMap { note in
+            guard let rect = noteRect(note, in: entry, unit: unit) else { return nil }
+            let shown = rect.offsetBy(dx: visible.minX - offset.x, dy: visible.minY - offset.y).intersection(visible)
+            guard shown.width >= 4, shown.height >= 4 else { return nil }
+            return (note.id, CGPoint(x: shown.midX, y: shown.midY))
+        })
+    }
+#endif
+
     private func drawing(in entry: Entry) -> GridDrag.Drawing? {
         guard let drawing = gridDrag?.drawing, drawing.entry.clip == entry.clip else { return nil }
         return drawing
@@ -1450,7 +1463,12 @@ struct PianoRoll: View {
         return Button {
             let event = SoundDeskInput.event?.type
             let pointer = event == .leftMouseDown || event == .leftMouseUp
-            if !pointer || !noteGestureCancelled { activate(audition: !pointer) }
+            if !pointer || !noteGestureCancelled {
+                activate(audition: !pointer)
+#if WORKFLOW_EVIDENCE
+                if pointer { workflowDisplay?.workflowMIDINoteClicks += 1 }
+#endif
+            }
         } label: {
             RoundedRectangle(cornerRadius: 2)
                 .fill(selected ? clipColor(entry.clip) : noteColor(pitch: pitch, clip: entry.clip).opacity(0.72))

@@ -34,6 +34,46 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Native MIDI note deletion
+
+On macOS arm64 at 1024 × 674 points, the native workflow clicked two visible
+notes and confirmed the piano roll owned keyboard input. AppKit delivered
+Forward Delete to the piano roll, and the project published the removal.
+`midi-forward-delete-before.png` and `midi-forward-delete-after.png` show
+the two selected notes and their velocity bars disappear while the clip and
+the other notes remain. The workflow then used Backspace to remove one more
+note. Both checks used a separate project fixture.
+
+The egui fixture export and native screenshot rerun each verified 493
+screenshots and all 16 editing receipts. Native Preview project smoke and both
+viewport handoffs passed. Playback smoke passed in the preceding run, whose
+screenshot capture stopped at **Publish the Mixer move for into-empty-group**.
+That Mixer check passed in the screenshot rerun.
+
+## Loudness Meter selection loops
+
+On macOS arm64, the shared output regression reproduced a reset at each loop
+wrap before the fix. After the fix, the track and Master meters retained the
+same measurement across 50 ms loop passes. The Master meter ran after a limiter
+with latency compensation. The test checked elapsed time, integrated loudness,
+and history after one second, then verified that seeking to the loop start
+cleared both meters. The loop samples ran under the callback allocation check.
+
+`cargo test --locked -p daw-output loudness` passed all four output tests for
+loudness, including pause, stop, seeks, and latency priming.
+
+`python3 tools/check_workflows.py` passed formatting, strict Clippy, the debug
+and release workspace suites, CLI checks, and egui screenshot verification.
+The Audio Unit registration check passed separately with access to macOS audio
+services after the sandboxed run returned a null component.
+
+The sandbox blocked the SwiftUI compiler plug-in. With access to Xcode and
+macOS services, the Native Preview project and playback smoke checks passed.
+Both editor viewport handoffs passed using the egui fixtures from this run.
+Native screenshot capture timed out at **Receive MIDI note Delete for key code
+117** on two fresh runs. The remaining native screenshots and editing receipts
+were unavailable, so full native screenshot verification did not run.
+
 ## Timeline gutter colors and Mixer header alignment
 
 The egui library suite passed 1,229 tests. The grouped-track tests checked

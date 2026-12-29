@@ -558,6 +558,7 @@ def main():
                               + timeline_background + mixer_drag_gutters + ("mixer-opened-gutters.png",)
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",
                                  "timeline-midi-editor.png", "subtrack-rename-before.png",
+                                 "midi-forward-delete-before.png", "midi-forward-delete-after.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",
                                  "instrument-layer-component-ghost.png", "instrument-lfos-component-ghost.png",
                                  "instrument-envelopes-component-ghost.png", pending_clip_move), editing=True,

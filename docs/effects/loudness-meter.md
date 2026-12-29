@@ -45,12 +45,13 @@ Clock starts a new measurement.
 
 ### Transport and Continuous clocks
 
-With **Transport**, Pause retains the current readings. Stop retains the summary;
-the next Play starts a new measurement. A seek or loop wrap also starts a new
-measurement. **Continuous** retains the measurement across transport changes until
-Reset. SoundDesk measures processed audio only; it does not add time while playback
-is idle. In a plugin, Continuous also measures audio blocks while the host is
-stopped. A host that supplies no transport information is measured continuously.
+With **Transport**, Pause retains the current readings. Stop retains the summary.
+The next Play or a seek starts a new measurement. In SoundDesk, readings and
+history accumulate across each pass of a looped selection. **Continuous** retains
+the measurement across transport changes until Reset. SoundDesk measures
+processed audio only and adds no time while idle. In a plugin, Continuous also
+measures audio blocks while the host is stopped. A host that supplies no
+transport information is measured continuously.
 
 ### Hold, resume and reset
 

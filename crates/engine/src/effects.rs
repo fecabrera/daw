@@ -189,13 +189,14 @@ impl RuntimeEffect {
         frame: u64,
         tempo: f32,
         musical: Option<daw_unit_core::MusicalPosition>,
+        loop_region: Option<(u64, u64)>,
         (values, sources): (
             &[daw_core::ModulationValue],
             Option<&daw_unit_core::ModulationSourceIndex>,
         ),
     ) -> [f32; 2] {
         match self {
-            Self::Loudness(unit) => unit.process_at(input, frame),
+            Self::Loudness(unit) => unit.process_in_region(input, frame, loop_region),
             Self::HarmonicLift(unit) => unit.process_at(
                 input,
                 values,
@@ -1420,7 +1421,7 @@ impl EffectChain {
                 } else {
                     (frame, musical)
                 };
-                input = unit.sample(input, unit_frame, tempo, musical, values);
+                input = unit.sample(input, unit_frame, tempo, musical, loop_region, values);
                 if let Some(tap) = tap
                     && tap.is_enabled()
                 {

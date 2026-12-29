@@ -185,12 +185,21 @@ impl Loudness {
         self.pending_reset = false;
     }
     pub fn process_at(&mut self, input: [f32; 2], frame: u64) -> [f32; 2] {
+        self.process_in_region(input, frame, None)
+    }
+    pub fn process_in_region(
+        &mut self,
+        input: [f32; 2],
+        frame: u64,
+        loop_region: Option<(u64, u64)>,
+    ) -> [f32; 2] {
         if self.suspended || !self.settings.enabled || self.worker.is_none() {
             return input;
         }
-        let discontinuity = self
-            .previous_frame
-            .is_some_and(|p| frame != p.saturating_add(1));
+        let discontinuity = self.previous_frame.is_some_and(|previous| {
+            let next = previous.saturating_add(1);
+            frame != next && !loop_region.is_some_and(|(start, end)| frame == start && next == end)
+        });
         self.previous_frame = Some(frame);
         if !self.settings.continuous && (discontinuity || self.pending_reset) {
             self.meter.reset();

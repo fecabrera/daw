@@ -81,8 +81,11 @@ bus traversal. Disabled readings are masked through `meters::unit_reading`.
 
 Transport mode starts a new epoch at a sample-clock discontinuity or the first
 sample after processor reset. Pause and Stop retain published summaries. Next Play
-after Stop resets; resume after Pause continues. Loop wraps reset. Continuous
-ignores clock discontinuities and processor resets but still obeys power and Reset.
+after Stop resets. Resume after Pause continues. The built-in meter treats the
+transition from the last frame of the active loop to its first frame as
+continuous at the effect input, including after latency compensation. Explicit
+seeks still reset Transport analysis. Continuous ignores clock discontinuities
+and processor resets but still obeys power and Reset.
 Seek reconstruction, transport-cache replay (serial and parallel), offline range
 skips, latency priming and synthetic pause/stop fades are excluded from analysis.
 

@@ -205,7 +205,8 @@ final class DisplaySnapshot {
     var workflowEffectSelection: Set<UUID> = []
     var workflowMIDINoteSelection: Set<UUID> = []
     var workflowMIDIDeleteReady = false
-    var workflowMIDIRollFrame = CGRect.null
+    var workflowMIDINotePoints: [UUID: CGPoint] = [:]
+    var workflowMIDINoteClicks = 0
     var workflowMIDIDeleted: Set<UUID> = []
     var workflowInputMonitors: Set<UUID> = []
     var workflowEditorKind: String?

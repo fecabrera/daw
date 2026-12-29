@@ -151,7 +151,12 @@ track header handler exactly once. The Mixer starts with its headers in view.
 
 Native capture waits for the current fixture and scenario to reach the
 workspace. Input checks wait for visible targets and the expected selection,
-then verify input dispatch and the published edit. The Mixer overflow check
+then verify input dispatch and the published edit. The native MIDI deletion
+check opens a separate fixture and clicks the rendered notes to focus the piano
+roll. It checks the exact selection and input owner, then sends Forward Delete
+and Backspace through AppKit. Compare `midi-forward-delete-before.png` and
+`midi-forward-delete-after.png` to see the two selected notes disappear while
+the clip stays open. The Mixer overflow check
 verifies that each stack uses an auto-hiding native overlay and that only
 the hovered stack keeps requesting a scrollbar flash. The viewport handoffs run before the editing checklist.
 The playback smoke check covers real devices. Screenshot workspaces use

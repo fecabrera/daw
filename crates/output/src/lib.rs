@@ -4030,6 +4030,67 @@ mod loudness_tests {
         }
     }
     #[test]
+    fn transport_loudness_accumulates_across_selection_loops() {
+        let mut plan = crate::tests::transport_plan();
+        let selection = &mut plan.project.transport.r#loop;
+        selection.enabled = true;
+        selection.start_frame = 4800;
+        selection.end_frame = 7200;
+        let loop_start = selection.start_frame;
+        for audio in plan.audio.values_mut() {
+            for (frame, sample) in Arc::make_mut(&mut audio.samples).iter_mut().enumerate() {
+                let x = (std::f32::consts::TAU * (frame % 48) as f32 / 48.0).sin() * 0.25;
+                *sample = [x, -x];
+            }
+        }
+        plan.project
+            .master
+            .effects
+            .push(daw_core::EffectInstance::limiter());
+
+        let mut renderer_meters = Vec::new();
+        for master in [false, true] {
+            let effect = daw_core::EffectInstance::loudness();
+            renderer_meters.push((effect.id, Arc::new(daw_unit_core::LoudnessMeter::default())));
+            effect_test_chain(&mut plan, master).push(effect);
+        }
+        let mut renderer = Renderer::new(plan);
+        for (id, meter) in &renderer_meters {
+            renderer.set_loudness_meter(*id, meter.clone());
+        }
+        assert!(renderer.latency_frames() > 0);
+        renderer.play();
+        renderer.next_sample();
+        let epochs: Vec<_> = renderer_meters
+            .iter()
+            .map(|(_, meter)| meter.epoch())
+            .collect();
+
+        crate::preparation_tests::realtime(|| {
+            for _ in 1..48000 {
+                renderer.next_sample();
+            }
+        });
+        for ((_, meter), epoch) in renderer_meters.iter().zip(&epochs) {
+            assert_eq!(meter.epoch(), *epoch, "meter reset during loop playback");
+            let reading = wait(meter, 1.0);
+            assert_eq!(reading.values[12], 1.0);
+            assert!(reading.values[2].is_finite());
+            assert!(
+                reading.values
+                    [daw_unit_core::LOUDNESS_SCALARS + daw_unit_core::LOUDNESS_HISTORY - 1]
+                    .is_finite()
+            );
+        }
+
+        renderer.seek(loop_start);
+        renderer.next_sample();
+        for ((_, meter), epoch) in renderer_meters.iter().zip(epochs) {
+            assert_ne!(meter.epoch(), epoch, "seek must start a new measurement");
+            assert_eq!(meter.reading(), Default::default());
+        }
+    }
+    #[test]
     fn seek_replay_latency_priming_and_offline_range_skips_do_not_enter_analysis() {
         let mut plan = crate::tests::transport_plan();
         plan.project

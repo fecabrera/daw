@@ -21,7 +21,6 @@ struct SoundDeskWorkflowScenario: Equatable {
     var editorPlayheadPreview: UInt64? = nil
     var midiHorizontalRailHovered = false
     var movePianoViewport = false
-    var midiNoteDeletionSelection: Set<UUID>? = nil
     var moveEditorViewport = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
@@ -335,6 +334,9 @@ struct SoundDeskWorkflowEvidence: View {
             try await capturePortableViewports(window, output: output, recovery: recovery,
                                                manifest: fixtures.appending(path: "editor-viewports-egui/project.json"),
                                                expected: nil, suffix: "from-egui")
+            logStage("Delete MIDI notes")
+            try await checkMIDINoteDeletion(window, output: output, manifest: editorFolder.appending(path: "project.json"),
+                                            recovery: recovery, clip: clip.id)
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Open a grouped project with overflowing Mixer banks")
@@ -363,8 +365,6 @@ struct SoundDeskWorkflowEvidence: View {
             try await waitForWorkspace("Restore the editable demo")
             logStage("Rename Beat subtracks")
             try await captureSubtrackRename(window, output: output, playback: playback, track: beat.id, clip: beatClip.id)
-            logStage("Delete MIDI notes")
-            try await checkMIDINoteDeletion(window, playback: playback, clip: clip.id)
             logStage("Run the editing checklist")
             try await captureEditing(window, output: output, playback: playback, beat: beat.id)
             for (name, height) in [("mixer-resize-before", MixerStripMetrics.defaultFaderHeight),
@@ -1833,7 +1833,19 @@ struct SoundDeskWorkflowEvidence: View {
         throw AudioPreferences.Error(message: "Modulation copy: release must insert one matching route in the preview gap.")
     }
 
-    private func checkMIDINoteDeletion(_ window: NSWindow, playback: SoundDeskPlayback, clip: UUID) async throws {
+    private func checkMIDINoteDeletion(_ window: NSWindow, output: URL, manifest: URL, recovery: URL, clip: UUID) async throws {
+        let original = (project, self.playback, fixtureID)
+        defer {
+            scenario = nil
+            (project, self.playback, fixtureID) = original
+        }
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                             recoveryRoot: recovery.appending(path: "midi-note-delete"))
+        scenario = nil
+        self.project = try await playback.loadDocument()
+        self.playback = playback
+        fixtureID = "midi-note-delete"
+
         func noteIDs() async throws -> Set<UUID> {
             let project = try await playback.loadDocument()
             guard let midiClip = project.tracks.flatMap(\.clips).first(where: { $0.id == clip }),
@@ -1847,32 +1859,70 @@ struct SoundDeskWorkflowEvidence: View {
         guard remaining.count >= 4 else { throw CocoaError(.fileReadCorruptFile) }
         scenario = .init(workspace: .timeline, catalog: .sources, editorClip: clip)
         try await waitForEditor(clip, step: "Open MIDI for note deletion")
-        try await waitFor("Reveal an editable point inside the MIDI note grid") {
-            display.workflowCanEditTracks && display.workflowMIDIRollFrame.height >= 100
-                && display.workflowMIDIRollFrame.width >= 180
+        func keyWindowOwnsInput() -> Bool {
+            NSApp.isActive && window.isKeyWindow && window.isVisible && window.attachedSheet == nil
+                && window.firstResponder != nil && !(window.firstResponder is NSTextView) && NSEvent.pressedMouseButtons == 0
+        }
+        func ready(_ selection: Set<UUID>) -> Bool {
+            keyWindowOwnsInput() && display.workflowCanEditTracks && display.workflowMIDIDeleteReady
+                && display.workflowMIDINoteSelection == selection
+        }
+        func deleteState() -> String {
+            "Selection: \(display.workflowMIDINoteSelection). Delete ready: \(display.workflowMIDIDeleteReady). "
+                + "Visible notes: \(display.workflowMIDINotePoints.count). \(inputState(window))"
+        }
+        func captureDelete(_ state: String) throws {
+            let name = "midi-forward-delete-\(state).png"
+            try save(window, to: output.appending(path: name))
+            writeReceipt("SCREENSHOT " + name)
+        }
+        func selectNote(at point: CGPoint, modifiers: NSEvent.ModifierFlags = [], expecting expected: Set<UUID>,
+                        step: String) async throws {
+            let previousClicks = display.workflowMIDINoteClicks
+            try clickWorkspace(at: point, in: window, modifiers: modifiers, queued: true)
+            try await waitFor(step, detail: deleteState) {
+                !NSApp.isActive || !window.isKeyWindow
+                    || display.workflowMIDINoteClicks > previousClicks && ready(expected)
+            }
         }
         let keys: [(UInt16, String, NSEvent.ModifierFlags, Int)] = [
             (117, "\u{f728}", [.function, .numericPad], 2), (51, "\u{7f}", [], 1)
         ]
         for (code, character, modifiers, count) in keys {
-            let selected = Set(remaining.sorted { $0.uuidString < $1.uuidString }.prefix(count))
-            try await requireKeyWindow(window, for: "MIDI note deletion")
-            try await waitFor("MIDI note editor is editable before key code \(code)", detail: { inputState(window) }) {
-                display.workflowCanEditTracks
+            try await waitFor("Reveal \(count) editable MIDI notes for key code \(code)", detail: deleteState) {
+                display.workflowCanEditTracks && remaining.intersection(display.workflowMIDINotePoints.keys).count >= count
             }
-            if !display.workflowMIDIDeleteReady {
-                let grid = display.workflowMIDIRollFrame
-                try clickWorkspace(at: CGPoint(x: grid.midX, y: grid.midY + 20), in: window, queued: true)
-                try await waitFor("Give the rendered MIDI note grid keyboard focus", detail: { inputState(window) }) {
-                    display.workflowMIDIDeleteReady && NSEvent.pressedMouseButtons == 0
+            let ids = display.workflowMIDINotePoints.filter { remaining.contains($0.key) }.sorted {
+                ($0.value.x, $0.value.y, $0.key.uuidString) < ($1.value.x, $1.value.y, $1.key.uuidString)
+            }.prefix(count).map(\.key)
+            let selected = Set(ids)
+            guard let first = ids.first else { throw CocoaError(.fileReadCorruptFile) }
+            var capturedBefore = false
+            for _ in 0..<3 {
+                try await requireKeyWindow(window, for: "MIDI note deletion")
+                let current = display.workflowMIDINoteSelection
+                var expected: Set<UUID> = current.contains(first) ? current : [first]
+                // Default SwiftUI focus can change while the editor mounts. Click a
+                // rendered note even when the editor reports that it already has focus.
+                guard let point = display.workflowMIDINotePoints[first] else { continue }
+                try await selectNote(at: point, expecting: expected, step: "Focus the MIDI note grid for key code \(code)")
+                guard ready(expected) else { continue }
+                for id in ids.dropFirst() where !expected.contains(id) {
+                    guard keyWindowOwnsInput(), let point = display.workflowMIDINotePoints[id] else { break }
+                    expected.insert(id)
+                    try await selectNote(at: point, modifiers: .shift, expecting: expected,
+                                         step: "Select and focus MIDI note \(expected.count) for key code \(code)")
+                    guard ready(expected) else { break }
                 }
+                if !ready(selected) { continue }
+                if code == 117 && !capturedBefore {
+                    try captureDelete("before")
+                    capturedBefore = true
+                }
+                if ready(selected) { break }
             }
-            scenario?.midiNoteDeletionSelection = selected
-            try await waitFor("Focus the MIDI note grid with \(count) notes selected for key code \(code)", detail: {
-                "Selection: \(display.workflowMIDINoteSelection). Delete ready: \(display.workflowMIDIDeleteReady). \(inputState(window))"
-            }) {
-                display.workflowMIDINoteSelection == selected && display.workflowMIDIDeleteReady
-                    && NSApp.isActive && window.isKeyWindow && NSEvent.pressedMouseButtons == 0
+            guard ready(selected) else {
+                throw AudioPreferences.Error(message: "MIDI notes must own Delete before key code \(code). " + deleteState())
             }
             logStage("Dispatch MIDI note Delete for key code \(code)")
             display.workflowMIDIDeleted = []
@@ -1893,6 +1943,13 @@ struct SoundDeskWorkflowEvidence: View {
             }
             guard actual == remaining else {
                 throw AudioPreferences.Error(message: "Expected MIDI notes \(remaining), found \(actual).")
+            }
+            if code == 117 {
+                try await waitFor("Render the MIDI roll after Forward Delete", detail: deleteState) {
+                    display.workflowMIDINoteSelection.isEmpty && display.workflowCanEditTracks
+                        && selected.isDisjoint(with: display.workflowMIDINotePoints.keys)
+                }
+                try captureDelete("after")
             }
         }
         writeReceipt("MIDI note Delete and Backspace passed.")
@@ -1924,11 +1981,12 @@ struct SoundDeskWorkflowEvidence: View {
             + "First responder: \(String(describing: window.firstResponder))."
     }
 
-    private func clickWorkspace(at point: CGPoint, in window: NSWindow, queued: Bool = false) throws {
+    private func clickWorkspace(at point: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
+                                queued: Bool = false) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
-        try clickWindow(at: location, in: window, queued: queued)
+        try clickWindow(at: location, in: window, modifiers: modifiers, queued: queued)
     }
 
     private func clickWindow(at location: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
