@@ -28,6 +28,7 @@ and build directory sizes at several stages of the job.
 | Windows x64 | `windows-2025` | `SoundDesk-windows-x64`: portable `SoundDesk.exe`, project license, and dependency notices |
 | macOS Apple Silicon | `xcode-27` | `SoundDesk-macos-arm64.dmg` and `SoundDesk-Native-macos-arm64.dmg` |
 | Linux x64 | `ubuntu-24.04` | `SoundDesk-linux-x64.tar.gz`, `SoundDesk-linux-x64.AppImage`, and `SoundDesk-linux-x64.flatpak` |
+| Linux arm64 | `ubuntu-24.04-arm` | `SoundDesk-linux-arm64.tar.gz`, `SoundDesk-linux-arm64.AppImage`, and `SoundDesk-linux-arm64.flatpak` |
 
 Download artifacts from the workflow run's summary. Windows downloads as a portable ZIP containing the executable and licenses. The macOS disk images and Linux packages upload directly as files. Both macOS apps are ad-hoc signed. The CI packages ship without a trusted publisher signature or macOS notarization. The macOS worker packages Apple Silicon and cross-checks Intel targets with Cargo. Native Preview requires macOS 26 or later.
 
@@ -61,16 +62,19 @@ a build from a commit that includes the version file.
 ### Check package names and available artifacts
 
 The workflow verifies the SHA-256 digest of each desktop artifact and uploads
-these six files, with `vX.X.X` replaced by the release tag.
+these nine files, with `vX.X.X` replaced by the release tag.
 
 - `SoundDesk-vX.X.X-windows-x86_64.zip`
 - `SoundDesk-vX.X.X-linux-x86_64.tar.gz`
+- `SoundDesk-vX.X.X-linux-arm64.tar.gz`
+- `SoundDesk-vX.X.X-linux-arm64.AppImage`
+- `SoundDesk-vX.X.X-linux-arm64.flatpak`
 - `SoundDesk-vX.X.X-linux-x86_64.AppImage`
 - `SoundDesk-vX.X.X-linux-x86_64.flatpak`
 - `SoundDesk-vX.X.X-macos-arm64.dmg`
 - `SoundDesk-Native-vX.X.X-macos-arm64.dmg`
 
-The selected run must provide all six packages. The desktop packages carry
+The selected run must provide all nine packages. The desktop packages carry
 the corresponding source and relinking materials described above.
 
 ### Review and publish the draft

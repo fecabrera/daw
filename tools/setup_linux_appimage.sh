@@ -11,10 +11,40 @@ download() {
   printf '%s  %s\n' "$3" "$2" | sha256sum -c -
 }
 
-download https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage \
-  appimagetool ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
-download https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64 \
-  runtime-x86_64 2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+# Verify ARM assets against the digest for the exact tagged release.
+release_digest() {
+  curl --fail --silent --show-error --location --retry 3 \
+    "https://api.github.com/repos/AppImage/$1/releases/tags/$2" -o "$1.json" || exit 1
+  python3 - "$1.json" "$3" <<'PYTHON'
+import json
+import re
+import sys
+
+with open(sys.argv[1]) as manifest:
+    digest, = (asset["digest"] for asset in json.load(manifest)["assets"]
+               if asset["name"] == sys.argv[2])
+if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
+    sys.exit("Missing release SHA-256")
+print(digest[7:])
+PYTHON
+}
+
+arch=$(uname -m)
+case "$arch" in
+  x86_64)
+    tool_hash=ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0
+    runtime_hash=2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d
+    ;;
+  aarch64)
+    tool_hash=$(release_digest appimagetool 1.9.1 appimagetool-aarch64.AppImage)
+    runtime_hash=$(release_digest type2-runtime 20251108 runtime-aarch64)
+    ;;
+  *) echo "Unsupported AppImage architecture: $arch" >&2; exit 2 ;;
+esac
+download "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-$arch.AppImage" \
+  appimagetool "$tool_hash"
+download "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch" \
+  "runtime-$arch" "$runtime_hash"
 chmod 755 appimagetool
 
 # Include the launcher sources, relink guide, and static library notices.

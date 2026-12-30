@@ -13,13 +13,23 @@ runs:
       shell: bash
       run: |
         . /etc/os-release
-        if [[ "$ID" != ubuntu || "$VERSION_CODENAME" != noble || "$(dpkg --print-architecture)" != amd64 ]]; then
-          echo 'Linux CI dependencies require Ubuntu 24.04 x64.' >&2
+        if [[ "$ID" != ubuntu || "$VERSION_CODENAME" != noble || "$(dpkg --print-architecture)" != amd64 && "$(dpkg --print-architecture)" != arm64 ]]; then
+          echo 'Linux CI dependencies require Ubuntu 24.04 x64 or arm64.' >&2
           exit 1
         fi
 
         # Use the Ubuntu archives directly so the build does not depend on the runner's mirror list.
-        sudo tee /etc/apt/sources.list.d/ubuntu.sources > /dev/null <<'SOURCES'
+        if [[ "$(dpkg --print-architecture)" == arm64 ]]; then
+          sudo tee /etc/apt/sources.list.d/ubuntu.sources > /dev/null <<'PORTS'
+        Types: deb
+        URIs: https://ports.ubuntu.com/ubuntu-ports/
+        Suites: noble noble-updates noble-security
+        Components: main universe restricted multiverse
+        Architectures: arm64
+        Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
+        PORTS
+        else
+          sudo tee /etc/apt/sources.list.d/ubuntu.sources > /dev/null <<'SOURCES'
         Types: deb
         URIs: https://archive.ubuntu.com/ubuntu/
         Suites: noble noble-updates
@@ -34,6 +44,7 @@ runs:
         Architectures: amd64
         Signed-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg
         SOURCES
+        fi
         sudo apt-get update --error-on=any
         sudo apt-get install -y build-essential cmake pkg-config clang libclang-dev \
           autoconf automake libtool libasound2-dev libudev-dev libx11-dev \

@@ -1,6 +1,6 @@
 # Rebuild the SoundDesk AppImage launcher with modified libfuse
 
-Use an x86-64 Linux system with administrator access and an internet connection.
+Use an x86-64 or ARM64 Linux system with administrator access and an internet connection.
 The upstream build script downloads Alpine Linux 3.21.0, uses `sudo` to set up
 an isolated filesystem on the host (a chroot), and installs build tools there.
 Install Bash, `wget`, `curl`, GnuPG 2 (available as `gpg2`), and `patch` on
@@ -10,6 +10,7 @@ the host. You also need the usual Linux tools, including `tar`, `sha256sum`,
 ## Prepare the sources
 
 Start in the directory containing the original `SoundDesk-linux-x64.AppImage`.
+On ARM64, replace `linux-x64` with `linux-arm64` and `x86_64` with `aarch64` throughout.
 Use the same shell for the commands below.
 
 ```sh
@@ -70,6 +71,8 @@ appimagetool 1.9.1 and check its SHA-256 before running it.
 ```sh
 tool="$work_dir/appimagetool-x86_64.AppImage"
 curl -fL https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage -o "$tool"
+# On ARM64 use the SHA-256 digest for appimagetool-aarch64.AppImage
+# from the GitHub release instead of the x86-64 digest below.
 printf '%s  %s\n' ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0 "$tool" | sha256sum -c -
 ```
 
@@ -82,7 +85,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$(cat "$work_dir/squashfs-root/V
   "$work_dir/squashfs-root" "$work_dir/SoundDesk-modified.AppImage"
 ```
 
-On an x86-64 Linux desktop with access to `/dev/fuse`, run the new AppImage
+On a matching Linux desktop with access to `/dev/fuse`, run the new AppImage
 through FUSE and check the behavior changed by your libfuse edit. The
 `--appimage-extract-and-run` option bypasses FUSE.
 

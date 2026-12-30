@@ -117,6 +117,9 @@ jobs:
           SoundDesk-macos-arm64.dmg SoundDesk-$RELEASE_TAG-macos-arm64.dmg
           SoundDesk-Native-macos-arm64.dmg SoundDesk-Native-$RELEASE_TAG-macos-arm64.dmg
           SoundDesk-linux-x64.tar.gz SoundDesk-$RELEASE_TAG-linux-x86_64.tar.gz
+          SoundDesk-linux-arm64.tar.gz SoundDesk-$RELEASE_TAG-linux-arm64.tar.gz
+          SoundDesk-linux-arm64.AppImage SoundDesk-$RELEASE_TAG-linux-arm64.AppImage
+          SoundDesk-linux-arm64.flatpak SoundDesk-$RELEASE_TAG-linux-arm64.flatpak
           SoundDesk-linux-x64.AppImage SoundDesk-$RELEASE_TAG-linux-x86_64.AppImage
           SoundDesk-linux-x64.flatpak SoundDesk-$RELEASE_TAG-linux-x86_64.flatpak
           PACKAGES
@@ -135,6 +138,9 @@ jobs:
             --notes "Built from commit $SOURCE_SHA in [Test and build run $SOURCE_RUN_ID]($source_run)." \
             "dist/SoundDesk-$RELEASE_TAG-windows-x86_64.zip" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.tar.gz" \
+            "dist/SoundDesk-$RELEASE_TAG-linux-arm64.tar.gz" \
+            "dist/SoundDesk-$RELEASE_TAG-linux-arm64.AppImage" \
+            "dist/SoundDesk-$RELEASE_TAG-linux-arm64.flatpak" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.AppImage" \
             "dist/SoundDesk-$RELEASE_TAG-linux-x86_64.flatpak" \
             "dist/SoundDesk-$RELEASE_TAG-macos-arm64.dmg" \

@@ -17,15 +17,20 @@ apt-get install -y --no-install-recommends \
 dpkg --remove --force-depends \
   libasound2t64 libasound2-data libepoxy0 libgraphene-1.0-0 libgtk-4-1 libgtk-4-common
 
+case "$(uname -m)" in
+  x86_64) arch=x64 ;;
+  aarch64) arch=arm64 ;;
+  *) exit 2 ;;
+esac
 work_directory=$(mktemp -d)
 cd "$work_directory"
-tar -xzf /packages/SoundDesk-linux-x64.tar.gz
+tar -xzf /packages/SoundDesk-linux-$arch.tar.gz
 test -s SoundDesk/lib/libssl.so.3
 test -s SoundDesk/lib/libcrypto.so.3
-cp /packages/SoundDesk-linux-x64.AppImage .
-chmod +x SoundDesk-linux-x64.AppImage
+cp /packages/SoundDesk-linux-$arch.AppImage .
+chmod +x SoundDesk-linux-$arch.AppImage
 
 export GDK_BACKEND=x11 GSK_RENDERER=cairo GTK_A11Y=none LIBGL_ALWAYS_SOFTWARE=1
 timeout 120s dbus-run-session -- xvfb-run -a ./SoundDesk/sounddesk --smoke-test
 timeout 120s dbus-run-session -- xvfb-run -a \
-  ./SoundDesk-linux-x64.AppImage --appimage-extract-and-run --smoke-test
+  ./SoundDesk-linux-$arch.AppImage --appimage-extract-and-run --smoke-test

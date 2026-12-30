@@ -15,19 +15,10 @@ mkdir -p "$PWD/target/$profile"
 # Name the archive for the validated Rust target, including translated hosts.
 build_target="$(basename "$(dirname "$(dirname "$executable")")")"
 case "$build_target" in
-  x86_64-*-linux-*) architecture=x64; ubuntu_architecture=amd64 ;;
-  aarch64-*-linux-*) architecture=arm64; ubuntu_architecture=arm64 ;;
+  x86_64-*-linux-*) architecture=x64; ubuntu_architecture=amd64; arch=x86_64 ;;
+  aarch64-*-linux-*) architecture=arm64; ubuntu_architecture=arm64; arch=aarch64 ;;
   *) echo 'Unsupported Linux architecture.' >&2; exit 2 ;;
 esac
-if [ -n "${SOUNDDESK_APPIMAGE_TOOLS:-}" ] && [ "$architecture" != x64 ]; then
-  echo 'AppImage packaging currently requires an x64 build.' >&2
-  exit 2
-fi
-if [ "${SOUNDDESK_BUILD_FLATPAK:-0}" = 1 ] && [ "$architecture" != x64 ]; then
-  echo 'Flatpak packaging currently requires an x64 build.' >&2
-  exit 2
-fi
-
 staging_directory="$(mktemp -d "$PWD/target/$profile/.daw-linux.XXXXXX")"
 trap 'rm -rf "$staging_directory"' EXIT
 trap 'exit 1' HUP INT TERM
@@ -60,7 +51,7 @@ fi
 tar -czf "$staging_directory/SoundDesk.tar.gz" -C "$staging_directory" SoundDesk
 
 if [ "${SOUNDDESK_BUILD_FLATPAK:-0}" = 1 ]; then
-  python3 -B tools/package_linux_flatpak.py "$package" "$executable" "$staging_directory/SoundDesk.flatpak"
+  python3 -B tools/package_linux_flatpak.py --arch "$arch" "$package" "$executable" "$staging_directory/SoundDesk.flatpak"
   test -s "$staging_directory/SoundDesk.flatpak"
 fi
 
@@ -75,9 +66,9 @@ exec "$(dirname "$0")/sounddesk" "$@"
 LAUNCHER
   chmod 755 "$appdir/AppRun"
   cp -R "$SOUNDDESK_APPIMAGE_TOOLS/runtime-sources" "$appdir/licenses/appimage-runtime"
-  APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64 VERSION="$app_version" \
+  APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$arch" VERSION="$app_version" \
     "$SOUNDDESK_APPIMAGE_TOOLS/appimagetool" --no-appstream \
-    --runtime-file "$SOUNDDESK_APPIMAGE_TOOLS/runtime-x86_64" \
+    --runtime-file "$SOUNDDESK_APPIMAGE_TOOLS/runtime-$arch" \
     "$appdir" "$staging_directory/SoundDesk.AppImage"
   test -s "$staging_directory/SoundDesk.AppImage"
   test -x "$staging_directory/SoundDesk.AppImage"

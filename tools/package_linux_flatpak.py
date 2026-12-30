@@ -17,7 +17,7 @@ APP_BRANCH = "stable"
 FLATHUB = "https://dl.flathub.org/repo/flathub.flatpakrepo"
 
 
-def bundle(package, executable, output):
+def bundle(package, executable, output, arch):
     app = output.parent / "SoundDesk.Flatpak"
     repository = output.parent / "flatpak-repo"
     files = app / "files"
@@ -27,8 +27,8 @@ def bundle(package, executable, output):
     # without downloading a build SDK.
     (app / "metadata").write_text(
         f"[Application]\nname={APP_ID}\n"
-        f"runtime={RUNTIME}/x86_64/{RUNTIME_BRANCH}\n"
-        f"sdk={SDK}/x86_64/{RUNTIME_BRANCH}\n",
+        f"runtime={RUNTIME}/{arch}/{RUNTIME_BRANCH}\n"
+        f"sdk={SDK}/{arch}/{RUNTIME_BRANCH}\n",
         encoding="utf-8",
     )
     shutil.copyfile(executable, binary)
@@ -67,11 +67,11 @@ def bundle(package, executable, output):
         check=True,
     )
     subprocess.run(
-        ["flatpak", "build-export", "--arch=x86_64", repository, app, APP_BRANCH], check=True,
+        ["flatpak", "build-export", f"--arch={arch}", repository, app, APP_BRANCH], check=True,
     )
     subprocess.run(
         [
-            "flatpak", "build-bundle", "--arch=x86_64", f"--runtime-repo={FLATHUB}",
+            "flatpak", "build-bundle", f"--arch={arch}", f"--runtime-repo={FLATHUB}",
             repository, output, APP_ID, APP_BRANCH,
         ],
         check=True,
@@ -80,12 +80,13 @@ def bundle(package, executable, output):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arch", required=True, choices=("x86_64", "aarch64"))
     parser.add_argument("package", type=Path, help="staged SoundDesk package")
     parser.add_argument("executable", type=Path, help="original native executable")
     parser.add_argument("output", type=Path, help="Flatpak bundle path")
     args = parser.parse_args()
     try:
-        bundle(args.package, args.executable, args.output)
+        bundle(args.package, args.executable, args.output, args.arch)
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Flatpak package: {error}\n")
 

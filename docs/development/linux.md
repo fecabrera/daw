@@ -20,9 +20,11 @@ The Linux desktop uses GTK with OpenGL 3.3. Under **Settings > Appearance > Titl
 Application Settings opens in a separate GTK window. Its model and plugin
 folder choosers use GTK and attach to that window.
 
+Use `linux-arm64` in place of `linux-x64` in the AppImage and Flatpak commands on ARM64.
+
 ## Run the tarball
 
-Download `SoundDesk-linux-x64.tar.gz` from the [GitHub Actions build](ci.md#download-packages),
+Download `SoundDesk-linux-arm64.tar.gz` for ARM64 or `SoundDesk-linux-x64.tar.gz` for x64 from the [GitHub Actions build](ci.md#download-packages),
 extract it, and run `SoundDesk/sounddesk`. Keep the extracted directory together.
 The tarball and AppImage target Ubuntu 24.04 Desktop. Both include GTK, ALSA, and OpenSSL
 and use the system's graphics drivers and desktop services. The tarball launcher
@@ -77,7 +79,7 @@ including its source archive. The temporary filesystem must allow programs to
 run. If it does not meet these requirements, [run the tarball](#run-the-tarball)
 from a suitable location. Direct launch through FUSE remains unverified.
 
-To build both packages locally on x64, install `desktop-file-utils`. Download
+To build both packages locally on x64 or ARM64, install `desktop-file-utils`. Download
 the pinned AppImage tools to a directory of your choice and pass its absolute
 path to the packager.
 
@@ -131,7 +133,7 @@ flatpak update --user org.gnome.Platform//51
 
 ### Build a local Flatpak
 
-To build the bundle locally on Ubuntu 24.04 x64, install `flatpak` and
+To build the bundle locally on Ubuntu 24.04 x64 or ARM64, install `flatpak` and
 `appstream` alongside the prerequisites for [local packaging](#package-a-local-tarball).
 
 ```sh
