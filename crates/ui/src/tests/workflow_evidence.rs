@@ -30,6 +30,130 @@ fn collect_fixture_sources(folder: &Path) {
     );
 }
 
+fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
+    let ctx = context();
+    ctx.set_pixels_per_point(scale);
+    let mut textures = HashMap::new();
+    let mut app = DawUi {
+        session: daw_project::Session::open(demo).unwrap(),
+        timeline_track_size: 1.0,
+        zoom: 40.0,
+        ..Default::default()
+    };
+    let mut prefs = app.settings();
+    prefs.theme = settings::ColorTheme::Graphite;
+    app.set_settings(&ctx, prefs);
+    app.set_effects_lane_visible(false);
+    let audio = &app.session.project.tracks[0];
+    let (track, clip) = (audio.id, audio.clips[0].id);
+    let beat = app.session.project.add_beat_track().unwrap();
+    let subtrack = daw_core::BeatSubtrack::new("Kick".into());
+    let child = subtrack.id;
+    app.session
+        .project
+        .edit(Edit::Beat {
+            track_id: beat,
+            edit: daw_core::BeatEdit::Add {
+                subtrack: Box::new(subtrack),
+                index: 0,
+            },
+        })
+        .unwrap();
+    app.session
+        .project
+        .edit(Edit::SetGroupCollapsed {
+            track_id: beat,
+            collapsed: false,
+        })
+        .unwrap();
+    let before = app.session.project.clone();
+    app.select_clip(clip, track, false);
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        output,
+        "timeline-track-selection-before",
+    );
+    let (panel, lane) = {
+        let (_, panel, lane) = app.timeline_beats.rows[&child];
+        (panel, lane)
+    };
+    let track_lane = app.lane_bounds[&track];
+    let track_header = Pos2::new(app.master_bounds.left() + 85.0, track_lane.top() + 16.0);
+    let blank_x = app.timeline_bounds.right() - 60.0;
+    let first_clip = &app.session.project.tracks[0].clips[0];
+    assert!(
+        app.clip_block(track_lane, first_clip, first_clip.start_frame)
+            .right()
+            < blank_x
+    );
+    let empty_y = (lane.bottom() + app.master_bounds.top()) * 0.5;
+    let empty_header = Pos2::new(track_header.x, empty_y);
+    let empty_lane = Pos2::new(blank_x, empty_y);
+    let master_header = Pos2::new(track_header.x, app.master_bounds.center().y);
+    let master_lane = Pos2::new(blank_x, master_header.y);
+    let mut click = |app: &mut DawUi, point, stage: &str| {
+        capture_ui_frames(
+            &ctx,
+            &mut textures,
+            output,
+            &format!("timeline-track-selection-{stage}"),
+            [WIDTH, HEIGHT],
+            &mut |frame| match frame {
+                0 => vec![egui::Event::PointerMoved(point), button(point, true)],
+                1 => vec![button(point, false)],
+                _ => vec![],
+            },
+            |ui| show_capture_app(app, ui),
+        );
+    };
+    let assert_clear = |app: &DawUi| {
+        assert_eq!(app.track_context(), None);
+        assert!(app.selected_tracks.is_empty() && !app.master_selected);
+        assert!(!app.has_selected_beat_subtracks());
+        assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
+    };
+
+    click(&mut app, empty_lane, "empty-lane");
+    assert_clear(&app);
+    click(&mut app, track_header, "track-header");
+    assert_eq!(app.selected_track, Some(track));
+    click(
+        &mut app,
+        Pos2::new(blank_x, lane.center().y),
+        "subtrack-lane",
+    );
+    assert!(app.timeline_beat_child_selected(child));
+    click(
+        &mut app,
+        Pos2::new(blank_x, track_lane.center().y),
+        "track-lane",
+    );
+    assert_eq!(app.selected_track, Some(track));
+    assert!(!app.has_selected_beat_subtracks());
+    assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
+    click(
+        &mut app,
+        panel.min + Vec2::new(85.0, 16.0),
+        "subtrack-header",
+    );
+    assert!(app.timeline_beat_child_selected(child));
+    app.selected_clips.insert(clip);
+    app.selected_clip = Some(clip);
+    click(&mut app, empty_header, "empty-header");
+    assert_clear(&app);
+    click(&mut app, master_header, "master-header");
+    assert!(app.master_selected);
+    click(&mut app, track_header, "track-before-master");
+    assert_eq!(app.selected_track, Some(track));
+    click(&mut app, master_lane, "master-lane");
+    assert!(app.master_selected && app.track_context().is_none());
+    click(&mut app, empty_lane, "empty-after-master");
+    assert_clear(&app);
+    assert_eq!(app.session.project.tracks, before.tracks);
+}
+
 fn capture_arrangement_blocks(
     ctx: &egui::Context,
     textures: &mut HashMap<egui::TextureId, ColorImage>,
@@ -308,6 +432,7 @@ fn capture_workflow_evidence() {
     app.set_settings(&ctx, original_settings);
 
     capture_arrangement_blocks(&ctx, &mut textures, &output);
+    capture_timeline_track_selection(&output, &demo, scale);
 
     app.set_effects_lane_visible(false);
     for (size, height, image) in [

@@ -482,6 +482,10 @@ def main():
         eq_handle_selection = ("eq-handle-single-selected.png", "eq-handle-multiple-selected.png",
                                "eq-handle-toggled-off.png", "eq-handle-marquee.png",
                                "eq-handle-marquee-toggle.png")
+        track_selection = tuple(f"timeline-track-selection-{stage}.png" for stage in (
+            "before", "empty-lane", "track-header", "subtrack-lane", "track-lane",
+            "subtrack-header", "empty-header", "master-header", "master-lane", "empty-after-master",
+        ))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))
         clip_move = ("timeline-clip-move-preview.png", "timeline-clip-move-committed.png")
@@ -496,7 +500,7 @@ def main():
         nested_mixer_moves = tuple(f"mixer-nested-move-{stage}.png"
                                    for stage in ("before", "into-group", "out-one-level", "above-mixer",
                                                  "empty-group-before", "into-empty-group", "empty-group-after"))
-        editing_images = effects_editing + mixer_drag + nested_mixer_moves + clip_move + clip_power + track_keyboard + input_monitoring + midi_monitoring + (
+        editing_images = effects_editing + mixer_drag + nested_mixer_moves + clip_move + clip_power + track_selection + track_keyboard + input_monitoring + midi_monitoring + (
             "effects-keyboard-before.png", "effects-keyboard-after.png",
             "instrument-layer-add-before.png", "instrument-layer-add-after.png",
             "timeline-track-height-42.png", "timeline-track-height-22.png",
@@ -551,8 +555,12 @@ def main():
                                     for stage in ("before", "move-preview", "end-preview", "preview", "after"))
             provider_delete = tuple(f"{lane}-delete-{stage}.png"
                                     for lane in ("lfos", "envelopes") for stage in ("before", "after"))
+            prompt_track_selection = tuple(f"timeline-track-selection-{stage}.png" for stage in (
+                "beat-header", "group-header", "beat-lane", "group-lane", "midi-lane",
+            ))
             evidence.captures("native-macos", label, native, env=native_env,
-                              required=editing_images + provider_delete + grouped_tracks + timeline_gutters + mixer_overflow + eq_handle_selection
+                              required=editing_images + prompt_track_selection + provider_delete + grouped_tracks
+                              + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy

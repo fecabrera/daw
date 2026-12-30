@@ -138,6 +138,15 @@ remove it.
 Keep the starting tempo and signature in place. Shift bypasses position
 snapping and reduces BPM drag sensitivity. Use the shared section and
 signature edge transactions for boundary edits.
+A click in a visible track row selects the track from its header or the
+clip-free part of its lane. This includes beat subtracks, Returns, and
+pinned Master. Highlight the selected Master across its row. Clicking
+below the scrolling track rows in either pane clears track, subtrack,
+Master, and clip selection. Clip hits and drag gestures retain their
+existing owners. On macOS, use the first click release to select a Beat
+or Group row or a clip-free MIDI lane. Use the AppKit click count and the
+previous target to recognize a second click on the same name or lane.
+Use the second click to rename a track or create a MIDI or Beat pattern.
 Shift-click or Command-click toggles membership in the track or clip
 selection. Drag the name or empty space of a selected track's header to move
 the selected tracks in project order. Drop at row edges to reorder or in the

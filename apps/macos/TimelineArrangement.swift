@@ -102,7 +102,7 @@ struct TimelineArrangement: View {
     @State private var renameKey: Key?
     @State private var hover: (lane: Lane, x: CGFloat)?
     @State private var drag: Drag?
-    @State private var lastClick: (target: ClickTarget, time: TimeInterval)?
+    @State private var clicks = PointerClickSequence<ClickTarget>()
     @GestureState private var pointerDragging = false
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
 #if WORKFLOW_EVIDENCE
@@ -195,7 +195,7 @@ struct TimelineArrangement: View {
         }
 #endif
         .onChange(of: cancellation) { _, _ in
-            lastClick = nil
+            clicks = .init()
             cancelDrag()
         }
         .onChange(of: editable) { _, enabled in if !enabled { cancelDrag() } }
@@ -224,7 +224,7 @@ struct TimelineArrangement: View {
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { point in
-                    if registerDoubleClick(on: .space(lane), event: SoundDeskInput.event) {
+                    if clicks.isDoubleClick(on: .space(lane), event: SoundDeskInput.event) {
                         addAtPointer(lane, x: point.x)
                     } else {
                         selection.removeAll()
@@ -328,7 +328,7 @@ struct TimelineArrangement: View {
         .accessibilityAction { select(event.id, extending: false) }
         .onTapGesture {
             let event = SoundDeskInput.event
-            if registerDoubleClick(on: .event(original.id), event: event) {
+            if clicks.isDoubleClick(on: .event(original.id), event: event) {
                 edit(original)
             } else {
                 let modifiers = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
@@ -444,15 +444,6 @@ struct TimelineArrangement: View {
         }
     }
 
-    private func registerDoubleClick(on target: ClickTarget, event: SoundDeskEvent?) -> Bool {
-        // Let the first click complete without waiting for a second SwiftUI gesture.
-        guard let event, event.type == .leftMouseUp else { return false }
-        let previous = lastClick
-        lastClick = (target, event.timestamp)
-        guard event.clickCount == 2, let previous, previous.target == target else { return false }
-        return event.timestamp - previous.time <= SoundDeskEvent.doubleClickInterval
-    }
-
     private func edit(_ event: Event) {
         guard editable else { return }
         select(event.id, extending: false)
@@ -489,7 +480,7 @@ struct TimelineArrangement: View {
     private func move(_ event: Event, events: [Event], startX: CGFloat, translation: CGSize) {
         guard editable else { return }
         if drag == nil {
-            lastClick = nil
+            clicks = .init()
             let tempo = event.id.lane == .tempo
             let edge = trimEdge(of: event, at: startX)
             guard !event.isProtected || tempo || edge == .right else { return }

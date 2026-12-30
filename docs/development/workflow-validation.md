@@ -39,6 +39,15 @@ and `eq-handle-toggled-off.png` in both desktop reports. The workflow
 clicks the first band and Shift-clicks the second band twice to add it to
 the selection and then remove it.
 
+Compare the `timeline-track-selection-*.png` captures in both desktop
+reports. Click the track, Beat subtrack, and Master from their headers and
+lanes. Check that the two areas below the scrolling tracks clear all
+selection. The fixture also checks that an empty lane clears Master.
+Native Preview checks selection on the first release for Beat and Group
+headers and for Beat, Group, and MIDI lanes. The test gives each of those
+selections a 250 ms deadline. The subsequent double-clicks must still
+create a MIDI pattern, create a Beat pattern, and open a group rename.
+
 Compare the Timeline clip power captures in both desktop reports. The
 `timeline-clip-power-before.png` capture shows two selected clips.
 `timeline-clip-power-disabled.png` shows both selected clips in grey.

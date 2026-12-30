@@ -37,6 +37,12 @@ private final class WorkspaceInputGeometry {
     var height: CGFloat = 1
     var verticalScrollLimit: CGFloat = 0
 #if os(macOS)
+    enum TrackClick: Equatable {
+        case header(SoundDeskProject.Row.ID)
+        case lane(SoundDeskProject.Row.ID)
+    }
+
+    var trackClicks = PointerClickSequence<TrackClick>()
     var pane = CGRect.zero
 #endif
 }
@@ -819,6 +825,22 @@ struct SoundDeskWorkspace: View {
                 }
             }
             .frame(width: geometry.size.width, alignment: .leading)
+#if WORKFLOW_EVIDENCE
+            .background {
+                if workflowScenario?.timelineSelection == true {
+                    let points = workflowTimelineSelectionPoints(size: geometry.size, rows: rows,
+                                                                 scale: scale, bank: bank)
+                    Color.clear
+                        .onGeometryChange(for: [String: CGPoint].self, of: { geometry in
+                            let origin = geometry.frame(in: .global).origin
+                            return points.mapValues { CGPoint(x: origin.x + $0.x, y: origin.y + $0.y) }
+                        }) { points in
+                            displaySnapshot.workflowTimelineSelectionPoints = points
+                        }
+                        .allowsHitTesting(false)
+                }
+            }
+#endif
             .coordinateSpace(.named(Self.timelineCoordinates))
             .focusable()
             .focusEffectDisabled()
@@ -995,7 +1017,7 @@ struct SoundDeskWorkspace: View {
                         laneSurface(row, index: index)
                             .background { grid.lines(.lanes).allowsHitTesting(false) }
                             .contentShape(Rectangle())
-                            .onTapGesture { selectTrack(row.id) }
+                            .onTapGesture { selectTrackFromTimelineLane(row.id) }
                     }
                     .background(laneBackground)
                     .overlay {
@@ -1926,6 +1948,15 @@ struct SoundDeskWorkspace: View {
                 workflowClipRelease(stage)
                 return
             }
+            if scenario.timelineSelection {
+                clearSelection()
+                fittingArrangement = true
+                savedLowerPane = LowerPane.none.rawValue
+                timelineInspector = nil
+                verticalScrollPosition.scrollTo(y: 0)
+                scrollPosition.scrollTo(x: 0)
+                return
+            }
             if let start = scenario.trackKeyboard {
                 Task { await prepareTrackKeyboardFixture(start) }
                 return
@@ -2010,6 +2041,9 @@ struct SoundDeskWorkspace: View {
             guard request.ready, workflowHandledEdit != edit else { return }
             workflowHandledEdit = edit
             performWorkflowEdit(edit)
+        }
+        .onChange(of: mixerMasterSelected, initial: true) { _, selected in
+            displaySnapshot.workflowMasterSelected = selected
         }
         .onChange(of: selectedClips, initial: true) { _, clips in
             displaySnapshot.workflowClipSelection = clips
@@ -4497,6 +4531,7 @@ struct SoundDeskWorkspace: View {
     private func selectTrack(_ id: SoundDeskProject.Row.ID) {
         finishTrackRename()
         lowerEditorTrack = nil
+        mixerMasterSelected = false
         recordingTrack = id
         arrangementSelection.removeAll()
         timeRange = nil
@@ -4504,8 +4539,17 @@ struct SoundDeskWorkspace: View {
             toggleSelection(id, in: &selectedTracks)
         } else {
             selectedTracks = [id]
-            if workspace == .timeline { selectedClips.removeAll() }
+            if workspace == .timeline {
+                selectedClips.removeAll()
+                primaryClipID = nil
+            }
         }
+    }
+
+    private func selectTrackFromTimelineLane(_ id: SoundDeskProject.Row.ID) {
+        selectTrack(id)
+        clipKeyboardScope = .timeline
+        keyboardFocus = .timeline
     }
 
     private func selectTrackFromPanel(_ id: SoundDeskProject.Row.ID, mixer: Bool = false) {
@@ -4656,7 +4700,7 @@ struct SoundDeskWorkspace: View {
                 timeRange = nil
                 return true
             }
-            guard !selectedTracks.isEmpty || !arrangementSelection.isEmpty else { return false }
+            guard !selectedTracks.isEmpty || mixerMasterSelected || !arrangementSelection.isEmpty else { return false }
             clearSelection()
         }
         return true
@@ -4666,6 +4710,7 @@ struct SoundDeskWorkspace: View {
         finishTrackRename()
         lowerEditorTrack = nil
         selectedTracks.removeAll()
+        mixerMasterSelected = false
         selectedClips.removeAll()
         primaryClipID = nil
         timeRange = nil
@@ -5123,6 +5168,40 @@ struct SoundDeskWorkspace: View {
         } while !Task.isCancelled && ContinuousClock.now < deadline
     }
 
+    private func workflowTimelineSelectionPoints(
+        size: CGSize, rows: [SoundDeskProject.Row], scale: Double, bank: ReturnBankLayout
+    ) -> [String: CGPoint] {
+        guard let audio = rows.first, let clip = audio.clips.first,
+              let childIndex = rows.firstIndex(where: { $0.id.subtrack != nil }) else { return [:] }
+        let blankX = size.width - 36
+        let laneX = headerWidth + gutter
+        let firstY = laneTop + 16 - verticalOffset
+        let childY = firstY + CGFloat(childIndex) * rowHeight
+        let emptyY = (laneTop + CGFloat(rows.count) * rowHeight - verticalOffset + bank.top) / 2
+        let masterY = size.height - masterHeight / 2
+        let clipLeft = laneX + currentProject.seconds(clip.startFrame) * scale - horizontalOffset
+        let clipRight = laneX + currentProject.seconds(clip.endFrame) * scale - horizontalOffset
+        let clipX = max(clipLeft, laneX) + 16
+        guard firstY > laneTop, childY < bank.top, emptyY < bank.top - 8, masterY > bank.top,
+              clipX < min(clipRight - 8, size.width), blankX > max(laneX, clipRight) else { return [:] }
+        var points = [
+            "clip": CGPoint(x: clipX, y: firstY),
+            "track-lane": CGPoint(x: blankX, y: firstY),
+            "subtrack-lane": CGPoint(x: blankX, y: childY),
+            "empty-header": CGPoint(x: 88, y: emptyY),
+            "empty-lane": CGPoint(x: blankX, y: emptyY),
+            "master-header": CGPoint(x: 50, y: masterY),
+            "master-lane": CGPoint(x: blankX, y: masterY),
+        ]
+        for (target, icon) in [("beat-lane", "square.grid.3x3"), ("group-lane", "folder"), ("midi-lane", "pianokeys")] {
+            if let index = rows.firstIndex(where: { $0.icon == icon }) {
+                let y = firstY + CGFloat(index) * rowHeight
+                if (laneTop..<bank.top).contains(y) { points[target] = CGPoint(x: blankX, y: y) }
+            }
+        }
+        return points
+    }
+
     private func prepareTrackKeyboardFixture(_ start: SoundDeskWorkflowScenario.TrackKeyboardStart) async {
         let deadline = ContinuousClock.now + .seconds(5)
         while !canEditTracks && ContinuousClock.now < deadline {
@@ -5137,8 +5216,12 @@ struct SoundDeskWorkspace: View {
 
     @ViewBuilder
     private func workflowTrackNameProbe(_ row: SoundDeskProject.Row.ID, inMixer: Bool) -> some View {
-        if let probe = workflowTrackProbe, probe == workflowScenario?.trackKeyboard, probe.row == row,
-           inMixer == (workspace == .mixer) {
+        let keyboardProbe: SoundDeskWorkflowScenario.TrackKeyboardStart? = workflowTrackProbe.flatMap { probe in
+            probe == workflowScenario?.trackKeyboard && probe.row == row && inMixer == (workspace == .mixer)
+                ? probe : nil
+        }
+        let selectionProbe = workflowScenario?.timelineSelection == true && !inMixer
+        if keyboardProbe != nil || selectionProbe {
             Color.clear
                 .onGeometryChange(for: CGRect?.self, of: { geometry in
                     let frame = geometry.frame(in: .global)
@@ -5151,8 +5234,14 @@ struct SoundDeskWorkspace: View {
                     let center = CGPoint(x: frame.width / 2, y: frame.height / 2)
                     return visible.contains(center) ? frame : nil
                 }) { frame in
-                    guard workflowTrackProbe == probe else { return }
-                    displaySnapshot.workflowTrackHeader = frame.map { (probe.request, $0) }
+                    if selectionProbe {
+                        displaySnapshot.workflowTimelineSelectionHeaders[row] = frame.map {
+                            CGPoint(x: $0.midX, y: $0.midY)
+                        }
+                    }
+                    if let keyboardProbe, workflowTrackProbe == keyboardProbe {
+                        displaySnapshot.workflowTrackHeader = frame.map { (keyboardProbe.request, $0) }
+                    }
                 }
                 .allowsHitTesting(false)
         }
@@ -5748,6 +5837,16 @@ struct SoundDeskWorkspace: View {
         .padding(.leading, inset)
     }
 
+    private func activateTrackName(_ track: SoundDeskProject.Row, inMixer: Bool = false) {
+#if os(macOS)
+        if inputGeometry.trackClicks.isDoubleClick(on: .header(track.id), event: SoundDeskInput.event) {
+            beginRename(track)
+            return
+        }
+#endif
+        selectTrackFromPanel(track.id, mixer: inMixer)
+    }
+
     @ViewBuilder
     private func trackName(_ track: SoundDeskProject.Row, inMixer: Bool = false, inReturnBank: Bool = false) -> some View {
         let icon = Image(systemName: track.icon)
@@ -5776,7 +5875,11 @@ struct SoundDeskWorkspace: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if track.id.subtrack != nil && !inMixer {
             label
+#if os(macOS)
+                .onTapGesture { activateTrackName(track) }
+#else
                 .trackNameTaps(select: { selectTrackFromPanel(track.id) }, rename: { beginRename(track) })
+#endif
                 .focusable(workspace != .timeline)
                 .focusEffectDisabled()
                 .focused($trackPanelFocus, equals: track.id)
@@ -5789,7 +5892,7 @@ struct SoundDeskWorkspace: View {
                 .accessibilityAction(named: "Rename") { beginRename(track) }
         } else {
             Button {
-                selectTrackFromPanel(track.id, mixer: inMixer)
+                activateTrackName(track, inMixer: inMixer)
             } label: { label }
             .buttonStyle(.plain)
             .focusable(workspace != .timeline)
@@ -5799,7 +5902,9 @@ struct SoundDeskWorkspace: View {
             .onUnitArrowPress { navigateTracks(from: track.id, forward: $0) }
 #endif
             .accessibilityAddTraits(selectedTracks.contains(track.id) ? .isSelected : [])
+#if os(iOS)
             .simultaneousGesture(TapGesture(count: 2).onEnded { beginRename(track) })
+#endif
             .highPriorityGesture(trackDragGesture(from: track), isEnabled: !inMixer && !inReturnBank && track.id.subtrack == nil)
         }
     }
@@ -7269,17 +7374,35 @@ struct SoundDeskWorkspace: View {
     @ViewBuilder
     private func laneClickSurface(_ track: SoundDeskProject.Row, index: Int, scale: Double) -> some View {
         let surface = laneSurface(track, index: index).contentShape(Rectangle()).accessibilityHidden(true)
-        if track.id.subtrack == nil && (track.icon == "pianokeys" || track.icon == "square.grid.3x3") {
+        let canCreatePattern = track.id.subtrack == nil && (track.icon == "pianokeys" || track.icon == "square.grid.3x3")
+#if os(macOS)
+        surface.onTapGesture(coordinateSpace: .local) { point in
+            let event = SoundDeskInput.event
+            let flags = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
+            guard !flags.contains(.control) else { return }
+            let doubleClick = inputGeometry.trackClicks.isDoubleClick(on: .lane(track.id), event: event)
+            if doubleClick && canCreatePattern {
+                _ = createPattern(in: track.id.track, at: point.x, scale: scale,
+                                  free: flags.contains(.shift), fromEditor: false)
+            } else {
+                selectTrackFromTimelineLane(track.id)
+            }
+        }
+#else
+        if canCreatePattern {
             let doubleClick = SpatialTapGesture(count: 2).onEnded { value in
                 let flags = SoundDeskInput.event?.modifierFlags ?? SoundDeskEvent.modifierFlags
                 guard !flags.contains(.control) else { return }
                 _ = createPattern(in: track.id.track, at: value.location.x, scale: scale,
                                   free: flags.contains(.shift), fromEditor: false)
             }
-            surface.gesture(doubleClick.exclusively(before: TapGesture().onEnded { _ in clearSelection() }))
+            surface.gesture(doubleClick.exclusively(before: TapGesture().onEnded { _ in
+                selectTrackFromTimelineLane(track.id)
+            }))
         } else {
-            surface.onTapGesture(perform: clearSelection)
+            surface.onTapGesture { selectTrackFromTimelineLane(track.id) }
         }
+#endif
     }
 
     private func clipTitleInset(for width: CGFloat) -> CGFloat {
@@ -7455,6 +7578,7 @@ struct SoundDeskWorkspace: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Select Master")
+            .accessibilityAddTraits(mixerMasterSelected ? .isSelected : [])
             Spacer()
             TrackKnob(kind: .gain, trackName: "Master", accent: accent,
                               railColor: levelRailColor, value: Binding(
@@ -7469,10 +7593,22 @@ struct SoundDeskWorkspace: View {
         .padding(.leading, 16)
         .padding(.trailing, meterInset)
         .frame(width: headerWidth, height: masterHeight)
-        .background((installedEffectTarget ?? catalogUnitTarget) == CatalogUnitTarget(row: nil) ? accent.opacity(0.25) : .clear)
-        .overlay(alignment: .trailing) { Rectangle().fill(trackBorder).frame(width: 1) }
+        .background {
+            if (installedEffectTarget ?? catalogUnitTarget) == CatalogUnitTarget(row: nil) {
+                accent.opacity(0.25)
+            } else if mixerMasterSelected {
+                accent.opacity(0.14)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            Rectangle().fill(trackBorder).frame(width: 1).allowsHitTesting(false)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(trackBackground)
+        .background {
+            (mixerMasterSelected ? trackBackground.mix(with: accent, by: 0.09) : trackBackground)
+                .contentShape(Rectangle())
+                .onTapGesture { selectMixerChannel(nil) }
+        }
     }
 
     private var timecode: String {

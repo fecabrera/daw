@@ -159,7 +159,7 @@ impl DawUi {
         self.lane_bounds.clear();
         let tracks = self.track_scroll_area(ui, bottom).show(ui, |ui| {
             let rows = self.tracks_kind(ui, false);
-            self.empty_tracks_context_menu(ui);
+            self.empty_tracks_context_menu(ui, &rows);
             self.scroll_track_drag(ui);
             if arrangement {
                 // Make the empty destination reachable when the track rows fill the view.

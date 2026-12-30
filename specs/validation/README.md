@@ -497,6 +497,51 @@ final run. Formatting, strict Clippy, and the debug and release workspace
 suites passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false`
 and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
 
+## Timeline track, subtrack, and clip selection
+
+Compare the before-and-after [Timeline selection captures](../../docs/development/workflow-validation.md#coverage-for-new-ui-and-units).
+The empty lane and empty header clicks clear track, subtrack, Master, and
+clip selection. The track and Beat subtrack captures show the selected row
+after a header or lane click. The Master capture shows its highlight across
+the pinned row, followed by a capture after clearing it.
+
+The egui screenshot workflow passed on arm64 macOS. The Native Preview
+checks exercise the same click targets through the AppKit event queue at
+the compact window size. The first capture timed out on track-header
+selection after a fixed click point landed on Mute. The retry used the
+rendered track label bounds and passed the selection sequence. Native
+project smoke, playback smoke, screenshot verification, and both
+project handoffs passed on the retry.
+
+The first debug workspace run found that the empty header target could
+accept a release at the last row's edge. The revised target begins below
+the rendered rows and requires a click inside its bounds. The header
+interaction and empty-header menu regression tests passed after the change.
+The egui screenshot workflow, the debug suites for `daw-ui` and
+`daw-desktop`, formatting, and strict workspace Clippy passed on the
+final version. The other debug workspace targets passed on the first run.
+The full release workspace suite passed with
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+### Native Timeline click timing
+
+The [native click workflow](../../docs/development/workflow-validation.md#coverage-for-new-ui-and-units)
+verified selection within 250 ms of the first AppKit click release on
+Beat and Group headers and on Beat, Group, and MIDI lanes. It also verified
+Shift-click selection on a Beat subtrack header. Double-click created one
+MIDI pattern and one Beat pattern and opened the Group name editor.
+
+The baseline screenshot attempt stopped at the subtrack lane reveal when
+the window lost focus. Its retry stopped at the empty lane reveal for the
+same reason. The baseline timing checks could not run. The final fixture
+waits for the target to appear before restoring key-window focus and sending
+input. An intermediate build failed at Compile the Swift evidence app
+because the synthetic Escape call omitted its modifiers. The next capture
+stopped at subtrack-header selection. The final code sends that label
+through the same first-release selection path as other track names.
+Native project smoke, playback smoke, screenshot verification, and both
+project handoffs passed on the final run on arm64 macOS.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

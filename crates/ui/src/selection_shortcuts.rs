@@ -188,14 +188,9 @@ impl DawUi {
             || !self.selected_clips.is_empty()
             || self.portion.is_some()
         {
-            self.selected_clip = None;
-            self.selected_clips.clear();
-            self.portion = None;
+            self.clear_timeline_clip_selection();
         } else if self.view_mode == ViewMode::Timeline {
-            self.clear_beat_subtrack_context();
-            self.selected_track = None;
-            self.selected_tracks.clear();
-            self.master_selected = false;
+            self.clear_timeline_selection();
         }
         ctx.request_repaint();
     }

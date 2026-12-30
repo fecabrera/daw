@@ -146,3 +146,19 @@ struct SoundDeskEvent {
     }
 }
 #endif
+
+
+/// Resolve a double-click on the second release while letting the first release act immediately.
+struct PointerClickSequence<Target: Equatable> {
+    private var lastClick: (target: Target, time: TimeInterval)?
+
+    @MainActor
+    mutating func isDoubleClick(on target: Target, event: SoundDeskEvent?) -> Bool {
+        guard let event, event.type == .leftMouseUp else { return false }
+        let previous = lastClick
+        lastClick = (target, event.timestamp)
+        guard event.clickCount == 2, let previous, previous.target == target else { return false }
+        let interval = event.timestamp - previous.time
+        return interval > 0 && interval <= SoundDeskEvent.doubleClickInterval
+    }
+}

@@ -113,6 +113,14 @@ Audio and MIDI tracks have an **R** button in its own group after M/S on the sam
 
 Timeline arranges audio and MIDI clips on tracks. Use the editor pane for MIDI notes, Instrument for MIDI sounds, and Mixer for track levels. Its horizontal scrollbar floats over the content, like the effects lane’s scrollbar; hover near the bottom of the timeline to reveal and expand it.
 
+Click a track header or a clip-free part of its Timeline lane to select
+the track. You can select a beat subtrack, a Return, or Master the same
+way. Click below the track rows in the Timeline or the track-header
+column to clear track, subtrack, and clip selection. In Native Preview,
+the first click on a Beat or Group row or a clip-free MIDI lane selects
+it on release. Double-click a track name to rename it, or double-click a
+clip-free MIDI or Beat lane to create a pattern.
+
 Selected tracks use background highlights without a selection outline. Each selected track is highlighted while its musical grid and clips remain visible. Selected track headers use a raised shade; unselected headers retain their normal theme fill.
 
 Audio track headers show a waveform icon; MIDI track headers show a keyboard icon. Master shows a boom box icon. Their names use the same spacing as group headers. Track gain and pan, and Master gain, use compact knobs without text-entry fields. Compact tracks use one row: icon, name, Mute, Solo, then meters. Pan and Gain are hidden in this compact mode, including Master gain. In the expanded layout, the second row places Mute and Solo at the left; Pan then Gain sit at the right, immediately before the level meters. Master uses one row, with its gain knob on the right before the meters when track headers are expanded. Level meter rails align with the top and bottom padding of the other header controls. The Gain arc fills from minimum gain. The Pan arc extends from center toward the current balance. Hover or drag a knob to see its value in the tooltip. Master's meters align with the track meters at the right of the control column. Drag an audio or MIDI icon, track name, or blank header area to move the track. Release applies the move; Escape or focus loss cancels it.

@@ -14,6 +14,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var showMixerEffectsLane = true
     var timelineTrackSize: Double? = nil
     var timelineDropSpace = false
+    var timelineSelection = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
     var fitAudioRepeat = false
@@ -337,6 +338,7 @@ struct SoundDeskWorkflowEvidence: View {
             logStage("Delete MIDI notes")
             try await checkMIDINoteDeletion(window, output: output, manifest: editorFolder.appending(path: "project.json"),
                                             recovery: recovery, clip: clip.id)
+            try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Open a grouped project with overflowing Mixer banks")
@@ -643,6 +645,141 @@ struct SoundDeskWorkflowEvidence: View {
         try save(window, to: output.appending(path: preview))
         writeReceipt("SCREENSHOT \(preview)")
         scenario?.arrangementPreview = false
+    }
+
+    @MainActor
+    private func captureTimelineTrackSelection(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
+        for kind in ["beat", "group", "midi"] {
+            try await addTrack(kind, using: playback)
+        }
+        let initial = try await playback.loadDocument()
+        guard let audio = initial.tracks.first, let clip = audio.clips.first,
+              let beat = initial.tracks.first(where: { $0.kind == "beat" }),
+              let group = initial.tracks.first(where: { $0.kind == "group" }),
+              let midi = initial.tracks.first(where: { $0.kind == "midi" }) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        try await editTrack(.init(operation: .addSubtrack, trackId: beat.id), using: playback)
+        try await editTrack(.init(operation: .collapse, trackId: beat.id, collapsed: false), using: playback)
+        let document = try await playback.loadDocument()
+        guard let subtrack = document.tracks.first(where: { $0.id == beat.id })?.beat?.subtracks.first else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        fixtureID = "timeline-track-selection"
+        project = document
+        self.playback = playback
+        display.workflowTimelineSelectionPoints = [:]
+        display.workflowTimelineSelectionHeaders = [:]
+        scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 1, timelineSelection: true)
+        try await waitForWorkspace("Mount the Timeline track selection fixture")
+        try await waitForScenario("Show the Timeline track selection fixture")
+
+        let track = SoundDeskProject.Row.ID(track: audio.id)
+        let child = SoundDeskProject.Row.ID(track: beat.id, subtrack: subtrack.id)
+        let beatRow = SoundDeskProject.Row.ID(track: beat.id)
+        let groupRow = SoundDeskProject.Row.ID(track: group.id)
+        let midiRow = SoundDeskProject.Row.ID(track: midi.id)
+        func revealPoint(_ target: String, at point: () -> CGPoint?) async throws -> CGPoint {
+            func readyPoint() -> CGPoint? {
+                guard let point = point(), let content = window.contentView,
+                      display.workflowFixture == fixtureID, display.workflowCanEditTracks,
+                      NSEvent.pressedMouseButtons == 0,
+                      CGRect(origin: .zero, size: content.bounds.size).contains(point) else { return nil }
+                return point
+            }
+            func detail() -> String {
+                "Target: \(String(describing: point())). Editable: \(display.workflowCanEditTracks). \(inputState(window))"
+            }
+            try await waitFor("Reveal Timeline selection target \(target)", detail: detail) {
+                readyPoint() != nil
+            }
+            try await requireKeyWindow(window, for: target)
+            guard let point = readyPoint(), window.isKeyWindow else {
+                throw AudioPreferences.Error(message: "Timeline selection target \(target) lost readiness. " + detail())
+            }
+            return point
+        }
+
+        func click(_ target: String, _ stage: String, rows: Set<SoundDeskProject.Row.ID> = [],
+                   clips: Set<UUID> = [], master: Bool = false, modifiers: NSEvent.ModifierFlags = [],
+                   prompt: Bool = false) async throws {
+            func targetPoint() -> CGPoint? {
+                switch target {
+                case "track-header": display.workflowTimelineSelectionHeaders[track]
+                case "subtrack-header": display.workflowTimelineSelectionHeaders[child]
+                case "beat-header": display.workflowTimelineSelectionHeaders[beatRow]
+                case "group-header": display.workflowTimelineSelectionHeaders[groupRow]
+                default: display.workflowTimelineSelectionPoints[target]
+                }
+            }
+            func detail() -> String {
+                "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). "
+                    + "Master: \(display.workflowMasterSelected). Target: \(String(describing: targetPoint())). "
+                    + inputState(window)
+            }
+            let point = try await revealPoint(target, at: targetPoint)
+            try clickWorkspace(at: point, in: window, modifiers: modifiers, queued: !prompt)
+            let timeout: Duration = prompt ? .milliseconds(250) : .seconds(8)
+            try await waitFor("Select Timeline rows for \(stage)", timeout: timeout, detail: detail) {
+                display.workflowTrackKeyboard.selection == rows && display.workflowClipSelection == clips
+                    && display.workflowMasterSelected == master && NSEvent.pressedMouseButtons == 0
+            }
+            let name = "timeline-track-selection-\(stage).png"
+            try save(window, to: output.appending(path: name))
+            writeReceipt("SCREENSHOT " + name)
+        }
+
+        try await click("beat-header", "beat-header", rows: [beatRow], prompt: true)
+        try await click("group-lane", "group-lane", rows: [groupRow], prompt: true)
+        try await click("beat-lane", "beat-lane", rows: [beatRow], prompt: true)
+        try await click("group-header", "group-header", rows: [groupRow], prompt: true)
+        try await click("midi-lane", "midi-lane", rows: [midiRow], prompt: true)
+
+        try await click("clip", "before", rows: [track], clips: [clip.id])
+        try await click("empty-lane", "empty-lane")
+        try await click("track-header", "track-header", rows: [track])
+        try await click("subtrack-lane", "subtrack-lane", rows: [child])
+        try await click("track-lane", "track-lane", rows: [track])
+        try await click("clip", "clip-before-subtrack", rows: [track], clips: [clip.id])
+        try await click("subtrack-header", "subtrack-header", rows: [track, child], clips: [clip.id], modifiers: .shift)
+        try await click("empty-header", "empty-header")
+        try await click("master-header", "master-header", master: true)
+        try await click("track-header", "track-before-master", rows: [track])
+        try await click("master-lane", "master-lane", master: true)
+        try await click("empty-lane", "empty-after-master")
+
+
+        func doubleClick(_ target: String, at point: () -> CGPoint?) async throws {
+            let point = try await revealPoint(target, at: point)
+            for count in 1...2 {
+                try clickWorkspace(at: point, in: window, queued: true, clickCount: count)
+            }
+        }
+
+        let beforeDoubleClicks = try await playback.loadDocument()
+        guard beforeDoubleClicks.tracks.filter({ $0.id == midi.id || $0.id == beat.id })
+            .allSatisfy({ $0.clips.isEmpty }) else {
+            throw AudioPreferences.Error(message: "A single Timeline click created a pattern.")
+        }
+        for (kind, trackID) in [("MIDI", midi.id), ("Beat", beat.id)] {
+            try await doubleClick("Create a \(kind) pattern") {
+                display.workflowTimelineSelectionPoints["\(kind.lowercased())-lane"]
+            }
+            _ = try await awaitEditedProject("Publish one \(kind) pattern after double-click", using: playback) {
+                $0.tracks.first(where: { $0.id == trackID })?.clips.count == 1
+            }
+        }
+        try await doubleClick("Rename the group header") {
+            display.workflowTimelineSelectionHeaders[groupRow]
+        }
+        try await waitFor("Focus the group name editor", detail: { inputState(window) }) {
+            window.isKeyWindow && (window.firstResponder as? NSTextView)?.string == group.name
+        }
+        try postKey(to: window, code: 53, character: "\u{1b}", modifiers: [])
+        try await waitFor("Close the group name editor", detail: { inputState(window) }) {
+            window.isKeyWindow && display.workflowCanEditTracks && !(window.firstResponder is NSTextView)
+        }
     }
 
     @MainActor
@@ -1982,19 +2119,19 @@ struct SoundDeskWorkflowEvidence: View {
     }
 
     private func clickWorkspace(at point: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
-                                queued: Bool = false) throws {
+                                queued: Bool = false, clickCount: Int = 1) throws {
         guard let content = window.contentView else { throw CocoaError(.featureUnsupported) }
         let y = content.isFlipped ? point.y : content.bounds.height - point.y
         let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
-        try clickWindow(at: location, in: window, modifiers: modifiers, queued: queued)
+        try clickWindow(at: location, in: window, modifiers: modifiers, queued: queued, clickCount: clickCount)
     }
 
     private func clickWindow(at location: CGPoint, in window: NSWindow, modifiers: NSEvent.ModifierFlags = [],
-                             queued: Bool = false) throws {
+                             queued: Bool = false, clickCount: Int = 1) throws {
         for type: NSEvent.EventType in [.leftMouseDown, .leftMouseUp] {
             guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0) else {
+                eventNumber: 0, clickCount: clickCount, pressure: type == .leftMouseDown ? 1 : 0) else {
                 throw CocoaError(.featureUnsupported)
             }
             if queued { NSApp.postEvent(event, atStart: false) }

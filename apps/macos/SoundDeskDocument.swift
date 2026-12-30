@@ -187,6 +187,9 @@ final class DisplaySnapshot {
     var workflowStage = "Launch"
     var workflowDropSpace: Result<Void, Error>?
     var workflowClipSelection: Set<UUID> = []
+    var workflowMasterSelected = false
+    var workflowTimelineSelectionPoints: [String: CGPoint] = [:]
+    var workflowTimelineSelectionHeaders: [SoundDeskProject.Row.ID: CGPoint] = [:]
     var workflowFixture: String?
     var workflowAppliedScenario: SoundDeskWorkflowScenario?
     var workflowCanEditTracks = false

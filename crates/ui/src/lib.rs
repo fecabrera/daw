@@ -4620,6 +4620,13 @@ impl DawUi {
             Pos2::new(timeline_left, ui.cursor().top()),
             Pos2::new(bounds.right(), bounds.bottom()),
         );
+        if self.timeline_master_visible && self.master_selected {
+            let lane = Rect::from_min_max(
+                Pos2::new(header_right, master_rect.top()),
+                timeline_rect.max,
+            );
+            painter.rect_filled(lane, 0.0, theme::selected_track_background(ui.ctx()));
+        }
         self.paint_grid(&painter.with_clip_rect(timeline_rect), timeline_rect);
         let background = ui.interact(
             timeline_rect,
@@ -4644,13 +4651,45 @@ impl DawUi {
         };
         self.track_reorder(ui, tracks.inner_rect);
         // A clip interaction or pattern creation already handled this click.
-        if self.selected_clip == selected_before_tracks {
-            self.timeline_selection(
-                ui,
-                &background,
-                timeline_rect,
-                tracks.inner_rect.intersect(timeline_rect),
+        let clips_viewport = tracks.inner_rect.intersect(timeline_rect);
+        if self.selected_clip == selected_before_tracks
+            && let Some(pointer) =
+                self.timeline_selection(ui, &background, timeline_rect, clips_viewport)
+        {
+            let extend = ui.input(|input| input.modifiers.shift || input.modifiers.command);
+            let rows = if clips_viewport.contains(pointer) {
+                tracks.inner.as_slice()
+            } else if return_rect.contains(pointer) {
+                return_rows.as_slice()
+            } else {
+                &[]
+            };
+            if self.timeline_master_visible && master_rect.y_range().contains(pointer.y) {
+                if !self.master_selected {
+                    self.select_master();
+                }
+            } else if let Some((id, _)) = rows
+                .iter()
+                .find(|(_, row)| row.y_range().contains(pointer.y))
+            {
+                if !extend {
+                    self.clear_timeline_clip_selection();
+                }
+                if let Some(&(parent, _, _)) = self.timeline_beats.rows.get(id) {
+                    self.navigate_beat_owner(parent, Some(*id), extend);
+                } else {
+                    self.select_track(*id, extend);
+                }
+            } else {
+                self.clear_timeline_selection();
+            }
+            let at = self.selection_frame(
+                i128::from(self.ruler_frame(timeline_rect, pointer)),
+                0..=u64::MAX,
+                musical_time::snap_bypassed(ui),
             );
+            self.seek(at);
+            ui.ctx().request_repaint();
         }
         let clip_focus_bounds = Rect::from_min_max(
             timeline_rect.min,
@@ -4825,13 +4864,13 @@ impl DawUi {
         response: &egui::Response,
         viewport: Rect,
         clips_viewport: Rect,
-    ) {
+    ) -> Option<Pos2> {
         if self
             .marquee
             .as_ref()
             .is_some_and(|marquee| marquee.pane != response.id)
         {
-            return;
+            return None;
         }
         if !ui.is_enabled()
             || !self.editing_enabled()
@@ -4842,7 +4881,7 @@ impl DawUi {
                 self.selected_clips = marquee.previous;
                 self.selected_clip = marquee.primary;
             }
-            return;
+            return None;
         }
         if response.drag_started()
             && let Some(origin) = ui.input(|input| input.pointer.press_origin())
@@ -4919,36 +4958,12 @@ impl DawUi {
             if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
                 self.marquee = None;
             }
-        } else if response.clicked()
-            && let Some(pointer) = response.interact_pointer_pos()
-            && viewport.contains(pointer)
-        {
-            if !ui.input(|input| input.modifiers.shift || input.modifiers.command) {
-                self.selected_clip = None;
-                self.selected_clips.clear();
-                self.portion = None;
-                if let Some(track) = self
-                    .session
-                    .project
-                    .tracks
-                    .iter()
-                    .find(|track| {
-                        self.lane_bounds
-                            .get(&track.id)
-                            .is_some_and(|lane| lane.contains(pointer))
-                    })
-                    .map(|track| track.id)
-                {
-                    self.select_track(track, false);
-                }
-            }
-            let at = self.selection_frame(
-                i128::from(self.ruler_frame(viewport, pointer)),
-                0..=u64::MAX,
-                musical_time::snap_bypassed(ui),
-            );
-            self.seek(at);
+        } else if response.clicked() {
+            return response
+                .interact_pointer_pos()
+                .filter(|&pos| viewport.contains(pos));
         }
+        None
     }
     fn timeline_pinch(&mut self, ui: &egui::Ui, viewport: Rect) {
         if !ui.is_enabled()
@@ -10441,7 +10456,7 @@ mod tests {
                     assert!(ctx.egui_wants_keyboard_input(), "{name}");
                 }
             }
-            assert_eq!(app.selected_track, Some(second));
+            assert_eq!(app.selected_track, Some(second), "after releasing {name}");
             assert!(app.error.is_none());
         }
     }

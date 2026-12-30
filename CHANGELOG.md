@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Select a Timeline track, beat subtrack, Return, or Master from its lane or header in both desktop apps. Click the space below the track rows on either side to clear track and clip selection. Swift selects Beat folders, groups, and MIDI tracks on the first click release.
 - Disable Frame width and Page corners while Page Frame is off in both apps. Keep the saved dimensions for when the frame is on again.
 - Keep Loudness Meter measurements and history running across repeated passes of a looped selection.
 

@@ -137,6 +137,20 @@ impl DawUi {
         }
     }
 
+    pub(super) fn clear_timeline_clip_selection(&mut self) {
+        self.selected_clip = None;
+        self.selected_clips.clear();
+        self.portion = None;
+    }
+
+    pub(super) fn clear_timeline_selection(&mut self) {
+        self.clear_timeline_clip_selection();
+        self.clear_beat_subtrack_context();
+        self.selected_track = None;
+        self.selected_tracks.clear();
+        self.master_selected = false;
+    }
+
     pub(super) fn select_master(&mut self) {
         self.clear_beat_subtrack_context();
         self.master_selected = true;
@@ -705,19 +719,32 @@ impl DawUi {
         }
     }
 
-    pub(super) fn empty_tracks_context_menu(&mut self, ui: &mut egui::Ui) {
+    pub(super) fn empty_tracks_context_menu(&mut self, ui: &mut egui::Ui, rows: &[(Id, Rect)]) {
         if !ui.is_enabled() || !self.track_action_enabled(TrackAction::Add, ui.ctx()) {
             return;
         }
-        let rect = egui::Rect::from_min_max(
-            egui::Pos2::new(ui.min_rect().left(), ui.cursor().top()),
-            egui::Pos2::new(ui.min_rect().left() + TRACK_WIDTH, ui.clip_rect().bottom()),
+        let top = rows
+            .iter()
+            .map(|(_, row)| row.bottom())
+            .fold(ui.cursor().top(), f32::max);
+        let rect = Rect::from_min_max(
+            Pos2::new(ui.min_rect().left(), top),
+            Pos2::new(ui.min_rect().left() + TRACK_WIDTH, ui.clip_rect().bottom()),
         )
         .intersect(ui.clip_rect());
         if !rect.is_positive() {
             return;
         }
         let response = ui.interact(rect, ui.id().with("empty-tracks"), egui::Sense::click());
+        if self.view_mode == ViewMode::Timeline
+            && response.clicked()
+            && response
+                .interact_pointer_pos()
+                .is_some_and(|point| rect.contains(point))
+        {
+            self.clear_timeline_selection();
+            ui.ctx().request_repaint();
+        }
         let action = crate::menus::ContextMenu::new(&response)
             .show(|ui| self.track_creation_menu(ui, true))
             .and_then(|response| response.inner);
