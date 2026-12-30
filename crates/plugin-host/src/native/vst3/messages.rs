@@ -77,7 +77,7 @@ unsafe fn key(pointer: *const std::ffi::c_char) -> Option<[u8; TEXT]> {
     }
     let mut key = [0u8; TEXT];
     for (i, out) in key.iter_mut().enumerate() {
-        let b = unsafe { *pointer.add(i) } as u8;
+        let b = unsafe { *pointer.add(i) }.to_ne_bytes()[0];
         *out = b;
         if b == 0 {
             return Some(key);
@@ -394,8 +394,8 @@ mod tests {
         let first = message(&pool).unwrap();
         let pointer = first.as_ptr();
         unsafe {
-            first.setMessageID(c"meter".as_ptr());
-            assert_eq!(std::ffi::CStr::from_ptr(first.getMessageID()), c"meter");
+            first.setMessageID(c"mètre".as_ptr());
+            assert_eq!(std::ffi::CStr::from_ptr(first.getMessageID()), c"mètre");
             let attributes = ComRef::from_raw(first.getAttributes()).unwrap();
             assert_eq!(attributes.setInt(c"channel".as_ptr(), -7), kResultOk);
             let mut number = 0;

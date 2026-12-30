@@ -34,6 +34,32 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Linux ARM64 plug-in host Clippy
+
+GitHub Actions run 52655841462 reported three redundant casts in the plug-in
+host because Linux ARM64 uses unsigned C `char`. Cross-Clippy reproduced the
+three host diagnostics and found the same cast in the VST3 class ID test.
+After the fix, the following command passed on the Linux ARM64 target from
+macOS using Rust 1.97.0.
+
+```sh
+cargo clippy --offline --locked --target aarch64-unknown-linux-gnu \
+  -p daw-plugin-host -p daw-plugin-vst3 --all-targets --profile test -- -D warnings
+```
+
+The macOS arm64 tests for both crates passed. They checked non-ASCII host
+message IDs, bounded UTF-8 metadata, and the VST3 class ID round trip.
+
+`python3 tools/check_workflows.py` passed formatting, strict workspace Clippy,
+debug and release workspace tests, Audio Unit registration, CLI checks, egui
+screenshots, and Native Preview project smoke. Native playback smoke passed
+on retry after the same-lane spectrum check failed on the first run.
+Both viewport handoffs and the MIDI deletion check passed. Native screenshot
+capture first timed out at **Render mixer-group-child-held.png**. The retry
+passed that stage and stopped at **Reveal the EQ catalog folder label**.
+The remaining screenshots and full native screenshot verification were
+unavailable. The fix has no native Linux ARM64 CI result yet.
+
 ## Native MIDI note deletion
 
 On macOS arm64 at 1024 × 674 points, the native workflow clicked two visible

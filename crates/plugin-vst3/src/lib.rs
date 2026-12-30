@@ -19,6 +19,18 @@ pub const fn class_id(bytes: [u8; 16]) -> TUID {
         u32::from_be_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
     )
 }
+
+/// Convert an SDK TUID into canonical UUID byte order.
+pub fn canonical_class_id(id: TUID) -> [u8; 16] {
+    let mut bytes = id.map(|byte| byte.to_ne_bytes()[0]);
+    if cfg!(target_os = "windows") {
+        bytes[..4].reverse();
+        bytes[4..6].reverse();
+        bytes[6..8].reverse();
+    }
+    bytes
+}
+
 pub fn write_utf16(text: &str, output: &mut [u16]) -> bool {
     if output.is_empty() {
         return false;
@@ -104,7 +116,8 @@ mod tests {
         } else {
             uuid
         };
-        assert_eq!(class_id(uuid).map(|byte| byte as u8), expected);
+        assert_eq!(class_id(uuid).map(|byte| byte.to_ne_bytes()[0]), expected);
+        assert_eq!(canonical_class_id(class_id(uuid)), uuid);
     }
     #[test]
     fn utf16_text_does_not_split_a_surrogate_pair() {

@@ -382,7 +382,7 @@ unsafe fn inspect_vst3(path: &Path) -> Result<Vec<HostedPluginDescriptor>> {
             }
         }
         result.push(HostedPluginDescriptor {
-            identity: PluginIdentity::Vst3(canonical_tuid(info.cid)),
+            identity: PluginIdentity::Vst3(daw_plugin_vst3::canonical_class_id(info.cid)),
             name: array_text(&info.name),
             vendor: class_vendor,
             version,
@@ -394,23 +394,25 @@ unsafe fn inspect_vst3(path: &Path) -> Result<Vec<HostedPluginDescriptor>> {
 
 pub(crate) fn array_text(bytes: &[c_char]) -> String {
     let length = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-    String::from_utf8_lossy(&bytes[..length].iter().map(|b| *b as u8).collect::<Vec<_>>())
-        .into_owned()
-}
-fn canonical_tuid(id: daw_plugin_vst3::sys::Steinberg::TUID) -> [u8; 16] {
-    let mut bytes = id.map(|b| b as u8);
-    if cfg!(target_os = "windows") {
-        bytes[..4].reverse();
-        bytes[4..6].reverse();
-        bytes[6..8].reverse();
-    }
-    bytes
+    let bytes: Vec<_> = bytes[..length]
+        .iter()
+        .flat_map(|b| b.to_ne_bytes())
+        .collect();
+    String::from_utf8_lossy(&bytes).into_owned()
 }
 
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn array_text_preserves_utf8_and_stops_at_first_nul_or_end() {
+        let name = [0xc3, 0xa9, 0, b'x'].map(|byte| c_char::from_ne_bytes([byte]));
+        assert_eq!(array_text(&name), "é");
+        assert_eq!(array_text(&name[..2]), "é");
+    }
+
     struct Scratch(PathBuf);
     impl Scratch {
         fn new() -> Self {
