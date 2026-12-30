@@ -16,6 +16,19 @@ PIXEL_PNG = base64.b64decode(
 
 
 class PlatformTestJobTest(unittest.TestCase):
+    def test_desktop_and_plugin_platforms_match(self):
+        workflows = ROOT / ".github/workflows"
+        desktop = (workflows / "build-and-test.yml").read_text(encoding="utf-8")
+        plugins = (workflows / "plugins.yml").read_text(encoding="utf-8")
+        entries = r"- platform: (.+)\n +runner: (\S+)"
+        platforms = dict(re.findall(entries, desktop))
+        self.assertEqual(platforms.get("Linux arm64"), "ubuntu-24.04-arm")
+        self.assertIn("uses: ./.github/workflows/platform.yml", desktop)
+        self.assertEqual(dict(re.findall(entries, plugins)), platforms)
+        axis = re.search(r"platform: \[([^\]]+)\]", plugins)
+        self.assertIsNotNone(axis)
+        self.assertEqual(set(axis.group(1).split(", ")), set(platforms))
+
     def test_rust_builds_use_the_workspace_test_profile(self):
         workflow = (ROOT / ".github/workflows/platform.yml").read_text(encoding="utf-8")
         test_job = workflow.split("\n  test:\n", 1)[1].split("\n  swift-evidence:\n", 1)[0]

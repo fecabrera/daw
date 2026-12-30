@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 TARGETS = {
     "aarch64-apple-darwin": ("macos", "arm64", "lib{}.dylib"),
     "x86_64-pc-windows-msvc": ("windows", "x64", "{}.dll"),
+    "aarch64-unknown-linux-gnu": ("linux", "arm64", "lib{}.so"),
     "x86_64-unknown-linux-gnu": ("linux", "x64", "lib{}.so"),
 }
 
@@ -144,7 +145,7 @@ def stage_unit(target, target_dir, staging, unit, root, *, profile, apis, corres
         extension = "component" if format_name == "auv2" else format_name
         bundle = content / f"{file_product}.{extension}"
         native_system = {"macos": "Darwin", "windows": "Windows", "linux": "Linux"}[system]
-        binary = preview_binary(bundle, file_product, format_name, native_system)
+        binary = preview_binary(bundle, file_product, format_name, native_system, target.split("-")[0])
         binary.parent.mkdir(parents=True, exist_ok=True)
         cargo = target_metadata(root, unit, format_name)
         package_name = cargo["package"]["name"]

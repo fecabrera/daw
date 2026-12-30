@@ -44,6 +44,8 @@ cargo test --workspace --release
 
 ### CI and package checks
 
+- Add each new desktop OS and architecture to both the shared platform matrix in `.github/workflows/build-and-test.yml` and the per-product matrix in `.github/workflows/plugins.yml`. Use the same native runner in both. Require separate Test and Build jobs through `platform.yml`. Verify test tooling, package checks, artifact names, and plugin bundle paths for the target. Update the CI and plugin guides and run the matrix parity test in `tools/test_check_workflows.py`.
+
 - Use full Xcode for Swift compilation so Native Preview can load SwiftUI
   macros. The native build script selects full Xcode for Swift while Cargo
   retains the job's Command Line Tools SDK. Keep that Cargo SDK consistent

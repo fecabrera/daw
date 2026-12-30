@@ -1,5 +1,17 @@
 # Iteration 1 validation
 
+## Linux arm64 CI parity
+
+The shared desktop workflow now covers Linux arm64 Test and Build. The plugin
+matrix adds native CLAP and VST3 jobs. Local Linux checks passed for
+`python3 -B -m unittest discover -s tools -p test_check_workflows.py` (12 tests),
+`python3 -B -m unittest discover -s tools -p "test_*packag*.py"` (40 passed,
+5 skipped), Cargo formatting and `git diff --check`. The packaging fixtures
+check the ARM64 VST3 directory. During `python3 -B tools/check_workflows.py`,
+Cargo could not resolve static.crates.io for Clippy, debug and release tests,
+the CLI build or egui capture. D-Bus could not bind the GTK session socket.
+Hosted ARM64 tests, package launches and native plugin runs remain unverified.
+
 Dated records that name the standalone Editor describe the layout tested at the time. Current clip editing opens in the [Timeline editor pane](../instruments/midi-patterns.md#editor-options-panel).
 
 ## Find validation by topic

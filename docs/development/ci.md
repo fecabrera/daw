@@ -4,11 +4,11 @@
 
 The [Test and build workflow](../../.github/workflows/build-and-test.yml) and [Build plugins workflow](../../.github/workflows/plugins.yml) run automatically on pushes to `main` and pull requests that target `main`. You can also run either workflow manually from GitHub Actions.
 
-**Test and build** calls the [platform workflow](../../.github/workflows/platform.yml) separately for Windows, macOS, and Linux. Tests run formatting, strict workspace/all-target Clippy, workspace tests, the headless CLI smoke checks, and egui evidence with the pinned Rust toolchain and locked dependencies. On macOS, **Swift evidence** runs on a separate worker once Test passes. The macOS Build job requires both results. Windows and Linux Build jobs require their own Test result. Build packages release binaries on a fresh worker and uploads artifacts retained for 14 days. All jobs use the same [native build setup action](../../.github/actions/setup-build/action.yml).
+**Test and build** calls the [platform workflow](../../.github/workflows/platform.yml) separately for Windows x64, macOS arm64, Linux x64, and Linux arm64. Tests run formatting, strict workspace/all-target Clippy, workspace tests, the headless CLI smoke checks, and egui evidence with the pinned Rust toolchain and locked dependencies. On macOS, **Swift evidence** runs on a separate worker once Test passes. The macOS Build job requires both results. Windows and Linux Build jobs require their own Test result. Build packages release binaries on a fresh worker and uploads artifacts retained for 14 days. All jobs use the same [native build setup action](../../.github/actions/setup-build/action.yml).
 
 ## Test and build jobs
 
-Nextest 0.9.152 runs workspace unit and integration tests on all three platforms.
+Nextest 0.9.152 runs workspace unit and integration tests on all four targets.
 Cargo runs workspace doctests in a separate step. On Apple Silicon, a separate
 Nextest step runs the native Audio Unit registration tests serially. Each step
 has its own log. Workspace tests use the Cargo test profile at optimization level
@@ -16,7 +16,7 @@ has its own log. Workspace tests use the Cargo test profile at optimization leve
 follows the [repository validation instructions](repository-instructions/build-and-validation-workflow.md#validation).
 
 The headless CLI smoke check reuses the debug CLI from the plugin-hosting build
-on all three platforms. Linux test jobs use line-table debug information for
+on all four targets. Linux test jobs use line-table debug information for
 the Cargo dev and test profiles and disable incremental compilation to save disk
 space. The Linux test log artifact includes `disk-usage.log` with free space
 and build directory sizes at several stages of the job.

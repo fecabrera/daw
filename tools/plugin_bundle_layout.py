@@ -18,10 +18,10 @@ def bundle_binary(bundle, name, kind, system, machine, *, macos_executable=None)
     return bundle / "Contents" / f"{machine}-linux" / f"{name}.so"
 
 
-def preview_binary(bundle, name, kind, system):
+def preview_binary(bundle, name, kind, system, machine="x86_64"):
     if kind == "clap" and system != "Darwin":
         return bundle
-    return bundle_binary(bundle, name, kind, system, "x86_64")
+    return bundle_binary(bundle, name, kind, system, machine)
 
 
 def bundle_info(executable, identifier, *, name=None, version=None):

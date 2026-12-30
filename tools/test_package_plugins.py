@@ -145,7 +145,7 @@ class PackagingTests(unittest.TestCase):
                         elif system == "windows":
                             binary = "Drive.vst3/Contents/x86_64-win/Drive.vst3"
                         else:
-                            binary = "Drive.vst3/Contents/x86_64-linux/Drive.so"
+                            binary = f"Drive.vst3/Contents/{target.split('-')[0]}-linux/Drive.so"
                         payload = zipped.read(binary)
                         self.assertEqual(payload, format_name.encode() + (b"_signed" if system == "macos" else b""))
                         self.assertTrue(zipped.getinfo(binary).external_attr >> 16 & 0o111)
@@ -217,7 +217,7 @@ class PackagingTests(unittest.TestCase):
                         elif system == "windows":
                             binary = "Drive v2.vst3/Contents/x86_64-win/Drive v2.vst3"
                         else:
-                            binary = "Drive v2.vst3/Contents/x86_64-linux/Drive v2.so"
+                            binary = f"Drive v2.vst3/Contents/{target.split('-')[0]}-linux/Drive v2.so"
                         payload = zipped.read(binary)
                         self.assertEqual(payload, format_name.encode() + (b"_signed" if system == "macos" else b""))
                         self.assertTrue(zipped.getinfo(binary).external_attr >> 16 & 0o111)
@@ -546,7 +546,7 @@ class SourceBuildPackagingTests(unittest.TestCase):
                             elif system == "windows":
                                 binary = f"{name}.vst3/Contents/x86_64-win/{name}.vst3"
                             else:
-                                binary = f"{name}.vst3/Contents/x86_64-linux/{name}.so"
+                                binary = f"{name}.vst3/Contents/{target.split('-')[0]}-linux/{name}.so"
                             self.assertEqual(zipped.read(binary), f"{profile}:{api}".encode())
                             self.assertIn(f"Copy {name}.{api}", zipped.read("README.txt").decode())
                     checksum = next(output.glob(f"*SHA256SUMS{suffix}.txt")).read_text()

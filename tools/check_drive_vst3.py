@@ -61,7 +61,7 @@ def main() -> int:
         "vst3", work, env, args.fetch, FORBIDDEN, run)
     bundle = work / "Drive.vst3"
     system = platform.system()
-    binary = preview_binary(bundle, "Drive", "vst3", system)
+    binary = preview_binary(bundle, "Drive", "vst3", system, platform.machine())
     binary.parent.mkdir(parents=True, exist_ok=True)
     if system == "Darwin":
         info = bundle_info("Drive", "io.github.fecabrera.daw.drive.vst3", name="Drive", version=plugin_version)

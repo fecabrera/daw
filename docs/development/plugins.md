@@ -17,6 +17,7 @@ Use the [native platform prerequisites](README.md) and Python 3.11 or later. Use
 | Windows x64 | `x86_64-pc-windows-msvc` |
 | macOS Apple Silicon | `aarch64-apple-darwin` |
 | Linux x64 | `x86_64-unknown-linux-gnu` |
+| Linux arm64 | `aarch64-unknown-linux-gnu` |
 
 ```sh
 # Build and package all platform-supported APIs in debug mode.
@@ -54,7 +55,7 @@ files for the other API or both APIs.
 
 ## CI builds
 
-The [plugin CI workflow](../../.github/workflows/plugins.yml) builds and tests each product on all three platforms. Download `<product>-CLAP-<target>`, `<product>-VST3-<target>`, `<product>-AUv2-<target>` on macOS, and `<product>-checksums-<target>` artifacts. Extract the inner ZIP before installation. Binary artifacts and logs are retained for 14 days.
+The [plugin CI workflow](../../.github/workflows/plugins.yml) builds and tests each product on all four targets. Download `<product>-CLAP-<target>`, `<product>-VST3-<target>`, `<product>-AUv2-<target>` on macOS, and `<product>-checksums-<target>` artifacts. Extract the inner ZIP before installation. Binary artifacts and logs are retained for 14 days.
 
 Plugin previews use GPL-3.0-or-later. The workflow publishes one
 `SoundDesk-corresponding-source-<attempt>` artifact with its committed source

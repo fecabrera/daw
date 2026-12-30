@@ -118,7 +118,7 @@ relocation, resource seals and ZIP executable modes. CI explicitly passes
 separate build step needed before ABI tests; the packager's repeat build is
 incremental.
 
-The plugin workflow runs registered products across three platforms (one job per product and platform), with both formats, typed model/editor and ABI tests, packaging, separate artifacts, checksums, and logs. Existing library-path environment variables retain `DRIVE_*` names for shared host tests.
+The plugin workflow runs registered products across all desktop targets (one job per product and platform), with both formats, typed model/editor and ABI tests, packaging, separate artifacts, checksums, and logs. Existing library-path environment variables retain `DRIVE_*` names for shared host tests.
 
 ABI tests cover native metadata, latency at all rates, every parameter, choices, dense automation, legal in-place/irregular buffers, zero-frame flushes, state corruption and active recall. Product tests freeze identities and default state, validate mappings/text conversions, compare portable DSP and wrappers, and check bypass meter clearing. Platform-native editor/device and external-host checks remain separate from automated tests. Record executed checks and remaining limits in [validation history](../validation/README.md).
 

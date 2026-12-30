@@ -81,55 +81,9 @@ jobs:
             runner: xcode-27
           - platform: Linux x64
             runner: ubuntu-24.04
+          - platform: Linux arm64
+            runner: ubuntu-24.04-arm
     uses: ./.github/workflows/platform.yml
     with:
       platform: ${{ matrix.platform }}
       runner: ${{ matrix.runner }}
-
-  linux-arm64:
-    name: Linux arm64
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-build
-      - name: Install Linux packaging tools and source indexes
-        run: |
-          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
-          sudo apt-get update --error-on=any
-          sudo apt-get install -y appstream desktop-file-utils flatpak patchelf \
-            libasound2t64 libasound2-data libepoxy0 libgraphene-1.0-0 libgtk-4-1 libgtk-4-common
-          sh tools/setup_linux_appimage.sh "$RUNNER_TEMP/appimage"
-      - name: Package Linux arm64 tarball, AppImage, and Flatpak
-        env:
-          SOUNDDESK_APPIMAGE_TOOLS: ${{ runner.temp }}/appimage
-          SOUNDDESK_BUILD_FLATPAK: '1'
-        run: sh tools/package_linux.sh release
-      - name: Check the tarball and AppImage on Ubuntu arm64
-        run: |
-          docker run --rm \
-            --mount "type=bind,source=$PWD/target/release,target=/packages,readonly" \
-            --mount "type=bind,source=$PWD/tools/check_ubuntu_packages.sh,target=/check-packages,readonly" \
-            public.ecr.aws/docker/library/ubuntu:24.04 sh /check-packages
-      - name: Install and check Linux arm64 Flatpak
-        run: dbus-run-session -- sh tools/check_linux_flatpak.sh target/release/SoundDesk-linux-arm64.flatpak
-      - uses: actions/upload-artifact@v7
-        with:
-          path: target/release/SoundDesk-linux-arm64.tar.gz
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: target/release/SoundDesk-linux-arm64.AppImage
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v7
-        with:
-          path: target/release/SoundDesk-linux-arm64.flatpak
-          archive: false
-          if-no-files-found: error
-          retention-days: 14
