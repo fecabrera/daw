@@ -450,6 +450,42 @@ Formatting, strict Clippy, and the debug and release workspace suites
 passed. The release suite used `CARGO_PROFILE_RELEASE_LTO=false`
 and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
 
+## Application Settings layout and frame controls
+
+Compare the supplied egui Appearance and Stem Separation screenshots with
+the [workflow captures](../../docs/development/workflow-validation.md#coverage-for-new-ui-and-units).
+The Appearance capture shows Accent color, Theme, and the themes folder
+above Page Frame. The Stem Separation capture shows both pairs of model
+buttons at the right edge while no model is selected. The frame-off
+capture shows both size controls dimmed at their saved values. Isolated
+macOS captures compare the same Page Frame section before and after the
+change with the frame off.
+
+On arm64 macOS, `cargo test --locked -p daw-ui --lib settings::tests`
+passed 32 tests. The tests cover the model button positions, edits with
+the frame on, and attempts to edit the dimensions with the frame off.
+The egui workflow passed screenshot verification and exported the project
+fixture for Native Preview. Native project smoke, playback smoke, screenshot
+verification, and both project handoffs passed. The native report includes
+the Page Frame on and off captures. Cargo formatting and `git diff --check`
+passed. The desktop checks ran on macOS.
+
+### Themes folder label and Titlebar order
+
+The before-and-after egui Appearance captures use Graphite at the same
+scale. The updated capture shows the Themes folder label on the left
+and both folder actions on the right. Titlebar follows Page corners with
+a separator above it. The frame-off capture shows Titlebar enabled beneath
+the disabled size controls.
+
+The arm64 macOS egui screenshot workflow and all 32 settings tests passed.
+Cargo formatting, strict workspace Clippy, and `git diff --check` passed.
+The debug and release workspace runs passed all tests except the 22 Audio
+Unit registration checks inside the sandbox. All 22 checks passed in each
+profile when run separately with access to macOS AudioComponent services.
+The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
 ## Native Project Settings form
 
 The macOS and iPad captures show the same native grouped form as App

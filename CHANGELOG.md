@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Group Accent color, Theme, and the labeled Themes folder row above Page Frame in cross-platform App Settings. Place Titlebar below the Page Frame controls where available. Align the Stem Separation model buttons at the right edge.
+
 ### Fixed
 
+- Disable Frame width and Page corners while Page Frame is off in both apps. Keep the saved dimensions for when the frame is on again.
 - Keep Loudness Meter measurements and history running across repeated passes of a looped selection.
 
 ## [0.2.3] - 2026-12-29

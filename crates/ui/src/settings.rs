@@ -336,14 +336,13 @@ fn model_row(
             ui.label(kind.name());
         },
         |ui| {
-            ui.horizontal(|ui| {
-                ui.label(path.and_then(|p| p.file_name()).map_or_else(
-                    || "Not selected".into(),
-                    |n| n.to_string_lossy().into_owned(),
-                ))
-                .on_hover_text(
-                    path.map_or_else(|| "Choose model".into(), |p| p.display().to_string()),
-                );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui
+                    .add_enabled(path.is_some(), egui::Button::new("Clear"))
+                    .clicked()
+                {
+                    *action = Some(ModelAction { kind, path: None });
+                }
                 if ui.button("Choose…").clicked() {
                     if audio.host_picker {
                         audio.picker = Some(PickerKind::Model(kind));
@@ -357,12 +356,15 @@ fn model_row(
                         });
                     }
                 }
-                if ui
-                    .add_enabled(path.is_some(), egui::Button::new("Clear"))
-                    .clicked()
-                {
-                    *action = Some(ModelAction { kind, path: None });
-                }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    let name = path.and_then(|p| p.file_name()).map_or_else(
+                        || "Not selected".into(),
+                        |n| n.to_string_lossy().into_owned(),
+                    );
+                    ui.add(egui::Label::new(name).truncate()).on_hover_text(
+                        path.map_or_else(|| "Choose model".into(), |p| p.display().to_string()),
+                    );
+                });
             });
         },
     );
@@ -580,72 +582,20 @@ fn appearance(
     label_width: f32,
     controls: &mut AudioControls<'_>,
 ) {
-    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
-    {
-        let show_titlebar = cfg!(any(target_os = "macos", target_os = "windows"));
-        #[cfg(target_os = "linux")]
-        let show_titlebar = show_titlebar || crate::titlebar::linux_custom_available(ctx);
-        if show_titlebar {
-            crate::rows::field(
-                ui,
-                label_width,
-                |ui| {
-                    ui.label("Titlebar");
-                },
-                |ui| {
-                    crate::menus::Dropdown::from_id_salt("titlebar_style")
-                        .selected_text(settings.titlebar.name())
-                        .width(ui.available_width())
-                        .show_ui(ui, |ui| {
-                            for style in [TitlebarStyle::Custom, TitlebarStyle::Native] {
-                                ui.selectable_value(&mut settings.titlebar, style, style.name());
-                            }
-                        });
-                },
-            );
-        }
-    }
-    ui.checkbox(&mut settings.page_frame, "Page Frame");
-    for (label, value, range) in [
-        (
-            "Frame width",
-            &mut settings.page_frame_width,
-            PAGE_FRAME_WIDTH_RANGE,
-        ),
-        (
-            "Page corners",
-            &mut settings.page_frame_corners,
-            PAGE_FRAME_CORNERS_RANGE,
-        ),
-    ] {
-        crate::rows::field(
-            ui,
-            label_width,
-            |ui| {
-                ui.label(label);
-            },
-            |ui| {
-                let limits = f64::from(*range.start())..=f64::from(*range.end());
-                let response = crate::toolbars::compact_slider(
-                    ui,
-                    ui.spacing().slider_width,
-                    limits,
-                    label,
-                    Some(1.0),
-                    false,
-                    |next| {
-                        if let Some(next) = next {
-                            *value = next as u8;
-                        }
-                        f64::from(*value)
-                    },
-                );
-                if response.interact_pointer_pos().is_some() {
-                    response.request_focus();
-                }
-                ui.add(egui::DragValue::new(value).range(range).suffix(" pt"));
-            },
-        );
+    let accent = crate::rows::field_with_height(
+        ui,
+        label_width,
+        ACCENT_ROW_HEIGHT,
+        |ui| {
+            ui.label("Accent color")
+                .on_hover_text(settings.accent.name());
+        },
+        |ui| accent_swatches(ui, settings.accent),
+    )
+    .inner;
+    if accent != settings.accent {
+        settings.accent = accent;
+        apply_appearance(ctx, settings, controls.themes);
     }
     crate::rows::field(
         ui,
@@ -684,23 +634,85 @@ fn appearance(
             }
         },
     );
-    let accent = crate::rows::field_with_height(
-        ui,
-        label_width,
-        ACCENT_ROW_HEIGHT,
-        |ui| {
-            ui.label("Accent color")
-                .on_hover_text(settings.accent.name());
-        },
-        |ui| accent_swatches(ui, settings.accent),
-    )
-    .inner;
-    if accent != settings.accent {
-        settings.accent = accent;
-        apply_appearance(ctx, settings, controls.themes);
-    }
     if let Some(runtime) = controls.themes {
-        theme_actions(ui, settings, runtime, &mut controls.theme_action);
+        theme_actions(
+            ui,
+            settings,
+            runtime,
+            label_width,
+            &mut controls.theme_action,
+        );
+    }
+    ui.separator();
+    ui.checkbox(&mut settings.page_frame, "Page Frame");
+    ui.add_enabled_ui(settings.page_frame, |ui| {
+        for (label, value, range) in [
+            (
+                "Frame width",
+                &mut settings.page_frame_width,
+                PAGE_FRAME_WIDTH_RANGE,
+            ),
+            (
+                "Page corners",
+                &mut settings.page_frame_corners,
+                PAGE_FRAME_CORNERS_RANGE,
+            ),
+        ] {
+            crate::rows::field(
+                ui,
+                label_width,
+                |ui| {
+                    ui.label(label);
+                },
+                |ui| {
+                    let limits = f64::from(*range.start())..=f64::from(*range.end());
+                    let response = crate::toolbars::compact_slider(
+                        ui,
+                        ui.spacing().slider_width,
+                        limits,
+                        label,
+                        Some(1.0),
+                        false,
+                        |next| {
+                            if let Some(next) = next {
+                                *value = next as u8;
+                            }
+                            f64::from(*value)
+                        },
+                    );
+                    if response.interact_pointer_pos().is_some() {
+                        response.request_focus();
+                    }
+                    ui.add(egui::DragValue::new(value).range(range).suffix(" pt"));
+                },
+            );
+        }
+    });
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
+    {
+        let show_titlebar = cfg!(any(target_os = "macos", target_os = "windows"));
+        #[cfg(target_os = "linux")]
+        let show_titlebar = show_titlebar || crate::titlebar::linux_custom_available(ctx);
+        if show_titlebar {
+            ui.separator();
+            crate::rows::field(
+                ui,
+                label_width,
+                |ui| {
+                    ui.label("Titlebar");
+                },
+                |ui| {
+                    crate::menus::Dropdown::from_id_salt("titlebar_style")
+                        .selected_text(settings.titlebar.name())
+                        .width(ui.available_width())
+                        .show_ui(ui, |ui| {
+                            for style in [TitlebarStyle::Custom, TitlebarStyle::Native] {
+                                ui.selectable_value(&mut settings.titlebar, style, style.name());
+                            }
+                        });
+                },
+            );
+        }
     }
 }
 
@@ -762,11 +774,11 @@ fn theme_actions(
     ui: &mut egui::Ui,
     settings: &AppSettings,
     runtime: &crate::theme_files::Runtime,
+    label_width: f32,
     action: &mut Option<crate::theme_files::Action>,
 ) {
     use crate::theme_files::Action;
 
-    ui.separator();
     let active = runtime.active(settings);
     if let Some(id) = &settings.custom_theme_id
         && id != &active.id
@@ -776,12 +788,19 @@ fn theme_actions(
             format!("Theme {id} is unavailable. Using {}.", active.name),
         );
     }
-    if let Some(path) = &runtime.directory {
-        let path = path.display().to_string();
-        ui.allocate_ui_with_layout(
-            Vec2::new(ui.available_width(), crate::toolbars::CONTROL_HEIGHT),
-            egui::Layout::right_to_left(egui::Align::Center),
-            |ui| {
+    crate::rows::field(
+        ui,
+        label_width,
+        |ui| {
+            ui.label("Themes folder");
+        },
+        |ui| {
+            let Some(path) = &runtime.directory else {
+                crate::rows::advice(ui, "Unavailable");
+                return;
+            };
+            let path = path.display().to_string();
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let colors = crate::theme::palette(ui.ctx());
                 if crate::icons::button(
                     ui,
@@ -814,11 +833,9 @@ fn theme_actions(
                     )
                     .on_hover_text(&path);
                 });
-            },
-        );
-    } else {
-        crate::rows::advice(ui, "Themes folder unavailable");
-    }
+            });
+        },
+    );
     if runtime.busy() {
         ui.spinner();
     }
@@ -1598,7 +1615,7 @@ mod tests {
     }
 
     #[test]
-    fn validated_model_details_use_small_text_below_each_selector() {
+    fn model_actions_align_right_and_details_use_small_text() {
         use daw_project::{
             SeparationModelInfo as Info, SeparationModelKind as Kind, SeparationStemSet as Stems,
         };
@@ -1650,6 +1667,26 @@ mod tests {
                             _ => None,
                         })
                     };
+                    let button_positions = |label| {
+                        output
+                            .shapes
+                            .iter()
+                            .filter_map(move |shape| match &shape.shape {
+                                egui::Shape::Text(text) if text.galley.text() == label => {
+                                    Some(text.pos + text.galley.rect.right_center().to_vec2())
+                                }
+                                _ => None,
+                            })
+                    };
+                    let choose: Vec<_> = button_positions("Choose…").collect();
+                    let clear: Vec<_> = button_positions("Clear").collect();
+                    assert_eq!((choose.len(), clear.len()), (2, 2));
+                    assert_eq!(choose[0].x, choose[1].x);
+                    assert_eq!(clear[0].x, clear[1].x);
+                    for (choose, clear) in choose.into_iter().zip(clear) {
+                        assert!(choose.x < clear.x);
+                        assert!((0.0..20.0).contains(&(width - clear.x)));
+                    }
                     let mut previous_bottom = 0.0;
                     for (file, summary, names) in [
                         (
@@ -1711,6 +1748,7 @@ mod tests {
         );
         frame(&ctx, &mut settings, vec![]);
         click(&ctx, &mut settings, "Appearance");
+        let mut disabled_targets = Vec::new();
         for (label, expected) in [("Frame width", (9, 10)), ("Page corners", (9, 11))] {
             let (_, shapes) = frame(&ctx, &mut settings, vec![]);
             let label_y = shapes
@@ -1736,6 +1774,19 @@ mod tests {
                     _ => None,
                 })
                 .expect("shared slider thumb");
+            let value = shapes
+                .iter()
+                .find_map(|shape| match &shape.shape {
+                    egui::Shape::Text(text)
+                        if text.galley.text().ends_with(" pt")
+                            && (text.pos.y + text.galley.rect.center().y - label_y).abs() < 5.0 =>
+                    {
+                        Some(text.pos + text.galley.rect.center().to_vec2())
+                    }
+                    _ => None,
+                })
+                .expect("frame value");
+            disabled_targets.push((thumb, value));
             click_at(&ctx, &mut settings, thumb);
             for pressed in [true, false] {
                 frame(
@@ -1757,6 +1808,15 @@ mod tests {
         }
         click(&ctx, &mut settings, "Page Frame");
         assert!(!settings.page_frame);
+        for (thumb, value) in disabled_targets {
+            click_at(&ctx, &mut settings, thumb + Vec2::new(25.0, 0.0));
+            click_at(&ctx, &mut settings, value);
+            frame(&ctx, &mut settings, vec![egui::Event::Text("19".into())]);
+        }
+        assert_eq!(
+            (settings.page_frame_width, settings.page_frame_corners),
+            (9, 11)
+        );
         settings.page_frame_width = 17;
         settings.page_frame_corners = 3;
         assert_eq!(AppSettings::from_json(Some(&settings.to_json())), settings);

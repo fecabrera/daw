@@ -298,28 +298,34 @@ struct SoundDeskSettings: View {
 #endif
             }
             themeSettings
-            Section {
-                Toggle("Frame around the page", isOn: $pageFrame.enabled)
-                    .toggleStyle(.switch)
-                Toggle("Tint frame with accent color", isOn: $pageFrame.tinted)
-                    .toggleStyle(.switch)
-                frameSlider("Tint strength", value: $pageFrame.tintStrength, range: 0...100, unit: .percent)
-                    .disabled(!pageFrame.tinted)
-                frameSlider("Frame width", value: $pageFrame.width, range: SoundDeskDefaults.shared.pageFrameWidthRange, unit: .points)
-                frameSlider("Page corners", value: $pageFrame.corners, range: SoundDeskDefaults.shared.pageFrameCornerRange, unit: .points)
-                Picker("In full screen", selection: $pageFrame.fullScreen) {
-                    ForEach(SoundDeskPageFrame.FullScreen.allCases, id: \.self) { option in
-                        Text(option.label).tag(option)
-                    }
-                }
-                .tint(.primary)
-            } header: {
-                Text("Page Frame")
-            } footer: {
-                Text("Press ⌥⌘F to turn the frame on or off.")
-            }
+            Self.pageFrameSection($pageFrame)
         }
         .formStyle(.grouped)
+    }
+
+    static func pageFrameSection(_ pageFrame: Binding<SoundDeskPageFrame.Settings>) -> some View {
+        Section {
+            Toggle("Frame around the page", isOn: pageFrame.enabled)
+                .toggleStyle(.switch)
+            Toggle("Tint frame with accent color", isOn: pageFrame.tinted)
+                .toggleStyle(.switch)
+            frameSlider("Tint strength", value: pageFrame.tintStrength, range: 0...100, unit: .percent)
+                .disabled(!pageFrame.wrappedValue.tinted)
+            frameSlider("Frame width", value: pageFrame.width, range: SoundDeskDefaults.shared.pageFrameWidthRange, unit: .points)
+                .disabled(!pageFrame.wrappedValue.enabled)
+            frameSlider("Page corners", value: pageFrame.corners, range: SoundDeskDefaults.shared.pageFrameCornerRange, unit: .points)
+                .disabled(!pageFrame.wrappedValue.enabled)
+            Picker("In full screen", selection: pageFrame.fullScreen) {
+                ForEach(SoundDeskPageFrame.FullScreen.allCases, id: \.self) { option in
+                    Text(option.label).tag(option)
+                }
+            }
+            .tint(.primary)
+        } header: {
+            Text("Page Frame")
+        } footer: {
+            Text("Press ⌥⌘F to turn the frame on or off.")
+        }
     }
 
     private var audioSettings: some View {
@@ -414,7 +420,7 @@ struct SoundDeskSettings: View {
         }
     }
 
-    private func frameSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
+    private static func frameSlider(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,
                              unit: FrameSliderUnit) -> some View {
         let label = unit.label(for: value.wrappedValue)
         let sliderValue = Binding(get: { value.wrappedValue }, set: { next in

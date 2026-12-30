@@ -452,7 +452,11 @@ fn capture_workflow_evidence() {
         );
     }
 
-    app.settings.page_frame = true;
+    let mut prefs = app.settings();
+    prefs.theme = settings::ColorTheme::Graphite;
+    prefs.page_frame = true;
+    app.set_settings(&ctx, prefs);
+    app.set_theme_directory(&ctx, Some(output.join("Themes")), |_| Ok(()));
     app.open_settings();
     assert!(app.application_settings_open());
     assert!(!app.settings_enabled());
@@ -484,8 +488,17 @@ fn capture_workflow_evidence() {
             &format!("settings-{label}"),
         );
     }
-    app.close_application_settings();
+    app.settings_window
+        .select_group(settings::Group::Appearance);
     app.settings.page_frame = false;
+    capture(
+        &mut app,
+        &ctx,
+        &mut textures,
+        &output,
+        "settings-appearance-frame-off",
+    );
+    app.close_application_settings();
     assert!(!app.application_settings_open());
     app.set_view_mode(ViewMode::Timeline, &ctx);
     app.set_timeline_editor_visible(false);

@@ -522,7 +522,8 @@ def main():
                                                           "instrument-sources.png", "mixer-sources.png",
                                                           "page-frame-effects-lane.png", "page-frame-midi-editor.png",
                                                           "page-frame-custom.png",
-                                                          "settings-appearance.png", "settings-plugins.png")
+                                                          "settings-appearance.png", "settings-appearance-frame-off.png",
+                                                          "settings-stem-separation.png", "settings-plugins.png")
                               + mixer_overflow + ("mixer-stack-overflow-hover.png",)
                               + eq_handle_selection + ("eq-handle-unselected.png",)
                               + tuple(f"eq-handle-{state}{suffix}.png"
@@ -557,6 +558,7 @@ def main():
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + timeline_background + mixer_drag_gutters + ("mixer-opened-gutters.png",)
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",
+                                 "settings-page-frame-on.png", "settings-page-frame-off.png",
                                  "timeline-midi-editor.png", "subtrack-rename-before.png",
                                  "midi-forward-delete-before.png", "midi-forward-delete-after.png",
                                  "effects-lane-frameless.png", "instrument-component-drop.png",

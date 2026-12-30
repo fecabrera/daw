@@ -108,6 +108,16 @@ In Native Preview's `settings-themes.png` and the iPad App Settings
 capture, check that Refresh Themes matches the size of the Copy and Open
 Themes Folder buttons.
 
+Compare `settings-appearance.png` with `settings-appearance-frame-off.png`
+in the egui report. Check the Accent color, Theme, Themes folder, and Page
+Frame order. Check the Themes folder label at the left and the two folder
+actions at the right. Where available, check that Titlebar follows Page
+corners with a separator. Check that both size controls dim while Page
+Frame is off.
+In Native Preview, compare `settings-page-frame-on.png` with
+`settings-page-frame-off.png`. In egui's `settings-stem-separation.png`,
+check that Choose and Clear align at the right edge with no model selected.
+
 Compare `settings-plugins.png` in both desktop reports. The failed
 plug-in shows a question-mark icon on its row, and the available
 plug-in has no error icon. Hovering the question mark shows the error.

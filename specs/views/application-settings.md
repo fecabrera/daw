@@ -31,6 +31,20 @@ scroll state per group. Reuse shared field alignment, typography, dropdowns,
 buttons and the canonical tooltip presentation. The shared dialog's optional
 width override must leave other dialogs' defaults unchanged.
 
+## Appearance layout
+
+In egui, show Accent color, Theme, Themes folder, Page Frame, Frame width,
+and Page corners in that order. Where Titlebar is available, put it last
+after a separator below Page corners. Disable
+the frame width and corner controls in both apps while Page Frame is off.
+Keep their saved values.
+
+## Stem Separation
+
+In egui, align Choose and Clear at the right edge of each model row, in
+that order. Keep Clear disabled when the model has no selected file.
+Truncate long file names before the buttons.
+
 ## Playback defaults
 
 Show Audio quality defaults inline in Playback, below a separator after the
@@ -222,7 +236,7 @@ valid files with the same ID and show their paths. Sort stock entries first,
 then custom entries by case-insensitive name and ID.
 
 Join the Theme dropdown and the Refresh themes icon in a shared input group.
-Show the directory directly below the Appearance controls on its own row.
+Show the directory below the Theme dropdown with a Themes folder label on the left.
 Place the square-text path-copy icon and folder-open icon at the row's right edge.
 In Native Preview, keep the label, path, and actions on one line. Truncate
 the middle of the path when space runs short. Use the Fit Arrangement button

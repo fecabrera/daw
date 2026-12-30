@@ -189,7 +189,7 @@ you choose a new one.
 
 To edit a theme while the app is running:
 
-1. Open **Settings > Appearance** and click the **Open folder** icon. Use the adjacent square-text icon to copy the folder path.
+1. Open **Settings > Appearance** and click the **Open folder** icon on the **Themes folder** row. Use the adjacent square-text icon to copy the folder path.
 2. Edit a JSON file in the folder, or save a copy of a [stock theme template](../../crates/theme/assets/) there. Change its `colors` using six-digit hex values such as `"#0D1117"`. Keep the stock `id`, `name`, and `base` to override the existing menu item. Silver starts from Light and applies its own colors on top. An existing file with ID `user.midnight` overrides the built-in Midnight theme.
 3. Save the file and click the **Refresh themes** icon beside the Theme dropdown. The running app updates the active theme. If a file has a problem, see **Theme file issues** in Appearance.
 
