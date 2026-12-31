@@ -325,7 +325,7 @@ failure behavior. Retain existing behavior until its replacement is specified.
 | 7 | Whole-section editing; section markers implemented | Shared timeline interaction, history and persistence |
 | 8 | MIDI performance tools | Stage 3 recording; Stage 5 lane editing for controller lanes |
 | 9 | Explicit time-range Bounce, freeze and broader batch stem controls; clip/track Bounce and CLI track/group stem export implemented | Shared renderer/export, source ownership and Stage 1 recovery |
-| 10 | Tempo ramps; step tempo/signature maps implemented | Shared musical clock; Stage 5 automation time-basis contract |
+| 10 | Linear tempo ramps, instant tempo changes and signature maps implemented | Shared musical clock; Stage 5 automation time-basis contract |
 | 11 | Native acceptance for implemented VST3 and CLAP hosting | Stable render/event contracts and [hosting acceptance](../acceptance/external-plugin-hosting.md) |
 
 ### Arrangement markers
@@ -388,11 +388,11 @@ and validation behavior when both expose the operation.
 
 ### Tempo and time-signature maps
 
-Explicit step maps, a shared compiled musical clock, Timeline lanes, source
+Tempo ramps and signature maps, a shared compiled musical clock, Timeline lanes, source
 mapping, renderer/effect timing, metronome/count-in and recording conversion are
 implemented under [the timing-map contract](../audio/timing-maps.md). Legacy
-constant maps retain their source/reference clock. Tempo ramps remain pending
-feature work. Timeline automation remains its separate milestone.
+constant and step maps retain their timing. Timeline automation remains its
+separate milestone.
 
 Native acceptance remains open for audible boundary/seek/loop behavior, hardware
 capture alignment, export comparisons and platform-specific gestures. Do not

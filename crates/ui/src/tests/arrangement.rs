@@ -1,6 +1,16 @@
 use super::*;
 use daw_core::{ArrangementMarker, TempoEvent};
 
+const LANE_HEIGHTS: [f32; 3] = [
+    range_selection::LANE_HEIGHT,
+    2.0 * range_selection::LANE_HEIGHT,
+    range_selection::LANE_HEIGHT,
+];
+
+fn lane_center(index: usize) -> f32 {
+    LANE_HEIGHTS[..index].iter().sum::<f32>() + LANE_HEIGHTS[index] / 2.0
+}
+
 fn expanded_fixture() -> (DawUi, Id) {
     let (mut app, track) = fixture();
     app.arrangement.collapsed = false;
@@ -14,7 +24,7 @@ fn track_toolbar_collapses_arrangement_without_leaving_a_row() {
     frame(&mut app, &ctx, vec![]);
     let ruler = app.arrangement.ruler_bounds;
     assert_eq!(app.lane_bounds[&track].top(), ruler.bottom());
-    let open_top = ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT;
+    let open_top = ruler.bottom() + 4.0 * range_selection::LANE_HEIGHT;
     let project = app.session.project.clone();
     let toggle = Pos2::new(
         ruler.left() - TRACK_LANE_GAP - f32::from(theme::TOOLBAR_PADDING) - 14.0,
@@ -51,7 +61,7 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
         let ruler = app.arrangement.ruler_bounds;
         let point = Pos2::new(
             ruler.left() - TIMELINE_HEADER_SPAN + 25.0,
-            ruler.bottom() + (lane as f32 + 0.5) * range_selection::LANE_HEIGHT,
+            ruler.bottom() + lane_center(lane),
         );
         let track_top = app.lane_bounds[&track].top();
         frame(
@@ -143,7 +153,7 @@ fn lane_headers_use_semibold_labels_and_offer_only_visibility_actions() {
         frame(&mut app, &ctx, vec![]);
         assert_eq!(
             app.lane_bounds[&track].top(),
-            track_top - range_selection::LANE_HEIGHT
+            track_top - LANE_HEIGHTS[lane]
         );
         assert!(!app.dirty);
     }
@@ -187,7 +197,7 @@ fn metadata_lanes_follow_the_ruler_and_marker_drags_commit_or_cancel() {
     }));
     assert_eq!(
         app.lane_bounds[&track].top() - ruler.bottom(),
-        3.0 * range_selection::LANE_HEIGHT
+        4.0 * range_selection::LANE_HEIGHT
     );
     let origin = Pos2::new(ruler.left() + app.zoom + 12.0, ruler.bottom() + 12.0);
     let first_track_top = app.lane_bounds[&track].top();
@@ -267,7 +277,7 @@ fn mapped_ruler_and_editor_grid_share_frame_geometry_and_active_transport_values
     app.session.project.transport.playhead_frame = 96_000;
     let timeline = app.musical_timeline();
     assert!((timeline.pixel_at_frame(96_000) - 140.0).abs() < 0.001);
-    assert_eq!(app.position_text(96_000), "0001.04");
+    assert_eq!(app.position_text(96_000), "0001.03");
     app.set_tempo(90.0);
     assert_eq!(app.session.project.tempo_bpm, 120.0);
     assert_eq!(app.session.project.timing.tempos[1].bpm, 90.0);
@@ -437,7 +447,7 @@ fn signature_edges_move_shared_boundaries_and_keep_origin_fixed() {
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
     let ruler = app.arrangement.ruler_bounds;
-    let y = ruler.bottom() + 2.0 * range_selection::LANE_HEIGHT + 16.0;
+    let y = ruler.bottom() + lane_center(2);
     // The origin block's right edge moves the following change.
     let right = Pos2::new(ruler.left() + 2.0 * app.zoom - 2.0, y);
     let end = right + Vec2::new(app.zoom * 0.5, 0.0);
@@ -687,7 +697,7 @@ fn signature_spans_remain_continuous_through_resize_and_the_final_value_fills_th
     let ctx = context();
     let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
     let ruler = app.arrangement.ruler_bounds;
-    let top = ruler.bottom() + 2.0 * range_selection::LANE_HEIGHT;
+    let top = ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT;
     let fills_end = |shapes: &[egui::epaint::ClippedShape]| {
         shapes.iter().any(|shape| matches!(&shape.shape,egui::Shape::Rect(r) if r.rect.top()==top + range_selection::INSET && r.rect.right()==ruler.right() && r.fill==theme::palette(&ctx).border.gamma_multiply(0.35)))
     };
@@ -757,8 +767,8 @@ fn tempo_point(app: &mut DawUi, ctx: &egui::Context, start_frame: u64) -> Pos2 {
             egui::Shape::Circle(circle)
                 if circle.radius == 3.0
                     && (circle.center.x - x).abs() < 0.1
-                    && circle.center.y > ruler.bottom() + 32.0
-                    && circle.center.y < ruler.bottom() + 64.0 =>
+                    && circle.center.y > ruler.bottom() + range_selection::LANE_HEIGHT
+                    && circle.center.y < ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT =>
             {
                 Some(circle.center)
             }
@@ -776,7 +786,7 @@ fn tempo_key(key: egui::Key) -> egui::Event {
     }
 }
 #[test]
-fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editing() {
+fn tempo_hover_previews_on_the_line_and_highlights_existing_points_without_editing() {
     let (mut app, _) = expanded_fixture();
     let ctx = context();
     let mut events = app.session.project.tempo_events();
@@ -791,8 +801,11 @@ fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editi
             events: events.clone(),
         })
         .unwrap();
-    let point = tempo_point(&mut app, &ctx, 96_000);
-    let empty = point + Vec2::new(75.0, 0.0);
+    let events = app.session.project.tempo_events();
+    let clock = app.session.project.musical_clock().unwrap();
+    let point = tempo_point(&mut app, &ctx, events[1].start_frame);
+    let origin = tempo_point(&mut app, &ctx, 0);
+    let empty = origin.lerp(point, 0.5);
     let hover = |app: &mut DawUi, target| {
         frame_shapes(
             app,
@@ -814,7 +827,7 @@ fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editi
         preview
             .iter()
             .any(|shape| matches!(&shape.shape, egui::Shape::Circle(circle)
-        if circle.radius == 3.0 && circle.center.y == point.y && circle.center.x > point.x
+        if circle.radius == 3.0 && circle.center.y > origin.y && circle.center.y < point.y
             && circle.stroke.color == accent))
     );
     let away = hover(&mut app, empty - Vec2::new(0.0, 14.0));
@@ -822,7 +835,7 @@ fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editi
         !away
             .iter()
             .any(|shape| matches!(&shape.shape, egui::Shape::Circle(circle)
-        if circle.radius == 3.0 && circle.center.y == point.y && circle.stroke.color == accent))
+        if circle.radius == 3.0 && circle.stroke.color == accent))
     );
     assert_eq!(app.session.project.tempo_events(), events);
     assert!(!app.dirty);
@@ -837,9 +850,74 @@ fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editi
     }
     let edited = app.session.project.tempo_events();
     assert_eq!(edited.len(), 3);
-    assert_eq!(&edited[..2], events.as_slice());
-    assert_eq!(edited[2].bpm, events[1].bpm);
+    assert_eq!(edited[0], events[0]);
+    assert_eq!(edited[2].id, events[1].id);
+    assert_eq!(edited[1].bpm, clock.tempo_at(edited[1].start_frame));
     assert!(app.arrangement.draft.is_none());
+}
+
+#[test]
+fn option_drag_and_merge_tempo_points_follow_map_order_at_the_same_frame() {
+    let (mut app, _) = expanded_fixture();
+    let ctx = context();
+    let mut original = app.session.project.tempo_events();
+    original.push(TempoEvent {
+        id: Id::from_u128(u128::MAX),
+        start_frame: 96_000,
+        bpm: 120.0,
+    });
+    app.session
+        .project
+        .edit(Edit::SetTempoEvents {
+            events: original.clone(),
+        })
+        .unwrap();
+    let point = tempo_point(&mut app, &ctx, 96_000);
+    let target = point - Vec2::new(0.0, 12.0);
+    let option = egui::Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::ModifiersChanged(option),
+            egui::Event::PointerMoved(point),
+            button(point, true),
+        ],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(target)]);
+    assert_eq!(app.session.project.tempo_events(), original);
+    frame(
+        &mut app,
+        &ctx,
+        vec![
+            button(target, false),
+            egui::Event::ModifiersChanged(Default::default()),
+        ],
+    );
+    let events = app.session.project.tempo_events();
+    assert_eq!(&events[..2], original.as_slice());
+    assert_eq!((events[2].start_frame, events[2].bpm), (96_000, 132.0));
+    assert_ne!(events[2].id, original[1].id);
+    let lower = tempo_point(&mut app, &ctx, 96_000);
+    let moved = lower - Vec2::new(0.0, 12.0);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(lower), button(lower, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    assert_eq!(app.session.project.tempo_events(), events);
+    frame(&mut app, &ctx, vec![button(moved, false)]);
+    let merged = app.session.project.tempo_events();
+    assert_eq!(merged.len(), original.len());
+    assert_eq!((merged[1].id, merged[1].bpm), (events[2].id, events[2].bpm));
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project.tempo_events(), events);
+    app.perform_history_action(HistoryAction::Undo, &ctx);
+    assert_eq!(app.session.project.tempo_events(), original);
 }
 
 #[test]
@@ -854,10 +932,7 @@ fn arrangement_lanes_pan_and_zoom_the_shared_view_without_editing() {
     frame_sized(&mut app, &ctx, vec![], size);
     let ruler = app.arrangement.ruler_bounds;
     for index in 0..3 {
-        let pointer = Pos2::new(
-            ruler.left() + 140.0,
-            ruler.bottom() + (index as f32 + 0.5) * range_selection::LANE_HEIGHT,
-        );
+        let pointer = Pos2::new(ruler.left() + 140.0, ruler.bottom() + lane_center(index));
         let before = app.track_scroll_offset;
         let time_before = app.scroll;
         frame_sized(
@@ -876,7 +951,7 @@ fn arrangement_lanes_pan_and_zoom_the_shared_view_without_editing() {
         assert!((app.scroll + x / f64::from(app.zoom) - anchor).abs() < 0.0001);
         assert_eq!(app.arrangement.ruler_bounds, ruler);
         assert!(
-            app.lane_bounds[&track].top() < ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT
+            app.lane_bounds[&track].top() < ruler.bottom() + 4.0 * range_selection::LANE_HEIGHT
         );
     }
     assert_eq!(app.session.project, project);
@@ -895,7 +970,10 @@ fn tempo_double_click_creates_and_removes_points_without_a_dialog() {
         for _ in 0..60 {
             frame(&mut app, &ctx, vec![]);
         }
-        let point = Pos2::new(ruler.left() + app.zoom * seconds, ruler.bottom() + 48.0);
+        let point = Pos2::new(
+            ruler.left() + app.zoom * seconds,
+            ruler.bottom() + lane_center(1),
+        );
         for _ in 0..2 {
             frame(
                 &mut app,
@@ -1011,7 +1089,7 @@ fn tempo_vertical_drag_previews_then_commits_and_allows_vertical_release_outside
     frame(&mut app, &ctx, vec![button(fine_up, false)]);
     let changed = app.session.project.tempo_events();
     assert_eq!(changed[1].id, id);
-    assert_eq!(changed[1].start_frame, 96_000);
+    assert_eq!(changed[1].start_frame, 91_793);
     assert_eq!(changed[1].bpm, 131.0);
     assert!(app.error.is_none());
     frame(
@@ -1102,7 +1180,15 @@ fn horizontal_tempo_point_drag_preserves_fractional_bpm_exactly() {
         .edit(Edit::SetTempoEvents { events })
         .unwrap();
     let ctx = context();
-    let point = tempo_point(&mut app, &ctx, 96_000);
+    let frame_before = app.session.project.tempo_events()[1].start_frame;
+    let clock = app.session.project.musical_clock().unwrap();
+    let snapped = app.musical_timeline().snap_bounded(
+        i128::from(frame_before + 24_000),
+        0..=u64::MAX,
+        [],
+        false,
+    );
+    let point = tempo_point(&mut app, &ctx, frame_before);
     let right = point + Vec2::new(app.zoom * 0.5, 0.0);
     frame(
         &mut app,
@@ -1112,13 +1198,15 @@ fn horizontal_tempo_point_drag_preserves_fractional_bpm_exactly() {
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(right)]);
     frame(&mut app, &ctx, vec![]);
     frame(&mut app, &ctx, vec![button(right, false)]);
-    // Musical snapping and map reprojection can round up by one frame.
-    assert!(
-        app.session.project.tempo_events()[1]
-            .start_frame
-            .abs_diff(120_000)
-            <= 1
-    );
+    let changed = app.session.project.tempo_events()[1];
+    assert!(changed.start_frame > frame_before);
+    let placed = app
+        .session
+        .project
+        .musical_clock()
+        .unwrap()
+        .quarter_at(changed.start_frame);
+    assert!((placed - clock.quarter_at(snapped)).abs() < 1.0 / 24_000.0);
     assert_eq!(app.session.project.tempo_events()[1].bpm, 123.456);
     assert!(app.error.is_none());
 }
@@ -1157,7 +1245,7 @@ fn tempo_direction_lock_ignores_perpendicular_jitter_on_both_axes() {
         assert_eq!(app.session.project.tempo_events(), events);
         frame(&mut app, &ctx, vec![button(end, false)]);
         let changed = app.session.project.tempo_events()[1];
-        assert_eq!(changed.start_frame, if vertical { 96_000 } else { 120_000 });
+        assert_eq!(changed.start_frame, if vertical { 88_615 } else { 120_000 });
         assert_eq!(changed.bpm, if vertical { 140.0 } else { 120.0 });
         app.perform_history_action(HistoryAction::Undo, &ctx);
         assert_eq!(app.session.project.tempo_events(), events);
@@ -1214,7 +1302,7 @@ fn tempo_direction_lock_switches_after_deliberate_cross_axis_motion_without_repl
             assert!(changed.start_frame > 96_000);
             assert_eq!(changed.bpm, 130.0);
         } else {
-            assert_eq!(changed.start_frame, 120_000);
+            assert_eq!(changed.start_frame, 113_834);
             assert_eq!(changed.bpm, 133.0);
         }
         assert!(app.error.is_none());
@@ -1260,7 +1348,7 @@ fn lane_plus_buttons_add_at_the_playhead_without_collapsing_or_opening_dialogs()
         let ruler = app.arrangement.ruler_bounds;
         let point = Pos2::new(
             ruler.left() - TRACK_LANE_GAP - 8.0 - icons::COMPACT_BUTTON_SIZE * 0.5,
-            ruler.bottom() + range_selection::LANE_HEIGHT * (lane as f32 + 0.5),
+            ruler.bottom() + lane_center(lane),
         );
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         assert!(shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::Rect(rect) if rect.rect.center()==point && rect.rect.size()==Vec2::splat(icons::COMPACT_BUTTON_SIZE))));
@@ -1278,7 +1366,7 @@ fn lane_plus_buttons_add_at_the_playhead_without_collapsing_or_opening_dialogs()
         assert!(app.error.is_none());
         assert_eq!(
             app.lane_bounds[&track].top() - ruler.bottom(),
-            3.0 * range_selection::LANE_HEIGHT
+            4.0 * range_selection::LANE_HEIGHT
         );
         match lane {
             0 => {
@@ -1327,7 +1415,7 @@ fn lane_plus_buttons_are_disabled_during_conflicting_jobs() {
     for lane in 0..3 {
         let point = Pos2::new(
             ruler.left() - TRACK_LANE_GAP - 8.0 - icons::COMPACT_BUTTON_SIZE * 0.5,
-            ruler.bottom() + range_selection::LANE_HEIGHT * (lane as f32 + 0.5),
+            ruler.bottom() + lane_center(lane),
         );
         frame(
             &mut app,

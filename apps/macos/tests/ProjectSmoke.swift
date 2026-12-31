@@ -279,6 +279,17 @@ struct ProjectSmoke {
         precondition(mapped.clock.timing(at: 191_999).signature.numerator == 4)
         let changedMeter = mapped.clock.timing(at: 192_000).signature
         precondition(changedMeter.numerator == 7 && changedMeter.denominator == 8)
+        let ramp = try JSONDecoder().decode(SoundDeskProject.Timing.self, from: Data("""
+            {"version":2,"tempos":[{"startFrame":0,"bpm":120},{"startFrame":48000,"bpm":60},
+              {"startFrame":48000,"bpm":100},{"startFrame":72000,"bpm":140}]}
+            """.utf8))
+        let rampClock = ProjectClock(timing: ramp)
+        precondition(rampClock.timing(at: 24_000).bpm == 90)
+        precondition(rampClock.timing(at: 48_000).bpm == 100)
+        precondition(rampClock.timing(at: 60_000).bpm == 120)
+        precondition(rampClock.quarter(at: 48_000) == 1.5)
+        precondition(abs(rampClock.frame(at: rampClock.quarter(at: 24_000)) - 24_000) < 1e-8)
+        precondition(abs(rampClock.frame(at: rampClock.quarter(at: 60_000)) - 60_000) < 1e-8)
         typealias BeatResolution = SoundDeskProject.Asset.BeatPattern.Resolution
         precondition(BeatResolution.allCases.map { $0.label(in: .commonTime) } == ["1/4", "1/8", "1/16", "1/32"])
         precondition(BeatResolution.allCases.map { $0.label(in: changedMeter) } == ["2/7", "1/7", "1/14", "1/28"])

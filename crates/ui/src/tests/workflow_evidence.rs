@@ -235,7 +235,12 @@ fn capture_arrangement_blocks(
     project.timing.tempos = [(0, 120.0), (bar, 97.25)]
         .into_iter()
         .map(|(start_frame, bpm)| daw_core::TempoEvent {
-            id: Id::new_v4(),
+            // The outgoing copy has a smaller UUID. Its on-screen order must follow the map.
+            id: if start_frame == 0 {
+                Id::new_v4()
+            } else {
+                Id::from_u128(u128::MAX)
+            },
             start_frame,
             bpm,
         })
@@ -298,6 +303,8 @@ fn capture_arrangement_blocks(
     let width = Vec2::new(WIDTH as f32, HEIGHT as f32);
     let shapes = frame_shapes(&mut app, ctx, vec![], width);
     let ruler = app.arrangement.ruler_bounds;
+    let tempo_top = ruler.bottom() + range_selection::LANE_HEIGHT;
+    let tempo_range = tempo_top..tempo_top + crate::arrangement::TEMPO_LANE_HEIGHT;
     let x = ruler.left() + app.musical_timeline().pixel_at_frame(bar) as f32;
     let node = shapes
         .iter()
@@ -305,8 +312,7 @@ fn capture_arrangement_blocks(
             egui::Shape::Circle(circle)
                 if circle.radius == 3.0
                     && (circle.center.x - x).abs() < 0.1
-                    && (ruler.bottom() + 32.0..ruler.bottom() + 64.0)
-                        .contains(&circle.center.y) =>
+                    && tempo_range.contains(&circle.center.y) =>
             {
                 Some(circle.center)
             }
@@ -368,6 +374,79 @@ fn capture_arrangement_blocks(
         |ui| show_capture_app(&mut app, ui),
     );
     assert_eq!(app.session.project.tempo_events(), original);
+    let option = egui::Modifiers {
+        alt: true,
+        ..Default::default()
+    };
+    let destination = node - Vec2::new(0.0, 12.0);
+    capture_ui_frames(
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-copy",
+        [WIDTH, HEIGHT],
+        &mut |step| match step {
+            0 => vec![
+                egui::Event::ModifiersChanged(option),
+                egui::Event::PointerMoved(node),
+                button(node, true),
+            ],
+            1 => vec![egui::Event::PointerMoved(destination)],
+            2 => vec![
+                button(destination, false),
+                egui::Event::ModifiersChanged(Default::default()),
+            ],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    let copied = app.session.project.tempo_events();
+    assert_eq!(&copied[..2], original.as_slice());
+    assert_eq!(copied[2].start_frame, copied[1].start_frame);
+    assert_eq!(copied[2].bpm, 109.0);
+    let shapes = frame_shapes(&mut app, ctx, vec![], width);
+    let ruler = app.arrangement.ruler_bounds;
+    let x = ruler.left() + app.musical_timeline().pixel_at_frame(copied[1].start_frame) as f32;
+    let merge_source = shapes
+        .iter()
+        .filter_map(|shape| match &shape.shape {
+            egui::Shape::Circle(circle)
+                if circle.radius == 3.0
+                    && (circle.center.x - x).abs() < 0.1
+                    && tempo_range.contains(&circle.center.y)
+                    && circle.stroke.is_empty() =>
+            {
+                Some(circle.center)
+            }
+            _ => None,
+        })
+        .max_by(|a, b| a.y.total_cmp(&b.y))
+        .expect("visible lower Tempo point");
+    let merge_destination = merge_source - Vec2::new(0.0, 12.0);
+    capture_ui_frames_after(
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-merged",
+        ([WIDTH, HEIGHT], 6, 0.05),
+        &mut |step| match step {
+            0 => vec![egui::Event::PointerMoved(merge_source)],
+            1 => vec![button(merge_source, true)],
+            2 => vec![egui::Event::PointerMoved(merge_destination)],
+            3 => vec![button(merge_destination, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    let merged = app.session.project.tempo_events();
+    assert_eq!(
+        merged.len(),
+        original.len(),
+        "Tempo drop published {merged:?}"
+    );
+    assert_eq!(merged[0], original[0]);
+    assert_eq!(merged[1].id, copied[2].id);
+    assert_eq!(merged[1].bpm, copied[2].bpm);
     let zoom = app.zoom;
     let offset = app.scroll;
     capture_ui_frames(
@@ -384,7 +463,7 @@ fn capture_arrangement_blocks(
         |ui| show_capture_app(&mut app, ui),
     );
     assert!(app.zoom > zoom && app.scroll > offset);
-    assert_eq!(app.session.project.tempo_events(), original);
+    assert_eq!(app.session.project.tempo_events(), merged);
 }
 
 fn capture_clip_release(

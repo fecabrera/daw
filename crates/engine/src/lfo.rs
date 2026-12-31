@@ -231,10 +231,10 @@ mod tests {
         transport.advance(context(end - 1), Some(&clock), region);
         let wrapped = transport.advance(context(start), Some(&clock), region);
         assert_eq!(wrapped.frame, end);
-        assert_eq!(wrapped.musical.unwrap().quarter, 3.0);
+        assert_eq!(wrapped.musical.unwrap().quarter, 2.5);
         let next = transport.advance(context(start + 1), Some(&clock), region);
         assert_eq!(next.frame, end + 1);
-        assert_eq!(next.musical.unwrap().quarter, 3.0 + 2.0 / rate as f64);
+        assert!((next.musical.unwrap().quarter - (2.5 + 1.5 / rate as f64)).abs() < 1e-9);
     }
 
     fn clip(start_frame: u64, source_offset_frame: u64, length_frames: u64) -> Clip {

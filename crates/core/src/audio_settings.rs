@@ -85,8 +85,16 @@ impl Project {
                 }
             }
         }
+        let mut previous = None;
         for event in &mut next.timing.tempos {
-            event.start_frame = scale(event.start_frame)?;
+            let original = event.start_frame;
+            event.start_frame = scale(original)?;
+            if previous.is_some_and(|(from, to)| from != original && to == event.start_frame) {
+                return Err(Error(
+                    "Sample rate change would merge tempo positions".into(),
+                ));
+            }
+            previous = Some((original, event.start_frame));
         }
         for event in &mut next.timing.signatures {
             event.start_frame = scale(event.start_frame)?;

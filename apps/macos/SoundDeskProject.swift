@@ -355,6 +355,7 @@ struct SoundDeskProject: Decodable, Sendable {
     }
 
     struct Timing: Decodable, Sendable {
+        let version: UInt32?
         let tempos: [Tempo]?
         let signatures: [Meter]?
 

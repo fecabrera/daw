@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Tempo changes linearly between points in both desktop apps. Place two points with different BPM values at the same position for an instant change. Hold Option (Alt) while dragging a point to create a copy.
+
 ### Changed
 
+- Double the height of the Tempo lane in both desktop apps.
 - Group Accent color, Theme, and the labeled Themes folder row above Page Frame in cross-platform App Settings. Place Titlebar below the Page Frame controls where available. Align the Stem Separation model buttons at the right edge.
 
 ### Fixed

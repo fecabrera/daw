@@ -508,7 +508,8 @@ def main():
             "timeline-track-height-42.png", "timeline-track-height-22.png",
             "timeline-arrangement-borders.png", "timeline-arrangement-drag.png",
             "timeline-tempo-point.png", "timeline-tempo-preview.png", "timeline-tempo-inserted.png",
-            "timeline-tempo-removed.png", "timeline-arrangement-navigation.png",
+            "timeline-tempo-removed.png", "timeline-tempo-copy.png", "timeline-tempo-merged.png",
+            "timeline-arrangement-navigation.png",
             "timeline-clip-options.png", "timeline-audio-editor.png", "timeline-audio-editor-repeat.png",
             "timeline-drop-space.png", "timeline-midi-horizontal-scrollbar-hover.png", "mixer-aligned-headers.png",
         )

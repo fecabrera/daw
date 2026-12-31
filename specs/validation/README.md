@@ -676,6 +676,78 @@ lane accepts horizontal pan and pointer-anchored zoom. In both apps, compare
 `timeline-tempo-inserted.png` with `timeline-tempo-removed.png` and
 `timeline-arrangement-borders.png` with `timeline-arrangement-navigation.png`.
 
+### Linear Tempo ramps and Option-drag copies
+
+The core tests check the BPM at an interior frame, the integral and inverse
+of a ramp, and incoming and outgoing values at a shared frame. They reject
+equal-BPM duplicates and a third point at one frame. A legacy step-map test
+checks migration to stable point IDs with the same frame-to-beat mapping.
+Playback tests check a held MIDI note and loop phase across a ramp. The
+project workflow checks recording tick conversion, persistence, and rate
+changes. The egui arrangement tests check the preview and insertion on a
+ramp, same-frame Option-drag, and Undo.
+
+Compare `timeline-arrangement-borders.png` with the preceding step-map
+captures. Compare `timeline-tempo-removed.png` with `timeline-tempo-copy.png`
+to see the extra point and vertical transition after Option-drag.
+
+On arm64 macOS, formatting, strict Clippy, debug and release workspace tests,
+Audio Unit registration, CLI checks, egui screenshot verification, and egui
+fixture export passed. The release run used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Swift project smoke checks cover interpolation and round-trip clock conversion.
+Playback smoke checks cover the native edit request for a shared-frame copy.
+The native screenshot workflow sends an AppKit Option-drag, waits for the
+copy preview, and checks that publication retains the source point and adds a
+different BPM at the same frame. The first run captured this result and passed
+both editor viewport handoffs before the later EQ catalog click check failed
+at **Reveal the EQ catalog folder label**. The retry passed project smoke,
+playback smoke, native screenshot verification, and both editor viewport
+handoffs.
+
+### Merge matching Tempo points
+
+The shared drop test checks that merging keeps the destination ID and that
+merging the origin keeps its fixed ID. It also checks that dropping an
+Option-drag copy on an exact match leaves both original points intact. The
+desktop capture checks the published point count and destination ID. Compare
+`timeline-tempo-copy.png` and `timeline-tempo-merged.png` in each app.
+
+The core timing tests, formatting, strict Clippy, debug and release workspace
+tests, Audio Unit registration, and CLI checks passed on arm64 macOS. The
+release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. The first native-scale egui capture
+failed its merged point-count assertion. The capture now locates the lower
+rendered Tempo point before sending the drag. The retry passed egui screenshot
+verification and exported fixtures for the Swift workflow.
+
+The Swift project and playback smoke checks passed. The native AppKit drag
+capture verified the merge on release. Native screenshot verification and
+both editor viewport handoffs passed.
+
+### Double-height Tempo lane
+
+Compare `timeline-arrangement-borders.png` in both desktop apps with the
+prior 25-point Tempo lane. The new lane is 50 points tall, with its controls
+and graph inside the same row. The egui arrangement tests cover the pinned
+height, lane visibility, add buttons, and navigation. They also check that
+coincident points keep their map order for hit testing even when their IDs
+sort in the opposite order. The drag and merge each undo in one step.
+
+The first egui capture caught an incorrect point hit when coincident IDs
+sorted in the opposite order. After the fix, formatting, strict Clippy, the
+debug and release workspace suites, Audio Unit registration, CLI checks,
+egui screenshot verification, and fixture export passed on arm64 macOS.
+The release run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Swift project and playback smoke checks passed. The native workflow checked
+the 50-point lane geometry and captured the Tempo gestures before stopping
+at the later **Reveal the EQ catalog folder label** check. Both editor
+viewport handoffs passed on that run. The retry passed project smoke,
+playback smoke, native screenshot verification, and both handoffs.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

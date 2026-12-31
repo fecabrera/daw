@@ -27,21 +27,70 @@ pub struct SignatureEvent {
 /// Empty lists are the lossless legacy constant-map representation. The scalar
 /// fields remain the reference clock for immutable pattern/source frame ranges.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(from = "SavedTimingMap")]
 pub struct TimingMap {
-    #[serde(default = "timing_version")]
     pub version: u32,
-    #[serde(default)]
     pub tempos: Vec<TempoEvent>,
-    #[serde(default)]
     pub signatures: Vec<SignatureEvent>,
 }
-fn timing_version() -> u32 {
+#[derive(Deserialize)]
+struct SavedTimingMap {
+    #[serde(default = "legacy_timing_version")]
+    version: u32,
+    #[serde(default)]
+    tempos: Vec<TempoEvent>,
+    #[serde(default)]
+    signatures: Vec<SignatureEvent>,
+}
+fn legacy_timing_version() -> u32 {
     1
+}
+impl From<SavedTimingMap> for TimingMap {
+    fn from(saved: SavedTimingMap) -> Self {
+        let mut map = Self {
+            version: saved.version,
+            tempos: saved.tempos,
+            signatures: saved.signatures,
+        };
+        if map.version == 1
+            && map
+                .tempos
+                .windows(2)
+                .all(|p| p[0].start_frame < p[1].start_frame)
+        {
+            // Keep the incoming value of old steps at the same frame as the outgoing value.
+            let mut ids: std::collections::HashSet<_> = map
+                .tempos
+                .iter()
+                .map(|e| e.id)
+                .chain(map.signatures.iter().map(|e| e.id))
+                .collect();
+            let old = std::mem::take(&mut map.tempos);
+            map.tempos.extend(old.first().copied());
+            for pair in old.windows(2) {
+                let [previous, next] = [pair[0], pair[1]];
+                if previous.bpm != next.bpm {
+                    let mut bits = next.id.as_u128() ^ 0x91c148165d3846c5aec8d60c9bb0ac86;
+                    while bits == 0 || !ids.insert(Id::from_u128(bits)) {
+                        bits = bits.wrapping_add(1);
+                    }
+                    map.tempos.push(TempoEvent {
+                        id: Id::from_u128(bits),
+                        bpm: previous.bpm,
+                        ..next
+                    });
+                }
+                map.tempos.push(next);
+            }
+            map.version = 2;
+        }
+        map
+    }
 }
 impl Default for TimingMap {
     fn default() -> Self {
         Self {
-            version: timing_version(),
+            version: 2,
             tempos: Vec::new(),
             signatures: Vec::new(),
         }
@@ -57,6 +106,29 @@ struct TempoSegment {
     frame: u64,
     quarter: f64,
     bpm: f32,
+    end_bpm: f32,
+    frames: u64,
+}
+impl TempoSegment {
+    fn bpm_at(&self, elapsed: f64) -> f64 {
+        if self.frames == 0 {
+            return f64::from(self.bpm);
+        }
+        let fraction = elapsed / self.frames as f64;
+        f64::from(self.bpm) * (1.0 - fraction) + f64::from(self.end_bpm) * fraction
+    }
+
+    fn elapsed_at(&self, area: f64) -> f64 {
+        let start = f64::from(self.bpm);
+        let end = f64::from(self.end_bpm);
+        if self.frames == 0 || start == end {
+            return area / start;
+        }
+        // Integrate the line, then invert its quadratic without subtracting close roots.
+        let fraction = (area / (self.frames as f64 * (start + end) * 0.5)).clamp(0.0, 1.0);
+        let bpm = (start * start * (1.0 - fraction) + end * end * fraction).sqrt();
+        2.0 * area / (start + bpm)
+    }
 }
 #[derive(Clone, Debug)]
 struct MeterSegment {
@@ -120,6 +192,8 @@ impl MusicalClock {
                 frame: 0,
                 quarter: 0.0,
                 bpm,
+                end_bpm: bpm,
+                frames: 0,
             }],
             meters: vec![MeterSegment {
                 frame: 0,
@@ -136,9 +210,15 @@ impl MusicalClock {
             project.tempo_bpm,
             project.time_signature,
         );
+        let minute = 60.0 * f64::from(clock.rate);
         for event in project.timing.tempos.iter().skip(1) {
-            let quarter = clock.quarter_at(event.start_frame);
-            if !quarter.is_finite() || quarter <= clock.tempos.last().unwrap().quarter {
+            let previous = clock.tempos.last_mut().unwrap();
+            previous.frames = event.start_frame - previous.frame;
+            previous.end_bpm = event.bpm;
+            let quarter = previous.quarter
+                + previous.frames as f64 * (f64::from(previous.bpm) + f64::from(event.bpm)) * 0.5
+                    / minute;
+            if !quarter.is_finite() || (previous.frames != 0 && quarter <= previous.quarter) {
                 return Err(Error(
                     "Tempo map exceeds musical precision or timeline bounds".into(),
                 ));
@@ -147,6 +227,8 @@ impl MusicalClock {
                 frame: event.start_frame,
                 quarter,
                 bpm: event.bpm,
+                end_bpm: event.bpm,
+                frames: 0,
             });
         }
         for event in project.timing.signatures.iter().skip(1) {
@@ -180,11 +262,14 @@ impl MusicalClock {
         self.tempos.len() == 1 && self.meters.len() == 1
     }
     pub fn tempo_at(&self, frame: u64) -> f32 {
-        self.tempos[self
+        let segment = self.tempo_segment(frame);
+        segment.bpm_at((frame - segment.frame) as f64) as f32
+    }
+    fn tempo_segment(&self, frame: u64) -> &TempoSegment {
+        &self.tempos[self
             .tempos
             .partition_point(|s| s.frame <= frame)
             .saturating_sub(1)]
-        .bpm
     }
     /// One bar from this frame, using the active signature and mapped tempo.
     pub fn section_end_frame(&self, marker: &ArrangementMarker) -> Result<u64> {
@@ -217,11 +302,10 @@ impl MusicalClock {
             .saturating_sub(1)]
     }
     pub fn quarter_at(&self, frame: u64) -> f64 {
-        let s = &self.tempos[self
-            .tempos
-            .partition_point(|s| s.frame <= frame)
-            .saturating_sub(1)];
-        s.quarter + (frame - s.frame) as f64 * f64::from(s.bpm) / (60.0 * f64::from(self.rate))
+        let s = self.tempo_segment(frame);
+        let elapsed = (frame - s.frame) as f64;
+        s.quarter
+            + elapsed * (f64::from(s.bpm) + s.bpm_at(elapsed)) * 0.5 / (60.0 * f64::from(self.rate))
     }
     pub fn frame_at_quarter(&self, quarter: f64) -> Result<u64> {
         checked_frame(self.frame_value(quarter)?.round())
@@ -242,7 +326,7 @@ impl MusicalClock {
             .tempos
             .partition_point(|s| s.quarter <= quarter)
             .saturating_sub(1)];
-        s.frame as f64 + (quarter - s.quarter) * 60.0 * f64::from(self.rate) / f64::from(s.bpm)
+        s.frame as f64 + s.elapsed_at((quarter - s.quarter) * 60.0 * f64::from(self.rate))
     }
     /// Extrapolate negative trimmed-note origins with the origin tempo.
     pub fn signed_quarter_at(&self, frame: i128) -> f64 {
@@ -330,6 +414,53 @@ impl Project {
             self.timing.tempos.clone()
         }
     }
+
+    /// Resolve a dropped tempo point and return the ID that remains selected.
+    pub fn placed_tempo_point(
+        &self,
+        source: Id,
+        frame: u64,
+        bpm: Option<f32>,
+        copy: Option<Id>,
+    ) -> Result<(Vec<TempoEvent>, Id)> {
+        let mut events = self.tempo_events();
+        let index = events
+            .iter()
+            .position(|event| event.id == source)
+            .ok_or_else(|| Error("The tempo point is missing".into()))?;
+        let original = events[index];
+        let point = TempoEvent {
+            id: copy.unwrap_or(source),
+            start_frame: if index == 0 && copy.is_none() {
+                0
+            } else {
+                frame
+            },
+            bpm: bpm.unwrap_or(original.bpm),
+        };
+        let matching = events.iter().copied().find(|event| {
+            (copy.is_some() || event.id != source)
+                && event.start_frame == point.start_frame
+                && event.bpm == point.bpm
+        });
+        if let Some(target) = matching {
+            if copy.is_some() {
+                return Ok((events, target.id));
+            }
+            if index != 0 {
+                events.remove(index);
+                return Ok((events, target.id));
+            }
+            // The origin keeps its identity even when it merges with an outgoing point at zero.
+            events.retain(|event| event.id != target.id);
+        }
+        if copy.is_some() {
+            events.push(point);
+        } else {
+            events[index] = point;
+        }
+        Ok((events, point.id))
+    }
     pub fn signature_events(&self) -> Vec<SignatureEvent> {
         if self.timing.signatures.is_empty() {
             vec![SignatureEvent {
@@ -342,30 +473,44 @@ impl Project {
         }
     }
     pub fn validate_timing(&self) -> Result<()> {
-        if self.timing.version != 1 {
+        if self.timing.version != 2 {
             return Err(Error("Unsupported timing map version".into()));
         }
         if self.sample_rate_hz == 0 || !self.tempo_bpm.is_finite() || self.tempo_bpm <= 0.0 {
             return Err(Error("Invalid timing reference".into()));
         }
         self.time_signature.validate()?;
-        if self.timing.tempos.len() + self.timing.signatures.len() + self.markers.len()
-            > TIMING_EVENT_LIMIT
+        let tempo_positions = usize::from(!self.timing.tempos.is_empty())
+            + self
+                .timing
+                .tempos
+                .windows(2)
+                .filter(|e| e[0].start_frame != e[1].start_frame)
+                .count();
+        if tempo_positions + self.timing.signatures.len() + self.markers.len() > TIMING_EVENT_LIMIT
         {
             return Err(Error(
-                "Arrangement metadata limit reached (4096 points)".into(),
+                "Arrangement metadata limit reached (4096 positions)".into(),
             ));
         }
         let mut ids = std::collections::HashSet::new();
         let mut previous = None;
-        for e in &self.timing.tempos {
+        for (index, e) in self.timing.tempos.iter().enumerate() {
             if e.id.is_nil()
                 || !ids.insert(e.id)
                 || !e.bpm.is_finite()
                 || e.bpm <= 0.0
-                || previous.is_some_and(|p| e.start_frame <= p)
+                || previous.is_some_and(|p| e.start_frame < p)
             {
                 return Err(Error("Invalid tempo event identity, order or BPM".into()));
+            }
+            if previous == Some(e.start_frame)
+                && (self.timing.tempos[index - 1].bpm == e.bpm
+                    || index >= 2 && self.timing.tempos[index - 2].start_frame == e.start_frame)
+            {
+                return Err(Error(
+                    "A position can hold two tempo points with different BPM values".into(),
+                ));
             }
             previous = Some(e.start_frame);
         }
@@ -429,10 +574,16 @@ impl Project {
             .map(|e| old.quarter_at(e.start_frame))
             .collect();
         let mut elapsed = 0.0;
+        let mut previous_frame = 0;
         for i in 1..tempos.len() {
+            let coincident = tempos[i].start_frame == previous_frame;
+            previous_frame = tempos[i].start_frame;
             elapsed += (anchors[i] - anchors[i - 1]) * 60.0 * f64::from(self.sample_rate_hz)
-                / f64::from(tempos[i - 1].bpm);
+                / ((f64::from(tempos[i - 1].bpm) + f64::from(tempos[i].bpm)) * 0.5);
             tempos[i].start_frame = checked_frame(elapsed.round())?;
+            if !coincident && tempos[i].start_frame == tempos[i - 1].start_frame {
+                return Err(Error("Tempo points exceed timeline precision".into()));
+            }
         }
         self.tempo_bpm = tempos[0].bpm;
         self.timing.tempos = tempos;
@@ -674,7 +825,7 @@ mod tests {
         p
     }
     #[test]
-    fn piecewise_clock_round_trips_and_partial_bars_start_new_numbers() {
+    fn ramp_clock_round_trips_and_partial_bars_start_new_numbers() {
         let mut p = mapped();
         let mut events = p.signature_events();
         events.push(SignatureEvent {
@@ -687,12 +838,16 @@ mod tests {
         });
         p.edit(Edit::SetSignatureEvents { events }).unwrap();
         let c = p.musical_clock().unwrap();
-        assert_eq!(c.quarter_at(48_000), 2.0);
-        assert_eq!(c.quarter_at(96_000), 3.0);
+        assert_eq!(c.tempo_at(32_000), 90.0);
+        assert_eq!(c.quarter_at(32_000), 7.0 / 6.0);
+        assert_eq!(c.quarter_at(64_000), 2.0);
+        assert_eq!(c.quarter_at(96_000), 2.0 + 2.0 / 3.0);
         assert_eq!(c.position(72_000), (2, 1));
         assert_eq!(c.position(96_000), (2, 2));
         assert_eq!(c.beat_at(96_001), (96_000, false));
-        for f in [0, 1, 23_999, 48_000, 72_000, 96_000, 10_000_000] {
+        for f in [
+            0, 1, 23_999, 48_000, 63_999, 64_000, 72_000, 96_000, 10_000_000,
+        ] {
             assert_eq!(c.frame_at_quarter(c.quarter_at(f)).unwrap(), f);
         }
     }
@@ -729,7 +884,7 @@ mod tests {
             bpm: 60.0,
         });
         p.edit(Edit::SetTempoEvents { events }).unwrap();
-        assert_eq!(p.tracks[0].clips[0].length_frames, 144_000);
+        assert_eq!(p.tracks[0].clips[0].length_frames, 160_000);
         assert_eq!(
             p.assets
                 .iter()
@@ -738,17 +893,17 @@ mod tests {
                 .decoded_frame_count,
             96_000
         );
-        assert_eq!(p.markers[0].start_frame, 96_000);
+        assert_eq!(p.markers[0].start_frame, 112_000);
         assert_eq!(p.markers[0].length_frames, Some(192_000));
         let c = &p.tracks[0].clips[0];
         let slices = p.clip_range_slices(&[track], 72_000, 120_000).unwrap();
-        assert_eq!(slices[0].clip.source_offset_frame, 60_000);
+        assert_eq!(slices[0].clip.source_offset_frame, 52_000);
         assert_eq!(slices[0].clip.length_frames, 48_000);
-        assert_eq!(p.midi_reference_position(c, 96_000), 72_000);
+        assert_eq!(p.midi_reference_position(c, 96_000), 64_000);
         let (split, _) = p
             .split_clips(&[clip], 72_000, MidiNoteSplit::Split)
             .unwrap();
-        assert_eq!(split.tracks[0].clips[1].source_offset_frame, 60_000);
+        assert_eq!(split.tracks[0].clips[1].source_offset_frame, 52_000);
         split.validate().unwrap();
     }
     #[test]
@@ -768,6 +923,7 @@ mod tests {
         assert!(candidate.edit(Edit::SetTempoEvents { events }).is_err());
         let mut events = p.tempo_events();
         events[1].start_frame = 0;
+        events[1].bpm = events[0].bpm;
         assert!(candidate.edit(Edit::SetTempoEvents { events }).is_err());
         assert!(
             candidate
@@ -782,6 +938,108 @@ mod tests {
                 .is_err()
         );
         assert_eq!(candidate, p);
+    }
+
+    #[test]
+    fn coincident_points_end_the_incoming_ramp_and_start_the_outgoing_ramp() {
+        let mut project = mapped();
+        let mut events = project.tempo_events();
+        events.push(TempoEvent {
+            id: Id::new_v4(),
+            start_frame: 64_000,
+            bpm: 100.0,
+        });
+        events.push(TempoEvent {
+            id: Id::new_v4(),
+            start_frame: 112_000,
+            bpm: 140.0,
+        });
+        project.edit(Edit::SetTempoEvents { events }).unwrap();
+        let events = project.tempo_events();
+        assert_eq!(events[1].start_frame, events[2].start_frame);
+        let clock = project.musical_clock().unwrap();
+        assert!(clock.tempo_at(63_999) < 60.01);
+        assert_eq!(clock.tempo_at(64_000), 100.0);
+        assert_eq!(clock.tempo_at(76_000), 120.0);
+        assert_eq!(clock.frame_at_quarter(2.0).unwrap(), 64_000);
+        let tail = project.clone();
+        let mut invalid = events;
+        invalid.push(TempoEvent {
+            id: Id::new_v4(),
+            start_frame: 64_000,
+            bpm: 95.0,
+        });
+        assert!(
+            project
+                .edit(Edit::SetTempoEvents { events: invalid })
+                .is_err()
+        );
+        assert_eq!(project, tail);
+    }
+
+    #[test]
+    fn tempo_drop_merges_equal_values_and_keeps_the_destination_or_origin() {
+        let mut project = mapped();
+        let mut events = project.tempo_events();
+        let target = events[1];
+        let source = TempoEvent {
+            id: Id::new_v4(),
+            start_frame: 96_000,
+            bpm: 60.0,
+        };
+        events.push(source);
+        project.edit(Edit::SetTempoEvents { events }).unwrap();
+        let placed = project.tempo_events();
+        let (copy, survivor) = project
+            .placed_tempo_point(source.id, target.start_frame, None, Some(Id::new_v4()))
+            .unwrap();
+        assert_eq!(copy, placed);
+        assert_eq!(survivor, target.id);
+        let (merged, survivor) = project
+            .placed_tempo_point(source.id, target.start_frame, None, None)
+            .unwrap();
+        assert_eq!(merged, placed[..2]);
+        assert_eq!(survivor, target.id);
+        project
+            .edit(Edit::SetTempoEvents { events: merged })
+            .unwrap();
+        let original = project.tempo_events()[0];
+        let (pair, _) = project
+            .placed_tempo_point(target.id, 0, None, None)
+            .unwrap();
+        project.edit(Edit::SetTempoEvents { events: pair }).unwrap();
+        let (merged, survivor) = project
+            .placed_tempo_point(original.id, 0, Some(target.bpm), None)
+            .unwrap();
+        assert_eq!(
+            merged,
+            [TempoEvent {
+                bpm: target.bpm,
+                ..original
+            }]
+        );
+        assert_eq!(survivor, original.id);
+        project
+            .edit(Edit::SetTempoEvents { events: merged })
+            .unwrap();
+    }
+
+    #[test]
+    fn legacy_tempo_steps_load_as_coincident_points_without_changing_the_clock() {
+        let id = Id::new_v4();
+        let mut project = Project::default();
+        let origin = project.tempo_events()[0];
+        let json = serde_json::json!({"version": 1, "tempos": [origin,
+            TempoEvent { id, start_frame: 48_000, bpm: 60.0 }
+        ]});
+        project.timing = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(project.timing, serde_json::from_value(json).unwrap());
+        assert_eq!(project.timing.version, 2);
+        assert_eq!(project.timing.tempos[2].id, id);
+        let clock = project.musical_clock().unwrap();
+        assert_eq!(clock.tempo_at(47_999), 120.0);
+        assert_eq!(clock.tempo_at(48_000), 60.0);
+        assert_eq!(clock.quarter_at(96_000), 3.0);
     }
 }
 

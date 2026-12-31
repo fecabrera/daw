@@ -61,6 +61,7 @@ enum Operation {
         bpm: Option<f32>,
         edge: Option<Edge>,
         linked: bool,
+        copy_id: Option<Id>,
     },
     Delete {
         items: Vec<Item>,
@@ -129,6 +130,7 @@ impl Request {
                 bpm,
                 edge,
                 linked,
+                copy_id,
             } => {
                 let edge = edge.map(ClipEdge::from);
                 match item.lane {
@@ -152,18 +154,20 @@ impl Request {
                         Ok(Edit::SetSignatureEvents { events })
                     }
                     Lane::Tempo => {
-                        let mut events = project.tempo_events();
-                        let event = events
-                            .iter_mut()
+                        let original = project.tempo_events();
+                        let event = original
+                            .iter()
                             .find(|event| item.identifies(event.id, event.start_frame))
                             .ok_or_else(missing)?;
-                        let original = *event;
-                        if original.start_frame != 0 {
-                            event.start_frame =
-                                original.start_frame.saturating_add_signed(delta).max(1);
-                        }
-                        event.bpm = bpm.unwrap_or(original.bpm);
-                        if *event == original {
+                        let (events, _) = project
+                            .placed_tempo_point(
+                                event.id,
+                                event.start_frame.saturating_add_signed(delta),
+                                bpm,
+                                copy_id,
+                            )
+                            .map_err(|error| error.to_string())?;
+                        if events == original {
                             return Ok(Edit::Batch(Vec::new()));
                         }
                         Ok(Edit::SetTempoEvents { events })
@@ -252,7 +256,8 @@ fn delete(project: &Project, items: &[Item]) -> Edit {
 
     let mut events = project.tempo_events();
     let count = events.len();
-    events.retain(|event| event.start_frame == 0 || !selected(Lane::Tempo, event.id));
+    let origin = events[0].id;
+    events.retain(|event| event.id == origin || !selected(Lane::Tempo, event.id));
     if events.len() != count {
         edits.push(Edit::SetTempoEvents { events });
     }

@@ -8,10 +8,17 @@ accepts early marker manifests; a missing length resolves to one bar on the
 project clock. New sections always save an explicit length. Range ends are
 exclusive and checked for overflow. Names contain visible text, no control characters, and
 at most 256 characters. Duplicate names and coincident markers are permitted.
-`Project::timing` is version 1 and stores ordered, right-continuous tempo and signature events.
+`Project::timing` version 2 stores ordered tempo and signature events.
+Tempo interpolates linearly in elapsed frames between consecutive points.
+Two points at one frame must have different BPM values. The first is the
+incoming value and the second applies at that frame and starts the next ramp.
+The last BPM continues after the last point. When loading a version 1 map,
+retain each step by adding its incoming value at the frame of the original
+point. Keep the original point's ID and generate a stable ID for the incoming point.
 Signature spans are derived from their starts: each ends at the next change,
 and the final value extends to the end. They have no independent saved duration.
-The combined metadata limit is 4,096 points. Tempo is positive finite
+The combined metadata limit is 4,096 positions. Coincident Tempo points count
+as one position. Tempo is positive finite
 quarter-note BPM. Signature values are positive `u16` values.
 
 An empty event list represents the legacy constant value. The public event
@@ -32,7 +39,8 @@ bar; a partial preceding bar counts as one bar. Signature-only edits retain all
 clip, note, marker, loop and playhead frames.
 
 Tempo edits capture musical anchors on the old clock, solve the new event
-positions, then reproject both section endpoints, later map events, clip starts, MIDI/beat ends
+positions using each interval's mean BPM, then reproject both section endpoints,
+signature events, clip starts, MIDI/beat ends
 and both saved loop endpoints. Audio durations, source offsets, repeats and
 stretch stay absolute. MIDI/beat source offsets and repeat ranges use the origin
 tempo reference clock; origin tempo edits rescale these fields. Source note ticks
@@ -41,7 +49,8 @@ with checked arithmetic and validate the resulting ordering.
 
 ## Prepared clock and audio
 
-`MusicalClock` compiles piecewise frame/quarter prefixes and meter/bar prefixes
+`MusicalClock` integrates each linear ramp to build frame/quarter prefixes
+and inverts that integral for quarter-to-frame queries. It compiles meter/bar prefixes
 on control or worker threads. Queries do not allocate. Frame positions are
 nearest-sample conversions; musical snap boundaries round up. The engine holds
 compiled clocks outside callback ownership retirement. MIDI source events and
@@ -55,7 +64,8 @@ note/legato origins. LFO, Auto-filter and Chorus use integrated quarter position
 in Note mode and retain their Hz clocks and transition smoothing. Effects on
 tracks, layers, Main, groups, Returns and Master receive the prepared clock.
 Sampler prepares finite duration/pitch variants for the map's tempos on workers.
-Note-on selects an index and retains that duration through later tempo changes.
+Note-on selects the variant nearest the onset BPM and retains that duration
+through later tempo changes.
 Bars keeps four quarter notes per bar; Off and Time keep their units.
 
 Metronome beats and accents follow the compiled meter and tempo segments.
@@ -71,9 +81,10 @@ rebuilding audio.
 
 ### Lane display and grid
 
-Allocate three pinned rows with the shared beat editor subtrack lane height
-(32 points) after the existing ruler and before the first track: Markers, Tempo,
-Signature. Keep the existing control-column width and
+Allocate three pinned rows after the existing ruler and before the first track
+in the order Markers, Tempo, and Signature. Markers and Signature use the
+standard 25-point arrangement row height. Tempo uses 50 points.
+Keep the existing control-column width and
 frame-linear horizontal geometry. Paint a full-width shared border between the
 ruler and the first visible metadata row, including its header. Reuse the pinned-row
 divider at the preceding header's bottom pixel so it aligns with the Effects
@@ -86,7 +97,7 @@ the lane top without a background gap; retain the bottom divider inset. Sections
 use their saved ranges.
 Signature blocks span continuously to the next change; the final block fills
 the visible remainder. BPM labels use `TextStyle::Small`. Tempo uses nodes, BPM
-labels and a step line. Mapped grid enumeration includes the candidate below a
+labels and a linear ramp between points. Mapped grid enumeration includes the candidate below a
 segment's starting musical position, then checks ownership using rounded frame
 coordinates (`segment_start <= frame < next_event`). A bar whose ceil-rounded
 frame equals a tempo transition belongs to the following segment and must appear
@@ -160,7 +171,12 @@ replaying ignored movement. Each later switch rebases the physical anchor. Feed
 the filtered position into both timeline snapping and BPM adjustment. Process
 the initial drag sample immediately, so a fast second sample cannot change the
 first chosen axis before it takes effect. Stationary frames never switch axes.
-The origin is vertical-only and can change BPM but cannot move or be deleted. Vertical release may
+Option-drag copies a point. This includes the origin point, while the original
+origin is vertical-only and cannot move or be deleted. Release merges a point
+into another point with the same frame and BPM. Retain the
+destination ID unless the drag starts at the protected origin. An Option-drag
+onto an exact match keeps the source and destination without adding a point.
+Vertical release may
 leave the row; horizontal release outside its bounds cancels. Escape, lost window
 focus, hidden/collapsed lanes, conflicting jobs, playback or a changed revision
 cancel the preview. Delete uses the selected event ID and shared metadata guard.

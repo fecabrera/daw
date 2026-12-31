@@ -23,7 +23,8 @@ next time you open that project, even if the pane is closed when you save.
 
 The **Markers**, **Tempo** and **Signature** lanes sit below the ruler and above
 tracks. They stay visible while tracks scroll vertically. Markers show section
-names; signatures use the same blocks. Tempo uses BPM points and a step line.
+names. Signatures use the same blocks. The Tempo lane is twice as tall and
+uses BPM points connected by straight lines.
 The playhead line runs from the ruler across the arrangement lanes and tracks.
 
 ### Add markers, tempo points, and signatures
@@ -53,8 +54,15 @@ that axis, ignoring small movement on the other axis. Move farther across the
 other axis to switch direction; ignored motion does not jump into the value.
 Values preview during the gesture
 and apply on release; Escape or focus loss cancels. A vertical drag can finish
-outside the short row. The origin point can change BPM but stays at zero and
+outside the Tempo lane. The origin point can change BPM but stays at zero and
 cannot be deleted. Use a point's **Edit…** context action for numeric entry.
+
+Hold Option (Alt) while dragging a point to create a copy. To create an instant
+tempo change, Option-drag up or down without moving horizontally. You can also
+drag a point onto another point's position. Two points can share a position
+when their BPM values differ. The first point ends the incoming ramp and the
+second starts the outgoing ramp. The last point holds its BPM to the end.
+Release a point at the same position and BPM as another point to merge them.
 
 ### Select and resize sections and signatures
 
@@ -96,7 +104,8 @@ notes across changes. Each signature change begins a new bar without moving
 clips or notes. While stopped, the transport tempo and signature controls edit
 the event active at the playhead. These controls are read-only during playback.
 Maps cannot change during recording. A rejected change leaves the arrangement
-unchanged. Tempo ramps and moving complete song sections remain planned.
+unchanged. Projects with older step maps keep their original playback timing.
+Each old tempo jump appears as two points at the same position.
 
 Mapped projects require a version of the app that supports timing maps. Older
 versions can ignore these events and play the project with a constant tempo.

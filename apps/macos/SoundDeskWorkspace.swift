@@ -672,7 +672,7 @@ struct SoundDeskWorkspace: View {
                         trackBackground: trackBackground, laneBackground: laneBackground, trackBorder: trackBorder,
                         accent: accent, playhead: { playhead }, frameLimit: lastSeekFrame, editable: canEditTracks && !playing,
                         addButtonsAvailable: appearsActive && !playing && timelineEditingAvailable(ignoringRulerDrag: true),
-                        shiftHeld: shiftHeld, cancellation: arrangementCancellation, selection: $arrangementSelection,
+                        shiftHeld: shiftHeld, optionHeld: optionHeld, cancellation: arrangementCancellation, selection: $arrangementSelection,
                         dragging: $arrangementDragging, apply: { requestTimingEdit(.arrangement($0)) }, seek: { seek(to: $0) }
                     )
                 }
@@ -1519,7 +1519,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private var arrangementHeight: CGFloat {
-        arrangementExpanded ? TimelineArrangement.height(lanes: visibleArrangementLanes.count) : 0
+        arrangementExpanded ? TimelineArrangement.height(lanes: visibleArrangementLanes) : 0
     }
 
     private var arrangementVisibility: TimelineArrangementVisibility {

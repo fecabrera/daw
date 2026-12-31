@@ -9,6 +9,26 @@ struct ProjectClock: Sendable {
         var frame: Double { Double(startFrame) }
         let quarter: Double
         let bpm: Double
+        var endBPM: Double
+        var duration: Double = 0
+
+        func bpm(at elapsed: Double) -> Double {
+            guard duration > 0, elapsed > 0 else { return bpm }
+            let fraction = min(1, elapsed / duration)
+            return bpm * (1 - fraction) + endBPM * fraction
+        }
+
+        func quarters(at frame: Double, minute: Double) -> Double {
+            let elapsed = frame - self.frame
+            return quarter + elapsed * (bpm + bpm(at: elapsed)) * 0.5 / minute
+        }
+
+        func elapsed(at area: Double) -> Double {
+            guard duration > 0, bpm != endBPM, area > 0 else { return area / bpm }
+            let fraction = min(1, area / (duration * (bpm + endBPM) * 0.5))
+            let current = sqrt(bpm * bpm * (1 - fraction) + endBPM * endBPM * fraction)
+            return 2 * area / (bpm + current)
+        }
     }
 
     private struct Meter: Sendable {
@@ -49,12 +69,16 @@ struct ProjectClock: Sendable {
          signaturePreview: (frame: UInt64, value: SoundDeskProject.Signature)? = nil) {
         self.rate = Double(rate)
         referenceBPM = bpm
-        var tempos = [Tempo(startFrame: 0, quarter: 0, bpm: bpm)]
+        let minute = 60 * Double(rate)
+        let ramps = (timing?.version ?? 1) == 2
+        var tempos = [Tempo(startFrame: 0, quarter: 0, bpm: bpm, endBPM: bpm)]
         for event in (timing?.tempos ?? []).dropFirst() {
             let frame = Double(event.startFrame)
-            let previous = tempos[tempos.count - 1]
-            let quarter = previous.quarter + (frame - previous.frame) * previous.bpm / (60 * Double(rate))
-            tempos.append(Tempo(startFrame: event.startFrame, quarter: quarter, bpm: event.bpm))
+            let index = tempos.count - 1
+            tempos[index].duration = frame - tempos[index].frame
+            if ramps { tempos[index].endBPM = event.bpm }
+            let quarter = tempos[index].quarters(at: frame, minute: minute)
+            tempos.append(Tempo(startFrame: event.startFrame, quarter: quarter, bpm: event.bpm, endBPM: event.bpm))
         }
         self.tempos = tempos
         let origin = signaturePreview?.frame == 0 ? signaturePreview?.value ?? signature : signature
@@ -66,7 +90,7 @@ struct ProjectClock: Sendable {
                 tempoIndex += 1
             }
             let tempo = tempos[tempoIndex]
-            let quarter = tempo.quarter + (frame - tempo.frame) * tempo.bpm / (60 * Double(rate))
+            let quarter = tempo.quarters(at: frame, minute: minute)
             let previous = meters[meters.count - 1]
             let bars = max(1, ceil((quarter - previous.quarter) / previous.barQuarters - 1e-10))
             let value = signaturePreview?.frame == event.startFrame
@@ -82,7 +106,7 @@ struct ProjectClock: Sendable {
 
     func timing(at frame: UInt64) -> (signature: SoundDeskProject.Signature, bpm: Double) {
         let frame = Double(frame)
-        return (meter(at: frame).signature, tempo(at: frame).bpm)
+        return (meter(at: frame).signature, bpm(at: frame))
     }
 
     func timingAnchor(at frame: UInt64, isTempo: Bool) -> UInt64 {
@@ -161,12 +185,16 @@ struct ProjectClock: Sendable {
     }
 
     func quarter(at frame: Double) -> Double {
-        let tempo = tempo(at: frame)
-        return tempo.quarter + (frame - tempo.frame) * tempo.bpm / (60 * rate)
+        tempo(at: frame).quarters(at: frame, minute: 60 * rate)
     }
 
     private func tempo(at frame: Double) -> Tempo {
         tempos[Self.floorIndex(tempos) { $0.frame <= frame }]
+    }
+
+    private func bpm(at frame: Double) -> Double {
+        let tempo = tempo(at: frame)
+        return tempo.bpm(at: frame - tempo.frame)
     }
 
     private func meter(at frame: Double) -> Meter {
@@ -175,7 +203,7 @@ struct ProjectClock: Sendable {
 
     func frame(at quarter: Double) -> Double {
         let tempo = tempos[Self.floorIndex(tempos) { $0.quarter <= quarter }]
-        return tempo.frame + (quarter - tempo.quarter) * 60 * rate / tempo.bpm
+        return tempo.frame + tempo.elapsed(at: (quarter - tempo.quarter) * 60 * rate)
     }
 
     func boundedFrame(_ position: Double, within bounds: ClosedRange<UInt64>, scale: Double, snap: Bool) -> UInt64 {
@@ -251,12 +279,12 @@ struct ProjectClock: Sendable {
 
     func gridSubdivisionQuarters(at frame: Double, scale: Double) -> Double {
         let meter = meter(at: frame)
-        let pointsPerBeat = beatFrames(tempo: tempo(at: frame), meter: meter) * scale / rate
+        let pointsPerBeat = beatFrames(bpm: bpm(at: frame), meter: meter) * scale / rate
         return subdivisionStep(pointsPerBeat: pointsPerBeat) * meter.beatQuarters
     }
 
-    private func beatFrames(tempo: Tempo, meter: Meter) -> Double {
-        let frames = 60 * rate / tempo.bpm * meter.beatQuarters
+    private func beatFrames(bpm: Double, meter: Meter) -> Double {
+        let frames = 60 * rate / bpm * meter.beatQuarters
         return boundaries.count > 1 ? frames.rounded() : frames
     }
 
@@ -275,9 +303,8 @@ struct ProjectClock: Sendable {
         let starts = [start] + boundaries.filter { $0 > start && $0 <= end }
         for (index, segment) in starts.enumerated() {
             let stop = index + 1 < starts.count ? starts[index + 1] : end
-            let tempo = tempo(at: segment)
             let meter = meter(at: segment)
-            let beatFrames = self.beatFrames(tempo: tempo, meter: meter)
+            let beatFrames = self.beatFrames(bpm: bpm(at: segment), meter: meter)
             let pointsPerBeat = max(0.001, beatFrames / framesPerPoint)
 
             let step = subdivisionStep(pointsPerBeat: pointsPerBeat)

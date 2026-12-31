@@ -728,6 +728,61 @@ struct SoundDeskWorkflowEvidence: View {
         try save(window, to: output.appending(path: removed))
         writeReceipt("SCREENSHOT " + removed)
 
+        try await waitFor("Reveal the Tempo copy source", detail: detail) { readyTargets() != nil }
+        try await requireKeyWindow(window, for: "Option-drag a Tempo point")
+        guard let source = readyTargets()?.point, window.isKeyWindow else {
+            throw AudioPreferences.Error(message: "The Tempo copy source lost readiness. " + detail())
+        }
+        let destination = CGPoint(x: source.x, y: source.y - 12)
+        func postDrag(_ type: NSEvent.EventType, at point: CGPoint, modifiers: NSEvent.ModifierFlags = []) throws {
+            let y = content.isFlipped ? point.y : content.bounds.height - point.y
+            let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: modifiers,
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.postEvent(event, atStart: false)
+        }
+        try postDrag(.leftMouseDown, at: source, modifiers: .option)
+        try postDrag(.leftMouseDragged, at: destination, modifiers: .option)
+        try await waitFor("Preview the Tempo copy", detail: detail) { display.workflowTempoCopyPreview }
+        try postDrag(.leftMouseUp, at: destination, modifiers: .option)
+        let copied = try await awaitEditedProject("Publish the coincident Tempo copy", using: playback) {
+            guard let tempos = $0.timing?.tempos, tempos.count == original.count + 1,
+                  let copy = tempos.last, copy.startFrame == active.startFrame, copy.bpm == 109 else { return false }
+            return zip(tempos, original).allSatisfy { a, b in
+                a.id == b.id && a.startFrame == b.startFrame && a.bpm == b.bpm
+            }
+        }
+        let copy = "timeline-tempo-copy.png"
+        try save(window, to: output.appending(path: copy))
+        writeReceipt("SCREENSHOT " + copy)
+
+        try await waitFor("Reveal the Tempo merge source", detail: detail) {
+            readyTargets() != nil && display.workflowTempoDropBPM == nil
+        }
+        try await requireKeyWindow(window, for: "Merge two Tempo points")
+        guard let mergeSource = readyTargets()?.point, let survivor = copied.timing?.tempos?.last,
+              window.isKeyWindow else {
+            throw AudioPreferences.Error(message: "The Tempo merge source lost readiness. " + detail())
+        }
+        let mergeDestination = CGPoint(x: mergeSource.x, y: mergeSource.y - 12)
+        try postDrag(.leftMouseDown, at: mergeSource)
+        try postDrag(.leftMouseDragged, at: mergeDestination)
+        try await waitFor("Preview equal BPM before the Tempo merge", detail: detail) {
+            display.workflowTempoDropBPM == survivor.bpm
+        }
+        try postDrag(.leftMouseUp, at: mergeDestination)
+        _ = try await awaitEditedProject("Merge the matching Tempo points", using: playback) {
+            guard let tempos = $0.timing?.tempos, tempos.count == original.count else { return false }
+            return tempos.first?.id == original.first?.id && tempos.last?.id == survivor.id
+                && tempos.last?.bpm == survivor.bpm
+        }
+        let merged = "timeline-tempo-merged.png"
+        try await saveSettled(window, to: output.appending(path: merged))
+        writeReceipt("SCREENSHOT " + merged)
+
         func navigationMonitor(in view: NSView) -> WorkspaceZoomInput.MonitorView? {
             if let monitor = view as? WorkspaceZoomInput.MonitorView,
                !monitor.pinnedScrollRegion.isEmpty, monitor.window === window {
@@ -750,8 +805,8 @@ struct SoundDeskWorkflowEvidence: View {
             }
             if command { scrollEvent.flags = .maskCommand }
             let region = monitor.pinnedScrollRegion
-            let rowHeight = region.height / CGFloat(TimelineArrangementEdit.Lane.allCases.count)
-            let point = CGPoint(x: region.midX, y: region.minY + (CGFloat(index) + 0.5) * rowHeight)
+            let top = TimelineArrangement.height(lanes: TimelineArrangementEdit.Lane.allCases.prefix(index))
+            let point = CGPoint(x: region.midX, y: region.minY + top + TimelineArrangement.rowHeight(for: lane) / 2)
             guard monitor.visibleRect.contains(point), let event = NSEvent(cgEvent: scrollEvent),
                   monitor.navigate(event, at: point) else {
                 throw AudioPreferences.Error(message: "The Timeline did not accept \(step).")

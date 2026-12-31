@@ -74,7 +74,7 @@ listed explicitly so completed Bounce work is not counted as pending.
 | 7 | Arrangement markers | Implemented: named section blocks, one-bar creation, edge resizing, editing/navigation, persistence and history. Moving or copying complete sections remains later work. |
 | 8 | MIDI performance tools | Quantize, swing, humanization and controller/sustain editing. |
 | 9 | Bounce, freeze and stem export | Clip and complete-track Bounce and CLI track/group stem export are available. Explicit time-range Bounce, reversible instrument freeze and broader batch stem controls remain pending. |
-| 10 | Tempo and time-signature maps | Step maps and Timeline lanes are implemented. Tempo ramps remain pending. |
+| 10 | Tempo and time-signature maps | Linear tempo ramps, instant tempo changes, and signature maps are available in the Timeline lanes. |
 | 11 | Third-party plugin hosting | VST3 and CLAP instruments and effects, saved state, native editors and offline rendering are available. Broader native acceptance is open. Authored Timeline automation remains milestone 5. |
 
 Deliver section editing on the existing markers and note timing tools before

@@ -6044,7 +6044,7 @@ fn timing_maps_markers_and_capture_survive_storage_and_rate_changes() {
         .midi_pattern
         .as_ref()
         .unwrap();
-    assert_eq!(pattern.notes[0].length_ticks, 1920);
+    assert_eq!(pattern.notes[0].length_ticks, 1690);
     let expected = session.project.clone();
     let folder = fixture.0.join("maps");
     session.save(&folder).unwrap();
@@ -6055,7 +6055,7 @@ fn timing_maps_markers_and_capture_survive_storage_and_rate_changes() {
         let scaled = loaded.project.with_audio_settings(rate, 512).unwrap();
         let clock = scaled.musical_clock().unwrap();
         let frame = (96_000u128 * u128::from(rate) / 48_000) as u64;
-        assert_eq!(clock.quarter_at(frame), 3.0);
+        assert!((clock.quarter_at(frame) - (2.0 + 2.0 / 3.0)).abs() < 1e-10);
         assert_eq!(scaled.markers[0].start_frame, frame);
         assert_eq!(scaled.markers[0].length_frames, Some(frame));
     }

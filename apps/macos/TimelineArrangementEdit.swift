@@ -42,4 +42,5 @@ struct TimelineArrangementEdit: Encodable, Equatable {
     var delta: Int64?
     var edge: Edge?
     var linked: Bool?
+    var copyId: UUID?
 }

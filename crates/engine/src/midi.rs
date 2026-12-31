@@ -541,11 +541,19 @@ impl Voice {
 
     fn sampler_tempo(&mut self, bpm: f32) {
         for layer in &mut self.layers {
+            let variants = &layer.sampler_durations;
+            let index = variants.partition_point(|(tempo, _)| *tempo < bpm.to_bits());
+            let nearest = variants
+                .get(index.saturating_sub(1))
+                .into_iter()
+                .chain(variants.get(index))
+                .min_by(|(a, _), (b, _)| {
+                    (f32::from_bits(*a) - bpm)
+                        .abs()
+                        .total_cmp(&(f32::from_bits(*b) - bpm).abs())
+                });
             if let Some(s) = &mut layer.sampler
-                && let Some((_, length)) = layer
-                    .sampler_durations
-                    .iter()
-                    .find(|(tempo, _)| *tempo == bpm.to_bits())
+                && let Some((_, length)) = nearest
             {
                 s.select_duration(*length);
             }
@@ -1771,14 +1779,21 @@ impl MidiTrackRuntime {
                                 .collect(),
                             sampler_durations: layer
                                 .sampler
-                                .iter()
-                                .flat_map(|s| {
-                                    project.tempo_events().into_iter().filter_map(move |e| {
-                                        s.output_frames(project.sample_rate_hz, e.bpm)
-                                            .map(|length| (e.bpm.to_bits(), length))
-                                    })
+                                .as_ref()
+                                .map(|s| {
+                                    let mut durations: Vec<_> = project
+                                        .tempo_events()
+                                        .into_iter()
+                                        .filter_map(|e| {
+                                            s.output_frames(project.sample_rate_hz, e.bpm)
+                                                .map(|length| (e.bpm.to_bits(), length))
+                                        })
+                                        .collect();
+                                    durations.sort_unstable();
+                                    durations.dedup();
+                                    durations
                                 })
-                                .collect(),
+                                .unwrap_or_default(),
                             sampler: layer.sampler.as_ref().map(|s| {
                                 daw_sampler::Sampler::with_bank(
                                     ProcessingContext {
@@ -4107,7 +4122,7 @@ mod tests {
     }
 
     #[test]
-    fn tempo_boundary_maps_note_on_off_duration_and_seek_without_retrigger() {
+    fn tempo_ramp_maps_note_on_off_duration_and_seek_without_retrigger() {
         let mut project = Project::default();
         let track = project.add_midi_track().unwrap();
         project.tracks[0].instrument = Some(daw_core::OscillatorSettings::default().into());
@@ -4136,6 +4151,10 @@ mod tests {
             bpm: 60.0,
         });
         project.edit(Edit::SetTempoEvents { events }).unwrap();
+        let clock = project.musical_clock().unwrap();
+        let onset = clock.frame_at_quarter(1.0).unwrap();
+        let end = clock.frame_at_quarter(3.0).unwrap();
+        assert_eq!(end, 112_000);
         let mut runtime = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
         for frame in 0..72_001 {
             runtime.sample(frame);
@@ -4145,8 +4164,8 @@ mod tests {
             .iter()
             .find(|v| v.current == Some(note))
             .unwrap();
-        assert_eq!(voice.note_duration_frames, Some(72_000));
-        assert_eq!(voice.held_frames, 48_001);
+        assert_eq!(voice.note_duration_frames, Some(end - onset));
+        assert_eq!(voice.held_frames, 72_001 - onset);
         let mut sought = MidiTrackRuntime::new(&project, &project.tracks[0]).unwrap();
         sought.sample(72_000);
         assert_eq!(
@@ -4156,9 +4175,9 @@ mod tests {
                 .find(|v| v.current == Some(note))
                 .unwrap()
                 .note_duration_frames,
-            Some(72_000)
+            Some(end - onset)
         );
-        for frame in 72_001..96_001 {
+        for frame in 72_001..=end {
             runtime.sample(frame);
         }
         assert!(runtime.voices.iter().all(|v| v.current != Some(note)));

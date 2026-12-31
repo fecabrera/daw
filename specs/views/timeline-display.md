@@ -101,7 +101,8 @@ Use saved project quality for an opened project.
 ## SwiftUI Timeline Preview playback
 
 Extend the right divider of the track header column through the tracks panel
-header and the Markers, Tempo, and Signature headers. Draw the SwiftUI playhead
+header and the Markers, Tempo, and Signature headers. Make the Tempo lane and
+its header twice as tall as the Markers and Signature lanes. Draw the SwiftUI playhead
 as one overlay from the ruler through the arrangement and track lanes. Add a
 horizontal divider at the bottom of the loop band. Use the same themed
 border color for the divider across the top of Master as for the other
@@ -118,13 +119,19 @@ with the current theme's foreground tones. Increase the border contrast when
 the block is selected. On macOS and iPadOS, reuse the loop selection's inset
 handles at the visible ends of the boxes. Dim the handles at the first
 Signature's fixed start and the final Signature's open end. Use the
-clip-trim cursor over resizable edges on desktop. Show the Tempo line as
-steps. Hover near an empty step to preview a point at the snapped frame and
+clip-trim cursor over resizable edges on desktop. Connect Tempo points with
+straight lines, including vertical lines between points at the same frame.
+Hover near the line to preview a point at the snapped frame and
 its active BPM. Highlight an existing point when it is hovered or when the
 preview snaps to it. The preview leaves the project unchanged. Double-click
 empty Tempo lane space to insert at the previewed frame and its active BPM.
 A double-click removes only the clicked point. The starting point stays
-in place. Use a Tempo point's context menu for numeric entry.
+in place. Use a Tempo point's context menu for numeric entry. Hold Option
+(Alt) when starting a drag to preview a duplicate and keep the source point.
+Commit the copy with a new ID on release. Two points at the same frame must
+have different BPM values. Releasing a point at the same frame and BPM as
+another point keeps the destination point and merges the dragged point into
+it. If the origin takes part in the merge, retain the origin ID.
 The View menu and arrangement lane headers expose visibility for each lane.
 Save and Save As capture the current Timeline zoom, horizontal and vertical
 scroll, track height, editor height, and lane expansion in the shared project

@@ -950,10 +950,21 @@ struct PlaybackSmoke {
         _ = try await commit(.init(operation: .add, lane: .tempo, id: tempo.id, frame: 3 * rate))
         let movedTempo = try await commit(.init(operation: .move, item: tempo, bpm: 108, selected: [],
                                                 delta: Int64(rate), linked: false))
-        try check(movedTempo.timing?.tempos?.contains { $0.id == tempo.id && $0.startFrame == 4 * rate && $0.bpm == 108 } == true,
+        let tempoFrame = UInt64((Double(4 * rate) * 120 / 114).rounded())
+        try check(movedTempo.timing?.tempos?.contains { $0.id == tempo.id && $0.startFrame == tempoFrame && $0.bpm == 108 } == true,
                   "Move and change a tempo point")
         let changedTempo = try await commit(.init(operation: .edit, item: tempo, bpm: 112))
         try check(changedTempo.timing?.tempos?.last?.bpm == 112, "Edit exact BPM")
+        let copy = TimelineArrangementEdit.Item(lane: .tempo, id: UUID())
+        let copied = try await commit(.init(operation: .move, item: tempo, bpm: 96, selected: [],
+                                           delta: 0, linked: false, copyId: copy.id))
+        try check(copied.timing?.tempos?.suffix(2).map(\.bpm) == [112, 96]
+                  && copied.timing?.tempos?.last?.id == copy.id
+                  && copied.timing?.tempos?.last?.startFrame == changedTempo.timing?.tempos?.last?.startFrame,
+                  "Copy a tempo point at the same position with a new BPM")
+        let merged = try await commit(.init(operation: .move, item: copy, bpm: 112, selected: [], delta: 0, linked: false))
+        try check(merged.timing?.tempos?.count == 2 && merged.timing?.tempos?.last?.id == tempo.id
+                  && merged.timing?.tempos?.last?.bpm == 112, "Merge the copy into the matching Tempo point")
 
         let signature = SoundDeskProject.Signature(numerator: 7, denominator: 8)
         let revised = SoundDeskProject.Signature(numerator: 3, denominator: 4)

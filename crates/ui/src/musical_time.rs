@@ -191,6 +191,13 @@ impl Timeline {
         (self.beats(frame) - self.scroll_beats) * self.pixels_per_beat
     }
 
+    pub(super) fn tempo_at(&self, frame: u64) -> f32 {
+        self.clock.as_ref().map_or(
+            (240.0 * self.beats_per_second / f64::from(self.signature.denominator)) as f32,
+            |clock| clock.tempo_at(frame),
+        )
+    }
+
     /// Clamp first. Shift and a clamped request retain the bounded position.
     pub fn snap_bounded(
         &self,

@@ -2,12 +2,27 @@
 use super::*;
 
 pub(super) struct TempoGesture {
+    pub copy_id: Option<Id>,
     pub initial_bpm: f32,
     pub bpm: f32,
     pub previous_y: f32,
     pub range: (f32, f32),
     pub value: musical_time::TempoValueDrag,
     pub direction: daw_unit_ui::drag::AxisLock,
+}
+impl TempoGesture {
+    pub fn apply(&self, events: &mut Vec<TempoEvent>, id: Id, frame: u64) {
+        if let Some(copy_id) = self.copy_id {
+            events.push(TempoEvent {
+                id: copy_id,
+                start_frame: frame,
+                bpm: self.bpm,
+            });
+        } else if let Some(event) = events.iter_mut().find(|event| event.id == id) {
+            event.start_frame = frame;
+            event.bpm = self.bpm;
+        }
+    }
 }
 pub(super) fn value_range(events: &[TempoEvent]) -> (f32, f32) {
     let low = events.iter().map(|e| e.bpm).fold(f32::MAX, f32::min);
@@ -20,17 +35,15 @@ impl DawUi {
         let mut events = self.session.project.tempo_events();
         if let Some(drag) = &self.arrangement.drag
             && let Some(tempo) = &drag.tempo
-            && let Some(event) = events.iter_mut().find(|e| e.id == drag.item.id)
         {
-            event.start_frame = drag.frame;
-            event.bpm = tempo.bpm;
+            tempo.apply(&mut events, drag.item.id, drag.frame);
         }
         events.sort_by_key(|event| event.start_frame);
         events
     }
     pub(super) fn add_tempo_point(&mut self, item: Item) {
         let mut events = self.session.project.tempo_events();
-        let event = if let Some(event) = events.iter().find(|e| e.start_frame == item.frame) {
+        let event = if let Some(event) = events.iter().rfind(|e| e.start_frame == item.frame) {
             *event
         } else {
             let bpm = self

@@ -29,7 +29,13 @@ impl DawUi {
         } else {
             start
         };
-        let bounds = if drag.item.kind == Kind::Tempo && start == 0 {
+        let bounds = if drag.item.kind == Kind::Tempo
+            && drag.item.id == self.session.project.tempo_events()[0].id
+            && drag
+                .tempo
+                .as_ref()
+                .is_some_and(|tempo| tempo.copy_id.is_none())
+        {
             0..=0
         } else if drag.linked {
             0..=u64::MAX
@@ -55,6 +61,7 @@ impl DawUi {
         let anchors = self
             .arrangement_items(drag.item.kind)
             .iter()
+            .filter(|item| item.id != drag.item.id)
             .flat_map(|item| {
                 [
                     item.frame,
@@ -65,12 +72,20 @@ impl DawUi {
         drag.delta = if raw_delta == 0 {
             0
         } else {
-            i128::from(timeline.snap_bounded(
-                i128::from(anchor) + raw_delta,
-                bounds,
-                anchors,
-                musical_time::snap_bypassed(ui),
-            )) - i128::from(anchor)
+            let raw = i128::from(anchor) + raw_delta;
+            let bypass = musical_time::snap_bypassed(ui);
+            let point = if drag.tempo.is_some() && !bypass {
+                u64::try_from(raw)
+                    .ok()
+                    .filter(|frame| bounds.contains(frame))
+                    .and_then(|frame| {
+                        timeline.snap_anchor(frame, bounds.clone(), anchors.iter().copied())
+                    })
+            } else {
+                None
+            };
+            i128::from(point.unwrap_or_else(|| timeline.snap_bounded(raw, bounds, anchors, bypass)))
+                - i128::from(anchor)
         };
         drag.markers = None;
         drag.signatures = None;
@@ -85,9 +100,7 @@ impl DawUi {
             tempo.previous_y = position.y;
         }
         if drag.item.kind == Kind::Tempo {
-            drag.frame = (i128::from(start) + drag.delta)
-                .clamp(if start == 0 { 0 } else { 1 }, i128::from(u64::MAX))
-                as u64;
+            drag.frame = (i128::from(start) + drag.delta).clamp(0, i128::from(u64::MAX)) as u64;
         }
         if drag.delta != 0 {
             match drag.item.kind {
@@ -131,15 +144,34 @@ impl DawUi {
                     self.edit(Edit::SetMarkers { markers });
                 } else if let Some(events) = drag.signatures {
                     self.edit(Edit::SetSignatureEvents { events });
-                } else if drag.item.kind == Kind::Tempo {
-                    let mut events = self.session.project.tempo_events();
-                    if let Some(event) = events.iter_mut().find(|e| e.id == drag.item.id) {
-                        event.start_frame = drag.frame;
-                        if let Some(tempo) = drag.tempo {
-                            event.bpm = tempo.bpm;
+                } else if let Some(tempo) = drag.tempo {
+                    let (events, id) = match self.session.project.placed_tempo_point(
+                        drag.item.id,
+                        drag.frame,
+                        Some(tempo.bpm),
+                        tempo.copy_id,
+                    ) {
+                        Ok(placement) => placement,
+                        Err(error) => {
+                            self.fail(error);
+                            return;
                         }
+                    };
+                    if events != self.session.project.tempo_events() {
+                        self.edit(Edit::SetTempoEvents { events });
                     }
-                    self.edit(Edit::SetTempoEvents { events });
+                    if let Some(item) = self
+                        .arrangement_items(Kind::Tempo)
+                        .into_iter()
+                        .find(|item| item.id == id)
+                    {
+                        unit_selection::select(
+                            &mut self.arrangement.selection,
+                            (Kind::Tempo, id),
+                            false,
+                        );
+                        self.arrangement.selected = Some(item);
+                    }
                 }
             }
         } else {
@@ -161,11 +193,12 @@ impl DawUi {
             edits.push(Edit::SetMarkers { markers });
         }
         let original = self.session.project.tempo_events();
+        let origin = original[0].id;
         let events: Vec<_> = original
             .iter()
             .copied()
             .filter(|e| {
-                e.start_frame == 0 || !self.arrangement.selection.contains(&(Kind::Tempo, e.id))
+                e.id == origin || !self.arrangement.selection.contains(&(Kind::Tempo, e.id))
             })
             .collect();
         if events != original {
