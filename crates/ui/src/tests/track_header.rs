@@ -1064,7 +1064,7 @@ fn shortened_clip_previews_restore_lane_dividers_at_the_shared_row_coordinates()
 }
 
 #[test]
-fn timeline_track_and_master_selection_uses_fill_without_outline() {
+fn timeline_track_and_master_selection_share_fills_without_outline() {
     for color_theme in [settings::ColorTheme::Dark, settings::ColorTheme::Light] {
         for master in [false, true] {
             let mut app = DawUi::default();
@@ -1094,13 +1094,14 @@ fn timeline_track_and_master_selection_uses_fill_without_outline() {
                 )
             };
             assert!(!shapes.iter().any(|s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == rect && r.stroke == theme::selection_outline(&ctx))));
-            let fill = if master {
-                theme::selected_track_header_background(&ctx)
-            } else {
-                theme::track_panel_fill(&ctx, true)
-            };
+            let fill = theme::track_panel_fill(&ctx, true);
             assert!(shapes.iter().any(
                 |s| matches!(&s.shape,egui::Shape::Rect(r) if r.rect == rect && r.fill == fill)
+            ));
+            let lane_point = Pos2::new(app.timeline_bounds.right() - 60.0, rect.center().y);
+            let lane_fill = theme::selected_track_background(&ctx);
+            assert!(shapes.iter().any(
+                |s| matches!(&s.shape, egui::Shape::Rect(r) if r.rect.contains(lane_point) && r.fill == lane_fill)
             ));
             assert!(!app.dirty);
         }

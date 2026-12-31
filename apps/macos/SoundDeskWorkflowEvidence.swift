@@ -15,6 +15,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineTrackSize: Double? = nil
     var timelineDropSpace = false
     var timelineSelection = false
+    var timelineSelectionEffects = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
     var fitAudioRepeat = false
@@ -339,6 +340,7 @@ struct SoundDeskWorkflowEvidence: View {
             try await checkMIDINoteDeletion(window, output: output, manifest: editorFolder.appending(path: "project.json"),
                                             recovery: recovery, clip: clip.id)
             try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery)
+            try await captureMasterEffectsSelection(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Open a grouped project with overflowing Mixer banks")
@@ -780,6 +782,81 @@ struct SoundDeskWorkflowEvidence: View {
         try await waitFor("Close the group name editor", detail: { inputState(window) }) {
             window.isKeyWindow && display.workflowCanEditTracks && !(window.firstResponder is NSTextView)
         }
+    }
+
+    @MainActor
+    private func captureMasterEffectsSelection(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+        let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil,
+                                             recoveryRoot: recovery.appending(path: "master-effects-selection"))
+        _ = try await playback.loadDocument()
+        guard playback.changeTiming(.catalogUnits(.init(kind: .effects, entries: ["daw.compressor"], track: nil))) else {
+            throw AudioPreferences.Error(message: "Could not install the Master effect fixture.")
+        }
+        let deadline = ContinuousClock.now + .seconds(8)
+        var installed = false
+        while ContinuousClock.now < deadline {
+            if let reply = await playback.takeTimingEdit() {
+                if let error = reply.error { throw AudioPreferences.Error(message: error) }
+                installed = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let document = try await playback.loadDocument()
+        guard installed, let effect = document.master.effects?.first else {
+            throw AudioPreferences.Error(message: "The Master effect fixture did not publish.")
+        }
+        scenario = nil
+        fixtureID = "master-effects-selection"
+        project = document
+        self.playback = playback
+        display.workflowTimelineSelectionPoints = [:]
+        display.workflowEffectsLane = nil
+        try await waitForWorkspace("Mount the Master effects selection fixture")
+        scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 0,
+                         timelineSelection: true, timelineSelectionEffects: true)
+        try await waitForScenario("Open the Effects Lane with no track selected")
+
+        func detail() -> String {
+            "Selection: \(display.workflowTrackKeyboard.selection). Master: \(display.workflowMasterSelected). "
+                + "Effects Lane: \(String(describing: display.workflowEffectsLane)). " + inputState(window)
+        }
+
+        func checkLane(master: Bool) async throws {
+            let expected = DisplaySnapshot.EffectsLaneState(name: master ? "Master" : nil,
+                                                            effects: master ? [effect.id] : [], editable: master)
+            try await waitFor(master ? "Show the explicitly selected Master effect" : "Show the empty Effects Lane", detail: detail) {
+                display.workflowTrackKeyboard.selection.isEmpty && display.workflowMasterSelected == master
+                    && display.workflowEffectsLane == expected && NSEvent.pressedMouseButtons == 0
+            }
+        }
+
+        func click(_ target: String) async throws {
+            func point() -> CGPoint? {
+                guard let point = display.workflowTimelineSelectionPoints[target], let content = window.contentView,
+                      display.workflowCanEditTracks, NSEvent.pressedMouseButtons == 0,
+                      CGRect(origin: .zero, size: content.bounds.size).contains(point) else { return nil }
+                return point
+            }
+            try await waitFor("Reveal Master effects selection target \(target)", detail: detail) { point() != nil }
+            try await requireKeyWindow(window, for: target)
+            guard let point = point(), window.isKeyWindow else {
+                throw AudioPreferences.Error(message: "Master effects selection target \(target) lost readiness. " + detail())
+            }
+            try clickWorkspace(at: point, in: window, queued: true)
+        }
+
+        try await checkLane(master: false)
+        try await click("master-header")
+        try await checkLane(master: true)
+        let before = "effects-lane-master-selected.png"
+        try save(window, to: output.appending(path: before))
+        writeReceipt("SCREENSHOT " + before)
+        try await click("empty-lane")
+        try await checkLane(master: false)
+        let after = "effects-lane-selection-cleared.png"
+        try save(window, to: output.appending(path: after))
+        writeReceipt("SCREENSHOT " + after)
     }
 
     @MainActor

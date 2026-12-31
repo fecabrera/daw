@@ -571,6 +571,8 @@ struct SoundDeskWorkspace: View {
     }
     private let meterInset: CGFloat = 7
     private let meterSpacing: CGFloat = 7
+    private var selectedTrackHeaderFill: Color { accent.opacity(0.14) }
+    private var selectedTrackLaneFill: Color { accent.opacity(0.09) }
     private var trackBackground: Color { palette?.panel ?? Color.controlBackground }
     private var laneBackground: Color { palette?.background ?? Color.soundDeskTextBackground }
     private static let timingGold = Color(red: 175.0 / 255, green: 140.0 / 255, blue: 62.0 / 255)
@@ -2752,6 +2754,19 @@ struct SoundDeskWorkspace: View {
         return project.visibleRows(collapsed: [], in: previewTracks).first { selectedTracks.contains($0.id) }
     }
 
+    private var selectedChannelEffectsTarget: CatalogUnitTarget? {
+        if let row = catalogSelectedRow { return .init(row: row.id) }
+        return mixerMasterSelected ? .init(row: nil) : nil
+    }
+
+    private var selectedCatalogEffectsTarget: CatalogUnitTarget? {
+        guard var target = selectedChannelEffectsTarget else { return nil }
+        if target.row != nil, workspace == .instrument && !instrumentTrackEffectsTarget {
+            target.owner = instrumentPage.layer
+        }
+        return target
+    }
+
     private func catalogDestination(_ kind: CatalogKind) -> String? {
         if workspace == .mixer && kind != .effects { return nil }
         let row = catalogSelectedRow
@@ -2761,7 +2776,7 @@ struct SoundDeskWorkspace: View {
                let id = instrumentPage.layer, let layer = selectedInstrument?.layers?.first(where: { $0.id == id }) {
                 return layer.name
             }
-            return row?.name ?? (selectedTracks.isEmpty ? "Master" : nil)
+            return row?.name ?? (mixerMasterSelected ? "Master" : nil)
         case .components: return row.flatMap { acceptsComponents($0) ? $0.name : nil }
         case .chords: return workspace == .timeline ? row.flatMap { $0.icon == "pianokeys" && $0.id.subtrack == nil ? $0.name : nil } : nil
         case .sources: return nil
@@ -2783,14 +2798,11 @@ struct SoundDeskWorkspace: View {
             submitClipPlacement(.init(tracks: [], clips: [], catalog: .init(
                 kind: kind, entries: entries, track: row.track, newTrack: nil, frame: playhead
             )))
-        case .effects, .components:
-            let owner: UUID?
-            if workspace == .instrument {
-                owner = kind == .components ? selectedInstrument.flatMap(instrumentPage.owner(in:))
-                    : (instrumentTrackEffectsTarget ? nil : instrumentPage.layer)
-            } else {
-                owner = nil
-            }
+        case .effects:
+            guard let target = selectedCatalogEffectsTarget else { return }
+            addCatalogUnits(kind, entries: entries, row: target.row, owner: target.owner)
+        case .components:
+            let owner = workspace == .instrument ? selectedInstrument.flatMap(instrumentPage.owner(in:)) : nil
             addCatalogUnits(kind, entries: entries, row: row, owner: owner)
         case .sources: break
         }
@@ -2811,6 +2823,7 @@ struct SoundDeskWorkspace: View {
 
     private var lowerPane: LowerPane {
 #if WORKFLOW_EVIDENCE
+        if workflowScenario?.timelineSelectionEffects == true { return .effects }
         if let workflowScenario, workflowScenario.showMixerEffectRows {
             return workflowScenario.showMixerEffectsLane ? .effects : .none
         }
@@ -2825,21 +2838,25 @@ struct SoundDeskWorkspace: View {
     }
 
     private var effectsMenu: EffectsMenuContext? {
-        guard canEditTracks, canTogglePanels, catalogDestination(.effects) != nil else { return nil }
-        let layer = workspace == .instrument && !instrumentTrackEffectsTarget ? instrumentPage.layer : nil
-        let target = CatalogUnitTarget(row: catalogSelectedRow?.id, owner: layer)
-        let hasEffects = !effectIDs(in: target, tracks: previewTracks, project: currentProject).isEmpty
-        return .init(catalog: catalogLibrary.effects, add: { addCatalogEntries(.effects, [$0]) },
-                     setCollapsed: hasEffects ? { collapsed in
-                         guard canEditTracks, canTogglePanels else { return }
-                         requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
-                                                              owner: target.owner, collapseEffects: collapsed)))
-                     } : nil, lane: layer == nil ? lowerPaneBinding(.effects) : nil)
+        guard canEditTracks, canTogglePanels else { return nil }
+        let target = selectedCatalogEffectsTarget
+        let collapse: ((Bool) -> Void)? = target.flatMap { target in
+            guard !effectIDs(in: target, tracks: previewTracks, project: currentProject).isEmpty else { return nil }
+            return { collapsed in
+                guard canEditTracks, canTogglePanels, selectedCatalogEffectsTarget == target else { return }
+                requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: target.track,
+                                                      owner: target.owner, collapseEffects: collapsed)))
+            }
+        }
+        return .init(catalog: target == nil ? [] : catalogLibrary.effects,
+                     add: { addCatalogEntries(.effects, [$0]) },
+                     setCollapsed: collapse, lane: target?.owner == nil ? lowerPaneBinding(.effects) : nil)
     }
 
     private func effectsLane(layer: SoundDeskProject.Instrument.Layer? = nil) -> some View {
         let row = catalogSelectedRow
-        let track = row?.id.subtrack ?? row?.id.track
+        let lane = selectedChannelEffectsTarget.map { CatalogUnitTarget(row: $0.row, owner: layer?.id) }
+        let track = lane?.track
         let owner = row.flatMap { row in previewTracks.first { $0.id == row.id.track } }
         let effects: [SoundDeskProject.Effect]
         if let layer {
@@ -2849,11 +2866,12 @@ struct SoundDeskWorkspace: View {
         } else if let owner {
             effects = owner.effects ?? []
         } else {
-            effects = selectedTracks.isEmpty ? currentProject.master.effects ?? [] : []
+            effects = mixerMasterSelected ? currentProject.master.effects ?? [] : []
         }
-        let destination = layer?.name ?? row?.name ?? (selectedTracks.isEmpty ? "Master" : nil)
+        let destination = layer?.name ?? row?.name ?? (mixerMasterSelected ? "Master" : nil)
         let pendingRequests = [pendingTimingEdit?.change, queuedTiming].compactMap { change -> CatalogUnitEdit? in
-            guard case .catalogUnits(let request)? = change, request.track == track, request.owner == layer?.id else { return nil }
+            guard let lane, case .catalogUnits(let request)? = change, request.track == lane.track,
+                  request.owner == lane.owner else { return nil }
             return request
         }
         let pendingEffectEdits = pendingRequests.compactMap(\.effect)
@@ -2870,15 +2888,14 @@ struct SoundDeskWorkspace: View {
             guard effect.modulation?.operation == .move || effect.modulation?.operation == .copy else { return nil }
             return effect.id
         })
-        let lane = CatalogUnitTarget(row: row?.id, owner: layer?.id)
-        let installedInsertion = installedEffectTarget?.row == lane.row && installedEffectTarget?.owner == lane.owner
-            ? installedEffectTarget?.insertion : nil
-        let pendingTransfer = pendingEffectTransfer.flatMap {
-            $0.target.row == lane.row && $0.target.owner == lane.owner ? $0 : nil
+        func matches(_ target: CatalogUnitTarget?) -> Bool {
+            guard let lane, let target else { return false }
+            return target.row == lane.row && target.owner == lane.owner
         }
-        let dragInsertion = catalogUnitTarget?.row == row?.id && catalogUnitTarget?.owner == layer?.id ? catalogUnitTarget?.insertion : nil
-        let pending = pendingEffectInsertion?.target.row == row?.id && pendingEffectInsertion?.target.owner == layer?.id
-            ? pendingEffectInsertion : nil
+        let installedInsertion = matches(installedEffectTarget) ? installedEffectTarget?.insertion : nil
+        let pendingTransfer = matches(pendingEffectTransfer?.target) ? pendingEffectTransfer : nil
+        let dragInsertion = matches(catalogUnitTarget) ? catalogUnitTarget?.insertion : nil
+        let pending = matches(pendingEffectInsertion?.target) ? pendingEffectInsertion : nil
         let insertion = installedInsertion ?? pendingTransfer?.target.insertion ?? dragInsertion ?? pending?.target.insertion
         let incomingIDs = dragInsertion != nil ? catalogDrag?.entries : pending?.request.entries
         let catalogIncoming = (incomingIDs ?? []).compactMap { id in
@@ -2891,7 +2908,7 @@ struct SoundDeskWorkspace: View {
         return EffectsLane(name: destination, title: layer == nil ? "Effects Lane" : "Layer Effects",
             effects: effects, sampleRate: currentProject.sampleRateHz, catalog: catalogLibrary.effects,
             background: laneBackground, headerBackground: trackBackground, border: trackBorder, accent: accent,
-            editable: canEditTimelineControls && !arrangementDragging && destination != nil,
+            editable: canEditTimelineControls && !arrangementDragging && lane != nil,
             editPending: !canEditTracks,
             playing: playing,
             effectMovePending: localMovePending,
@@ -2905,32 +2922,33 @@ struct SoundDeskWorkspace: View {
                 if let catalogDrag { updateCatalogPreview(catalogDrag) }
                 refreshInstalledEffectDrop()
             },
-            transferDrag: destination == nil ? nil : .init(route: { pointer in
-                routeInstalledEffect(pointer, from: lane, effects: effects)
-            }, cancel: { endInstalledEffectDrag(from: lane) }),
-            dragActive: installedEffectDrag?.source == lane,
+            transferDrag: lane.map { lane in
+                .init(route: { routeInstalledEffect($0, from: lane, effects: effects) },
+                      cancel: { endInstalledEffectDrag(from: lane) })
+            },
+            dragActive: lane != nil && installedEffectDrag?.source == lane,
             liftedEffects: liftedInstalledEffects,
-            revealEffects: revealTransferredEffects?.target == lane ? revealTransferredEffects?.ids : nil,
+            revealEffects: lane != nil && revealTransferredEffects?.target == lane ? revealTransferredEffects?.ids : nil,
             didRevealEffects: { revealTransferredEffects = nil },
             response: { await playback.effectResponse($0, band: $1, preview: $2) },
             previewEffect: { effect in
-                guard effect == nil || canEditTracks else { return }
+                guard effect == nil || (lane != nil && canEditTracks) else { return }
                 playback.previewEffect(effect.map { .init(kind: .effects, entries: [], track: track, owner: layer?.id, effect: $0) })
             },
             knobSession: effectKnobSession,
             commitEffectPreview: { effect in
-                guard canEditTracks else { return false }
+                guard lane != nil, canEditTracks else { return false }
                 let change = SoundDeskPlayback.TimingChange.catalogUnits(.init(kind: .effects, entries: [], track: track, owner: layer?.id, effect: effect))
                 requestTimingEdit(change)
                 return pendingTimingEdit?.change == change || queuedTiming == change
             },
             plots: { await playback.effectPlots($0) },
             loudnessAction: { id, reset in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 playback.loudnessAction(id, reset: reset)
             },
             toggleBandSolo: { effect, band in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 playback.toggleEffectBandSolo(effect, band: band)
             },
             resetEffectOutput: { playback.resetEffectOutput($0) },
@@ -2940,18 +2958,18 @@ struct SoundDeskWorkspace: View {
             focusOnOpen: layer == nil && workspace == .timeline,
             close: layer == nil ? { savedLowerPane = LowerPane.none.rawValue } : nil,
             add: { entry, before in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [entry], track: track, owner: layer?.id, before: before)))
             },
             edit: { edit in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, owner: layer?.id, effect: edit)))
             }, reorder: { ids, before in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, owner: layer?.id, before: before,
                                                      transfer: .init(track: track, owner: layer?.id, ids: ids, duplicate: false))))
             }, remove: { ids in
-                guard canEditTracks else { return }
+                guard lane != nil, canEditTracks else { return }
                 requestTimingEdit(.catalogUnits(.init(kind: .effects, entries: [], track: track, owner: layer?.id,
                                                      removeEffects: ids)))
             })
@@ -3089,11 +3107,11 @@ struct SoundDeskWorkspace: View {
 
     private func catalogEffectInsertion(at point: CGPoint, heldGrip: CGFloat? = nil) -> CatalogUnitTarget? {
         let owner = catalogSelectedRow?.id
-        let layer = workspace == .instrument ? instrumentPage.layer : nil
+        let layer = workspace == .instrument && owner != nil ? instrumentPage.layer : nil
         let layerVisible = layer != nil && instrumentPanelFrame.contains(point)
             && point.y >= instrumentPanelFrame.minY + TimelineRulerMetrics.height
         let layerInsertion = instrumentEffectsDropArea.updatePointer(layerVisible ? point : nil, heldGrip: heldGrip)
-        let overLane = lowerPane == .effects && (owner != nil || selectedTracks.isEmpty) && effectsDropArea.owner == owner
+        let overLane = lowerPane == .effects && selectedChannelEffectsTarget != nil && effectsDropArea.owner == owner
         let trackInsertion = effectsDropArea.updatePointer(overLane ? point : nil, heldGrip: heldGrip)
             .map { CatalogUnitTarget(row: owner, insertion: $0) }
         return layerInsertion.map { CatalogUnitTarget(row: owner, insertion: $0, owner: layer) } ?? trackInsertion
@@ -5171,6 +5189,15 @@ struct SoundDeskWorkspace: View {
     private func workflowTimelineSelectionPoints(
         size: CGSize, rows: [SoundDeskProject.Row], scale: Double, bank: ReturnBankLayout
     ) -> [String: CGPoint] {
+        if workflowScenario?.timelineSelectionEffects == true {
+            let blankY = laneTop + CGFloat(rows.count) * rowHeight - verticalOffset
+            let masterY = size.height - masterHeight / 2
+            guard blankY + 16 < bank.top, masterY > bank.top, size.width - 36 > headerWidth + gutter else { return [:] }
+            return [
+                "empty-lane": CGPoint(x: size.width - 36, y: (blankY + bank.top) / 2),
+                "master-header": CGPoint(x: 50, y: masterY),
+            ]
+        }
         guard let audio = rows.first, let clip = audio.clips.first,
               let childIndex = rows.firstIndex(where: { $0.id.subtrack != nil }) else { return [:] }
         let blankX = size.width - 36
@@ -5807,7 +5834,7 @@ struct SoundDeskWorkspace: View {
             Rectangle()
                 .fill((installedEffectTarget ?? catalogUnitTarget)?.row == track.id
                       || (finderHover?.beatSample ?? beatSampleTarget).map { $0 == track.id.subtrack } == true ? accent.opacity(0.25)
-                    : selectedTracks.contains(track.id) ? accent.opacity(0.14) : .clear)
+                    : selectedTracks.contains(track.id) ? selectedTrackHeaderFill : .clear)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     selectTrackFromPanel(track.id)
@@ -7268,7 +7295,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func laneSurface(_ track: SoundDeskProject.Row, index: Int) -> some View {
-        let fill = selectedTracks.contains(track.id) ? accent.opacity(0.09) : .primary.opacity(index.isMultiple(of: 2) ? 0.023 : 0)
+        let fill = selectedTracks.contains(track.id) ? selectedTrackLaneFill : .primary.opacity(index.isMultiple(of: 2) ? 0.023 : 0)
         return Rectangle()
             .fill(fill)
             .frame(height: rowHeight)
@@ -7597,7 +7624,7 @@ struct SoundDeskWorkspace: View {
             if (installedEffectTarget ?? catalogUnitTarget) == CatalogUnitTarget(row: nil) {
                 accent.opacity(0.25)
             } else if mixerMasterSelected {
-                accent.opacity(0.14)
+                selectedTrackHeaderFill
             }
         }
         .overlay(alignment: .trailing) {
@@ -7605,9 +7632,16 @@ struct SoundDeskWorkspace: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            (mixerMasterSelected ? trackBackground.mix(with: accent, by: 0.09) : trackBackground)
-                .contentShape(Rectangle())
-                .onTapGesture { selectMixerChannel(nil) }
+            HStack(spacing: 0) {
+                trackBackground.frame(width: headerWidth)
+                if mixerMasterSelected {
+                    laneBackground.overlay { selectedTrackLaneFill }
+                } else {
+                    trackBackground
+                }
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { selectMixerChannel(nil) }
         }
     }
 
@@ -7679,7 +7713,7 @@ struct SoundDeskWorkspace: View {
             selectedTracks = [row]
         } else {
             selectedTracks.removeAll()
-            mixerMasterSelected = workspace == .mixer
+            mixerMasterSelected = true
         }
         if let layer = target.owner {
             instrumentPage = .layer(layer)
@@ -7942,7 +7976,6 @@ struct SoundDeskWorkspace: View {
         playback.auditionChord(nil, on: nil)
         if workspace == .timeline, timelineInspector == .clips { timelineInspector = nil }
         workspace = view
-        if view == .timeline { mixerMasterSelected = false }
     }
 
     private func workspaceButton(_ view: Workspace, position: GlassControlFace.Position) -> some View {

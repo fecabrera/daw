@@ -542,6 +542,38 @@ through the same first-release selection path as other track names.
 Native project smoke, playback smoke, screenshot verification, and both
 project handoffs passed on the final run on arm64 macOS.
 
+### Native Effects Lane with no track selected
+
+The compact macOS workflow opens a project with a Compressor on Master.
+In `effects-lane-master-selected.png`, the Master header click shows the
+effect and enables Add Effect. In `effects-lane-selection-cleared.png`,
+the empty Timeline click clears the name and effect and disables Add
+Effect. The lane stays open. The existing egui Master selection and effect
+drop tests passed.
+
+The first native run captured both states and passed project smoke,
+playback smoke, and both viewport handoffs. The capture later stopped at
+**Align the reopened Mixer banks with Master** because the fixture left the
+shared Effects Lane preference on. The retry controlled pane visibility
+only for its own scenario but read a stale Group effects lane at **Show the
+empty Effects Lane**. The fixture now waits for its workspace to mount before
+opening the lane.
+
+### Master selection colors
+
+The egui light and dark theme regression checks the header and lane fills
+for Master and a regular track. The Graphite screenshots sample matching
+colors in both rows after the change. Formatting, strict workspace Clippy,
+debug and release workspace tests, native Audio Unit registration, CLI
+checks, and the egui screenshot workflow passed on arm64 macOS. The release
+workspace run used `CARGO_PROFILE_RELEASE_LTO=false` and
+`CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+The Swift Graphite screenshots also show matching header and lane fills
+for Master and a regular track. The final native capture passed the
+Master selection and clearing checks at the compact window size. Native
+project smoke, playback smoke, screenshot verification, and both project
+handoffs passed.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

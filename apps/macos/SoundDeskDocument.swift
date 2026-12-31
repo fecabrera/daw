@@ -205,6 +205,12 @@ final class DisplaySnapshot {
     var workflowEditorClip: UUID?
     var workflowSamplerDropFrame: CGRect = .null
     var workflowEffectsRow: SoundDeskProject.Row.ID?
+    struct EffectsLaneState: Equatable {
+        let name: String?
+        let effects: [UUID]
+        let editable: Bool
+    }
+    var workflowEffectsLane: EffectsLaneState?
     var workflowEffectSelection: Set<UUID> = []
     var workflowMIDINoteSelection: Set<UUID> = []
     var workflowMIDIDeleteReady = false

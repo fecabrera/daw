@@ -4786,6 +4786,7 @@ impl DawUi {
             ..Default::default()
         }
         .track_frame(ui.ctx(), self.master_selected)
+        .fill(theme::track_panel_fill(ui.ctx(), self.master_selected))
         .show(ui, |ui| {
             ui.set_min_width(TRACK_WIDTH - 14.0);
             ui.set_min_height(MASTER_HEIGHT - 14.0);

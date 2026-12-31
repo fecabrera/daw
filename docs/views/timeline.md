@@ -180,6 +180,8 @@ Rename (Command/Ctrl+R), Group (Command/Ctrl+G), and Ungroup (Command/Ctrl+Shift
 
 Press Escape to clear selected clips or a selected clip time range first. Tracks and Master stay selected. If no clips or clip time range are selected, Escape clears track or Master selection. Text entry, open menus and active gestures take precedence. Holding Escape does not advance through these steps.
 
+Selected Master headers and lanes use the same colors as other selected tracks.
+
 ### Toolbar panels
 
 In egui, **Page Frame** is on by default. It applies to the catalog, main workspace, and lower editor or Effects Lane in Timeline, Instrument, and Mixer. Their outer edges meet the toolbars and status bar.
@@ -661,7 +663,7 @@ Select track headers and choose **Track > Group** to create a shared processing 
 
 ## Add effects
 
-The lower **Effects Lane** header shows the current track, group, or Master. Use **Add Effect** in the header to open the catalog menu, or **Close Effects Lane** to return the space to the Timeline. In the cross-platform app, the compact button in the header controls the lane height. The effect chain scrolls independently below the header.
+The lower **Effects Lane** header shows the selected track, group, or Master. When no track is selected, the lane is empty and **Add Effect** is unavailable. Use **Add Effect** in the header to open the catalog menu, or **Close Effects Lane** to return the space to the Timeline. In the cross-platform app, the compact button in the header controls the lane height. The effect chain scrolls independently below the header.
 
 Select a track, group, or Master, then use the [Effects catalog](instrument.md#effects). Browse EQ, Filters, Dynamics, Distortion, Imaging, Reverb, and Analysis. Double-click an effect, select effects and press Enter, or drag them into the effects lane. Click a folder to hide or show its entries.
 

@@ -198,6 +198,12 @@ struct EffectsLane: View {
             }
         }
 #if WORKFLOW_EVIDENCE
+        .onChange(of: DisplaySnapshot.EffectsLaneState(name: name, effects: effects.map(\.id), editable: editable),
+                  initial: true) { _, state in
+            if close != nil, workflowScenario?.timelineSelectionEffects == true {
+                workflowDisplay?.workflowEffectsLane = state
+            }
+        }
         .onChange(of: selection, initial: true) { _, ids in
             workflowDisplay?.workflowEffectSelection = ids
         }

@@ -561,7 +561,8 @@ def main():
             evidence.captures("native-macos", label, native, env=native_env,
                               required=editing_images + prompt_track_selection + provider_delete + grouped_tracks
                               + timeline_gutters + mixer_overflow + eq_handle_selection
-                              + ("mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
+                              + ("effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
+                                 "mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + timeline_background + mixer_drag_gutters + ("mixer-opened-gutters.png",)

@@ -1312,7 +1312,7 @@ private struct SoundDeskEditMenus: Commands {
                     .disabled(folder.entries.isEmpty)
                 }
             }
-            .disabled(commands?.effects == nil || textEditing == true)
+            .disabled(commands?.effects?.catalog.isEmpty != false || textEditing == true)
             Divider()
             Button("Expand All") { commands?.effects?.setCollapsed?(false) }
                 .disabled(commands?.effects?.setCollapsed == nil || textEditing == true)
