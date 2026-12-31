@@ -41,8 +41,10 @@ cancels. Double-click a signature event to edit its value.
 
 ### Edit tempo points
 
-Double-click empty Tempo lane space to create a point immediately at the tempo
-active there. Click a point to select it, then press Delete to remove it. Drag up
+Hover over an empty part of the Tempo line to preview a point at the snapped
+position. Hover over an existing point to highlight it. Double-click empty
+Tempo lane space to create a point at the tempo active there. Double-click
+an existing point to remove it. You can also select a point and press Delete. Drag up
 to increase BPM and down to decrease it in whole-number steps. The transport
 BPM control uses the same 1 BPM steps. Hold Shift in either control for slower
 movement while keeping those whole-number steps.
@@ -335,7 +337,9 @@ The egui toolbar groups track height and horizontal zoom in one capsule beside F
 
 Horizontal scrolling moves the timeline while track controls stay fixed. Pinch zoom keeps the pointer's time in place where possible. Double-click a clip to open it in the [Timeline editor](editor.md).
 
-Vertical scrolling moves track headers and clips together. The time grid and track-header background fill the visible track area.
+Pan or zoom over the Markers, Tempo, and Signature lanes to navigate the
+same Timeline view. Vertical scrolling moves track headers and clips together
+while the arrangement lanes stay pinned.
 
 On iPad, drag a clip to move it. Swipe through empty space in the clip lanes to pan. Pinch with two fingers to zoom time around their midpoint.
 

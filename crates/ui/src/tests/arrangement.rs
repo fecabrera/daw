@@ -776,7 +776,115 @@ fn tempo_key(key: egui::Key) -> egui::Event {
     }
 }
 #[test]
-fn tempo_double_click_creates_points_without_dialog_and_delete_targets_the_clicked_point() {
+fn tempo_hover_previews_on_the_step_and_highlights_existing_points_without_editing() {
+    let (mut app, _) = expanded_fixture();
+    let ctx = context();
+    let mut events = app.session.project.tempo_events();
+    events.push(daw_core::TempoEvent {
+        id: Id::new_v4(),
+        start_frame: 96_000,
+        bpm: 97.25,
+    });
+    app.session
+        .project
+        .edit(Edit::SetTempoEvents {
+            events: events.clone(),
+        })
+        .unwrap();
+    let point = tempo_point(&mut app, &ctx, 96_000);
+    let empty = point + Vec2::new(75.0, 0.0);
+    let hover = |app: &mut DawUi, target| {
+        frame_shapes(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(target)],
+            Vec2::new(1280.0, 800.0),
+        )
+    };
+    let highlighted = hover(&mut app, point);
+    let preview = hover(&mut app, empty);
+    let accent = theme::accent(&ctx);
+    assert!(
+        highlighted
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Circle(circle)
+        if circle.center == point && circle.radius == 5.0 && circle.stroke.color == accent))
+    );
+    assert!(
+        preview
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Circle(circle)
+        if circle.radius == 3.0 && circle.center.y == point.y && circle.center.x > point.x
+            && circle.stroke.color == accent))
+    );
+    let away = hover(&mut app, empty - Vec2::new(0.0, 14.0));
+    assert!(
+        !away
+            .iter()
+            .any(|shape| matches!(&shape.shape, egui::Shape::Circle(circle)
+        if circle.radius == 3.0 && circle.center.y == point.y && circle.stroke.color == accent))
+    );
+    assert_eq!(app.session.project.tempo_events(), events);
+    assert!(!app.dirty);
+
+    for _ in 0..2 {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(empty), button(empty, true)],
+        );
+        frame(&mut app, &ctx, vec![button(empty, false)]);
+    }
+    let edited = app.session.project.tempo_events();
+    assert_eq!(edited.len(), 3);
+    assert_eq!(&edited[..2], events.as_slice());
+    assert_eq!(edited[2].bpm, events[1].bpm);
+    assert!(app.arrangement.draft.is_none());
+}
+
+#[test]
+fn arrangement_lanes_pan_and_zoom_the_shared_view_without_editing() {
+    let (mut app, track) = expanded_fixture();
+    for _ in 0..20 {
+        app.session.project.add_track().unwrap();
+    }
+    let ctx = context();
+    let size = Vec2::new(1280.0, 650.0);
+    let project = app.session.project.clone();
+    frame_sized(&mut app, &ctx, vec![], size);
+    let ruler = app.arrangement.ruler_bounds;
+    for index in 0..3 {
+        let pointer = Pos2::new(
+            ruler.left() + 140.0,
+            ruler.bottom() + (index as f32 + 0.5) * range_selection::LANE_HEIGHT,
+        );
+        let before = app.track_scroll_offset;
+        let time_before = app.scroll;
+        frame_sized(
+            &mut app,
+            &ctx,
+            trackpad_scroll(pointer, Vec2::new(-32.0, -24.0)),
+            size,
+        );
+        assert!(app.scroll > time_before);
+        assert!(app.track_scroll_offset > before);
+        let zoom_before = app.zoom;
+        let x = f64::from(pointer.x - ruler.left());
+        let anchor = app.scroll + x / f64::from(zoom_before);
+        frame_sized(&mut app, &ctx, vec![egui::Event::Zoom(1.25)], size);
+        assert!(app.zoom > zoom_before);
+        assert!((app.scroll + x / f64::from(app.zoom) - anchor).abs() < 0.0001);
+        assert_eq!(app.arrangement.ruler_bounds, ruler);
+        assert!(
+            app.lane_bounds[&track].top() < ruler.bottom() + 3.0 * range_selection::LANE_HEIGHT
+        );
+    }
+    assert_eq!(app.session.project, project);
+    assert!(!app.dirty);
+}
+
+#[test]
+fn tempo_double_click_creates_and_removes_points_without_a_dialog() {
     let (mut app, _) = expanded_fixture();
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
@@ -806,13 +914,18 @@ fn tempo_double_click_creates_points_without_dialog_and_delete_targets_the_click
     assert_eq!(events[2].start_frame, 144_000);
     assert_eq!(events[1].bpm, 120.0);
     let point = tempo_point(&mut app, &ctx, 96_000);
-    frame(
-        &mut app,
-        &ctx,
-        vec![egui::Event::PointerMoved(point), button(point, true)],
-    );
-    frame(&mut app, &ctx, vec![button(point, false)]);
-    frame(&mut app, &ctx, vec![tempo_key(egui::Key::Delete)]);
+    for _ in 0..60 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    for _ in 0..2 {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), button(point, true)],
+        );
+        frame(&mut app, &ctx, vec![button(point, false)]);
+    }
+    assert!(app.arrangement.draft.is_none());
     assert_eq!(
         app.session.project.tempo_events(),
         vec![events[0], events[2]]
@@ -838,6 +951,19 @@ fn tempo_double_click_creates_points_without_dialog_and_delete_targets_the_click
     frame(&mut app, &ctx, vec![tempo_key(egui::Key::Delete)]);
     assert_eq!(app.session.project.tempo_events(), events);
     assert!(app.error.is_none());
+    let origin = tempo_point(&mut app, &ctx, 0) + Vec2::new(2.0, 0.0);
+    for _ in 0..60 {
+        frame(&mut app, &ctx, vec![]);
+    }
+    for _ in 0..2 {
+        frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(origin), button(origin, true)],
+        );
+        frame(&mut app, &ctx, vec![button(origin, false)]);
+    }
+    assert_eq!(app.session.project.tempo_events(), events);
 }
 #[test]
 fn tempo_vertical_drag_previews_then_commits_and_allows_vertical_release_outside_the_row() {

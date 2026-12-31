@@ -118,8 +118,13 @@ with the current theme's foreground tones. Increase the border contrast when
 the block is selected. On macOS and iPadOS, reuse the loop selection's inset
 handles at the visible ends of the boxes. Dim the handles at the first
 Signature's fixed start and the final Signature's open end. Use the
-clip-trim cursor over resizable edges on desktop. Keep the Tempo line and
-points at their existing appearance.
+clip-trim cursor over resizable edges on desktop. Show the Tempo line as
+steps. Hover near an empty step to preview a point at the snapped frame and
+its active BPM. Highlight an existing point when it is hovered or when the
+preview snaps to it. The preview leaves the project unchanged. Double-click
+empty Tempo lane space to insert at the previewed frame and its active BPM.
+A double-click removes only the clicked point. The starting point stays
+in place. Use a Tempo point's context menu for numeric entry.
 The View menu and arrangement lane headers expose visibility for each lane.
 Save and Save As capture the current Timeline zoom, horizontal and vertical
 scroll, track height, editor height, and lane expansion in the shared project
@@ -360,8 +365,10 @@ clip windows and cached peaks on the worker. Preserve stereo and silent gaps.
 A missing source has no preview. Place the stereo
 channels in top and bottom rows. Shade each outer band once, and shade the area between the curves
 twice on the extension side and zero times on the original side.
-Pass precise scroll events to the native scroll views. Use mouse wheel and
-pinch events for zoom, with Shift selecting track-height zoom.
+Pass precise scroll events over tracks to the native scroll views. Route
+pan and zoom over the pinned Markers, Tempo, and Signature lanes to the main
+Timeline viewport. Keep the lanes pinned while vertical pan scrolls the tracks.
+Use mouse wheel and pinch events for zoom, with Shift selecting track-height zoom.
 The preview worker owns the session and default device
 stream. The Swift main actor sends commands and reads transport and stereo
 levels from the worker. CoreAudio callbacks stay inside the shared output

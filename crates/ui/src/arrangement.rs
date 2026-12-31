@@ -6,6 +6,8 @@ mod gestures;
 mod tempo;
 use daw_core::{ArrangementMarker, ClipEdge, SignatureEvent, TempoEvent, TimeSignature};
 
+const TEMPO_HIT_RADIUS: f32 = 6.0;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 enum Kind {
     Marker,
@@ -371,6 +373,7 @@ impl DawUi {
                 self.delete_arrangement_selection();
             }
         }
+        let lanes_top = ui.cursor().top();
         let rows = [
             (Kind::Marker, "Markers"),
             (Kind::Tempo, "Tempo"),
@@ -509,18 +512,67 @@ impl DawUi {
                 .as_ref()
                 .and_then(|d| d.tempo.as_ref())
                 .map_or_else(|| tempo::value_range(&tempos), |gesture| gesture.range);
-            let node_y = |id: Id| {
-                let bpm = tempos
-                    .iter()
-                    .find(|e| e.id == id)
-                    .map_or(self.session.project.tempo_bpm, |e| e.bpm);
+            let bpm_y = |bpm: f32| {
                 let fraction = ((f64::from(bpm) - f64::from(low))
                     / (f64::from(high) - f64::from(low)).max(0.01))
                 .clamp(0.0, 1.0) as f32;
                 lane.bottom() - 5.0 - fraction * (lane.height() - 10.0)
             };
             // Copy node heights before interactions can edit the project.
-            let heights: Vec<_> = items.iter().map(|item| node_y(item.id)).collect();
+            let heights: Vec<_> = if kind == Kind::Tempo {
+                tempos.iter().map(|event| bpm_y(event.bpm)).collect()
+            } else {
+                Vec::new()
+            };
+            let hover = if kind == Kind::Tempo
+                && self.arrangement.drag.is_none()
+                && !egui::Popup::is_any_open(ui.ctx())
+                && ui.rect_contains_pointer(lane)
+            {
+                ui.input(|input| input.focused.then(|| input.pointer.hover_pos()).flatten())
+            } else {
+                None
+            };
+            let tempo_position =
+                |frame, y| Pos2::new(lane.left() + timeline.pixel_at_frame(frame) as f32, y);
+            let mut hovered_point = hover.and_then(|pointer| {
+                tempos.iter().zip(&heights).rev().find_map(|(event, &y)| {
+                    let center = tempo_position(event.start_frame, y);
+                    let hit = Rect::from_center_size(center, Vec2::splat(2.0 * TEMPO_HIT_RADIUS));
+                    hit.contains(pointer).then_some(center)
+                })
+            });
+            let mut insertion_preview = None;
+            if let Some(pointer) = hover
+                && hovered_point.is_none()
+                && editable
+            {
+                let tempo_at = |frame| {
+                    let index = tempos.partition_point(|event| event.start_frame <= frame);
+                    tempos
+                        .get(index.saturating_sub(1))
+                        .map_or(120.0, |event| event.bpm)
+                };
+                let raw_frame = timeline.snap_bounded(
+                    timeline.frame_at_pixel(f64::from(pointer.x - lane.left())),
+                    0..=u64::MAX,
+                    [],
+                    true,
+                );
+                if (pointer.y - bpm_y(tempo_at(raw_frame))).abs() <= TEMPO_HIT_RADIUS {
+                    let point = tempo_position(insertion_frame, bpm_y(tempo_at(insertion_frame)));
+                    if lane.contains(point) {
+                        if tempos
+                            .iter()
+                            .any(|event| event.start_frame == insertion_frame)
+                        {
+                            hovered_point = Some(point);
+                        } else {
+                            insertion_preview = Some(point);
+                        }
+                    }
+                }
+            }
             for (i, item) in items.iter().enumerate() {
                 let x = lane.left() + timeline.pixel_at_frame(item.frame) as f32;
                 let right = if let Some(length) = item.length_frames {
@@ -541,12 +593,9 @@ impl DawUi {
                         Pos2::new(right, lane.bottom() - range_selection::INSET),
                     )
                 };
-                if !block.intersects(lane) {
-                    continue;
-                }
                 let painter = ui.painter().with_clip_rect(lane);
                 let selected = self.arrangement.selection.contains(&(kind, item.id));
-                if kind == Kind::Tempo {
+                if kind == Kind::Tempo && x <= lane.right() && right >= lane.left() {
                     painter.hline(
                         x.max(lane.left())..=right.min(lane.right()),
                         heights[i],
@@ -564,7 +613,7 @@ impl DawUi {
                         3.0,
                         panels::unit_header_text(ui.ctx(), selected),
                     );
-                } else {
+                } else if kind != Kind::Tempo && block.intersects(lane) {
                     let (fill, border, handle) = if selected {
                         (
                             palette.text.gamma_multiply(0.16),
@@ -601,6 +650,17 @@ impl DawUi {
                     );
                 }
                 let text_rect = block.intersect(lane);
+                if kind == Kind::Tempo {
+                    let hit = Rect::from_center_size(
+                        Pos2::new(x, heights[i]),
+                        Vec2::splat(2.0 * TEMPO_HIT_RADIUS),
+                    );
+                    if !text_rect.is_positive() && !hit.intersects(lane) {
+                        continue;
+                    }
+                } else if !text_rect.is_positive() {
+                    continue;
+                }
                 if self.section_name_input(ui, item, text_rect) {
                     continue;
                 }
@@ -622,8 +682,11 @@ impl DawUi {
                 let response = ui
                     .interact(
                         if kind == Kind::Tempo {
-                            Rect::from_center_size(Pos2::new(x, heights[i]), Vec2::splat(12.0))
-                                .intersect(lane)
+                            Rect::from_center_size(
+                                Pos2::new(x, heights[i]),
+                                Vec2::splat(2.0 * TEMPO_HIT_RADIUS),
+                            )
+                            .intersect(lane)
                         } else {
                             text_rect
                         },
@@ -641,8 +704,21 @@ impl DawUi {
                 if kind == Kind::Tempo && response.hovered() {
                     ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
                 }
-                if response.double_clicked() && editable && kind != Kind::Tempo {
-                    self.arrangement_draft(item.clone(), false);
+                if response.double_clicked() && editable {
+                    if kind == Kind::Tempo && item.frame > 0 {
+                        unit_selection::select(
+                            &mut self.arrangement.selection,
+                            (kind, item.id),
+                            false,
+                        );
+                        self.arrangement.focus = Some(response.id);
+                        response.request_focus();
+                        self.delete_arrangement_selection();
+                        continue;
+                    }
+                    if kind != Kind::Tempo {
+                        self.arrangement_draft(item.clone(), false);
+                    }
                 }
                 if response.clicked() || response.secondary_clicked() {
                     if response.clicked() || !self.arrangement.selection.contains(&(kind, item.id))
@@ -801,11 +877,46 @@ impl DawUi {
                     }
                 });
             }
+            if let Some(point) = hovered_point {
+                ui.painter_at(lane).circle_stroke(
+                    point,
+                    5.0,
+                    Stroke::new(1.0, theme::accent(ui.ctx())),
+                );
+            }
+            if let Some(point) = insertion_preview {
+                let accent = theme::accent(ui.ctx());
+                ui.painter_at(lane).circle(
+                    point,
+                    3.0,
+                    accent.gamma_multiply(0.35),
+                    Stroke::new(1.0, accent),
+                );
+            }
             ui.painter().hline(
                 row.x_range(),
                 row.bottom() - 0.5,
                 egui::Stroke::new(1.0, palette.border),
             );
+        }
+        let lanes = Rect::from_min_max(
+            Pos2::new(ui.max_rect().left() + TIMELINE_HEADER_SPAN, lanes_top),
+            Pos2::new(ui.max_rect().right(), ui.cursor().top()),
+        );
+        if ui.is_enabled()
+            && self.edit_environment_available()
+            && self.arrangement.drag.is_none()
+            && ui.rect_contains_pointer(lanes)
+            && ui.input(|input| input.focused)
+        {
+            let delta = ui.input_mut(|input| std::mem::take(&mut input.smooth_scroll_delta.y));
+            if delta.is_finite() && delta != 0.0 {
+                let offset = self
+                    .track_scroll_restore
+                    .unwrap_or(self.track_scroll_offset);
+                self.track_scroll_restore = Some((offset - delta).max(0.0));
+                ui.ctx().request_repaint();
+            }
         }
         if self.arrangement.rename.as_ref().is_some_and(|r| !r.focus)
             && !self.arrangement_has_focus(ui.ctx())

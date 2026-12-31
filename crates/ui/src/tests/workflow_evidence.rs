@@ -171,7 +171,7 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
         &mut textures,
         output,
         "timeline-track-selection-multi-clip",
-        ([WIDTH, HEIGHT], 4),
+        ([WIDTH, HEIGHT], 4, 0.25),
         &mut |frame| match frame {
             0 => vec![egui::Event::PointerMoved(start), button(start, true)],
             1 => vec![egui::Event::PointerMoved(end)],
@@ -232,6 +232,14 @@ fn capture_arrangement_blocks(
             },
         })
         .collect();
+    project.timing.tempos = [(0, 120.0), (bar, 97.25)]
+        .into_iter()
+        .map(|(start_frame, bpm)| daw_core::TempoEvent {
+            id: Id::new_v4(),
+            start_frame,
+            bpm,
+        })
+        .collect();
     project.display.arrangement_expanded = true;
     project.validate().unwrap();
     if let Some(root) = std::env::var_os("DAW_WORKFLOW_UNIT_FIXTURES") {
@@ -287,6 +295,96 @@ fn capture_arrangement_blocks(
             button(end, false),
         ],
     );
+    let width = Vec2::new(WIDTH as f32, HEIGHT as f32);
+    let shapes = frame_shapes(&mut app, ctx, vec![], width);
+    let ruler = app.arrangement.ruler_bounds;
+    let x = ruler.left() + app.musical_timeline().pixel_at_frame(bar) as f32;
+    let node = shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Circle(circle)
+                if circle.radius == 3.0
+                    && (circle.center.x - x).abs() < 0.1
+                    && (ruler.bottom() + 32.0..ruler.bottom() + 64.0)
+                        .contains(&circle.center.y) =>
+            {
+                Some(circle.center)
+            }
+            _ => None,
+        })
+        .expect("visible tempo point");
+    let empty = node + Vec2::new(app.zoom, 0.0);
+    let original = app.session.project.tempo_events();
+    for (pointer, name) in [(node, "point"), (empty, "preview")] {
+        capture_ui_at_size(
+            ctx,
+            textures,
+            output,
+            &format!("timeline-tempo-{name}"),
+            [WIDTH, HEIGHT],
+            vec![egui::Event::PointerMoved(pointer)],
+            |ui| show_capture_app(&mut app, ui),
+        );
+        assert_eq!(app.session.project.tempo_events(), original);
+    }
+    capture_ui_frames_after(
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-inserted",
+        ([WIDTH, HEIGHT], 6, 0.05),
+        &mut |step| match step {
+            0 | 2 => vec![button(empty, true)],
+            1 | 3 => vec![button(empty, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    let inserted = app.session.project.tempo_events();
+    assert_eq!(inserted.len(), 3);
+    assert_eq!(inserted[2].bpm, original[1].bpm);
+    let point = Pos2::new(
+        ruler.left()
+            + app
+                .musical_timeline()
+                .pixel_at_frame(inserted[2].start_frame) as f32,
+        node.y,
+    );
+    for _ in 0..60 {
+        frame(&mut app, ctx, vec![]);
+    }
+    capture_ui_frames_after(
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-removed",
+        ([WIDTH, HEIGHT], 6, 0.05),
+        &mut |step| match step {
+            0 => vec![egui::Event::PointerMoved(point), button(point, true)],
+            2 => vec![button(point, true)],
+            1 | 3 => vec![button(point, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert_eq!(app.session.project.tempo_events(), original);
+    let zoom = app.zoom;
+    let offset = app.scroll;
+    capture_ui_frames(
+        ctx,
+        textures,
+        output,
+        "timeline-arrangement-navigation",
+        [WIDTH, HEIGHT],
+        &mut |step| match step {
+            0 => trackpad_scroll(empty, Vec2::new(-36.0, 0.0)),
+            1 => vec![egui::Event::Zoom(1.25)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert!(app.zoom > zoom && app.scroll > offset);
+    assert_eq!(app.session.project.tempo_events(), original);
 }
 
 fn capture_clip_release(
@@ -1776,7 +1874,7 @@ fn capture_ui_frames(
     events: &mut dyn FnMut(usize) -> Vec<egui::Event>,
     draw: impl FnMut(&mut egui::Ui),
 ) {
-    capture_ui_frames_after(ctx, textures, output, name, (size, 3), events, draw);
+    capture_ui_frames_after(ctx, textures, output, name, (size, 3, 0.25), events, draw);
 }
 
 fn capture_ui_frames_after(
@@ -1784,12 +1882,12 @@ fn capture_ui_frames_after(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
     name: &str,
-    ([logical_width, logical_height], frames): ([usize; 2], usize),
+    ([logical_width, logical_height], frames, interval): ([usize; 2], usize, f64),
     events: &mut dyn FnMut(usize) -> Vec<egui::Event>,
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
     for settle in 0..frames {
-        let time = ctx.input(|input| input.time) + 0.25;
+        let time = ctx.input(|input| input.time) + interval;
         let mut frame = ctx.run_ui(
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(

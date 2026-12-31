@@ -869,7 +869,9 @@ struct SoundDeskWorkspace: View {
 #if os(iOS)
                 timelineTouchNavigation(width: width, viewport: viewport, bottom: bank.top)
 #else
-                WorkspaceZoomInput(pointerModifiers: { modifiers in
+                WorkspaceZoomInput(pinnedScrollRegion: CGRect(x: headerWidth + gutter, y: rulerHeight + 1,
+                                                               width: viewport, height: arrangementHeight),
+                                   pointerModifiers: { modifiers in
                     updateModifiers(shift: modifiers.contains(.shift), option: modifiers.contains(.option),
                                     command: modifiers.contains(.command))
                 }, primaryClick: focusTimelineClipboard, secondaryClick: selectTrackForContextMenu,

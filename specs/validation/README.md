@@ -627,6 +627,55 @@ and after the selected header click, and the expected track highlights
 after removing a clip or using the marquee. Native project smoke, playback
 smoke, screenshot verification, and both editor viewport handoffs passed.
 
+### Tempo line hover and insertion
+
+The egui arrangement tests check the highlight around an existing Tempo
+point, a preview on the step, and no preview away from the line. Hover leaves
+the project unchanged. Double-click inserts a point at the active fractional
+BPM without opening a dialog. The workflow captures the existing point,
+preview, and inserted point at the same position as the preview.
+
+Formatting, strict workspace Clippy, debug and release workspace tests,
+native Audio Unit registration, CLI checks, and the egui screenshot workflow
+passed on arm64 macOS. The release run used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+The first Swift attempt stopped at **Compile the Swift evidence app**
+after the Tempo test source changed during the build. The next run
+passed both smoke checks and editor handoffs but stopped at **Publish the
+Mixer move for into-group**. The following run reached **Show Tempo point
+hover** and timed out because the SwiftUI hover callback did not receive
+the posted mouse event. The Tempo lane now uses the workspace AppKit
+monitor for mouse movement.
+
+The final native run captured the point highlight and line preview before
+inserting at the previewed frame. The inserted point retained 97.25 BPM.
+The native screen capture, screenshot verification, project and playback
+smoke checks, and both editor viewport handoffs passed. The Tempo capture
+runs before the independent nested Mixer check.
+
+### Tempo point removal and arrangement lane navigation
+
+The egui arrangement tests check that double-click removes the clicked Tempo
+point and preserves the starting point. They check horizontal and vertical
+panning and pointer-anchored zoom in Markers, Tempo, and Signature. The
+arrangement stays pinned and navigation leaves the project unchanged.
+
+Formatting, strict workspace Clippy, debug and release workspace tests,
+native Audio Unit registration, CLI checks, and the egui screenshot workflow
+passed on arm64 macOS. The release run used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`. The egui fixture export passed.
+In the egui captures, the inserted point is absent after double-click and the
+97.25 BPM step remains. The arrangement navigation capture shows the ruler
+and all three lanes moving and scaling together.
+
+The Swift project and playback smoke checks passed. Native screenshot
+verification and both editor viewport handoffs passed. The native workflow
+checks that a double-click restores the original Tempo events and that each
+lane accepts horizontal pan and pointer-anchored zoom. In both apps, compare
+`timeline-tempo-inserted.png` with `timeline-tempo-removed.png` and
+`timeline-arrangement-borders.png` with `timeline-arrangement-navigation.png`.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

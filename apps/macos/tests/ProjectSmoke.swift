@@ -110,6 +110,12 @@ struct ProjectSmoke {
         precondition(WorkspaceZoom.wheelAction(dx: 0, dy: 1, precise: false, shift: false, command: true) == .time(exp2(0.15)))
         precondition(WorkspaceZoom.wheelAction(dx: 0, dy: -1, precise: false, shift: true, command: true) == .tracks(exp2(-0.15)))
         precondition(WorkspaceZoom.wheelAction(dx: 0, dy: 0, precise: false, shift: true, command: true) == nil)
+        precondition(WorkspaceZoom.wheelAction(dx: -20, dy: 1, precise: true, shift: false,
+                                                command: false, overPinnedLanes: true) == .panTime(20))
+        precondition(WorkspaceZoom.wheelAction(dx: 1, dy: -12, precise: true, shift: false,
+                                                command: false, overPinnedLanes: true) == .panTracks(12))
+        precondition(WorkspaceZoom.wheelAction(dx: 0, dy: 1, precise: false, shift: false,
+                                                command: true, overPinnedLanes: true) == .time(exp2(0.15)))
         precondition(WorkspaceZoom.pinchAction(magnification: 0.25, shift: false) == .time(1.25))
         precondition(WorkspaceZoom.pinchAction(magnification: -0.25, shift: false) == .time(0.75))
         precondition(WorkspaceZoom.pinchAction(magnification: 0.25, shift: true) == .tracks(1.25))

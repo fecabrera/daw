@@ -48,6 +48,11 @@ struct TimelineArrangement: View {
         var isProtected: Bool { id.lane != .marker && frame == 0 }
     }
 
+    private enum TempoHover: Equatable {
+        case point(Key)
+        case insertion(CGPoint)
+    }
+
     private struct Draft: Identifiable {
         let event: Event
         let adding: Bool
@@ -101,16 +106,19 @@ struct TimelineArrangement: View {
     @State private var draft: Draft?
     @State private var renameKey: Key?
     @State private var hover: (lane: Lane, x: CGFloat)?
+    @State private var tempoPointer: CGPoint?
     @State private var drag: Drag?
     @State private var clicks = PointerClickSequence<ClickTarget>()
     @GestureState private var pointerDragging = false
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
+    @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
 #endif
 
     private static let rowHeight = TimelineRulerMetrics.loopBandHeight
     private static let blockHeight = rowHeight - 2 * TimelineRulerMetrics.rangeVerticalInset
+    private static let tempoHitRadius: CGFloat = 6
     static func height(lanes: Int) -> CGFloat { rowHeight * CGFloat(lanes) }
 
     static func events(in project: SoundDeskProject, lane: Lane) -> [Event] {
@@ -210,9 +218,9 @@ struct TimelineArrangement: View {
         Double(frame) / Double(project.sampleRateHz) * grid.scale - grid.offset
     }
 
-    private func placement(at x: CGFloat) -> (frame: UInt64, target: UInt64?) {
+    private func placement(at x: CGFloat, snap: Bool = true) -> (frame: UInt64, target: UInt64?) {
         let position = (x + grid.offset) / grid.scale * Double(project.sampleRateHz)
-        return project.clock.framePlacement(position, within: 0...frameLimit, scale: grid.scale, snap: !shiftHeld)
+        return project.clock.framePlacement(position, within: 0...frameLimit, scale: grid.scale, snap: snap && !shiftHeld)
     }
 
     private func laneView(_ lane: Lane) -> some View {
@@ -220,6 +228,15 @@ struct TimelineArrangement: View {
         let originals = Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) })
         let display = displayedEvents(events)
         let tempoRange = tempoRange(of: events)
+        let tempoHover = lane == .tempo ? tempoHover(events, range: tempoRange) : nil
+#if WORKFLOW_EVIDENCE
+        let workflowTargets: DisplaySnapshot.TempoTargets? = if lane == .tempo,
+            workflowScenario?.tempoEvidence == true, let event = events.dropFirst().first {
+            tempoTargets(event, range: tempoRange)
+        } else {
+            nil
+        }
+#endif
         return ZStack(alignment: .topLeading) {
             Color.clear
                 .contentShape(Rectangle())
@@ -238,9 +255,12 @@ struct TimelineArrangement: View {
                     .disabled(!editable || dragging)
                 }
             if lane == .tempo {
-                tempoLine(display, range: tempoRange)
+                tempoLine(display, range: tempoRange, hover: tempoHover)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                ForEach(display) { event in
+                    tempoLabel(event, range: tempoRange)
+                }
             }
             ForEach(display) { event in
                 if let original = originals[event.id] {
@@ -251,19 +271,60 @@ struct TimelineArrangement: View {
         .frame(width: grid.viewport, height: Self.rowHeight)
         .background { grid.lines(.lanes) }
         .coordinateSpace(.named(lane))
-        .onContinuousHover { phase in
-            if case .active(let point) = phase { hover = (lane, point.x) }
+#if os(macOS)
+        .background {
+            if lane == .tempo {
+                WorkspaceZoomInput(pointerHover: { point in
+                    if tempoPointer != point { tempoPointer = point }
+                }) { _, _ in false }
+                    .accessibilityHidden(true)
+            }
         }
+#endif
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point):
+                hover = (lane, point.x)
+#if !os(macOS)
+                if lane == .tempo { tempoPointer = point }
+#endif
+            case .ended:
+                if lane == .tempo { tempoPointer = nil }
+            }
+        }
+#if WORKFLOW_EVIDENCE
+        .onGeometryChange(for: DisplaySnapshot.TempoTargets?.self, of: { geometry in
+            guard let workflowTargets else { return nil }
+            let bounds = CGRect(origin: .zero, size: geometry.size)
+            guard bounds.contains(workflowTargets.point), bounds.contains(workflowTargets.space) else { return nil }
+            let origin = geometry.frame(in: .global).origin
+            return .init(point: CGPoint(x: origin.x + workflowTargets.point.x, y: origin.y + workflowTargets.point.y),
+                         space: CGPoint(x: origin.x + workflowTargets.space.x, y: origin.y + workflowTargets.space.y),
+                         insertion: CGPoint(x: origin.x + workflowTargets.insertion.x, y: origin.y + workflowTargets.insertion.y),
+                         frame: workflowTargets.frame)
+        }) { targets in
+            if lane == .tempo { workflowDisplay?.workflowTempoTargets = targets }
+        }
+        .onChange(of: tempoHover, initial: true) { _, value in
+            if lane == .tempo, workflowScenario?.tempoEvidence == true {
+                workflowDisplay?.workflowTempoHover = switch value {
+                case .point: "point"
+                case .insertion: "preview"
+                case nil: nil
+                }
+            }
+        }
+#endif
         .clipped()
     }
 
     private func eventBlock(_ event: Event, original: Event, events: [Event],
                             tempoRange: ClosedRange<Double>) -> some View {
-        let start = x(at: event.frame)
         let tempo = event.id.lane == .tempo
-        let verticalInset = tempo ? 0 : TimelineRulerMetrics.rangeVerticalInset
-        let tempoLabelOffset = tempo ? tempoY(event.bpm ?? 120, range: tempoRange) - Self.rowHeight / 2 : 0
-        let end = tempo ? start + 84 : event.end.map(x(at:)) ?? grid.viewport
+        let point = tempoPosition(event, range: tempoRange)
+        let start = tempo ? point.x - Self.tempoHitRadius : x(at: event.frame)
+        let verticalInset = tempo ? point.y - Self.tempoHitRadius : TimelineRulerMetrics.rangeVerticalInset
+        let end = tempo ? point.x + Self.tempoHitRadius : event.end.map(x(at:)) ?? grid.viewport
         let left = max(0, start)
         let width = max(0, min(grid.viewport, end) - left)
         let selected = selection.contains(event.id)
@@ -295,16 +356,17 @@ struct TimelineArrangement: View {
                     .focusedValue(\.soundDeskTextEditing, true)
                     .padding(.leading, leadingHandle ? 6 : 3)
                     .padding(.trailing, trailingHandle ? 6 : 3)
+            } else if tempo {
+                Color.clear
             } else {
                 Text(event.title)
                     .font(.caption)
                     .lineLimit(1)
-                    .padding(.leading, tempo ? 8 : 6)
+                    .padding(.leading, 6)
                     .padding(.trailing, trailingHandle ? 6 : 0)
-                    .offset(y: min(8, max(-8, tempoLabelOffset)))
             }
         }
-        .frame(width: width, height: tempo ? Self.rowHeight : Self.blockHeight, alignment: .leading)
+        .frame(width: width, height: tempo ? 2 * Self.tempoHitRadius : Self.blockHeight, alignment: .leading)
         .clipped()
         .contentShape(Rectangle())
         .modifier(TimelineClipHoverPointer { point in
@@ -329,7 +391,13 @@ struct TimelineArrangement: View {
         .onTapGesture {
             let event = SoundDeskInput.event
             if clicks.isDoubleClick(on: .event(original.id), event: event) {
-                edit(original)
+                if !tempo {
+                    edit(original)
+                } else if !original.isProtected {
+                    remove([original.id])
+                } else {
+                    select(original.id, extending: false)
+                }
             } else {
                 let modifiers = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
                 select(original.id, extending: !modifiers.intersection([.shift, .command]).isEmpty)
@@ -365,9 +433,7 @@ struct TimelineArrangement: View {
                 }
             }
             Button("Delete", role: .destructive) {
-                let keys = selection.contains(event.id) ? Array(selection) : [event.id]
-                apply(.init(operation: .delete, items: keys))
-                selection.removeAll()
+                remove(selection.contains(event.id) ? Array(selection) : [event.id])
             }
             .disabled(!editable || original.isProtected)
         }
@@ -386,7 +452,48 @@ struct TimelineArrangement: View {
         return Self.rowHeight - 5 - fraction * (Self.rowHeight - 10)
     }
 
-    private func tempoLine(_ events: [Event], range: ClosedRange<Double>) -> some View {
+    private func tempoPosition(_ event: Event, range: ClosedRange<Double>) -> CGPoint {
+        CGPoint(x: x(at: event.frame), y: tempoY(event.bpm ?? 120, range: range))
+    }
+
+    private func tempoLabel(_ event: Event, range: ClosedRange<Double>) -> some View {
+        let point = tempoPosition(event, range: range)
+        let inset: CGFloat = 8
+        let left = max(0, point.x)
+        let width = max(0, min(grid.viewport, point.x + 84) - left)
+        return Text(event.title)
+            .font(.caption)
+            .lineLimit(1)
+            .padding(.leading, inset)
+            .frame(width: width, height: Self.rowHeight, alignment: .leading)
+            .clipped()
+            .offset(x: left, y: min(8, max(-8, point.y - Self.rowHeight / 2)))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func tempoHover(_ events: [Event], range: ClosedRange<Double>) -> TempoHover? {
+        guard let pointer = tempoPointer, !dragging else { return nil }
+        if let event = events.last(where: {
+            let center = tempoPosition($0, range: range)
+            return abs(pointer.x - center.x) <= Self.tempoHitRadius
+                && abs(pointer.y - center.y) <= Self.tempoHitRadius
+        }) {
+            return .point(event.id)
+        }
+        guard editable else { return nil }
+        let clock = project.clock
+        let current = clock.timing(at: placement(at: pointer.x, snap: false).frame).bpm
+        guard abs(pointer.y - tempoY(current, range: range)) <= Self.tempoHitRadius else { return nil }
+        let frame = placement(at: pointer.x).frame
+        if let event = events.first(where: { $0.frame == frame }) {
+            return .point(event.id)
+        }
+        let point = CGPoint(x: x(at: frame), y: tempoY(clock.timing(at: frame).bpm, range: range))
+        return (0...grid.viewport).contains(point.x) ? .insertion(point) : nil
+    }
+
+    private func tempoLine(_ events: [Event], range: ClosedRange<Double>, hover: TempoHover?) -> some View {
         Canvas { context, size in
             for (index, event) in events.enumerated() {
                 let start = x(at: event.frame)
@@ -407,6 +514,19 @@ struct TimelineArrangement: View {
                     context.fill(dot, with: .color(selection.contains(event.id) ? accent : .primary))
                 }
             }
+            switch hover {
+            case .point(let id):
+                if let event = events.first(where: { $0.id == id }) {
+                    let center = tempoPosition(event, range: range)
+                    let ring = Path(ellipseIn: CGRect(x: center.x - 5, y: center.y - 5, width: 10, height: 10))
+                    context.stroke(ring, with: .color(accent), lineWidth: 1)
+                }
+            case .insertion(let center):
+                let dot = Path(ellipseIn: CGRect(x: center.x - 3, y: center.y - 3, width: 6, height: 6))
+                context.fill(dot, with: .color(accent.opacity(0.35)))
+                context.stroke(dot, with: .color(accent), lineWidth: 1)
+            case nil: break
+            }
         }
     }
 
@@ -415,7 +535,7 @@ struct TimelineArrangement: View {
         let snapped = placement(at: x)
         snapFeedback.update(snapped.target)
         snapFeedback.reset()
-        add(lane, at: snapped.frame, editValue: true)
+        add(lane, at: snapped.frame, editValue: lane == .signature)
     }
 
     private func add(_ lane: Lane, at frame: UInt64, editValue: Bool) {
@@ -442,6 +562,12 @@ struct TimelineArrangement: View {
         } else {
             selection = [key]
         }
+    }
+
+    private func remove(_ items: [Key]) {
+        guard editable, !dragging else { return }
+        apply(.init(operation: .delete, items: items))
+        selection.removeAll()
     }
 
     private func edit(_ event: Event) {
@@ -584,6 +710,13 @@ struct TimelineArrangement: View {
     }
 
 #if WORKFLOW_EVIDENCE
+    private func tempoTargets(_ event: Event, range: ClosedRange<Double>) -> DisplaySnapshot.TempoTargets {
+        let point = tempoPosition(event, range: range)
+        let space = CGPoint(x: x(at: event.frame + UInt64(project.sampleRateHz)), y: point.y)
+        let frame = placement(at: space.x).frame
+        return .init(point: point, space: space, insertion: CGPoint(x: x(at: frame), y: space.y), frame: frame)
+    }
+
     private struct ArrangementAddButtonCheck: View {
         let previewing: Bool
         @Environment(\.isEnabled) private var enabled

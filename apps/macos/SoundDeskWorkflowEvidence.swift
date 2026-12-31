@@ -26,6 +26,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var moveEditorViewport = false
     var trackRenameLocation: TrackNameEdit.Location? = nil
     var arrangementPreview = false
+    var tempoEvidence = false
     var clipRelease: TimelineClipReleaseStage? = nil
     var trackKeyboard: TrackKeyboardStart? = nil
     var editing: Editing? = nil
@@ -346,6 +347,7 @@ struct SoundDeskWorkflowEvidence: View {
             logStage("Open a grouped project with overflowing Mixer banks")
             try await captureOpenedMixerGutters(window, output: output, manifest: manifest, recovery: recovery)
             window.setContentSize(originalSize)
+            try await captureArrangementBorders(window, output: output, recovery: recovery)
             try await captureTimelineGroupGutters(window, output: output, manifest: manifest, recovery: recovery)
             scenario = nil
             self.project = try await playback.loadDocument()
@@ -379,7 +381,6 @@ struct SoundDeskWorkflowEvidence: View {
                 writeReceipt("SCREENSHOT \(name).png")
             }
             try await captureMixerStack(window, output: output, manifest: manifest, recovery: recovery)
-            try await captureArrangementBorders(window, output: output, recovery: recovery)
             // Fit the unit strip and attached modulation plots in the same capture.
             window.setContentSize(NSSize(width: 1600, height: 800))
             try await captureSamplerDrop(window, output: output, manifest: manifest, recovery: recovery)
@@ -635,7 +636,9 @@ struct SoundDeskWorkflowEvidence: View {
         project = try await playback.loadDocument()
         self.playback = playback
         fixtureID = "arrangement-borders"
-        scenario = .init(workspace: .timeline, catalog: .effects)
+        display.workflowTempoTargets = nil
+        display.workflowTempoHover = nil
+        scenario = .init(workspace: .timeline, catalog: .effects, tempoEvidence: true)
         try await waitForWorkspace("Open the Timeline arrangement fixture")
         try await waitForScenario("Show the Timeline arrangement lanes")
         let file = "timeline-arrangement-borders.png"
@@ -647,6 +650,127 @@ struct SoundDeskWorkflowEvidence: View {
         try save(window, to: output.appending(path: preview))
         writeReceipt("SCREENSHOT \(preview)")
         scenario?.arrangementPreview = false
+        try await waitForScenario("End the arrangement drag preview")
+        guard let original = project?.timing?.tempos, original.count == 2, let active = original.last,
+              let content = window.contentView else { throw CocoaError(.fileReadCorruptFile) }
+        let wasAcceptingMouseMoves = window.acceptsMouseMovedEvents
+        window.acceptsMouseMovedEvents = true
+        defer { window.acceptsMouseMovedEvents = wasAcceptingMouseMoves }
+
+        func readyTargets() -> DisplaySnapshot.TempoTargets? {
+            guard let targets = display.workflowTempoTargets, display.workflowCanEditTracks,
+                  NSEvent.pressedMouseButtons == 0 else { return nil }
+            let bounds = CGRect(origin: .zero, size: content.bounds.size)
+            return bounds.contains(targets.point) && bounds.contains(targets.space) ? targets : nil
+        }
+        func detail() -> String {
+            "Tempo targets: \(String(describing: display.workflowTempoTargets)). Hover: "
+                + "\(display.workflowTempoHover ?? "none"). " + inputState(window)
+        }
+        func hover(_ target: KeyPath<DisplaySnapshot.TempoTargets, CGPoint>, expected: String) async throws {
+            try await requireKeyWindow(window, for: "Tempo \(expected)")
+            guard let point = readyTargets()?[keyPath: target] else { throw CocoaError(.featureUnsupported) }
+            let y = content.isFlipped ? point.y : content.bounds.height - point.y
+            guard let move = NSEvent.mouseEvent(with: .mouseMoved, location: content.convert(.init(x: point.x, y: y), to: nil),
+                modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 0, pressure: 0) else { throw CocoaError(.featureUnsupported) }
+            NSApp.postEvent(move, atStart: false)
+            try await waitFor("Show Tempo \(expected) hover", detail: detail) { display.workflowTempoHover == expected }
+            let name = "timeline-tempo-\(expected).png"
+            try save(window, to: output.appending(path: name))
+            writeReceipt("SCREENSHOT " + name)
+        }
+
+        try await waitFor("Reveal the existing Tempo point and empty line", detail: detail) { readyTargets() != nil }
+        try await hover(\.point, expected: "point")
+        try await hover(\.space, expected: "preview")
+        let before = try await playback.loadDocument()
+        guard let tempos = before.timing?.tempos, tempos.count == original.count,
+              zip(tempos, original).allSatisfy({ pair in
+                  pair.0.id == pair.1.id && pair.0.startFrame == pair.1.startFrame && pair.0.bpm == pair.1.bpm
+              }) else { throw AudioPreferences.Error(message: "Tempo hover changed the project.") }
+        try await requireKeyWindow(window, for: "Insert a Tempo point")
+        guard let targets = readyTargets(), window.isKeyWindow, display.workflowTempoHover == "preview" else {
+            throw AudioPreferences.Error(message: "The Tempo preview lost readiness. " + detail())
+        }
+        func doubleClick(at point: CGPoint) throws {
+            for count in 1...2 {
+                try clickWorkspace(at: point, in: window, queued: true, clickCount: count)
+            }
+        }
+        try doubleClick(at: targets.space)
+        _ = try await awaitEditedProject("Insert a Tempo point at the previewed frame", using: playback) {
+            guard let tempos = $0.timing?.tempos, tempos.count == original.count + 1,
+                  let added = tempos.first(where: { $0.startFrame == targets.frame }) else { return false }
+            return added.bpm == active.bpm && original.allSatisfy { initial in
+                tempos.contains { $0.id == initial.id && $0.startFrame == initial.startFrame && $0.bpm == initial.bpm }
+            }
+        }
+        let inserted = "timeline-tempo-inserted.png"
+        try save(window, to: output.appending(path: inserted))
+        writeReceipt("SCREENSHOT " + inserted)
+
+        try await waitFor("Reveal the inserted Tempo point", detail: detail) {
+            readyTargets() != nil && display.workflowTempoHover == "point"
+        }
+        try await requireKeyWindow(window, for: "Remove the inserted Tempo point")
+        guard let point = readyTargets()?.insertion, window.isKeyWindow else {
+            throw AudioPreferences.Error(message: "The inserted Tempo point lost readiness. " + detail())
+        }
+        try doubleClick(at: point)
+        _ = try await awaitEditedProject("Remove the double-clicked Tempo point", using: playback) {
+            guard let tempos = $0.timing?.tempos, tempos.count == original.count else { return false }
+            return zip(tempos, original).allSatisfy { pair in
+                pair.0.id == pair.1.id && pair.0.startFrame == pair.1.startFrame && pair.0.bpm == pair.1.bpm
+            }
+        }
+        let removed = "timeline-tempo-removed.png"
+        try save(window, to: output.appending(path: removed))
+        writeReceipt("SCREENSHOT " + removed)
+
+        func navigationMonitor(in view: NSView) -> WorkspaceZoomInput.MonitorView? {
+            if let monitor = view as? WorkspaceZoomInput.MonitorView,
+               !monitor.pinnedScrollRegion.isEmpty, monitor.window === window {
+                return monitor
+            }
+            return view.subviews.lazy.compactMap { navigationMonitor(in: $0) }.first
+        }
+        func navigate(_ lane: TimelineArrangementEdit.Lane, command: Bool) async throws {
+            let step = "\(command ? "Zoom" : "Pan") over \(lane.title)"
+            try await waitFor("Reveal input for \(step)", detail: detail) {
+                display.workflowCanEditTracks && navigationMonitor(in: content) != nil && NSEvent.pressedMouseButtons == 0
+            }
+            try await requireKeyWindow(window, for: step)
+            guard window.isKeyWindow, display.workflowCanEditTracks, let monitor = navigationMonitor(in: content),
+                  let index = TimelineArrangementEdit.Lane.allCases.firstIndex(of: lane),
+                  let zoom = display.display?.horizontalZoom, let scroll = display.display?.horizontalScrollSeconds,
+                  let scrollEvent = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                            wheel1: command ? 12 : 0, wheel2: command ? 0 : -36, wheel3: 0) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            if command { scrollEvent.flags = .maskCommand }
+            let region = monitor.pinnedScrollRegion
+            let rowHeight = region.height / CGFloat(TimelineArrangementEdit.Lane.allCases.count)
+            let point = CGPoint(x: region.midX, y: region.minY + (CGFloat(index) + 0.5) * rowHeight)
+            guard monitor.visibleRect.contains(point), let event = NSEvent(cgEvent: scrollEvent),
+                  monitor.navigate(event, at: point) else {
+                throw AudioPreferences.Error(message: "The Timeline did not accept \(step).")
+            }
+            try await waitFor(step, detail: {
+                "Zoom: \(String(describing: display.display?.horizontalZoom)). Offset: \(String(describing: display.display?.horizontalScrollSeconds))."
+            }) {
+                if command { return (display.display?.horizontalZoom ?? zoom) > zoom }
+                return (display.display?.horizontalScrollSeconds ?? scroll) > scroll
+            }
+        }
+        for lane in TimelineArrangementEdit.Lane.allCases {
+            try await navigate(lane, command: false)
+            try await navigate(lane, command: true)
+        }
+        let navigated = "timeline-arrangement-navigation.png"
+        try save(window, to: output.appending(path: navigated))
+        writeReceipt("SCREENSHOT " + navigated)
+
     }
 
     @MainActor

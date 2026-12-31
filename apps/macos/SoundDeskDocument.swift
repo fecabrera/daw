@@ -188,6 +188,14 @@ final class DisplaySnapshot {
     var workflowDropSpace: Result<Void, Error>?
     var workflowClipSelection: Set<UUID> = []
     var workflowMasterSelected = false
+    struct TempoTargets: Equatable {
+        let point: CGPoint
+        let space: CGPoint
+        let insertion: CGPoint
+        let frame: UInt64
+    }
+    var workflowTempoTargets: TempoTargets?
+    var workflowTempoHover: String?
     var workflowTimelineSelectionPoints: [String: CGPoint] = [:]
     var workflowTimelineSelectionHeaders: [SoundDeskProject.Row.ID: CGPoint] = [:]
     var workflowFixture: String?

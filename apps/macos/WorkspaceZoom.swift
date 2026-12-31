@@ -541,9 +541,15 @@ enum WorkspaceZoom {
                 y: min(max(0, limit.y), max(0, origin.y - translation.y)))
     }
 
-    static func wheelAction(dx: Double, dy: Double, precise: Bool, shift: Bool, command: Bool) -> Action? {
+    static func wheelAction(dx: Double, dy: Double, precise: Bool, shift: Bool, command: Bool,
+                            overPinnedLanes: Bool = false) -> Action? {
         guard dx.isFinite, dy.isFinite else { return nil }
         if !shift && !command {
+            if overPinnedLanes {
+                let unit = precise ? 1.0 : 36.0
+                if abs(dx) > abs(dy) { return .panTime(-dx * unit) }
+                return dy == 0 ? nil : .panTracks(-dy * unit)
+            }
             // Leave trackpad swipes and horizontal wheels to the native scrollers.
             return !precise && dy != 0 && abs(dy) >= abs(dx) ? .panTracks(-dy * 36) : nil
         }
@@ -748,6 +754,8 @@ struct EditorNavigation: ViewModifier {
 
 #if os(macOS)
 struct WorkspaceZoomInput: NSViewRepresentable {
+    var pinnedScrollRegion: CGRect = .null
+    var pointerHover: ((CGPoint?) -> Void)? = nil
     var pointerModifiers: (SoundDeskEvent.ModifierFlags) -> Void = { _ in }
     var modifierKeysChanged: ((SoundDeskEvent.ModifierFlags) -> Void)? = nil
     var primaryClick: (CGPoint) -> Void = { _ in }
@@ -765,6 +773,8 @@ struct WorkspaceZoomInput: NSViewRepresentable {
 
     func updateNSView(_ view: MonitorView, context: Context) {
         view.handle = handle
+        view.pinnedScrollRegion = pinnedScrollRegion
+        view.pointerHover = pointerHover
         view.pointerModifiers = pointerModifiers
         view.modifierKeysChanged = modifierKeysChanged
         view.primaryClick = primaryClick
@@ -784,6 +794,8 @@ struct WorkspaceZoomInput: NSViewRepresentable {
 
     final class MonitorView: NSView {
         var handle: ((WorkspaceZoom.Action, CGPoint) -> Bool)?
+        var pinnedScrollRegion: CGRect = .null
+        var pointerHover: ((CGPoint?) -> Void)?
         var pointerModifiers: ((SoundDeskEvent.ModifierFlags) -> Void)?
         var modifierKeysChanged: ((SoundDeskEvent.ModifierFlags) -> Void)?
         var primaryClick: ((CGPoint) -> Void)?
@@ -805,12 +817,21 @@ struct WorkspaceZoomInput: NSViewRepresentable {
             stopMonitoring()
             guard window != nil else { return }
             let pointerEvents: SoundDeskEvent.EventTypeMask = [.leftMouseDown, .leftMouseDragged, .leftMouseUp]
-            monitor = SoundDeskEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel, .magnify, .rightMouseDown, pointerEvents]) { [weak self] event in
+            monitor = SoundDeskEvent.addLocalMonitorForEvents(matching: [.keyDown, .flagsChanged, .scrollWheel, .magnify,
+                                                                         .rightMouseDown, .mouseMoved, pointerEvents]) { [weak self] event in
                 guard let self, let window = self.window else { return event }
                 let modifiers = event.modifierFlags
                 if event.type == .flagsChanged {
                     if window.isKeyWindow && (event.window === window || event.window == nil) {
                         self.modifierKeysChanged?(modifiers)
+                    }
+                    return event
+                }
+                if event.type == .mouseMoved {
+                    if let hover = self.pointerHover {
+                        let point = self.convert(event.locationInWindow, from: nil)
+                        hover(event.window === window && window.isKeyWindow && window.attachedSheet == nil
+                              && self.visibleRect.contains(point) ? point : nil)
                     }
                     return event
                 }
@@ -850,21 +871,27 @@ struct WorkspaceZoomInput: NSViewRepresentable {
                     self.pointerModifiers?(modifiers)
                     return event
                 }
-                guard self.visibleRect.contains(point),
-                      modifiers.intersection([.control, .option]).isEmpty else { return event }
-                let shift = modifiers.contains(.shift)
-                let command = modifiers.contains(.command)
-                let action: WorkspaceZoom.Action? = if event.type == .magnify {
-                    command ? nil : WorkspaceZoom.pinchAction(magnification: event.magnification, shift: shift)
-                } else {
-                    WorkspaceZoom.wheelAction(
-                        dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
-                        precise: event.hasPreciseScrollingDeltas, shift: shift, command: command
-                    )
-                }
-                guard let action else { return event }
-                return self.handle?(action, point) == true ? nil : event
+                return self.navigate(event, at: point) ? nil : event
             }
+        }
+
+        func navigate(_ event: SoundDeskEvent, at point: CGPoint) -> Bool {
+            let modifiers = event.modifierFlags
+            guard visibleRect.contains(point),
+                  modifiers.intersection([.control, .option]).isEmpty else { return false }
+            let shift = modifiers.contains(.shift)
+            let command = modifiers.contains(.command)
+            let action: WorkspaceZoom.Action? = if event.type == .magnify {
+                command ? nil : WorkspaceZoom.pinchAction(magnification: event.magnification, shift: shift)
+            } else {
+                WorkspaceZoom.wheelAction(
+                    dx: event.scrollingDeltaX, dy: event.scrollingDeltaY,
+                    precise: event.hasPreciseScrollingDeltas, shift: shift, command: command,
+                    overPinnedLanes: pinnedScrollRegion.contains(point)
+                )
+            }
+            guard let action else { return false }
+            return handle?(action, point) == true
         }
 
         func stopMonitoring() {
