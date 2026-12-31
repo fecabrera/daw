@@ -1552,7 +1552,7 @@ fn escape_deselects_subtracks_in_both_views_without_editing_the_project() {
         assert_eq!(app.session.project, before);
         assert!(!app.track_selected(track));
         assert_eq!(app.track_context(), Some(track));
-        assert_eq!(app.selected_clip, Some(clip));
+        assert_eq!(app.selected_clip, (view == ViewMode::Edit).then_some(clip));
         assert!(!app.dirty);
         if view == ViewMode::Edit {
             super::instrument_catalog::key(&mut app, &ctx, egui::Key::Escape, false, false);
@@ -4070,7 +4070,7 @@ pub(super) fn command_delete_removes_selected_subtracks_from_timeline_and_beat_e
         super::instrument_catalog::click(&mut app, &ctx, b, true);
         assert!(app.beat_subtrack_selected(first) && app.beat_subtrack_selected(third_id));
         assert!(!app.track_selected(parent));
-        assert_eq!(app.selected_clip, Some(clip));
+        assert_eq!(app.selected_clip, editor.then_some(clip));
         assert!(app.track_action_enabled(TrackAction::Delete, &ctx));
         let before = app.session.project.clone();
         frame(
@@ -4098,7 +4098,7 @@ pub(super) fn command_delete_removes_selected_subtracks_from_timeline_and_beat_e
             app.session.project.beat(parent).unwrap().subtracks[0].id,
             survivor_id
         );
-        assert_eq!(app.selected_clip, Some(clip));
+        assert_eq!(app.selected_clip, editor.then_some(clip));
         assert!(!app.has_selected_beat_subtracks());
         assert!(!app.track_action_enabled(TrackAction::Delete, &ctx));
         app.perform_history_action(HistoryAction::Undo, &ctx);

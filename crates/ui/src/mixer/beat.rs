@@ -42,9 +42,9 @@ impl DawUi {
                     if !ui.rect_contains_pointer(resize)
                         && (ui.input(|i| i.pointer.primary_pressed()) || !selected)
                     {
-                        self.navigate_beat_owner(
+                        self.switch_beat_owner(
                             parent.id,
-                            Some(row.id),
+                            row.id,
                             ui.input(|i| {
                                 i.pointer.primary_pressed()
                                     && (i.modifiers.shift || i.modifiers.command)

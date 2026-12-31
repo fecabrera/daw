@@ -712,7 +712,7 @@ impl DawUi {
                             {
                                 if ui.input(|i| i.pointer.secondary_pressed()) {
                                     if !self.track_selected(track.id) {
-                                        self.select_track(track.id, false);
+                                        self.switch_track(track.id, false);
                                     }
                                     if track.kind == daw_core::TrackKind::Beat {
                                         self.navigate_beat_owner(track.id, None, false);
@@ -724,7 +724,7 @@ impl DawUi {
                                         || !self.track_selected(track.id)
                                         || !ui.rect_contains_pointer(header)
                                     {
-                                        self.select_track(track.id, toggle);
+                                        self.switch_track(track.id, toggle);
                                         if track.kind == daw_core::TrackKind::Beat {
                                             self.navigate_beat_owner(track.id, None, false);
                                         }
@@ -743,7 +743,7 @@ impl DawUi {
                                         && !i.modifiers.command
                                 })
                             {
-                                self.select_track(track.id, false);
+                                self.switch_track(track.id, false);
                                 if track.kind == daw_core::TrackKind::Beat {
                                     self.navigate_beat_owner(track.id, None, false);
                                 }

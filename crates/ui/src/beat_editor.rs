@@ -526,6 +526,17 @@ impl DawUi {
         }
         Some(response)
     }
+    pub(super) fn switch_beat_owner(&mut self, track: Id, owner: Id, extend: bool) {
+        if extend
+            || self.beat_subtrack_parent() != Some(track)
+            || self.beat_ui.primary != Some(owner)
+            || self.beat_ui.selected.len() != 1
+        {
+            self.clear_timeline_clip_selection();
+        }
+        self.navigate_beat_owner(track, Some(owner), extend);
+    }
+
     /// Select an owner without substituting a virtual row for the real project track.
     pub(super) fn navigate_beat_owner(&mut self, track: Id, owner: Option<Id>, shift: bool) {
         self.reconcile_beat(track);

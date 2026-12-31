@@ -58,7 +58,7 @@ three views. Drag sources onto tracks in Timeline. See
 
 Click a group chevron to expand or collapse it. Click the name to select the group. Timeline and Instrument use the same disclosure state.
 
-Click an audio, MIDI or beat track in **Tracks** to select it without leaving Instrument. MIDI tracks show their instrument layers. Audio tracks, groups, and beat parents use the Effects Lane at the bottom. The existing clip selection stays in place. Expand a beat parent in Tracks and select a subtrack to open its [Layers page](beat-editor.md#instrument-layers-and-output) and its Effects Lane.
+Click an audio, MIDI or beat track in **Tracks** to select it without leaving Instrument. MIDI tracks show their instrument layers. Audio tracks, groups, and beat parents use the Effects Lane at the bottom. Switching tracks clears the clip selection. Expand a beat parent in Tracks and select a subtrack to open its [Layers page](beat-editor.md#instrument-layers-and-output) and its Effects Lane.
 
 ### Mix and organize tracks
 

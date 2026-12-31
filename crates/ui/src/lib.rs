@@ -4676,9 +4676,9 @@ impl DawUi {
                     self.clear_timeline_clip_selection();
                 }
                 if let Some(&(parent, _, _)) = self.timeline_beats.rows.get(id) {
-                    self.navigate_beat_owner(parent, Some(*id), extend);
+                    self.switch_beat_owner(parent, *id, extend);
                 } else {
-                    self.select_track(*id, extend);
+                    self.switch_track(*id, extend);
                 }
             } else {
                 self.clear_timeline_selection();
@@ -5615,9 +5615,12 @@ impl DawUi {
         {
             self.track_drag = Some(track);
             if self.track_selected(track) {
+                if self.selected_track != Some(track) {
+                    self.clear_timeline_clip_selection();
+                }
                 self.selected_track = Some(track);
             } else {
-                self.select_track(track, false);
+                self.switch_track(track, false);
             }
         }
     }
@@ -5944,14 +5947,15 @@ impl DawUi {
                             input.pointer.button_pressed(egui::PointerButton::Secondary)
                         }) {
                             if !self.track_selected(track.id) {
-                                self.select_track(track.id, false);
+                                self.switch_track(track.id, false);
                             }
                         } else {
                             let toggle =
                                 ui.input(|input| input.modifiers.shift || input.modifiers.command);
                             if toggle || !self.track_selected(track.id) {
-                                self.select_track(track.id, toggle);
-                            } else {
+                                self.switch_track(track.id, toggle);
+                            } else if self.selected_track != Some(track.id) {
+                                self.clear_timeline_clip_selection();
                                 self.selected_track = Some(track.id);
                             }
                         }
@@ -5970,7 +5974,7 @@ impl DawUi {
                                 && !input.modifiers.command
                         })
                     {
-                        self.select_track(track.id, false);
+                        self.switch_track(track.id, false);
                     }
                     outlines.push((track.id, inner.response.rect));
                     let context_click = ui.is_enabled()
@@ -9971,6 +9975,11 @@ mod tests {
             let (mut app, tracks, ids) = multi_clip_fixture();
             let ctx = context();
             select_group(&mut app, &ctx, [ids[0], ids[2]]);
+            let expected_clips = if app.selected_track == Some(tracks[0]) {
+                app.selected_clips.clone()
+            } else {
+                HashSet::new()
+            };
             let before = format!("{:?}", app.session.project);
             let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
             let name_bounds = shapes
@@ -10051,7 +10060,7 @@ mod tests {
             }
             frame(&mut app, &ctx, vec![button(destination, false)]);
             assert!(app.track_drag.is_none());
-            assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[2]]));
+            assert_eq!(app.selected_clips, expected_clips);
             if cancel {
                 assert_eq!(format!("{:?}", app.session.project), before);
                 assert!(!app.dirty);
@@ -10133,6 +10142,11 @@ mod tests {
             let (mut app, tracks, ids) = multi_clip_fixture();
             let ctx = context();
             select_group(&mut app, &ctx, [ids[0], ids[2]]);
+            let expected_clips = if app.selected_track == Some(tracks[source]) {
+                app.selected_clips.clone()
+            } else {
+                HashSet::new()
+            };
             app.copy_clip(&ctx);
             let token = app.clip_clipboard.as_ref().unwrap().token.clone();
             let before = app.session.project.clone();
@@ -10199,7 +10213,7 @@ mod tests {
                 );
             }
             assert_eq!(app.selected_track, Some(tracks[source]));
-            assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[2]]));
+            assert_eq!(app.selected_clips, expected_clips);
             assert_eq!(app.clip_clipboard.as_ref().unwrap().token, token);
             assert!(app.dirty);
             assert!(app.error.is_none());
@@ -10215,7 +10229,10 @@ mod tests {
             assert!(
                 app.lane_bounds[&tracks[order[1]]].top() < app.lane_bounds[&tracks[order[2]]].top()
             );
-            assert!(app.clip_action_enabled(ClipAction::Copy, &ctx));
+            assert_eq!(
+                app.clip_action_enabled(ClipAction::Copy, &ctx),
+                !expected_clips.is_empty()
+            );
         }
     }
     #[test]
@@ -10232,6 +10249,11 @@ mod tests {
             let (mut app, tracks, ids) = multi_clip_fixture();
             let ctx = context();
             select_group(&mut app, &ctx, [ids[0], ids[2]]);
+            let expected_clips = if app.selected_track == Some(tracks[0]) {
+                app.selected_clips.clone()
+            } else {
+                HashSet::new()
+            };
             let start = Pos2::new(
                 app.timeline_bounds.left() - TIMELINE_HEADER_SPAN + 110.0,
                 app.lane_bounds[&tracks[0]].top() + 18.0,
@@ -10284,7 +10306,7 @@ mod tests {
             assert!(app.track_drag.is_none(), "{cancel}");
             assert_eq!(format!("{:?}", app.session.project), before, "{cancel}");
             assert!(!app.dirty);
-            assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[2]]));
+            assert_eq!(app.selected_clips, expected_clips);
             assert_eq!(app.selected_track, Some(tracks[0]));
         }
         let (mut app, _) = fixture();
@@ -10431,8 +10453,7 @@ mod tests {
                 !has_preview_outline(&shapes, panel, theme::accent(&ctx)),
                 "{name}"
             );
-            assert_eq!(app.selected_clips, HashSet::from([clip]));
-            assert_eq!(app.selected_clip, Some(clip));
+            assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
             assert!(!app.dirty);
             if name.ends_with("knob") {
                 let moved = point - Vec2::new(0.0, 15.0);

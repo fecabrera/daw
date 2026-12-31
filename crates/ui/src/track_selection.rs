@@ -70,9 +70,9 @@ impl DawUi {
             })
             .map(|track| track.id);
         if let Some(parent) = parent {
-            self.navigate_beat_owner(parent, Some(next), false);
+            self.switch_beat_owner(parent, next, false);
         } else {
-            self.select_track(next, false);
+            self.switch_track(next, false);
             if self.session.project.beat(next).is_some() {
                 self.navigate_beat_owner(next, None, false);
             }
@@ -109,6 +109,14 @@ impl DawUi {
 
     pub(super) fn track_selected(&self, id: Id) -> bool {
         self.selected_track == Some(id) || self.selected_tracks.contains(&id)
+    }
+
+    /// A track gesture retires the clip selection only when it changes the track selection.
+    pub(super) fn switch_track(&mut self, id: Id, toggle: bool) {
+        if toggle || self.selected_track != Some(id) || self.selected_tracks.len() > 1 {
+            self.clear_timeline_clip_selection();
+        }
+        self.select_track(id, toggle);
     }
 
     pub(super) fn select_track(&mut self, id: Id, toggle: bool) {
@@ -152,6 +160,9 @@ impl DawUi {
     }
 
     pub(super) fn select_master(&mut self) {
+        if !self.master_selected {
+            self.clear_timeline_clip_selection();
+        }
         self.clear_beat_subtrack_context();
         self.master_selected = true;
         self.selected_track = None;

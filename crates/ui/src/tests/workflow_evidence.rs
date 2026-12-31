@@ -88,6 +88,9 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
             .right()
             < blank_x
     );
+    let clip_position = app
+        .clip_block(track_lane, first_clip, first_clip.start_frame)
+        .center();
     let empty_y = (lane.bottom() + app.master_bounds.top()) * 0.5;
     let empty_header = Pos2::new(track_header.x, empty_y);
     let empty_lane = Pos2::new(blank_x, empty_y);
@@ -133,22 +136,27 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
     assert_eq!(app.selected_track, Some(track));
     assert!(!app.has_selected_beat_subtracks());
     assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
+    click(&mut app, clip_position, "clip-before-subtrack");
+    assert_eq!(app.selected_clip, Some(clip));
     click(
         &mut app,
         panel.min + Vec2::new(85.0, 16.0),
         "subtrack-header",
     );
     assert!(app.timeline_beat_child_selected(child));
+    assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
     app.selected_clips.insert(clip);
     app.selected_clip = Some(clip);
     click(&mut app, empty_header, "empty-header");
     assert_clear(&app);
     click(&mut app, master_header, "master-header");
     assert!(app.master_selected);
-    click(&mut app, track_header, "track-before-master");
+    click(&mut app, clip_position, "clip-before-master");
     assert_eq!(app.selected_track, Some(track));
+    assert_eq!(app.selected_clip, Some(clip));
     click(&mut app, master_lane, "master-lane");
     assert!(app.master_selected && app.track_context().is_none());
+    assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
     click(&mut app, empty_lane, "empty-after-master");
     assert_clear(&app);
     assert_eq!(app.session.project.tracks, before.tracks);
@@ -1555,6 +1563,7 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
     ] {
         let mut app = DawUi::default();
         let first = app.session.project.add_midi_track().unwrap();
+        let clip = app.session.project.add_midi_pattern(first, 0).unwrap();
         let group = app.session.project.add_group_track().unwrap();
         app.session
             .project
@@ -1600,6 +1609,7 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
         );
         frame(&mut app, &ctx, vec![button(pos, false)]);
         assert_eq!(app.selected_track, Some(first), "{name}");
+        app.select_clip(clip, first, false);
         let before = app.session.project.clone();
         capture(&mut app, &format!("{name}-tracks-keyboard-before"));
         for (key, selected) in [
@@ -1623,6 +1633,10 @@ fn check_track_panel_keyboard(mut capture: impl FnMut(&mut DawUi, &str)) {
                 }],
             );
             assert_eq!(app.selected_track, Some(selected), "{name} {key:?}");
+            assert!(
+                app.selected_clip.is_none() && app.selected_clips.is_empty(),
+                "{name} {key:?}"
+            );
         }
         assert_eq!(before, app.session.project);
         capture(&mut app, &format!("{name}-tracks-keyboard-after"));

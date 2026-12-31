@@ -221,10 +221,14 @@ impl DawUi {
                 self.select_track(parent, true);
             }
         } else if row.beat.is_none() {
-            self.select_track(parent, shift);
+            self.switch_track(parent, shift);
         }
         if self.session.project.beat(parent).is_some() {
-            self.navigate_beat_owner(parent, row.beat.map(|_| row.id), shift);
+            if row.beat.is_some() && !self.view_mode.has_track_overview() {
+                self.switch_beat_owner(parent, row.id, shift);
+            } else {
+                self.navigate_beat_owner(parent, row.beat.map(|_| row.id), shift);
+            }
         } else if changed_parent {
             self.instrument_ui.cancel();
             self.instrument_ui.selected_layer = None;

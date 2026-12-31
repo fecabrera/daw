@@ -1042,7 +1042,7 @@ struct SoundDeskWorkspace: View {
                     if let next, let scope = next.scope, returnDrag?.held != true {
                         returnDragOrder = ids
                         let selection = Set(scope.movingRows.map { rows[$0].id })
-                        if selectedTracks != selection { selectedTracks = selection }
+                        if selectedTracks != selection { setTrackSelection(selection) }
                     }
                     returnDrag = next
                 } commit: { _, _, drop in
@@ -1322,17 +1322,22 @@ struct SoundDeskWorkspace: View {
 
     private func selectMixerChannel(_ id: SoundDeskProject.Row.ID?, master: Bool = true, extend: Bool = true) {
         finishTrackRename()
-        mixerMasterSelected = id == nil && master
         guard let id else {
-            selectedTracks.removeAll()
+            if master { setTrackSelection([], master: true) }
+            else {
+                mixerMasterSelected = false
+                selectedTracks.removeAll()
+            }
             return
         }
         let matchingScope = selectedTracks.allSatisfy { selected in
             if id.subtrack != nil { return selected.track == id.track && selected.subtrack != nil }
             return selected.subtrack == nil
         }
-        if extend && extendsSelection && matchingScope { toggleSelection(id, in: &selectedTracks) }
-        else { selectedTracks = [id] }
+        var selection = selectedTracks
+        if extend && extendsSelection && matchingScope { toggleSelection(id, in: &selection) }
+        else { selection = [id] }
+        setTrackSelection(selection)
         recordingTrack = id
     }
 
@@ -4546,21 +4551,33 @@ struct SoundDeskWorkspace: View {
         if selection.remove(id) == nil { selection.insert(id) }
     }
 
+    private func clearClipSelection() {
+        selectedClips.removeAll()
+        primaryClipID = nil
+        timeRange = nil
+    }
+
+    private func setTrackSelection(_ selection: Set<SoundDeskProject.Row.ID>, master: Bool = false) {
+        if selectedTracks != selection || mixerMasterSelected != master {
+            clearClipSelection()
+        }
+        selectedTracks = selection
+        mixerMasterSelected = master
+    }
+
     private func selectTrack(_ id: SoundDeskProject.Row.ID) {
         finishTrackRename()
         lowerEditorTrack = nil
-        mixerMasterSelected = false
         recordingTrack = id
         arrangementSelection.removeAll()
         timeRange = nil
         if extendsSelection {
-            toggleSelection(id, in: &selectedTracks)
+            var selection = selectedTracks
+            toggleSelection(id, in: &selection)
+            setTrackSelection(selection)
         } else {
-            selectedTracks = [id]
-            if workspace == .timeline {
-                selectedClips.removeAll()
-                primaryClipID = nil
-            }
+            setTrackSelection([id])
+            if workspace == .timeline { clearClipSelection() }
         }
     }
 
@@ -4713,9 +4730,7 @@ struct SoundDeskWorkspace: View {
                 return true
             }
             if !selectedClips.isEmpty || timeRange != nil {
-                selectedClips.removeAll()
-                primaryClipID = nil
-                timeRange = nil
+                clearClipSelection()
                 return true
             }
             guard !selectedTracks.isEmpty || mixerMasterSelected || !arrangementSelection.isEmpty else { return false }
@@ -4729,9 +4744,7 @@ struct SoundDeskWorkspace: View {
         lowerEditorTrack = nil
         selectedTracks.removeAll()
         mixerMasterSelected = false
-        selectedClips.removeAll()
-        primaryClipID = nil
-        timeRange = nil
+        clearClipSelection()
         arrangementSelection.removeAll()
     }
 
@@ -5007,7 +5020,7 @@ struct SoundDeskWorkspace: View {
         if let row = returnRow(at: point) {
             if !selectedTracks.contains(row.id) {
                 arrangementSelection.removeAll()
-                selectedTracks = [row.id]
+                setTrackSelection([row.id])
             }
             return
         }
@@ -5016,7 +5029,7 @@ struct SoundDeskWorkspace: View {
         let index = Int((point.y - laneTop + verticalOffset) / rowHeight)
         if rows.indices.contains(index), !selectedTracks.contains(rows[index].id) {
             arrangementSelection.removeAll()
-            selectedTracks = [rows[index].id]
+            setTrackSelection([rows[index].id])
         }
     }
 
@@ -5107,7 +5120,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func beginTrackDrag(_ track: SoundDeskProject.Row, at point: CGPoint) {
-        if !selectedTracks.contains(track.id) { selectedTracks = [track.id] }
+        if !selectedTracks.contains(track.id) { setTrackSelection([track.id]) }
         let eligible = Set(previewTracks.filter { $0.kind != "return" }.map(\.id))
         let selection = Set(selectedTracks.filter { $0.subtrack == nil }.map(\.track)).intersection(eligible)
         trackDragSelection = selection
@@ -7710,10 +7723,9 @@ struct SoundDeskWorkspace: View {
         let ids = effectIDs(in: target, tracks: project.tracks, project: project)
         let transferredIDs = transfer.copying ? ids.filter { !transfer.originalIDs.contains($0) } : transfer.effects.map(\.id)
         if let row = target.row {
-            selectedTracks = [row]
+            setTrackSelection([row])
         } else {
-            selectedTracks.removeAll()
-            mixerMasterSelected = true
+            setTrackSelection([], master: true)
         }
         if let layer = target.owner {
             instrumentPage = .layer(layer)

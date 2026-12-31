@@ -768,10 +768,10 @@ impl DawUi {
                     EffectTarget::Track(track) | EffectTarget::Layer { track, .. }
                         if let Some((parent, _)) = self.session.project.beat_subtrack(track) =>
                     {
-                        self.navigate_beat_owner(parent, Some(track), false);
+                        self.switch_beat_owner(parent, track, false);
                     }
                     EffectTarget::Track(track) | EffectTarget::Layer { track, .. } => {
-                        self.select_track(track, false);
+                        self.switch_track(track, false);
                     }
                 }
                 transferred_selection = Some(transfer.selected);

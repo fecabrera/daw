@@ -686,7 +686,7 @@ fn blank_track_headers_select_only_their_clips_and_allow_copy() {
         let before = format!("{:?}", app.session.project);
         frame(&mut app, &ctx, vec![]);
         let point = header_point(&app, tracks[0]);
-        // A single click selects the track without replacing the clip selection.
+        // A single click switches tracks and clears the old clip selection.
         frame(
             &mut app,
             &ctx,
@@ -694,7 +694,7 @@ fn blank_track_headers_select_only_their_clips_and_allow_copy() {
         );
         frame(&mut app, &ctx, vec![button(point, false)]);
         assert_eq!(app.selected_track, Some(tracks[0]));
-        assert_eq!(app.selected_clips, HashSet::from([ids[2]]));
+        assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
         double_click(&mut app, &ctx, point);
         assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[1]]));
         assert_eq!(app.selected_clip, Some(ids[0]));
@@ -724,11 +724,11 @@ fn header_spacing_selects_clips_but_names_and_controls_keep_their_actions() {
     assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[1]]));
     app.select_clip(ids[2], tracks[1], false);
     double_click(&mut app, &ctx, Pos2::new(left + 34.0, y + 29.0)); // Mute button.
-    assert_eq!(app.selected_clips, HashSet::from([ids[2]]));
+    assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
     assert!(!app.session.project.tracks[0].muted);
     double_click(&mut app, &ctx, Pos2::new(left + 66.0, y)); // Visible name text.
     assert_eq!(app.track_name_edit.as_ref().unwrap().track, tracks[0]);
-    assert_eq!(app.selected_clips, HashSet::from([ids[2]]));
+    assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
 }
 
 #[test]

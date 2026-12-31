@@ -574,6 +574,27 @@ Master selection and clearing checks at the compact window size. Native
 project smoke, playback smoke, screenshot verification, and both project
 handoffs passed.
 
+### Clip selection on track switches
+
+The Timeline selection workflow selects an audio clip, then selects a Beat
+subtrack or Master. It checks that the clip selection clears and captures
+both states. The egui keyboard regression checks track switches in Timeline,
+Mixer, and Instrument. Beat Editor header tests keep the active pattern
+selected while editing its rows. The clip and track selection changes leave
+the project unchanged.
+
+Formatting, strict workspace Clippy, debug and release workspace tests, and
+native Audio Unit registration, CLI checks, and the egui screenshot workflow
+passed on arm64 macOS. The egui screenshots show the clip highlight disappearing
+after both switches. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+The Swift captures at the compact window size show the same deselection
+after both switches. AppKit track header clicks cleared the seeded clip
+selection in Timeline, Mixer, and Instrument, and the arrow navigation
+checks passed. Native project smoke, playback smoke, screenshot verification,
+and both project handoffs passed on arm64 macOS.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

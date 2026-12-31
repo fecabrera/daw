@@ -12,8 +12,9 @@ Inset the placeholder text 8 points from the top and left of the canvas.
 
 ## Navigation and state
 
-Click a project track or subtrack to select it. A MIDI track or beat subtrack
-shows its editable instrument. An audio track, group, or beat parent shows
+Click a project track or subtrack to select it. Switching tracks clears the
+current clip selection. A MIDI track or beat subtrack shows its editable
+instrument. An audio track, group, or beat parent shows
 the instrument placeholder and keeps its own bottom Effects Lane.
 
 ## Compact output controls and beat navigation

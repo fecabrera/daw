@@ -77,7 +77,7 @@ fn press(app: &mut DawUi, ctx: &egui::Context, key: egui::Key) {
 }
 
 #[test]
-fn panel_multi_selection_toggles_with_shift_or_command_without_changing_clips() {
+fn panel_multi_selection_toggles_with_shift_or_command_and_clears_clips() {
     for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::COMMAND] {
         let (mut app, tracks, clips) = multi_clip_fixture();
         let ctx = context();
@@ -86,6 +86,7 @@ fn panel_multi_selection_toggles_with_shift_or_command_without_changing_clips() 
         let shapes = click_panel(&mut app, &ctx, tracks[1], modifiers, true);
         assert_eq!(app.selected_tracks, HashSet::from([tracks[0], tracks[1]]));
         assert_eq!(app.selected_track, Some(tracks[1]));
+        assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
         for id in &tracks[..2] {
             assert!(!has_preview_outline(
                 &shapes,
@@ -115,7 +116,7 @@ fn panel_multi_selection_toggles_with_shift_or_command_without_changing_clips() 
         ));
         click_panel(&mut app, &ctx, tracks[2], modifiers, false);
         assert!(app.selected_tracks.is_empty() && app.selected_track.is_none());
-        assert_eq!(app.selected_clips, HashSet::from([clips[0]]));
+        assert!(app.selected_clips.is_empty() && app.selected_clip.is_none());
         assert!(!app.dirty && !app.sync_needed);
         press(&mut app, &ctx, egui::Key::M);
         assert!(!app.dirty);
@@ -1646,8 +1647,13 @@ fn timeline_escape_clears_clips_before_tracks_or_master_without_editing() {
             let (mut app, tracks, clips) = multi_clip_fixture();
             let ctx = context();
             app.select_clip(clips[0], tracks[0], false);
-            app.selected_clips.insert(clips[1]);
             app.select_track(tracks[1], true);
+            if master {
+                app.select_master();
+                app.selected_clip = Some(clips[0]);
+                app.selected_clips.insert(clips[0]);
+            }
+            app.selected_clips.insert(clips[1]);
             if selection != "clips" {
                 app.portion = Some(crate::portion::ClipPortion {
                     tracks: tracks[..2].to_vec(),
@@ -1658,9 +1664,6 @@ fn timeline_escape_clears_clips_before_tracks_or_master_without_editing() {
             if selection == "range" {
                 app.selected_clip = None;
                 app.selected_clips.clear();
-            }
-            if master {
-                app.select_master();
             }
             frame(&mut app, &ctx, vec![]);
             let before = app.session.project.clone();

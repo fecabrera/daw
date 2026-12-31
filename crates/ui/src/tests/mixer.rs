@@ -1556,7 +1556,7 @@ fn instrument_and_timeline_use_their_track_scope_without_project_changes() {
         let point = label_point(&mut app, &ctx, "MIDI only", None);
         click(&mut app, &ctx, point);
         assert_eq!(app.selected_track, Some(midi));
-        assert_eq!(app.selected_clip, Some(clip));
+        assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         assert!(has(&shapes, "Layers"));
         assert!(!has(&shapes, "Add source"));
@@ -1578,7 +1578,7 @@ fn instrument_and_timeline_use_their_track_scope_without_project_changes() {
         let point = label_point(&mut app, &ctx, "Audio only", None);
         click(&mut app, &ctx, point);
         assert_eq!(app.selected_track, Some(audio));
-        assert_eq!(app.selected_clip, Some(clip));
+        assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
         assert_eq!(format!("{:?}", app.session.project), project);
         assert!(!app.dirty);
     }
@@ -2736,11 +2736,13 @@ fn mixer_escape_deselects_tracks_and_master_and_preserves_hidden_clips() {
         let second = app.session.project.add_track().unwrap();
         let ctx = context();
         let clip = app.session.project.tracks[0].clips[0].id;
-        app.select_clip(clip, track, false);
+        app.select_track(track, false);
         app.select_track(second, true);
         if master {
             app.select_master();
         }
+        app.selected_clip = Some(clip);
+        app.selected_clips.insert(clip);
         app.view_mode = ViewMode::Mixer;
         frame(&mut app, &ctx, vec![]);
         let before = app.session.project.clone();

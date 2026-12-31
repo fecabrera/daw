@@ -2842,8 +2842,8 @@ fn instrument_and_editor_tracks_panels_switch_tracks_without_changing_the_projec
     let ctx = context();
     frame(&mut app, &ctx, vec![]);
     for mode in [ViewMode::Instrument, ViewMode::Edit] {
+        app.select_clip(first_clip, first, false);
         app.set_view_mode(mode, &ctx);
-        // Edit still follows the active clip after selecting a track in Instrument.
         let current = "Lead";
         let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
         let current_name = shapes
@@ -2881,7 +2881,7 @@ fn instrument_and_editor_tracks_panels_switch_tracks_without_changing_the_projec
         frame(&mut app, &ctx, vec![]);
         assert_eq!(app.selected_track, Some(second));
         if mode == ViewMode::Instrument {
-            assert_eq!(app.selected_clip, Some(first_clip));
+            assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
         } else {
             assert_eq!(app.selected_clip, Some(second_clip));
             assert!(app.midi_editor.clip_bounds.contains_key(&second_clip));

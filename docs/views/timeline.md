@@ -115,7 +115,7 @@ Timeline arranges audio and MIDI clips on tracks. Use the editor pane for MIDI n
 
 Click a track header or a clip-free part of its Timeline lane to select
 the track. You can select a beat subtrack, a Return, or Master the same
-way. Click below the track rows in the Timeline or the track-header
+way. Switching tracks clears the clip selection. Click below the track rows in the Timeline or the track-header
 column to clear track, subtrack, and clip selection. In Native Preview,
 the first click on a Beat or Group row or a clip-free MIDI lane selects
 it on release. Double-click a track name to rename it, or double-click a

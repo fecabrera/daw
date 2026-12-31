@@ -484,7 +484,8 @@ def main():
                                "eq-handle-marquee-toggle.png")
         track_selection = tuple(f"timeline-track-selection-{stage}.png" for stage in (
             "before", "empty-lane", "track-header", "subtrack-lane", "track-lane",
-            "subtrack-header", "empty-header", "master-header", "master-lane", "empty-after-master",
+            "clip-before-subtrack", "subtrack-header", "empty-header", "master-header",
+            "clip-before-master", "master-lane", "empty-after-master",
         ))
         mixer_drag = tuple(f"mixer-{kind}-drag-{state}.png" for kind in ("track", "effect")
                            for state in ("before", "preview", "after"))

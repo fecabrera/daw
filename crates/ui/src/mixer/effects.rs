@@ -73,9 +73,9 @@ impl DawUi {
                         EffectTarget::Master => self.select_master(),
                         EffectTarget::Track(id) | EffectTarget::Layer { track: id, .. } => {
                             if let Some((parent, _)) = self.session.project.beat_subtrack(id) {
-                                self.navigate_beat_owner(parent, Some(id), false);
+                                self.switch_beat_owner(parent, id, false);
                             } else {
-                                self.select_track(id, false);
+                                self.switch_track(id, false);
                             }
                         }
                     }

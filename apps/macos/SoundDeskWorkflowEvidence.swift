@@ -744,10 +744,10 @@ struct SoundDeskWorkflowEvidence: View {
         try await click("subtrack-lane", "subtrack-lane", rows: [child])
         try await click("track-lane", "track-lane", rows: [track])
         try await click("clip", "clip-before-subtrack", rows: [track], clips: [clip.id])
-        try await click("subtrack-header", "subtrack-header", rows: [track, child], clips: [clip.id], modifiers: .shift)
+        try await click("subtrack-header", "subtrack-header", rows: [track, child], modifiers: .shift)
         try await click("empty-header", "empty-header")
         try await click("master-header", "master-header", master: true)
-        try await click("track-header", "track-before-master", rows: [track])
+        try await click("clip", "clip-before-master", rows: [track], clips: [clip.id])
         try await click("master-lane", "master-lane", master: true)
         try await click("empty-lane", "empty-after-master")
 
@@ -1441,7 +1441,14 @@ struct SoundDeskWorkflowEvidence: View {
             let existing = Set(initial.tracks.map(\.id))
             let topRows = initial.visibleRows(collapsed: [], in: initial.tracks)
                 .filter { $0.depth == 0 && $0.id.subtrack == nil }
-            guard topRows.count >= 2 else { throw CocoaError(.fileReadCorruptFile) }
+            guard topRows.count >= 2, let clip = initial.tracks.flatMap(\.clips).first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            scenario = .init(workspace: workspace, catalog: .effects, editing: .selectClips([clip.id]))
+            try await waitForScenario("Prepare a clip selection for the \(workspace.rawValue) track header")
+            try await waitFor("Retain the clip selection until selecting a track in \(workspace.rawValue)") {
+                display.workflowClipSelection == [clip.id]
+            }
             let keyboardStage = "\(workspace.rawValue) track keyboard navigation"
             let request = UUID()
             logStage("\(keyboardStage): reveal the unselected track header")
@@ -1451,7 +1458,7 @@ struct SoundDeskWorkflowEvidence: View {
             let deadline = ContinuousClock.now + .seconds(5)
             while ContinuousClock.now < deadline {
                 if let target = display.workflowTrackHeader, target.request == request,
-                   display.workflowTrackKeyboard.selection.isEmpty {
+                   display.workflowTrackKeyboard.selection.isEmpty, display.workflowClipSelection == [clip.id] {
                     header = target.frame
                     break
                 }
@@ -1466,14 +1473,14 @@ struct SoundDeskWorkflowEvidence: View {
                 while ContinuousClock.now < deadline {
                     let keyboard = display.workflowTrackKeyboard
                     if keyboard.selection == [row.id], keyboard.navigationOwner != nil,
-                       NSEvent.pressedMouseButtons == 0 { return }
+                       display.workflowClipSelection.isEmpty, NSEvent.pressedMouseButtons == 0 { return }
                     try await Task.sleep(for: .milliseconds(10))
                 }
                 let keyboard = display.workflowTrackKeyboard
                 let selected = initial.visibleRows(collapsed: [], in: initial.tracks)
                     .filter { keyboard.selection.contains($0.id) }.map(\.name)
                 throw AudioPreferences.Error(message: "Track keyboard workflow did not reach \(row.name) in \(workspace.rawValue) after \(action). "
-                    + "Actual selection: \(selected). Navigation owner: \(String(describing: keyboard.navigationOwner)). "
+                    + "Actual selection: \(selected). Clips: \(display.workflowClipSelection). Navigation owner: \(String(describing: keyboard.navigationOwner)). "
                     + "AppKit arrow count: \(display.workflowTrackArrowCount). "
                     + "Pressed mouse buttons: \(NSEvent.pressedMouseButtons). Track label frame: \(header). \(inputState(window))")
             }

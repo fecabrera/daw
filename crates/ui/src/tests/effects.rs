@@ -4929,7 +4929,7 @@ fn selecting_master_shows_its_independent_chain_and_restores_track_effects_in_th
         );
         assert_eq!(app.selected_track, None);
         assert!(app.selected_tracks.is_empty());
-        assert_eq!(app.selected_clip, Some(clip));
+        assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
         assert_eq!(
             serde_json::to_value(&app.session.project).unwrap(),
             original

@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Clear selected clips when switching tracks in Timeline, Mixer, or Instrument in either desktop app.
 - Keep the Effects Lane empty in the Swift app when no track is selected. Select Master to view or edit its effects.
 - Select a Timeline track, beat subtrack, Return, or Master from its lane or header in both desktop apps. Click the space below the track rows on either side to clear track and clip selection. Selected Master headers and lanes use the same colors as other selected tracks.
 - Disable Frame width and Page corners while Page Frame is off in both apps. Keep the saved dimensions for when the frame is on again.
