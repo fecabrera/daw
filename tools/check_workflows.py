@@ -483,7 +483,8 @@ def main():
                                "eq-handle-toggled-off.png", "eq-handle-marquee.png",
                                "eq-handle-marquee-toggle.png")
         track_selection = tuple(f"timeline-track-selection-{stage}.png" for stage in (
-            "before", "empty-lane", "track-header", "subtrack-lane", "track-lane",
+            "before", "same-header", "multi-clip", "selected-member-header",
+            "empty-lane", "track-header", "subtrack-lane", "track-lane",
             "clip-before-subtrack", "subtrack-header", "empty-header", "master-header",
             "clip-before-master", "master-lane", "empty-after-master",
         ))
@@ -562,7 +563,8 @@ def main():
             evidence.captures("native-macos", label, native, env=native_env,
                               required=editing_images + prompt_track_selection + provider_delete + grouped_tracks
                               + timeline_gutters + mixer_overflow + eq_handle_selection
-                              + ("effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
+                              + ("timeline-track-selection-marquee-clips.png",
+                                 "effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
                                  "mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy

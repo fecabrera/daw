@@ -221,11 +221,11 @@ impl DawUi {
                 self.select_track(parent, true);
             }
         } else if row.beat.is_none() {
-            self.switch_track(parent, shift);
+            self.select_track_header(parent, shift);
         }
         if self.session.project.beat(parent).is_some() {
             if row.beat.is_some() && !self.view_mode.has_track_overview() {
-                self.switch_beat_owner(parent, row.id, shift);
+                self.select_beat_track_header(parent, row.id, shift);
             } else {
                 self.navigate_beat_owner(parent, row.beat.map(|_| row.id), shift);
             }

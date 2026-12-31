@@ -355,7 +355,7 @@ impl DawUi {
                             {
                                 let resize = self.mixer_resize_rect(ui, r);
                                 if !ui.rect_contains_pointer(resize) {
-                                    self.switch_track(
+                                    self.select_track_header(
                                         track.id,
                                         ui.input(|i| i.modifiers.shift || i.modifiers.command),
                                     );

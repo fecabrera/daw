@@ -3922,9 +3922,9 @@ struct SoundDeskWorkspace: View {
                 clipKeyboardScope = .editor
                 keyboardFocus = .editor
                 lowerEditorTrack = track.id
-                selectedTracks = [.init(track: track.id)]
                 selectedClips = selection.ids
                 primaryClipID = selection.primary ?? track.clips.first { selection.ids.contains($0.id) }?.id
+                selectTracksForClips(fallback: .init(track: track.id))
                 arrangementSelection.removeAll()
                 timeRange = nil
             },
@@ -4588,8 +4588,14 @@ struct SoundDeskWorkspace: View {
     }
 
     private func selectTrackFromPanel(_ id: SoundDeskProject.Row.ID, mixer: Bool = false) {
-        if mixer { selectMixerChannel(id) }
-        else { selectTrack(id) }
+        if !extendsSelection, selectedTracks.contains(id), !selectedClips.isEmpty {
+            finishTrackRename()
+            recordingTrack = id
+        } else if mixer {
+            selectMixerChannel(id)
+        } else {
+            selectTrack(id)
+        }
         if workspace == .timeline {
             clipKeyboardScope = .trackHeader(id)
             keyboardFocus = .timeline
@@ -4979,6 +4985,7 @@ struct SoundDeskWorkspace: View {
             primaryClipID = primaryClip.flatMap { clips.contains($0) ? $0.id : nil } ?? clips.first?.id
             selectedClips = Set(clips.map(\.id))
             timeRange = nil
+            if clipKeyboardScope == .timeline, editorTrackID == nil { selectTracksForClips() }
         case .paste:
             let destination = editorTrackID ?? focusedClipEditorTrack?.id ?? selectedTrackIndex.map { previewTracks[$0].id }
                 ?? primaryClip.flatMap { clip in previewTracks.first { $0.clips.contains { $0.id == clip.id } }?.id }
@@ -5233,6 +5240,15 @@ struct SoundDeskWorkspace: View {
             "master-header": CGPoint(x: 50, y: masterY),
             "master-lane": CGPoint(x: blankX, y: masterY),
         ]
+        if rows.count > 1, let second = rows[1].clips.first {
+            let secondY = firstY + rowHeight
+            let left = laneX + currentProject.seconds(second.startFrame) * scale - horizontalOffset
+            let right = laneX + currentProject.seconds(second.endFrame) * scale - horizontalOffset
+            let x = max(left, laneX) + 16
+            if secondY < bank.top, x < min(right - 8, size.width), blankX > right {
+                points["second-clip"] = CGPoint(x: x, y: secondY)
+            }
+        }
         for (target, icon) in [("beat-lane", "square.grid.3x3"), ("group-lane", "folder"), ("midi-lane", "pianokeys")] {
             if let index = rows.firstIndex(where: { $0.icon == icon }) {
                 let y = firstY + CGFloat(index) * rowHeight
@@ -6425,6 +6441,7 @@ struct SoundDeskWorkspace: View {
         switch drag.mode {
         case .marquee:
             timeRange = nil
+            selectTracksForClips()
         case .timeRange:
             if let liveTimeRange {
                 timeRange = liveTimeRange
@@ -7072,6 +7089,7 @@ struct SoundDeskWorkspace: View {
                       let track = previewTracks.first(where: { $0.clips.contains { $0.id == primary } }) {
                 selectedTracks = [.init(track: track.id)]
             }
+            selectTracksForClips()
         }
     }
 
@@ -7240,6 +7258,20 @@ struct SoundDeskWorkspace: View {
                    gain(fades.fadeOut, position: max(0, Double(clip.lengthFrames - 1) - local)))
     }
 
+    private func selectTracksForClips(fallback: SoundDeskProject.Row.ID? = nil) {
+        primaryClipID = primaryClip?.id
+        let owners = selectedClips.isEmpty ? [] : previewTracks.compactMap { track -> SoundDeskProject.Row.ID? in
+            track.clips.contains { selectedClips.contains($0.id) } ? .init(track: track.id) : nil
+        }
+        if !owners.isEmpty {
+            selectedTracks = Set(owners)
+            mixerMasterSelected = false
+        } else if let fallback {
+            selectedTracks = [fallback]
+            mixerMasterSelected = false
+        }
+    }
+
     private func selectClip(_ clip: SoundDeskProject.Clip, on track: SoundDeskProject.Row.ID, fromEditor: Bool = false) {
         guard !draggingClip else { return }
         finishTrackRename()
@@ -7250,13 +7282,14 @@ struct SoundDeskWorkspace: View {
         }
         arrangementSelection.removeAll()
         timeRange = nil
-        selectedTracks = [track]
         if extendsSelection {
             toggleSelection(clip.id, in: &selectedClips)
+            if selectedClips.contains(clip.id) { primaryClipID = clip.id }
+            selectTracksForClips(fallback: track)
         } else {
+            selectedTracks = [track]
+            mixerMasterSelected = false
             selectedClips = [clip.id]
-        }
-        if selectedClips.contains(clip.id) {
             primaryClipID = clip.id
         }
     }

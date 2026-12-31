@@ -285,7 +285,11 @@ impl DawUi {
                 && ui.rect_contains_pointer(panel)
                 && ui.input(|input| input.focused && input.pointer.primary_pressed())
             {
-                self.switch_beat_owner(parent, row.id, ui.input(|input| input.modifiers.shift));
+                self.select_beat_track_header(
+                    parent,
+                    row.id,
+                    ui.input(|input| input.modifiers.shift),
+                );
             }
             #[cfg(test)]
             if let Some(response) = &name_response {
@@ -357,7 +361,7 @@ impl DawUi {
             && ui.rect_contains_pointer(panel)
             && ui.input(|input| input.pointer.secondary_clicked());
         if context_click && !self.timeline_beat_child_selected(row.id) {
-            self.switch_beat_owner(parent, row.id, false);
+            self.select_beat_track_header(parent, row.id, false);
         }
         menus::ContextMenu::new(&response)
             .open_memory(if enabled {

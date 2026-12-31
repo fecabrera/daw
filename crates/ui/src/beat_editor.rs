@@ -526,6 +526,17 @@ impl DawUi {
         }
         Some(response)
     }
+    pub(super) fn select_beat_track_header(&mut self, track: Id, owner: Id, extend: bool) {
+        if !extend
+            && self.beat_subtrack_parent() == Some(track)
+            && self.beat_subtrack_selected(owner)
+            && (self.selected_clip.is_some() || !self.selected_clips.is_empty())
+        {
+            return;
+        }
+        self.switch_beat_owner(track, owner, extend);
+    }
+
     pub(super) fn switch_beat_owner(&mut self, track: Id, owner: Id, extend: bool) {
         if extend
             || self.beat_subtrack_parent() != Some(track)

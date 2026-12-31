@@ -657,6 +657,7 @@ struct SoundDeskWorkflowEvidence: View {
         }
         let initial = try await playback.loadDocument()
         guard let audio = initial.tracks.first, let clip = audio.clips.first,
+              let secondAudio = initial.tracks.dropFirst().first, let secondClip = secondAudio.clips.first,
               let beat = initial.tracks.first(where: { $0.kind == "beat" }),
               let group = initial.tracks.first(where: { $0.kind == "group" }),
               let midi = initial.tracks.first(where: { $0.kind == "midi" }) else {
@@ -678,6 +679,7 @@ struct SoundDeskWorkflowEvidence: View {
         try await waitForScenario("Show the Timeline track selection fixture")
 
         let track = SoundDeskProject.Row.ID(track: audio.id)
+        let secondTrack = SoundDeskProject.Row.ID(track: secondAudio.id)
         let child = SoundDeskProject.Row.ID(track: beat.id, subtrack: subtrack.id)
         let beatRow = SoundDeskProject.Row.ID(track: beat.id)
         let groupRow = SoundDeskProject.Row.ID(track: group.id)
@@ -739,6 +741,38 @@ struct SoundDeskWorkflowEvidence: View {
         try await click("midi-lane", "midi-lane", rows: [midiRow], prompt: true)
 
         try await click("clip", "before", rows: [track], clips: [clip.id])
+        try await click("track-header", "same-header", rows: [track], clips: [clip.id])
+        try await click("second-clip", "multi-clip", rows: [track, secondTrack], clips: [clip.id, secondClip.id], modifiers: .shift)
+        let nextSingleClick = ContinuousClock.now + .seconds(NSEvent.doubleClickInterval)
+        try await click("track-header", "selected-member-header", rows: [track, secondTrack], clips: [clip.id, secondClip.id])
+        try await waitFor("End the double-click interval before toggling the second clip") {
+            ContinuousClock.now >= nextSingleClick
+        }
+        try await click("second-clip", "remove-second-clip", rows: [track], clips: [clip.id], modifiers: .shift)
+        let marqueeStart = try await revealPoint("the marquee start") { display.workflowTimelineSelectionPoints["track-lane"] }
+        let marqueeEnd = try await revealPoint("the marquee end") { display.workflowTimelineSelectionPoints["second-clip"] }
+        guard let content = window.contentView, window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
+        let middle = CGPoint(x: (marqueeStart.x + marqueeEnd.x) / 2, y: (marqueeStart.y + marqueeEnd.y) / 2)
+        for (type, point) in [(NSEvent.EventType.leftMouseDown, marqueeStart), (.leftMouseDragged, middle),
+                              (.leftMouseDragged, marqueeEnd), (.leftMouseUp, marqueeEnd)] {
+            let y = content.isFlipped ? point.y : content.bounds.height - point.y
+            let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
+            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else {
+                throw CocoaError(.featureUnsupported)
+            }
+            NSApp.postEvent(event, atStart: false)
+        }
+        try await waitFor("Select clips and their tracks with the Timeline marquee", detail: {
+            "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). " + inputState(window)
+        }) {
+            display.workflowClipSelection == [clip.id, secondClip.id]
+                && display.workflowTrackKeyboard.selection == [track, secondTrack] && NSEvent.pressedMouseButtons == 0
+        }
+        let marquee = "timeline-track-selection-marquee-clips.png"
+        try save(window, to: output.appending(path: marquee))
+        writeReceipt("SCREENSHOT " + marquee)
         try await click("empty-lane", "empty-lane")
         try await click("track-header", "track-header", rows: [track])
         try await click("subtrack-lane", "subtrack-lane", rows: [child])

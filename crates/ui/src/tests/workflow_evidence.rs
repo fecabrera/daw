@@ -91,6 +91,9 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
     let clip_position = app
         .clip_block(track_lane, first_clip, first_clip.start_frame)
         .center();
+    let second = &app.session.project.tracks[1];
+    let (second_track, second_clip) = (second.id, second.clips[0].id);
+    let second_lane = app.lane_bounds[&second_track];
     let empty_y = (lane.bottom() + app.master_bounds.top()) * 0.5;
     let empty_header = Pos2::new(track_header.x, empty_y);
     let empty_lane = Pos2::new(blank_x, empty_y);
@@ -118,6 +121,8 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
         assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
     };
 
+    click(&mut app, track_header, "same-header");
+    assert_eq!(app.selected_clips, HashSet::from([clip]));
     click(&mut app, empty_lane, "empty-lane");
     assert_clear(&app);
     click(&mut app, track_header, "track-header");
@@ -159,6 +164,44 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
     assert!(app.selected_clip.is_none() && app.selected_clips.is_empty());
     click(&mut app, empty_lane, "empty-after-master");
     assert_clear(&app);
+    let start = Pos2::new(blank_x, track_lane.center().y);
+    let end = Pos2::new(clip_position.x, second_lane.center().y);
+    capture_ui_frames_after(
+        &ctx,
+        &mut textures,
+        output,
+        "timeline-track-selection-multi-clip",
+        ([WIDTH, HEIGHT], 4),
+        &mut |frame| match frame {
+            0 => vec![egui::Event::PointerMoved(start), button(start, true)],
+            1 => vec![egui::Event::PointerMoved(end)],
+            2 => vec![button(end, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    let clips = HashSet::from([clip, second_clip]);
+    let tracks = HashSet::from([track, second_track]);
+    assert_eq!(app.selected_clips, clips);
+    assert_eq!(app.selected_tracks, tracks);
+    capture_ui_frames(
+        &ctx,
+        &mut textures,
+        output,
+        "timeline-track-selection-selected-member-header",
+        [WIDTH, HEIGHT],
+        &mut |frame| match frame {
+            0 => vec![
+                egui::Event::PointerMoved(track_header),
+                button(track_header, true),
+            ],
+            1 => vec![button(track_header, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
+    assert_eq!(app.selected_clips, clips);
+    assert_eq!(app.selected_tracks, tracks);
     assert_eq!(app.session.project.tracks, before.tracks);
 }
 
@@ -1729,11 +1772,23 @@ fn capture_ui_frames(
     textures: &mut HashMap<egui::TextureId, ColorImage>,
     output: &Path,
     name: &str,
-    [logical_width, logical_height]: [usize; 2],
+    size: [usize; 2],
+    events: &mut dyn FnMut(usize) -> Vec<egui::Event>,
+    draw: impl FnMut(&mut egui::Ui),
+) {
+    capture_ui_frames_after(ctx, textures, output, name, (size, 3), events, draw);
+}
+
+fn capture_ui_frames_after(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+    name: &str,
+    ([logical_width, logical_height], frames): ([usize; 2], usize),
     events: &mut dyn FnMut(usize) -> Vec<egui::Event>,
     mut draw: impl FnMut(&mut egui::Ui),
 ) {
-    for settle in 0..3 {
+    for settle in 0..frames {
         let time = ctx.input(|input| input.time) + 0.25;
         let mut frame = ctx.run_ui(
             egui::RawInput {
@@ -1769,7 +1824,7 @@ fn capture_ui_frames(
             }
         }
 
-        if settle == 2 {
+        if settle + 1 == frames {
             let primitives = ctx.tessellate(frame.shapes, frame.pixels_per_point);
             assert!(!primitives.is_empty(), "no UI rendered for {name}");
             let scale = frame.pixels_per_point;

@@ -595,6 +595,38 @@ selection in Timeline, Mixer, and Instrument, and the arrow navigation
 checks passed. Native project smoke, playback smoke, screenshot verification,
 and both project handoffs passed on arm64 macOS.
 
+### Clip selection across tracks
+
+The egui input tests check that Shift-click and box selection select each
+clip's track. When other clips remain selected, removing a clip drops its
+track if it owns no other selected clip. Select All includes tracks with
+selected clips outside the viewport. A plain click on a selected header keeps the
+selected clip group and its track selection.
+
+Formatting, strict workspace Clippy, debug and release workspace tests, and
+native Audio Unit registration and CLI checks passed on arm64 macOS. The
+release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+The egui workflow captures unchanged clip paint before and after clicking
+the selected header. The multi-clip captures show both selected track
+headers before and after clicking one of them. The screenshot rerun waited
+one additional frame after the marquee release for the headers to repaint.
+
+The first native run passed project smoke, playback smoke, and both editor
+viewport handoffs. Screenshot capture stopped at **Reveal 2 editable MIDI
+notes for key code 117** because the macOS session locked. That run did
+not reach the native track selection screenshots.
+
+After unlock, the next run captured the header and multi-clip states. It
+stopped at **Select Timeline rows for remove-second-clip** because the
+repeat click opened the editor within the system double-click interval.
+The fixture now waits for that interval to end before toggling the clip.
+The final Swift captures show matching clip and track highlights before
+and after the selected header click, and the expected track highlights
+after removing a clip or using the marquee. Native project smoke, playback
+smoke, screenshot verification, and both editor viewport handoffs passed.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

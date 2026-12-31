@@ -743,7 +743,7 @@ impl DawUi {
                                         && !i.modifiers.command
                                 })
                             {
-                                self.switch_track(track.id, false);
+                                self.select_track_header(track.id, false);
                                 if track.kind == daw_core::TrackKind::Beat {
                                     self.navigate_beat_owner(track.id, None, false);
                                 }

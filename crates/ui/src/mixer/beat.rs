@@ -42,7 +42,7 @@ impl DawUi {
                     if !ui.rect_contains_pointer(resize)
                         && (ui.input(|i| i.pointer.primary_pressed()) || !selected)
                     {
-                        self.switch_beat_owner(
+                        self.select_beat_track_header(
                             parent.id,
                             row.id,
                             ui.input(|i| {

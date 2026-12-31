@@ -2013,9 +2013,9 @@ impl DawUi {
                     self.notices = session.warnings.clone();
                     self.session = session;
                     if let Some((track, clips)) = placement {
-                        self.select_track(track, false);
                         self.selected_clip = clips.first().copied();
                         self.selected_clips = clips.into_iter().collect();
+                        self.select_tracks_for_clips(Some(track));
                     }
                     if let Some((track, layer, layers)) = layer_selection
                         && self.instrument_ui.track == Some(track)
@@ -2429,23 +2429,44 @@ impl DawUi {
     fn select_clip(&mut self, id: Id, track: Id, toggle: bool) {
         self.portion = None;
         if toggle {
-            if let Some(primary) = self.selected_clip {
-                self.selected_clips.insert(primary);
-            }
-            if !self.selected_clips.remove(&id) {
-                self.selected_clips.insert(id);
-            }
-            self.selected_clip = if self.selected_clips.contains(&id) {
-                Some(id)
+            self.selected_clips.extend(self.selected_clip);
+            if self.selected_clips.remove(&id) {
+                self.selected_clip = self.selected_clip.filter(|primary| *primary != id);
             } else {
-                self.selected_clips.iter().copied().next()
-            };
+                self.selected_clips.insert(id);
+                self.selected_clip = Some(id);
+            }
+            self.select_tracks_for_clips(Some(track));
         } else {
-            self.selected_clips.clear();
-            self.selected_clips.insert(id);
+            self.selected_clips = HashSet::from([id]);
             self.selected_clip = Some(id);
+            self.select_track(track, false);
         }
-        self.select_track(track, false);
+    }
+    fn select_tracks_for_clips(&mut self, fallback: Option<Id>) {
+        let mut tracks = HashSet::new();
+        let mut first = None;
+        let mut primary_track = None;
+        for track in &self.session.project.tracks {
+            for clip in &track.clips {
+                if self.selected_clips.contains(&clip.id) {
+                    tracks.insert(track.id);
+                    first.get_or_insert((clip.id, track.id));
+                    if self.selected_clip == Some(clip.id) {
+                        primary_track = Some(track.id);
+                    }
+                }
+            }
+        }
+        if let Some((clip, track)) = first {
+            if primary_track.is_none() {
+                self.selected_clip = Some(clip);
+            }
+            self.select_track(primary_track.unwrap_or(track), false);
+            self.selected_tracks = tracks;
+        } else if let Some(track) = fallback {
+            self.select_track(track, false);
+        }
     }
     fn select_track_clips(&mut self, track: Id) {
         let Some(track_data) = self.session.project.tracks.iter().find(|t| t.id == track) else {
@@ -2576,9 +2597,9 @@ impl DawUi {
                     return;
                 }
                 self.session.project = project;
-                self.select_track(clips[primary].track, false);
                 self.selected_clip = Some(clips[primary].clip.id);
                 self.selected_clips = clips.iter().map(|entry| entry.clip.id).collect();
+                self.select_tracks_for_clips(Some(clips[primary].track));
                 self.changed();
             }
             Err(error) => self.fail(error),
@@ -4958,6 +4979,7 @@ impl DawUi {
             }
             if ui.input(|input| input.pointer.button_released(egui::PointerButton::Primary)) {
                 self.marquee = None;
+                self.select_tracks_for_clips(None);
             }
         } else if response.clicked() {
             return response
@@ -5954,8 +5976,8 @@ impl DawUi {
                                 ui.input(|input| input.modifiers.shift || input.modifiers.command);
                             if toggle || !self.track_selected(track.id) {
                                 self.switch_track(track.id, toggle);
-                            } else if self.selected_track != Some(track.id) {
-                                self.clear_timeline_clip_selection();
+                            } else if self.selected_clip.is_none() && self.selected_clips.is_empty()
+                            {
                                 self.selected_track = Some(track.id);
                             }
                         }
@@ -5974,7 +5996,7 @@ impl DawUi {
                                 && !input.modifiers.command
                         })
                     {
-                        self.switch_track(track.id, false);
+                        self.select_track_header(track.id, false);
                     }
                     outlines.push((track.id, inner.response.rect));
                     let context_click = ui.is_enabled()
@@ -7914,6 +7936,12 @@ mod tests {
         assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[1]]));
         click_clip(&mut app, &ctx, ids[0], true);
         assert_eq!(app.selected_clips, HashSet::from([ids[1]]));
+        click_clip(&mut app, &ctx, ids[2], true);
+        assert_eq!(app.selected_tracks, HashSet::from([tracks[0], tracks[1]]));
+        assert_eq!(app.selected_track, Some(tracks[1]));
+        click_clip(&mut app, &ctx, ids[2], true);
+        assert_eq!(app.selected_tracks, HashSet::from([tracks[0]]));
+        assert_eq!(app.selected_track, Some(tracks[0]));
         let start = app.lane_bounds[&tracks[0]].min + Vec2::new(35.0, 2.0);
         let end = Pos2::new(start.x + 245.0, app.lane_bounds[&tracks[1]].bottom() - 2.0);
         frame(
@@ -7927,6 +7955,7 @@ mod tests {
         frame(&mut app, &ctx, vec![button(end, false)]);
         assert!(app.marquee.is_none());
         assert_eq!(app.selected_clips, HashSet::from([ids[0], ids[2]]));
+        assert_eq!(app.selected_tracks, HashSet::from([tracks[0], tracks[1]]));
         let start = app.lane_bounds[&tracks[0]].min + Vec2::new(4.5 * 70.0, 2.0);
         let end = app.lane_bounds[&tracks[0]].min + Vec2::new(6.0 * 70.0, ROW_HEIGHT - 2.0);
         shift_frame(
@@ -9975,6 +10004,8 @@ mod tests {
             let (mut app, tracks, ids) = multi_clip_fixture();
             let ctx = context();
             select_group(&mut app, &ctx, [ids[0], ids[2]]);
+            // Exercise a single-track drag with a clip group already present.
+            app.select_track(app.selected_track.unwrap(), false);
             let expected_clips = if app.selected_track == Some(tracks[0]) {
                 app.selected_clips.clone()
             } else {
@@ -10142,6 +10173,8 @@ mod tests {
             let (mut app, tracks, ids) = multi_clip_fixture();
             let ctx = context();
             select_group(&mut app, &ctx, [ids[0], ids[2]]);
+            // Exercise a single-track drag with a clip group already present.
+            app.select_track(app.selected_track.unwrap(), false);
             let expected_clips = if app.selected_track == Some(tracks[source]) {
                 app.selected_clips.clone()
             } else {
@@ -11963,7 +11996,8 @@ mod tests {
         let mut second = app.session.project.tracks[0].clips[0].clone();
         second.id = Id::new_v4();
         second.start_frame = frames(600.0);
-        app.session.project.tracks[0].clips.push(second.clone());
+        let other_track = app.session.project.add_track().unwrap();
+        app.session.project.tracks[1].clips.push(second.clone());
         let first = app.session.project.tracks[0].clips[0].id;
         let ctx = context();
         let key = || clip_key(egui::Key::A, cfg!(target_os = "macos"));
@@ -11993,6 +12027,7 @@ mod tests {
         assert_eq!(app.selected_clip, Some(first));
         frame(&mut app, &ctx, vec![key(), key_up.clone()]);
         assert_eq!(app.selected_clips, HashSet::from([first, second.id]));
+        assert_eq!(app.selected_tracks, HashSet::from([track, other_track]));
         assert_eq!(app.selected_clip, Some(first));
         assert!(!app.dirty);
         let header = Pos2::new(lane.left() - 20.0, point.y);

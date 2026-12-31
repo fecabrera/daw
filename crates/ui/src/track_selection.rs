@@ -119,6 +119,16 @@ impl DawUi {
         self.select_track(id, toggle);
     }
 
+    pub(super) fn select_track_header(&mut self, id: Id, toggle: bool) {
+        if !toggle
+            && self.track_selected(id)
+            && (self.selected_clip.is_some() || !self.selected_clips.is_empty())
+        {
+            return;
+        }
+        self.switch_track(id, toggle);
+    }
+
     pub(super) fn select_track(&mut self, id: Id, toggle: bool) {
         self.clear_beat_subtrack_context();
         self.master_selected = false;

@@ -380,8 +380,8 @@ impl DawUi {
                 self.selected_clip = Some(drag.clip.id);
                 self.selected_clips = previews.iter().map(|preview| preview.clip.id).collect();
                 self.session.project = next;
-                self.select_track(track, false);
                 self.prune_clip_selection();
+                self.select_tracks_for_clips(Some(track));
                 self.changed();
             }
             Err(error) => self.fail(error),

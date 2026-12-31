@@ -89,6 +89,7 @@ impl DawUi {
                 .filter(|id| self.selected_clips.contains(id))
                 .or(first);
             self.portion = None;
+            self.select_tracks_for_clips(None);
         } else if let Some(track) = self.focused_midi_note_track() {
             self.select_all_midi_notes(track);
         }
