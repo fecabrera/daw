@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reduce lag when dragging a clip selection rectangle in the Swift Timeline, including when Fit Arrangement is active.
 - Keep Tempo point edits visible while audio prepares so the Tempo lane does not briefly revert to the previous curve.
 - In both desktop apps, hover over the Tempo line to preview a new point or highlight an existing point. Double-click the line to add a point at the current tempo. Double-click any point after the start to remove it. Pan and zoom the Timeline over the Markers, Tempo, and Signature lanes.
 - Keep selected clips when clicking their selected track headers.

@@ -34,6 +34,41 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Swift Timeline clip selection, 2027-01-01
+
+On arm64 macOS, the manual zoom fixture moved a held rectangle from 426 to
+434 points wide with Bass and Keys selected. Release selected both owner
+tracks. The before and after PNGs matched byte for byte for
+`timeline-track-selection-marquee-held.png` and the Fit Arrangement release
+in `timeline-track-selection-marquee-clips.png`. The first baseline stopped
+at MIDI Forward Delete focus. A fresh run captured both Timeline states
+before stopping at Tempo preview hover. Both checks passed after the change.
+
+The [split workflow](../../docs/development/workflow-validation.md#platform-runs)
+exported egui fixtures with `--screenshots-only --export-egui-fixtures`.
+The subsequent `--native-fixtures` run passed project smoke, playback smoke,
+native capture, screenshot verification, the current Swift export and both
+editor viewport handoffs. Project smoke checked live selection, unchanged
+membership, primary order, scrolling, zoom, empty hits and Shift reversal.
+
+The full `python3 tools/check_workflows.py --export-egui-fixtures <directory> --ipad`
+run passed formatting, strict Clippy, debug and release workspace tests,
+Audio Unit registration, CLI checks, egui evidence and the iPad simulator
+workflow. The egui held rectangle matched byte for byte. On release, both
+tracks and clips were selected. Only the red R indicator differed between
+the two selected tracks. The iPad `timeline-touch-selecting.png` captures
+matched across the clip lanes. The touch check preserved zoom and scroll.
+
+In a reduced offscreen SwiftUI test, ten layout updates with unchanged
+selection evaluated 512 clip labels 5,120 times before the change and zero
+times afterwards. The rectangle still updated ten times. An optimized Swift
+test compared the old formulas with the new query on one row of 1,024
+one-second clips. All IDs matched. Median hit-test time over ten samples
+after warm-up was about 0.04 ms at fixed zoom in both cases. Fit dropped
+from 58 ms to 0.052 ms with the displayed scale. These checks exclude
+end-to-end presentation latency and real project playback. Physical mouse,
+trackpad and iPad input remain unverified.
+
 ## Linux ARM64 plug-in host Clippy
 
 GitHub Actions run 52655841462 reported three redundant casts in the plug-in

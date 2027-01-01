@@ -15,6 +15,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineTrackSize: Double? = nil
     var timelineDropSpace = false
     var timelineSelection = false
+    var manualSelectionZoom = false
     var timelineSelectionEffects = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
@@ -340,7 +341,10 @@ struct SoundDeskWorkflowEvidence: View {
             logStage("Delete MIDI notes")
             try await checkMIDINoteDeletion(window, output: output, manifest: editorFolder.appending(path: "project.json"),
                                             recovery: recovery, clip: clip.id)
-            try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery)
+            try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery,
+                                                    manualZoom: true)
+            try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery,
+                                                    manualZoom: false)
             try await captureMasterEffectsSelection(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
@@ -898,7 +902,8 @@ struct SoundDeskWorkflowEvidence: View {
     }
 
     @MainActor
-    private func captureTimelineTrackSelection(_ window: NSWindow, output: URL, manifest: URL, recovery: URL) async throws {
+    private func captureTimelineTrackSelection(_ window: NSWindow, output: URL, manifest: URL, recovery: URL,
+                                               manualZoom: Bool) async throws {
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
         for kind in ["beat", "group", "midi"] {
             try await addTrack(kind, using: playback)
@@ -917,12 +922,13 @@ struct SoundDeskWorkflowEvidence: View {
         guard let subtrack = document.tracks.first(where: { $0.id == beat.id })?.beat?.subtracks.first else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        fixtureID = "timeline-track-selection"
+        fixtureID = manualZoom ? "timeline-manual-marquee" : "timeline-track-selection"
         project = document
         self.playback = playback
         display.workflowTimelineSelectionPoints = [:]
         display.workflowTimelineSelectionHeaders = [:]
-        scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 1, timelineSelection: true)
+        scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 1, timelineSelection: true,
+                         manualSelectionZoom: manualZoom)
         try await waitForWorkspace("Mount the Timeline track selection fixture")
         try await waitForScenario("Show the Timeline track selection fixture")
 
@@ -982,6 +988,57 @@ struct SoundDeskWorkflowEvidence: View {
             writeReceipt("SCREENSHOT " + name)
         }
 
+        func marqueeSelection() async throws {
+            let marqueeStart = try await revealPoint("the marquee start") { display.workflowTimelineSelectionPoints["track-lane"] }
+            let marqueeEnd = try await revealPoint("the marquee end") { display.workflowTimelineSelectionPoints["second-clip"] }
+            guard let content = window.contentView, window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
+            let middle = CGPoint(x: (marqueeStart.x + marqueeEnd.x) / 2, y: (marqueeStart.y + marqueeEnd.y) / 2)
+            func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
+                guard window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
+                let y = content.isFlipped ? point.y : content.bounds.height - point.y
+                let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
+                guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else {
+                    throw CocoaError(.featureUnsupported)
+                }
+                NSApp.postEvent(event, atStart: false)
+            }
+            try send(.leftMouseDown, marqueeStart)
+            try send(.leftMouseDragged, middle)
+            if manualZoom {
+                for offset: CGFloat in [8, 0] {
+                    let endpoint = CGPoint(x: marqueeEnd.x + offset, y: marqueeEnd.y)
+                    try send(.leftMouseDragged, endpoint)
+                    let width = marqueeStart.x - endpoint.x
+                    try await waitFor("Show the held Timeline marquee at width \(width)", detail: {
+                        "Width \(String(describing: display.workflowMarqueeWidth)), clips \(display.workflowClipSelection). "
+                            + inputState(window)
+                    }) {
+                        guard let actual = display.workflowMarqueeWidth else { return false }
+                        return abs(actual - width) < 1 && display.workflowClipSelection == [clip.id, secondClip.id]
+                    }
+                }
+                let held = "timeline-track-selection-marquee-held.png"
+                try save(window, to: output.appending(path: held))
+                writeReceipt("SCREENSHOT " + held)
+            } else {
+                try send(.leftMouseDragged, marqueeEnd)
+            }
+            try send(.leftMouseUp, marqueeEnd)
+            try await waitFor("Select clips and their tracks with the Timeline marquee", detail: {
+                "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). " + inputState(window)
+            }) {
+                display.workflowMarqueeWidth == nil && display.workflowClipSelection == [clip.id, secondClip.id]
+                    && display.workflowTrackKeyboard.selection == [track, secondTrack] && NSEvent.pressedMouseButtons == 0
+            }
+        }
+
+        if manualZoom {
+            try await marqueeSelection()
+            return
+        }
+
         try await click("beat-header", "beat-header", rows: [beatRow], prompt: true)
         try await click("group-lane", "group-lane", rows: [groupRow], prompt: true)
         try await click("beat-lane", "beat-lane", rows: [beatRow], prompt: true)
@@ -997,27 +1054,7 @@ struct SoundDeskWorkflowEvidence: View {
             ContinuousClock.now >= nextSingleClick
         }
         try await click("second-clip", "remove-second-clip", rows: [track], clips: [clip.id], modifiers: .shift)
-        let marqueeStart = try await revealPoint("the marquee start") { display.workflowTimelineSelectionPoints["track-lane"] }
-        let marqueeEnd = try await revealPoint("the marquee end") { display.workflowTimelineSelectionPoints["second-clip"] }
-        guard let content = window.contentView, window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
-        let middle = CGPoint(x: (marqueeStart.x + marqueeEnd.x) / 2, y: (marqueeStart.y + marqueeEnd.y) / 2)
-        for (type, point) in [(NSEvent.EventType.leftMouseDown, marqueeStart), (.leftMouseDragged, middle),
-                              (.leftMouseDragged, marqueeEnd), (.leftMouseUp, marqueeEnd)] {
-            let y = content.isFlipped ? point.y : content.bounds.height - point.y
-            let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
-            guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
-                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
-                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1) else {
-                throw CocoaError(.featureUnsupported)
-            }
-            NSApp.postEvent(event, atStart: false)
-        }
-        try await waitFor("Select clips and their tracks with the Timeline marquee", detail: {
-            "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). " + inputState(window)
-        }) {
-            display.workflowClipSelection == [clip.id, secondClip.id]
-                && display.workflowTrackKeyboard.selection == [track, secondTrack] && NSEvent.pressedMouseButtons == 0
-        }
+        try await marqueeSelection()
         let marquee = "timeline-track-selection-marquee-clips.png"
         try save(window, to: output.appending(path: marquee))
         writeReceipt("SCREENSHOT " + marquee)

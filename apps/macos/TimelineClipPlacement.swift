@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 struct TimelineClipSnapGeometry {
     struct Snap {
@@ -138,6 +139,76 @@ struct TimelineClipMarquee {
         let ids = toggles ? previous.ids.symmetricDifference(targets) : targets
         return .init(ids: ids, primary: previous.primary.flatMap { ids.contains($0) ? $0 : nil }
                      ?? hits.first(where: ids.contains))
+    }
+}
+
+/// A Timeline gesture uses the displayed row order, including empty Beat subtrack slots.
+/// Only the overlay observes pointer motion. Publish membership changes separately.
+@MainActor @Observable
+final class TimelineMarqueeDrag {
+    typealias Selection = TimelineClipMarquee.Selection
+
+    struct Layout {
+        let rows: [SoundDeskProject.Row]
+        let scale: Double
+        let sampleRate: UInt32
+        let rowHeight: CGFloat
+        let viewport: CGSize
+
+        func bounds(_ clip: SoundDeskProject.Clip, row: Int) -> CGRect {
+            CGRect(x: Double(clip.startFrame) / Double(sampleRate) * scale, y: CGFloat(row) * rowHeight,
+                   width: Double(clip.lengthFrames) / Double(sampleRate) * scale, height: rowHeight)
+        }
+    }
+
+    @ObservationIgnored var layout: Layout
+    @ObservationIgnored private(set) var selection: Selection
+    private(set) var rectangle: CGRect?
+    private let marquee: TimelineClipMarquee
+
+    init(layout: Layout, marquee: TimelineClipMarquee) {
+        self.layout = layout
+        self.marquee = marquee
+        selection = marquee.previous
+    }
+
+    /// Timeline allows zero-width and zero-height rectangles. The lower editors use a one-point minimum.
+    func update(to target: CGPoint, offset: CGPoint, firstSelected: (Set<UUID>) -> UUID?) -> Selection? {
+        let origin = marquee.origin
+        let rect = CGRect(x: min(origin.x, target.x), y: min(origin.y, target.y),
+                          width: abs(target.x - origin.x), height: abs(target.y - origin.y))
+            .intersection(CGRect(origin: offset, size: layout.viewport))
+        rectangle = rect.isNull ? nil : rect
+        var ids = marquee.toggles ? marquee.previous.ids : []
+        var firstHit: UUID?
+        if !rect.isNull {
+            // Include both neighbours at exact row edges. CGRect decides the final intersection.
+            let start = max(0, Int(ceil(rect.minY / layout.rowHeight)) - 1)
+            let end = min(layout.rows.count, Int(floor(rect.maxY / layout.rowHeight)) + 1)
+            if start < end {
+                for row in start..<end {
+                    for clip in layout.rows[row].clips where rect.intersects(layout.bounds(clip, row: row)) {
+                        if firstHit == nil { firstHit = clip.id }
+                        if !ids.insert(clip.id).inserted { ids.remove(clip.id) }
+                    }
+                }
+            }
+        }
+
+        let primary: UUID?
+        if ids.isEmpty {
+            primary = nil
+        } else if let saved = marquee.previous.primary, ids.contains(saved) {
+            primary = saved
+        } else if let current = selection.primary, ids.contains(current) {
+            primary = current
+        } else {
+            primary = marquee.toggles ? firstSelected(ids) : firstHit
+        }
+        // Compare with the last delivery, even if SwiftUI has not yet drawn it.
+        guard primary != selection.primary || ids != selection.ids else { return nil }
+        selection = .init(ids: ids, primary: primary)
+        return selection
     }
 }
 

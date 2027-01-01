@@ -23,6 +23,49 @@ struct ProjectSmoke {
         precondition(restore.update(offset: 4, limit: 36) == .accept(4))
     }
 
+    @MainActor
+    private static func checkTimelineMarquee(_ demo: SoundDeskProject) {
+        let rows = demo.visibleRows(collapsed: [])
+        let first = rows[0].clips[0].id, second = rows[1].clips[0].id
+        let layout = TimelineMarqueeDrag.Layout(rows: rows, scale: 10, sampleRate: demo.sampleRateHz,
+                                               rowHeight: 40, viewport: CGSize(width: 200, height: 80))
+        let origin = CGPoint(x: 180, y: 10)
+        let gesture = TimelineClipMarquee(origin: origin, previous: .init(ids: [], primary: nil), toggles: false)
+        let drag = TimelineMarqueeDrag(layout: layout, marquee: gesture)
+        func move(_ x: CGFloat, _ y: CGFloat, offset: CGPoint = .zero) -> TimelineClipMarquee.Selection? {
+            drag.update(to: CGPoint(x: x, y: y), offset: offset) { _ in
+                preconditionFailure("Plain selection must not search the project for a primary clip")
+            }
+        }
+        precondition(move(160, 25) == nil)
+        precondition(drag.rectangle == CGRect(x: 160, y: 10, width: 20, height: 15))
+        precondition(move(110, 10) == .init(ids: [first], primary: first))
+        precondition(move(100, 50) == .init(ids: [first, second], primary: first))
+        precondition(move(90, 60) == nil)
+        precondition(drag.rectangle == CGRect(x: 90, y: 10, width: 90, height: 50))
+        precondition(move(90, 60, offset: CGPoint(x: 0, y: 45)) == .init(ids: [second], primary: second))
+        precondition(move(90, 60) == .init(ids: [first, second], primary: second))
+        precondition(move(160, 60) == .init(ids: [], primary: nil))
+        precondition(move(100, 30) == .init(ids: [first], primary: first))
+        drag.layout = .init(rows: rows, scale: 5, sampleRate: demo.sampleRateHz,
+                            rowHeight: 40, viewport: layout.viewport)
+        precondition(move(100, 30) == .init(ids: [], primary: nil))
+
+        let hidden = rows[3].clips[0].id
+        let previous = TimelineClipMarquee.Selection(ids: [first, hidden], primary: first)
+        let shift = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: previous, toggles: true))
+        func toggle(_ x: CGFloat) -> TimelineClipMarquee.Selection? {
+            shift.update(to: CGPoint(x: x, y: 30), offset: .zero) { ids in
+                precondition(ids == [hidden])
+                return hidden
+            }
+        }
+        precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
+        precondition(toggle(90) == nil)
+        precondition(toggle(160) == previous)
+        precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
+    }
+
     static func main() async throws {
         checkBeatVerticalRestore()
         if CommandLine.arguments.dropFirst().first == "--workflow-screenshots" {
@@ -236,6 +279,7 @@ struct ProjectSmoke {
         let demo = try await SoundDeskProject.load(url)
         precondition(demo.projectId == UUID(uuidString: "c385f2b7-f340-5cd0-9c7f-e732eb051ed7"))
         precondition(demo.tracks.count == 4 && demo.lastFrame == 576_000)
+        checkTimelineMarquee(demo)
         checkTrackMovePreview(demo)
         precondition(demo.transport.playheadFrame == 288_256)
         precondition(demo.transport.loop?.enabled == false && demo.transport.loop?.endFrame == 576_000)

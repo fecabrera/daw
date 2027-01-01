@@ -483,7 +483,7 @@ def main():
                                "eq-handle-toggled-off.png", "eq-handle-marquee.png",
                                "eq-handle-marquee-toggle.png")
         track_selection = tuple(f"timeline-track-selection-{stage}.png" for stage in (
-            "before", "same-header", "multi-clip", "selected-member-header",
+            "before", "same-header", "multi-clip", "selected-member-header", "marquee-held",
             "empty-lane", "track-header", "subtrack-lane", "track-lane",
             "clip-before-subtrack", "subtrack-header", "empty-header", "master-header",
             "clip-before-master", "master-lane", "empty-after-master",

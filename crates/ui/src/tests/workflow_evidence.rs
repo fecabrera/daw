@@ -170,17 +170,29 @@ fn capture_timeline_track_selection(output: &Path, demo: &Path, scale: f32) {
         &ctx,
         &mut textures,
         output,
-        "timeline-track-selection-multi-clip",
-        ([WIDTH, HEIGHT], 4, 0.25),
+        "timeline-track-selection-marquee-held",
+        ([WIDTH, HEIGHT], 3, 0.25),
         &mut |frame| match frame {
             0 => vec![egui::Event::PointerMoved(start), button(start, true)],
             1 => vec![egui::Event::PointerMoved(end)],
-            2 => vec![button(end, false)],
             _ => vec![],
         },
         |ui| show_capture_app(&mut app, ui),
     );
     let clips = HashSet::from([clip, second_clip]);
+    assert_eq!(app.selected_clips, clips);
+    capture_ui_frames(
+        &ctx,
+        &mut textures,
+        output,
+        "timeline-track-selection-multi-clip",
+        [WIDTH, HEIGHT],
+        &mut |frame| match frame {
+            0 => vec![button(end, false)],
+            _ => vec![],
+        },
+        |ui| show_capture_app(&mut app, ui),
+    );
     let tracks = HashSet::from([track, second_track]);
     assert_eq!(app.selected_clips, clips);
     assert_eq!(app.selected_tracks, tracks);

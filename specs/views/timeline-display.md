@@ -182,7 +182,15 @@ native header menu uses the egui action order. Track Bounce from either menu
 or Shift+Command+B renders the eligible selection on the playback worker
 and publishes the result as one history entry. Input remains disabled.
 Dragging from an empty area selects intersecting whole clips. Shift toggles
-membership against the selection at the start of the drag. Command-drag
+membership against the selection at the start of the drag. In Swift, let
+only the rectangle overlay observe pointer motion. Reuse the displayed row
+order, scale and viewport for hit testing, including in Fit Arrangement.
+Update clip highlights as membership changes. Avoid a project search when
+the selection becomes empty. Use the release position to finish selection
+and select the owner tracks. Restore the starting clips and primary on
+cancellation.
+
+Command-drag
 in a track lane selects a time range across visible lanes, with grid
 snapping and Shift bypass. Drag within the range to move it, hold Option to
 copy, or press Delete to remove only the selected time. Command+X,

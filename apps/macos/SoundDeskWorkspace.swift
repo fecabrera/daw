@@ -184,9 +184,10 @@ struct SoundDeskWorkspace: View {
         let track: SoundDeskProject.Row.ID
     }
 
-    private struct ClipSelectionDrag {
+    // Pointer changes must not invalidate every workspace view that checks for an active drag.
+    @MainActor private final class ClipSelectionDrag {
         enum Mode {
-            case marquee(toggle: Bool)
+            case marquee(TimelineMarqueeDrag)
             case timeRange
             case moveRange(ClipTimeRange, anchor: Int, newTrackIDs: [UUID])
         }
@@ -196,7 +197,17 @@ struct SoundDeskWorkspace: View {
         let previous: Set<UUID>
         let primary: UUID?
         var pointer: CGPoint
-        var touchSelection = false
+        let touchSelection: Bool
+
+        init(mode: Mode, origin: CGPoint, previous: Set<UUID>, primary: UUID?, pointer: CGPoint,
+             touchSelection: Bool = false) {
+            self.mode = mode
+            self.origin = origin
+            self.previous = previous
+            self.primary = primary
+            self.pointer = pointer
+            self.touchSelection = touchSelection
+        }
     }
 
     private struct ClipTimeRange: Equatable {
@@ -425,7 +436,6 @@ struct SoundDeskWorkspace: View {
     @State private var beatEditorReordering = false
     @State private var beatSampleTarget: UUID?
     @State private var selectionDrag: ClipSelectionDrag?
-    @State private var marqueeRect: CGRect?
     @State private var timeRange: ClipTimeRange?
     @State private var liveTimeRange: ClipTimeRange?
     @State private var rangeSnapFeedback = TimelineSnapFeedback<UInt64>()
@@ -634,6 +644,9 @@ struct SoundDeskWorkspace: View {
             let destinationGutter = timelineGutterTarget(in: rows)
             let returns = timelineReturnRows(in: shownTracks)
             let bank = returnBankLayout(height: geometry.size.height, count: returns.count)
+            let marqueeLayout = TimelineMarqueeDrag.Layout(
+                rows: rows, scale: scale, sampleRate: currentProject.sampleRateHz, rowHeight: rowHeight,
+                viewport: CGSize(width: viewport, height: max(0, bank.top - laneTop)))
             let existing = Set(previewTracks.map(\.id))
             let added = (arrangementClipPreview ?? []).filter { !existing.contains($0.id) }
             let ghosts = project.visibleRows(collapsed: [], in: added)
@@ -738,11 +751,11 @@ struct SoundDeskWorkspace: View {
                             ZStack(alignment: .topLeading) {
                                 LazyVStack(alignment: .leading, spacing: 0) {
                                     ForEach(Array(rows.enumerated()), id: \.element.id) { index, track in
-                                        lane(track, index: index, width: width, grid: grid)
+                                        lane(track, index: index, width: width, grid: grid, layout: marqueeLayout)
                                             .modifier(trackRowPosition(track, index: index, inStack: true))
                                     }
                                     ForEach(ghosts) { track in
-                                        lane(track, index: rows.count, width: width, grid: grid, isNew: true)
+                                        lane(track, index: rows.count, width: width, grid: grid, layout: marqueeLayout, isNew: true)
                                             .allowsHitTesting(false)
                                     }
                                 }
@@ -753,7 +766,7 @@ struct SoundDeskWorkspace: View {
                                         .frame(width: width, height: height - occupiedHeight)
                                         .contentShape(Rectangle())
                                         .onTapGesture(perform: clearSelection)
-                                        .gesture(clipGesture(track: nil))
+                                        .gesture(clipGesture(track: nil, layout: marqueeLayout))
                                         .offset(y: occupiedHeight)
                                         .accessibilityHidden(true)
                                 }
@@ -761,8 +774,16 @@ struct SoundDeskWorkspace: View {
                             .frame(width: width, height: height, alignment: .topLeading)
                             .background { OverlayScrollers().accessibilityHidden(true) }
                             .overlay(alignment: .topLeading) {
-                                if let rect = marqueeRect {
-                                    selectionArtwork(rect, opacity: 0.15)
+                                if case .marquee(let drag) = selectionDrag?.mode {
+                                    MarqueeOverlay(drag: drag) { rect in
+                                        selectionArtwork(rect, opacity: 0.15)
+#if WORKFLOW_EVIDENCE
+                                            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) {
+                                                displaySnapshot.workflowMarqueeWidth = $0
+                                            }
+                                            .onDisappear { displaySnapshot.workflowMarqueeWidth = nil }
+#endif
+                                    }
                                 }
                             }
                         }
@@ -864,7 +885,10 @@ struct SoundDeskWorkspace: View {
 #endif
             .onDrop(of: [.fileURL], delegate: FinderDrop(hover: hoverFinderFile,
                 prepare: prepareFinderDrop, exit: scheduleFinderExit))
-            .onDisappear(perform: endFinderDrop)
+            .onDisappear {
+                cancelSelectionDrag()
+                endFinderDrop()
+            }
             .pointerStyle(trackDragSelection != nil
                           ? pointerStyle(for: trackMovePreview == nil ? .operationNotAllowed : .closedHand)
                           : selectionPointerStyle ?? (clipDrag == nil ? nil : clipDragPointerStyle))
@@ -876,7 +900,7 @@ struct SoundDeskWorkspace: View {
             }
             .background {
 #if os(iOS)
-                timelineTouchNavigation(width: width, viewport: viewport, bottom: bank.top)
+                timelineTouchNavigation(width: width, viewport: viewport, bottom: bank.top, layout: marqueeLayout)
 #else
                 WorkspaceZoomInput(pinnedScrollRegion: CGRect(x: headerWidth + gutter, y: rulerHeight + 1,
                                                                width: viewport, height: arrangementHeight),
@@ -912,7 +936,12 @@ struct SoundDeskWorkspace: View {
                 }
 #endif
             }
+            .onChange(of: marqueeLayout.viewport) { _, _ in refreshMarquee(marqueeLayout) }
+            .onChange(of: rowHeight) { _, _ in refreshMarquee(marqueeLayout) }
+            .onChange(of: marqueeLayout.sampleRate) { _, _ in refreshMarquee(marqueeLayout) }
+            .onChange(of: collapsedTracks) { _, _ in refreshMarquee(marqueeLayout) }
             .onChange(of: scale) { _, _ in
+                refreshMarquee(marqueeLayout)
                 if let offset = pendingZoomOffset {
                     scrollPosition.scrollTo(x: offset)
                     pendingZoomOffset = nil
@@ -924,7 +953,8 @@ struct SoundDeskWorkspace: View {
     }
 
 #if os(iOS)
-    private func timelineTouchNavigation(width: CGFloat, viewport: CGFloat, bottom: CGFloat) -> TouchViewportNavigation {
+    private func timelineTouchNavigation(width: CGFloat, viewport: CGFloat, bottom: CGFloat,
+                                         layout: TimelineMarqueeDrag.Layout) -> TouchViewportNavigation {
         let leading = headerWidth + gutter
         let input = TouchViewportNavigation(scope: .timeline, top: laneTop, bottom: bottom, leading: leading,
             enabled: { appearsActive && canEditTimeline && !arrangementDragging && catalogDrag == nil },
@@ -933,7 +963,7 @@ struct SoundDeskWorkspace: View {
             zoom: { factor, point in
                 let scale = timelineScale
                 setHorizontalZoom(scale * factor, anchor: point.x - leading, scale: scale, viewport: viewport)
-            }, select: selectClipsFromTouch)
+            }, select: { selectClipsFromTouch(at: $0, phase: $1, layout: layout) })
 #if targetEnvironment(simulator)
         var fixture = input
         fixture.workflowViewport = {
@@ -987,20 +1017,20 @@ struct SoundDeskWorkspace: View {
         verticalScrollPosition.scrollTo(y: next.y)
     }
 
-    private func selectClipsFromTouch(at point: CGPoint, phase: WorkspaceZoom.TouchPhase) {
+    private func selectClipsFromTouch(at point: CGPoint, phase: WorkspaceZoom.TouchPhase,
+                                      layout: TimelineMarqueeDrag.Layout) {
         switch phase {
         case .began:
             guard canEditTimeline else { return }
             playbackReadings.timelineFollow.suspend()
             clipKeyboardScope = .timeline
             keyboardFocus = .timeline
-            selectionDrag = ClipSelectionDrag(mode: .marquee(toggle: shiftHeld), origin: lanePoint(point),
-                previous: selectedClips, primary: primaryClipID, pointer: point, touchSelection: true)
+            selectionDrag = startMarquee(at: point, layout: layout, toggle: shiftHeld, touch: true)
         case .changed, .ended:
-            guard let drag = selectionDrag, drag.touchSelection else { return }
+            guard let drag = selectionDrag, drag.touchSelection, case .marquee(let marquee) = drag.mode else { return }
             let current = lanePoint(point)
-            if marqueeRect != nil || hypot(current.x - drag.origin.x, current.y - drag.origin.y) >= 4 {
-                selectionDrag?.pointer = point
+            if marquee.rectangle != nil || hypot(current.x - drag.origin.x, current.y - drag.origin.y) >= 4 {
+                drag.pointer = point
                 updateSelectionDrag()
                 if phase == .ended { finishSelectionDrag() }
             } else if phase == .ended {
@@ -1746,6 +1776,9 @@ struct SoundDeskWorkspace: View {
                             command: modifiers.contains(.command))
         }
 #endif
+        .onChange(of: marqueeInputAvailable) { _, available in
+            if !available, case .marquee = selectionDrag?.mode { cancelSelectionDrag() }
+        }
         .onChange(of: draggingClip) { _, active in
             if !active {
                 cancelSelectionDrag()
@@ -1893,8 +1926,12 @@ struct SoundDeskWorkspace: View {
             .padding(.horizontal, 10)
         }
 #endif
+        .onChange(of: project.projectId) { _, _ in
+            if selectionDrag != nil { resetSelectionDrag() }
+        }
         .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
             playbackReadings.frame = frame
+            cancelSelectionDrag()
             restoreDisplay(project.display)
             previewTracks = project.tracks
             catalogAssets = project.assets
@@ -1968,7 +2005,8 @@ struct SoundDeskWorkspace: View {
             }
             if scenario.timelineSelection {
                 clearSelection()
-                fittingArrangement = true
+                fittingArrangement = !scenario.manualSelectionZoom
+                if scenario.manualSelectionZoom { zoom = 20 }
                 savedLowerPane = LowerPane.none.rawValue
                 timelineInspector = nil
                 verticalScrollPosition.scrollTo(y: 0)
@@ -3352,9 +3390,11 @@ struct SoundDeskWorkspace: View {
               let input = TouchWorkflow.touchSurface(.timeline), let window = input.window else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        let bounds = clipBounds(clip, row: row)
-        let start = CGPoint(x: headerWidth + gutter + bounds.minX + min(16, bounds.width / 2) - horizontalOffset,
-                            y: laneTop + bounds.midY - verticalOffset)
+        let scale = timelineScale
+        let x = currentProject.seconds(clip.startFrame) * scale
+        let inset = min(16, currentProject.seconds(clip.lengthFrames) * scale / 2)
+        let start = CGPoint(x: headerWidth + gutter + x + inset - horizontalOffset,
+                            y: laneTop + (CGFloat(row) + 0.5) * rowHeight - verticalOffset)
         let end = CGPoint(x: min(input.bounds.maxX - 6, start.x + 80), y: start.y)
         let translation = CGPoint(x: end.x - start.x, y: 0)
         let viewport = CGPoint(x: horizontalOffset, y: verticalOffset)
@@ -3845,12 +3885,18 @@ struct SoundDeskWorkspace: View {
         timelineControlsAvailable()
     }
 
-    private func timelineControlsAvailable(showingPendingBeatSteps: Bool = false, ignoringRulerDrag: Bool = false) -> Bool {
+    private var marqueeInputAvailable: Bool {
+        timelineControlsAvailable(ignoringSelectionDrag: true) && pendingTrackMove == nil && pendingTimingEdit == nil
+            && !arrangementDragging && catalogDrag == nil
+    }
+
+    private func timelineControlsAvailable(showingPendingBeatSteps: Bool = false, ignoringRulerDrag: Bool = false,
+                                           ignoringSelectionDrag: Bool = false) -> Bool {
         !recordingBusy && !documentExclusive && !memoryDetailsVisible && audioReady && playbackError == nil && trackRename == nil
             && (ignoringRulerDrag || rulerPointer == nil)
             && !trackEditBlocksControls && (pendingTimingEdit == nil || isEffectEditPending)
             && (pendingClipEdit == nil || showingPendingBeatSteps) && preparingFinderDrop == nil
-            && trackDragSelection == nil && clipDrag == nil && selectionDrag == nil
+            && trackDragSelection == nil && clipDrag == nil && (ignoringSelectionDrag || selectionDrag == nil)
             && !historyPending && !tempoHistoryOpen
     }
 
@@ -3875,6 +3921,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private var primaryClip: SoundDeskProject.Clip? {
+        guard !selectedClips.isEmpty else { return nil }
         let clips = previewTracks.lazy.flatMap(\.clips).filter { selectedClips.contains($0.id) }
         return clips.first { $0.id == primaryClipID } ?? clips.first
     }
@@ -6140,7 +6187,7 @@ struct SoundDeskWorkspace: View {
         rulerHeight + 1 + (workspace != .instrument ? arrangementHeight : 0)
     }
 
-    private func clipGesture(track: SoundDeskProject.Row?) -> some Gesture {
+    private func clipGesture(track: SoundDeskProject.Row?, layout: TimelineMarqueeDrag.Layout) -> some Gesture {
         DragGesture(minimumDistance: 4, coordinateSpace: .named(Self.timelineCoordinates))
             .updating($draggingClip) { _, dragging, _ in dragging = true }
             .onChanged { drag in
@@ -6148,26 +6195,26 @@ struct SoundDeskWorkspace: View {
                       trackDragSelection == nil, !cancelledClipDrag, !arrangementDragging, catalogDrag == nil else { return }
                 if clipDrag == nil, selectionDrag == nil {
                     let modifiers = SoundDeskInput.event?.modifierFlags ?? SoundDeskEvent.modifierFlags
-                    selectionDrag = selectionStart(at: drag.startLocation, track: track, modifiers: modifiers)
+                    selectionDrag = selectionStart(at: drag.startLocation, track: track, modifiers: modifiers, layout: layout)
                 }
-                if selectionDrag != nil {
-                    selectionDrag?.pointer = drag.location
+                if let selectionDrag {
+                    selectionDrag.pointer = drag.location
                     updateSelectionDrag()
                     return
                 }
                 if clipDrag == nil, let track {
-                    let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
                     let origin = lanePoint(drag.startLocation)
-                    guard track.id.subtrack == nil, let row = rows.firstIndex(where: { $0.id == track.id }),
-                          let (clip, mode) = clipHit(in: track, x: origin.x, y: origin.y - CGFloat(row) * rowHeight)
+                    guard track.id.subtrack == nil, let row = layout.rows.firstIndex(where: { $0.id == track.id }),
+                          let (clip, mode) = clipHit(in: track, x: origin.x, y: origin.y - CGFloat(row) * rowHeight,
+                                                    scale: layout.scale)
                     else { return }
                     beginClipDrag(track: track, clip: clip, mode: mode, origin: drag.startLocation)
                 }
                 updateClipDrag(at: drag.location)
             }
             .onEnded { drag in
-                if selectionDrag != nil {
-                    selectionDrag?.pointer = drag.location
+                if let selectionDrag {
+                    selectionDrag.pointer = drag.location
                     updateSelectionDrag()
                     finishSelectionDrag()
                     return
@@ -6362,7 +6409,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func selectionStart(at point: CGPoint, track: SoundDeskProject.Row?,
-                                modifiers: SoundDeskEvent.ModifierFlags) -> ClipSelectionDrag? {
+                                modifiers: SoundDeskEvent.ModifierFlags, layout: TimelineMarqueeDrag.Layout) -> ClipSelectionDrag? {
         let origin = lanePoint(point)
         let index = Int(floor(origin.y / rowHeight))
         let mode: ClipSelectionDrag.Mode
@@ -6370,51 +6417,58 @@ struct SoundDeskWorkspace: View {
             mode = .timeRange
         } else if let track, track.id.subtrack == nil, let range = timeRange, range.tracks.contains(track.id.track),
                   let anchor = previewTracks.firstIndex(where: { $0.id == track.id.track }),
-                  origin.x >= currentProject.seconds(range.start) * timelineScale,
-                  origin.x < currentProject.seconds(range.end) * timelineScale,
+                  origin.x >= currentProject.seconds(range.start) * layout.scale,
+                  origin.x < currentProject.seconds(range.end) * layout.scale,
                   !isClipEdge(in: track, x: origin.x, y: origin.y - CGFloat(index) * rowHeight) {
             mode = .moveRange(range, anchor: anchor, newTrackIDs: previewTracks.map { _ in UUID() })
         } else {
             if let track, track.id.subtrack == nil {
                 let y = origin.y - CGFloat(index) * rowHeight
-                if clipHit(in: track, x: origin.x, y: y) != nil
-                    || track.clips.contains(where: { clipBounds($0, row: index).contains(origin) }) { return nil }
+                if clipHit(in: track, x: origin.x, y: y, scale: layout.scale) != nil
+                    || track.clips.contains(where: { layout.bounds($0, row: index).contains(origin) }) { return nil }
             }
-            mode = .marquee(toggle: !modifiers.intersection([.shift, .command]).isEmpty)
+            guard marqueeInputAvailable else { return nil }
+            return startMarquee(at: point, layout: layout, toggle: !modifiers.intersection([.shift, .command]).isEmpty)
         }
         return ClipSelectionDrag(mode: mode, origin: origin, previous: selectedClips,
                                  primary: primaryClipID, pointer: point)
     }
 
-    private func clipBounds(_ clip: SoundDeskProject.Clip, row: Int) -> CGRect {
-        CGRect(x: currentProject.seconds(clip.startFrame) * timelineScale, y: CGFloat(row) * rowHeight,
-               width: currentProject.seconds(clip.lengthFrames) * timelineScale, height: rowHeight)
+    private func startMarquee(at point: CGPoint, layout: TimelineMarqueeDrag.Layout,
+                               toggle: Bool, touch: Bool = false) -> ClipSelectionDrag {
+        let previous = TimelineClipMarquee.Selection(ids: selectedClips, primary: primaryClipID)
+        let marquee = TimelineClipMarquee(origin: lanePoint(point), previous: previous, toggles: toggle)
+        return ClipSelectionDrag(mode: .marquee(.init(layout: layout, marquee: marquee)), origin: marquee.origin,
+                                 previous: previous.ids, primary: previous.primary, pointer: point, touchSelection: touch)
+    }
+
+    private func refreshMarquee(_ layout: TimelineMarqueeDrag.Layout) {
+        guard case .marquee(let marquee) = selectionDrag?.mode else { return }
+        marquee.layout = layout
+        updateSelectionDrag()
     }
 
     private func updateSelectionDrag() {
         guard let drag = selectionDrag else { return }
-        let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
         let target = lanePoint(drag.pointer)
-        let top = min(drag.origin.y, target.y)
-        let bottom = max(drag.origin.y, target.y)
         switch drag.mode {
-        case .marquee(let toggle):
-            let left = min(drag.origin.x, target.x)
-            let right = max(drag.origin.x, target.x)
-            let viewport = CGRect(x: horizontalOffset, y: verticalOffset, width: viewportWidth,
-                                  height: max(0, scrollingTrackBottom - laneTop))
-            let rect = CGRect(x: left, y: top, width: right - left, height: bottom - top).intersection(viewport)
-            marqueeRect = rect.isNull ? nil : rect
-            var hits: Set<UUID> = []
-            if !rect.isNull {
-                for (index, row) in rows.enumerated()
-                    where CGFloat(index + 1) * rowHeight >= rect.minY && CGFloat(index) * rowHeight <= rect.maxY {
-                    hits.formUnion(row.clips.filter { rect.intersects(clipBounds($0, row: index)) }.map(\.id))
-                }
+        case .marquee(let marquee):
+            guard marqueeInputAvailable else {
+                cancelSelectionDrag()
+                return
             }
-            selectedClips = toggle ? drag.previous.symmetricDifference(hits) : hits
-            primaryClipID = drag.primary.flatMap { selectedClips.contains($0) ? $0 : nil } ?? primaryClip?.id
+            let offset = CGPoint(x: horizontalOffset, y: verticalOffset)
+            if let next = marquee.update(to: target, offset: offset, firstSelected: { ids in
+                // Shift can retain a primary candidate on a hidden track.
+                previewTracks.lazy.flatMap(\.clips).first { ids.contains($0.id) }?.id
+            }) {
+                selectedClips = next.ids
+                primaryClipID = next.primary
+            }
         case .timeRange:
+            let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
+            let top = min(drag.origin.y, target.y)
+            let bottom = max(drag.origin.y, target.y)
             let scale = timelineScale
             let framesPerPoint = Double(currentProject.sampleRateHz) / scale
             let clock = currentProject.clock
@@ -6433,6 +6487,7 @@ struct SoundDeskWorkspace: View {
             liveTimeRange = anchor.frame == edge.frame || tracks.isEmpty ? nil : ClipTimeRange(
                 tracks: tracks, start: min(anchor.frame, edge.frame), end: max(anchor.frame, edge.frame))
         case .moveRange(let range, let anchor, let newTrackIDs):
+            let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
             let indices = range.tracks.compactMap { id in previewTracks.firstIndex { $0.id == id } }
             let placement = rangePlacement(range, from: drag.origin, to: target, pointer: drag.pointer,
                                            anchor: anchor, indices: indices, newTrackIDs: newTrackIDs, rows: rows)
@@ -6477,10 +6532,18 @@ struct SoundDeskWorkspace: View {
 
     private func resetSelectionDrag() {
         selectionDrag = nil
-        marqueeRect = nil
         liveTimeRange = nil
         rangeSnapFeedback.reset()
         clearClipPreview()
+    }
+
+    private struct MarqueeOverlay<Artwork: View>: View {
+        let drag: TimelineMarqueeDrag
+        @ViewBuilder let artwork: (CGRect) -> Artwork
+
+        var body: some View {
+            if let rect = drag.rectangle { artwork(rect) }
+        }
     }
 
     private func selectionArtwork(_ rect: CGRect, opacity: Double) -> some View {
@@ -6577,9 +6640,10 @@ struct SoundDeskWorkspace: View {
         clipLaneSnapFeedback.reset(to: track.id.track)
     }
 
-    private func clipHit(in track: SoundDeskProject.Row, x: CGFloat, y: CGFloat, moveFromBody: Bool = false)
+    private func clipHit(in track: SoundDeskProject.Row, x: CGFloat, y: CGFloat, moveFromBody: Bool = false,
+                         scale displayedScale: Double? = nil)
         -> (SoundDeskProject.Clip, ClipDrag.Mode)? {
-        let scale = timelineScale
+        let scale = displayedScale ?? timelineScale
         if !optionHeld, track.icon == "waveform", y >= 0 {
             for clip in track.clips {
                 let leftX = currentProject.seconds(clip.startFrame) * scale
@@ -7360,7 +7424,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func lane(_ track: SoundDeskProject.Row, index: Int, width: CGFloat, grid: TimelineGrid,
-                      isNew: Bool = false) -> some View {
+                      layout: TimelineMarqueeDrag.Layout, isNew: Bool = false) -> some View {
         let preview = track.id.subtrack == nil ? displayedArrangementTrack(track.id.track) : nil
         let visibleClips = preview?.clips ?? track.clips
         let layouts = track.icon == "waveform"
@@ -7441,7 +7505,7 @@ struct SoundDeskWorkspace: View {
             guard !isNew, audioReady, track.id.subtrack == nil, clipDrag == nil, selectionDrag == nil,
                   pendingClipEdit == nil, pendingTrackMove == nil, pendingTimingEdit == nil, !historyPending,
                   trackDragSelection == nil, !arrangementDragging, catalogDrag == nil,
-                  let (_, mode) = clipHit(in: track, x: point.x, y: point.y)
+                  let (_, mode) = clipHit(in: track, x: point.x, y: point.y, scale: grid.scale)
             else { return nil }
             if commandHeld { return pointerStyle(for: .crosshair) }
             switch mode {
@@ -7451,7 +7515,7 @@ struct SoundDeskWorkspace: View {
                     TimelineClipEdgePointer.cursor(for: kind, left: left, option: optionHeld, shift: shiftHeld))
             }
         })
-        .highPriorityGesture(clipGesture(track: track))
+        .highPriorityGesture(clipGesture(track: track, layout: layout))
         .allowsHitTesting(!isNew)
     }
 

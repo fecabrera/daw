@@ -43,6 +43,11 @@ Compare the `timeline-track-selection-*.png` captures in both desktop
 reports. Click the track, Beat subtrack, and Master from their headers and
 lanes. Check that the two areas below the scrolling tracks clear all
 selection. The fixture also checks that an empty lane clears Master.
+Check `timeline-track-selection-marquee-held.png` in both desktop reports.
+The rectangle must cover parts of two highlighted clips before release.
+Native Preview uses a separate manual zoom fixture. It checks two rectangle
+widths with the same selected clips, then checks the owner tracks on release.
+The Fit Arrangement fixture still checks `timeline-track-selection-marquee-clips.png`.
 Native Preview checks selection on the first release for Beat and Group
 headers and for Beat, Group, and MIDI lanes. The test gives each of those
 selections a 250 ms deadline. The subsequent double-clicks must still

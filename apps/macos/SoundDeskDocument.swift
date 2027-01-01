@@ -187,6 +187,7 @@ final class DisplaySnapshot {
     var workflowStage = "Launch"
     var workflowDropSpace: Result<Void, Error>?
     var workflowClipSelection: Set<UUID> = []
+    var workflowMarqueeWidth: CGFloat?
     var workflowMasterSelected = false
     struct TempoTargets: Equatable {
         let point: CGPoint
