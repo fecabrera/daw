@@ -30,15 +30,11 @@ impl DawUi {
             for pixel in body.left().max(painter.clip_rect().left()) as i32
                 ..=body.right().min(painter.clip_rect().right()) as i32
             {
-                let local = ((f64::from(pixel) - f64::from(body.left())) * frames_per_pixel)
-                    .max(0.0) as u64;
-                let peak = self.compound_clip_extrema(
-                    clip,
-                    local,
-                    frames_per_pixel.ceil() as u64 + 1,
-                    channel,
-                    depth,
+                let (local, count) = daw_media::waveform::column_window(
+                    f64::from(pixel) - f64::from(body.left()),
+                    frames_per_pixel,
                 );
+                let peak = self.compound_clip_extrema(clip, local, count, channel, depth);
                 let scale = fade(local);
                 painter.line_segment(
                     [
@@ -64,82 +60,14 @@ impl DawUi {
         channel: usize,
         depth: usize,
     ) -> [f32; 2] {
-        if depth >= 64
-            || (depth > 0
-                && (clip.muted
-                    || !(if channel == 0 {
-                        clip.channels.left
-                    } else {
-                        clip.channels.right
-                    })))
-        {
-            return [0.0; 2];
+        daw_media::waveform::Sources {
+            audio: &self.session.audio,
+            prepared: &self.session.stretched_audio,
+            compounds: &self.session.compound_views,
+            engine: self.session.project.stretch_engine,
+            sample_rate_hz: self.session.project.sample_rate_hz,
         }
-        let input_channel = if depth > 0 && clip.channels.swapped {
-            1 - channel
-        } else {
-            channel
-        };
-        let mut result = [0.0_f32; 2];
-        if let Some(audio) = self.session.audio_for_clip(clip) {
-            result = waveforms::extrema(audio, clip, local, count, input_channel);
-        } else if let Some(view) = self.session.compound_views.get(&clip.asset_id) {
-            for (start, length) in clip.source_windows(local, count) {
-                if length == 0 {
-                    continue;
-                }
-                let (start, end) = if let Some(stretch) = clip.stretch {
-                    (
-                        stretch.original_frame(start),
-                        stretch
-                            .original_frame(start.saturating_add(length - 1))
-                            .saturating_add(1),
-                    )
-                } else {
-                    (start, start.saturating_add(length))
-                };
-                let first = view.track.clips.partition_point(|c| c.end() <= start);
-                for (index, member) in view
-                    .track
-                    .clips
-                    .iter()
-                    .enumerate()
-                    .skip(first)
-                    .take_while(|(_, c)| c.start_frame < end)
-                {
-                    let from = start.max(member.start_frame);
-                    let to = end.min(member.end());
-                    let peak = self.compound_clip_extrema(
-                        member,
-                        from - member.start_frame,
-                        to - from,
-                        input_channel,
-                        depth + 1,
-                    );
-                    let mut scale = 1.0;
-                    for clock in &view.envelopes[index] {
-                        scale *= clock.fades.gain(
-                            clock.offset + from - member.start_frame,
-                            clock.length_frames,
-                            self.session.project.sample_rate_hz,
-                        );
-                    }
-                    result =
-                        audio_analysis::waveform::merge(result, [peak[0] * scale, peak[1] * scale]);
-                }
-            }
-        }
-        // Match ordinary source waveforms: wrapper controls do not alter the source preview.
-        let scale = if depth == 0 {
-            1.0
-        } else {
-            daw_core::linear_gain(clip.gain_db) * if clip.channels.inverted { -1.0 } else { 1.0 }
-        };
-        if scale < 0.0 {
-            [result[1] * scale, result[0] * scale]
-        } else {
-            [result[0] * scale, result[1] * scale]
-        }
+        .compound_clip_extrema(clip, local, count, channel, depth, &mut false)
     }
 }
 

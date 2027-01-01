@@ -8,6 +8,7 @@ pub use source_tempo::{
     audio_tempo_without_percussion, source_tempo,
 };
 mod transients;
+pub mod waveform;
 use daw_core::{SAMPLE_RATE, SourceMetadata};
 mod stereo_fft;
 use std::{path::Path, sync::Arc};

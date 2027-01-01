@@ -52,7 +52,7 @@ struct AudioEditor: View {
     let audioCommand: (TimelineClipCommand, Clip) -> Void
     let canAudioCommand: (TimelineClipCommand, Clip) -> Bool
     let clipColor: (Clip) -> Color
-    let waveform: (Clip) -> SoundDeskProject.Waveform?
+    let editorColumns: (Clip, Range<Int>, Double) -> SoundDeskPlayback.EditorColumns?
     let fadeWaveforms: (Clip, TimelineFadeGeometry, CGRect, [Clip], GraphicsContext) -> Void
     let analyze: (SoundDeskPlayback.AudioAnalysis) async -> SoundDeskPlayback.TransientReply?
 
@@ -381,11 +381,13 @@ struct AudioEditor: View {
         let shape = RoundedRectangle(cornerRadius: hasCrossfade ? 0 : clipCornerRadius, style: .circular)
         let panel = headerBackground
         let foreground = palette?.color("text") ?? .primary
-        return Canvas { context, size in
+        let columns = Int(floor(max(0, visible.lowerBound)))..<Int(ceil(min(width, visible.upperBound)))
+        let window = WaveformCanvas.Window(source: analysisSource, clip: clip, columns: columns,
+                                           framesPerPoint: framesPerPoint)
+        return WaveformCanvas(window: self.visible ? window : nil, read: editorColumns) { source, context, size in
             let bounds = CGRect(origin: .zero, size: size)
             let top = min(waveformTop, size.height)
             let body = CGRect(x: 0, y: top, width: size.width, height: size.height - top)
-            let source = waveform(clip)
             for (start, end, repeated) in [(CGFloat.zero, firstWidth, false), (firstWidth, width, true)] {
                 let left = max(start, visible.lowerBound)
                 let right = min(end, visible.upperBound)
@@ -407,8 +409,8 @@ struct AudioEditor: View {
                         let divider = CGRect(x: left, y: body.midY - 0.5, width: right - left, height: 1)
                         layer.fill(Path(divider), with: .color(header))
                     }
-                    paintPeakColumns(source, clip: clip, in: layer, body: body, visible: left..<right,
-                                     ink: foreground.opacity(0.57))
+                    paintPeakColumns(source, clip: clip, in: layer, body: body, first: columns.lowerBound,
+                                     visible: left..<right, ink: foreground.opacity(0.57))
                 }
                 if let markers {
                     let step = scale / Double(sampleRate)
@@ -478,29 +480,60 @@ struct AudioEditor: View {
         return request.clips.contains { $0.id == clip.id }
     }
 
-    private func paintPeakColumns(_ source: SoundDeskProject.Waveform, clip: Clip,
-                                  in context: GraphicsContext, body: CGRect, visible: Range<CGFloat>,
+    private struct WaveformCanvas: View {
+        struct Window: Equatable {
+            let source: ClipAnalysisSource
+            let clip: Clip
+            let columns: Range<Int>
+            let framesPerPoint: Double
+        }
+
+        // Keep a single completed read per visible clip across selection and meter changes.
+        private final class Cache {
+            var last: (Window, SoundDeskPlayback.EditorColumns)?
+        }
+
+        let window: Window?
+        let read: (Clip, Range<Int>, Double) -> SoundDeskPlayback.EditorColumns?
+        let paint: (SoundDeskPlayback.EditorColumns?, GraphicsContext, CGSize) -> Void
+        @State private var cache = Cache()
+        @State private var retry = 0
+
+        private func columns() -> SoundDeskPlayback.EditorColumns? {
+            guard let window else { return nil }
+            if let (key, result) = cache.last, key == window { return result }
+            let result = read(window.clip, window.columns, window.framesPerPoint)
+            if let result, !result.pending { cache.last = (window, result) }
+            return result
+        }
+
+        var body: some View {
+            let source = columns()
+            Canvas { context, size in paint(source, context, size) }
+                .task(id: source?.pending == true ? retry : nil) {
+                    guard source?.pending == true else { return }
+                    // Only retry while the visible disk preview is waiting for sample detail.
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if !Task.isCancelled { retry &+= 1 }
+                }
+        }
+    }
+
+    private func paintPeakColumns(_ source: SoundDeskPlayback.EditorColumns, clip: Clip,
+                                  in context: GraphicsContext, body: CGRect, first: Int, visible: Range<CGFloat>,
                                   ink: Color) {
         let magnification = Float(exp2(waveformZoom))
         let channelHeight = body.height / CGFloat(source.channels.count)
         let amplitude = channelHeight * 0.42
         for (channel, peaks) in source.channels.enumerated() where !peaks.isEmpty {
             let center = body.minY + (CGFloat(channel) + 0.5) * channelHeight
-            let binsPerPoint = CGFloat(peaks.count) / body.width
             var columns = Path()
             for column in Int(floor(visible.lowerBound))..<Int(ceil(visible.upperBound)) {
                 let x = CGFloat(column)
-                let start = min(peaks.count - 1, Int(x * binsPerPoint))
-                let end = min(peaks.count, max(start + 1, Int(ceil((x + 1) * binsPerPoint))))
+                let peak = peaks[peaks.startIndex + column - first]
                 let gain = SoundDeskWorkspace.edgeGain(clip, progress: x / body.width) * magnification
-                var low = peaks[start].minimum
-                var high = peaks[start].maximum
-                for peak in peaks[(start + 1)..<end] {
-                    low = min(low, peak.minimum)
-                    high = max(high, peak.maximum)
-                }
-                let top = center - CGFloat(min(1, max(-1, high * gain))) * amplitude
-                let bottom = center - CGFloat(min(1, max(-1, low * gain))) * amplitude
+                let top = center - CGFloat(min(1, max(-1, peak.maximum * gain))) * amplitude
+                let bottom = center - CGFloat(min(1, max(-1, peak.minimum * gain))) * amplitude
                 if bottom > top {
                     columns.addRect(CGRect(x: x, y: top, width: 1, height: bottom - top))
                 }

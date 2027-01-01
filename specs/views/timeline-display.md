@@ -396,6 +396,16 @@ reduces the shared loader's prepared peaks to bounded source previews and
 publishes them before playback. Index previews by the source asset ID and use
 the prepared frame count. Build merged audio previews from prepared compound
 clip windows and cached peaks on the worker. Preserve stereo and silent gaps.
+Use these bounded previews for thumbnails. For the Audio Editor, both
+apps use the frame window from `daw_media::waveform::column_window` at each
+visible logical point. Read prepared audio through `read_extrema` or walk
+a merged clip through `Sources::compound_clip_extrema`. Include the next
+sample at column boundaries. Respect the clip end, trims, loop phase,
+reverse direction and stretch mapping. Use cached peaks for complete blocks
+and nonblocking sample reads for partial blocks. Request another draw only
+while fine detail is pending at less than one block per point.
+The Swift worker shares immutable buffers with the editor. A source change
+invalidates cached columns even when the clip ID and viewport stay the same.
 A missing source has no preview. Place the stereo
 channels in top and bottom rows. Shade each outer band once, and shade the area between the curves
 twice on the extension side and zero times on the original side.

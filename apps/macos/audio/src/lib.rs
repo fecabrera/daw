@@ -77,6 +77,7 @@ use std::{
 #[derive(Clone, Copy, Default)]
 pub struct TimelineAudioStatus {
     frame: u64,
+    waveform_revision: u64,
     ready: bool,
     playing: bool,
     buffering: bool,
@@ -246,6 +247,7 @@ struct Reading {
     track_move: Option<CString>,
     history: Option<CString>,
     waveforms: Option<CString>,
+    editor_sources: Option<Arc<waveforms::EditorSources>>,
     device_reply: Option<CString>,
     document_reply: Option<CString>,
     memory_details: Option<CString>,
@@ -1370,6 +1372,8 @@ fn run(
         published.arrangement = Some(Arc::new(playback.session.project.clone()));
         published.waveforms = waveforms;
     }
+    let mut editor_revision = None;
+    let mut waveform_revision = 0;
     let mut transients = transients::Worker::default();
     let mut document_jobs = document::Jobs::default();
     let mut next_effect_preview = Instant::now();
@@ -1452,6 +1456,18 @@ fn run(
         if !document_jobs.busy() && !recoveries.busy() && playback.live_sampler.is_none() {
             playback.prepare_idle_audio();
         }
+        if editor_revision != Some(playback.project_revision) {
+            let current = shared.reading.lock().unwrap().editor_sources.clone();
+            if current
+                .as_ref()
+                .is_none_or(|index| !index.matches(&playback.session))
+            {
+                let sources = Arc::new(waveforms::EditorSources::from(&playback.session));
+                shared.reading.lock().unwrap().editor_sources = Some(sources);
+                waveform_revision = playback.project_revision;
+            }
+            editor_revision = Some(playback.project_revision);
+        }
         transients.pump(&playback.session, &shared.transients, &shared.cancelled);
         let metered_instrument = *shared.metered_instrument.lock().unwrap();
         let monitoring_midi = midi_routing.update(&mut playback, shared);
@@ -1492,6 +1508,7 @@ fn run(
         {
             let mut published = shared.reading.lock().unwrap();
             published.status = reading.status;
+            published.status.waveform_revision = waveform_revision;
             if let Some(project) = published.arrangement.as_ref()
                 && published
                     .plugin_snapshot

@@ -1,5 +1,14 @@
 use daw_core::Clip;
-use daw_media::{AudioData, PEAK_BLOCK_FRAMES, PreviewSample};
+#[cfg(test)]
+use daw_media::PreviewSample;
+#[cfg(test)]
+use daw_media::waveform::extrema;
+#[cfg(test)]
+pub use daw_media::waveform::preview_extrema;
+use daw_media::{
+    AudioData, PEAK_BLOCK_FRAMES,
+    waveform::{column_window, read_extrema},
+};
 
 pub(super) fn paint_background(
     painter: &egui::Painter,
@@ -96,8 +105,8 @@ pub(super) fn paint_source_peaks_with_gain(
         for pixel in body.left().max(painter.clip_rect().left()) as i32
             ..=body.right().min(painter.clip_rect().right()) as i32
         {
-            let local =
-                ((pixel as f64 - f64::from(body.left())) * frames_per_pixel).max(0.0) as u64;
+            let (local, count) =
+                column_window(pixel as f64 - f64::from(body.left()), frames_per_pixel);
             let input_channel = if source_channels.swapped {
                 1 - channel
             } else {
@@ -114,7 +123,7 @@ pub(super) fn paint_source_peaks_with_gain(
                     audio,
                     clip,
                     local,
-                    frames_per_pixel.ceil() as u64 + 1,
+                    count,
                     input_channel,
                     unprepared,
                     &mut pending,
@@ -143,94 +152,6 @@ pub(super) fn paint_source_peaks_with_gain(
             .ctx()
             .request_repaint_after(std::time::Duration::from_millis(50));
     }
-}
-
-/// Inspect a visible timeline window without reading outside the clip's source range.
-pub fn extrema(audio: &AudioData, clip: &Clip, local: u64, count: u64, channel: usize) -> [f32; 2] {
-    preview_extrema(audio, clip, local, count, channel, None)
-}
-
-/// Before the worker finishes, display the original waveform at the proposed ratio.
-pub fn preview_extrema(
-    audio: &AudioData,
-    clip: &Clip,
-    local: u64,
-    count: u64,
-    channel: usize,
-    unprepared: Option<daw_core::ClipStretch>,
-) -> [f32; 2] {
-    read_extrema(audio, clip, local, count, channel, unprepared, &mut false)
-}
-
-fn read_extrema(
-    audio: &AudioData,
-    clip: &Clip,
-    local: u64,
-    count: u64,
-    channel: usize,
-    unprepared: Option<daw_core::ClipStretch>,
-    pending: &mut bool,
-) -> [f32; 2] {
-    let mut read = |start: u64, count: u64| {
-        if let Some(stretch) = unprepared {
-            if count == 0 {
-                return [0.0; 2];
-            }
-            let first = stretch.original_frame(start);
-            let last = stretch.original_frame(start.saturating_add(count - 1));
-            source_extrema(
-                audio,
-                first,
-                last.saturating_sub(first) + 1,
-                channel,
-                pending,
-            )
-        } else {
-            source_extrema(audio, start, count, channel, pending)
-        }
-    };
-    clip.source_windows(local, count)
-        .into_iter()
-        .fold([0.0_f32; 2], |result, (start, count)| {
-            let peak = read(start, count);
-            audio_analysis::waveform::merge(result, peak)
-        })
-}
-
-/// At most two source intervals cover a visible local window. Whole repeated
-/// bases need inspection once, regardless of how many copies cover the window.
-fn source_extrema(
-    audio: &AudioData,
-    start: u64,
-    count: u64,
-    channel: usize,
-    pending: &mut bool,
-) -> [f32; 2] {
-    let end = start.saturating_add(count).min(audio.frame_count()) as usize;
-    let mut position = start.min(audio.frame_count()) as usize;
-    let mut result = [0.0_f32; 2];
-    while position < end {
-        // Cache full peak blocks; inspect partial boundary blocks exactly.
-        if position.is_multiple_of(PEAK_BLOCK_FRAMES)
-            && end - position >= PEAK_BLOCK_FRAMES
-            && let Some(peak) = audio.peaks.get(position / PEAK_BLOCK_FRAMES)
-        {
-            result = audio_analysis::waveform::merge(result, peak[channel]);
-            position += PEAK_BLOCK_FRAMES;
-        } else {
-            let detail = audio.preview_sample(position as u64);
-            if let PreviewSample::Ready(sample) = detail {
-                result = audio_analysis::waveform::include(result, sample[channel]);
-            } else {
-                *pending |= matches!(detail, PreviewSample::Pending);
-                if let Some(peak) = audio.peaks.get(position / PEAK_BLOCK_FRAMES) {
-                    result = audio_analysis::waveform::merge(result, peak[channel]);
-                }
-            }
-            position += 1;
-        }
-    }
-    result
 }
 
 #[cfg(test)]

@@ -252,6 +252,10 @@ Use [Normalize](../editing/normalize-gain.md) from an audio clip’s context men
 
 The lower audio editor shows the selected track’s clips, including when no clip is selected. Clearing selection keeps the current zoom and scroll. Clips outside the visible range remain available by zooming out or scrolling. The lower editor has its own ruler, horizontal zoom, and scroll. Zoom and scroll remain available without a selected clip; Fit clip requires one. Select a clip in the arrangement to update the Audio Editor selection. Use **Fit Clip** to bring it into view. Zoom out to see other clips on the same track. Both rulers follow the project playhead. Mono uses one waveform lane; stereo shows both channels. Trim offsets, loop phases, and prepared stretch or transpose audio match Timeline. Overview clip clicks keep the arrangement viewport unchanged. Click a waveform in the lower editor to select its clip and update Clip options without changing either viewport’s zoom or scroll. Right-click a waveform to open the same clip context menu as Timeline. Opening the menu keeps the current selection, zoom, and scroll; actions use the clicked clip or its selected group. Missing recordings show “Missing source”.
 
+Zoom in horizontally to see short peaks in more detail. Each repeat shows
+the same source detail at the same zoom. For streamed audio, the editor
+can show an overview while the detailed samples load.
+
 Click a lower waveform clip header to select the clip at the current zoom and scroll position.
 
 ### Move, trim, loop, or stretch audio

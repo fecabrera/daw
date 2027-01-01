@@ -1,8 +1,8 @@
-use daw_core::{Clip, CompiledAudioTrack, linear_gain};
+use daw_core::{Clip, CompiledAudioTrack, Id, linear_gain};
 use daw_media::{AudioData, PEAK_BLOCK_FRAMES};
 use daw_project::Session;
 use serde::Serialize;
-use std::{collections::HashMap, ffi::CString};
+use std::{collections::HashMap, ffi::CString, sync::Arc};
 
 type Peak = [f32; 2];
 type StereoPeak = [Peak; 2];
@@ -195,4 +195,157 @@ fn source_extrema(audio: &AudioData, start: u64, end: u64) -> StereoPeak {
 
 fn union(a: Peak, b: Peak) -> Peak {
     [a[0].min(b[0]), a[1].max(b[1])]
+}
+
+/// Retain shared sample buffers, never a playback session or its devices.
+/// The worker replaces this index on project edits. Readers release the
+/// publication lock before inspecting any samples.
+pub(super) struct EditorSources {
+    audio: HashMap<Id, AudioData>,
+    prepared: daw_media::ClipAudioCache,
+    compounds: HashMap<Id, Arc<CompiledAudioTrack>>,
+    engine: daw_core::StretchEngine,
+    sample_rate_hz: u32,
+}
+
+impl EditorSources {
+    // Most project revisions only change controls or placement. Each prepared
+    // buffer owns immutable peaks, shared by clones of the same source.
+    pub fn matches(&self, session: &Session) -> bool {
+        self.engine == session.project.stretch_engine
+            && self.sample_rate_hz == session.project.sample_rate_hz
+            && self.audio.len() == session.audio.len()
+            && self.prepared.len() == session.stretched_audio.len()
+            && self.compounds.len() == session.compound_views.len()
+            && self.audio.iter().all(|(id, data)| {
+                session
+                    .audio
+                    .get(id)
+                    .is_some_and(|current| Arc::ptr_eq(&current.peaks, &data.peaks))
+            })
+            && self.prepared.iter().all(|(key, data)| {
+                session
+                    .stretched_audio
+                    .get(key)
+                    .is_some_and(|current| Arc::ptr_eq(&current.audio.peaks, &data.audio.peaks))
+            })
+            && self.compounds.iter().all(|(id, view)| {
+                session
+                    .compound_views
+                    .get(id)
+                    .is_some_and(|current| Arc::ptr_eq(current, view))
+            })
+    }
+}
+
+impl From<&Session> for EditorSources {
+    fn from(session: &Session) -> Self {
+        Self {
+            audio: session.audio.clone(),
+            prepared: session.stretched_audio.clone(),
+            compounds: session.compound_views.clone(),
+            engine: session.project.stretch_engine,
+            sample_rate_hz: session.project.sample_rate_hz,
+        }
+    }
+}
+
+#[repr(C)]
+struct EditorWindow {
+    offset: u64,
+    length: u64,
+    cycle: u64,
+    phase: u64,
+    source_frames: u64,
+    output_frames: u64,
+    reversed: bool,
+    transpose: i8,
+}
+
+#[repr(C)]
+struct EditorPeak {
+    minimum: f32,
+    maximum: f32,
+}
+
+/// Safety: Swift supplies a live audio handle, a terminated asset UUID,
+/// two writable planes of `count` peaks and one writable pending flag.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_editor_columns(
+    audio: *const super::TimelineAudio,
+    asset: *const std::ffi::c_char,
+    window: EditorWindow,
+    first: usize,
+    frames_per_point: f64,
+    count: usize,
+    output: *mut EditorPeak,
+    pending: *mut bool,
+) -> usize {
+    use daw_media::waveform::{Sources, column_window, read_extrema};
+    let audio = unsafe { &*audio };
+    let Some(index) = audio.shared.reading.lock().unwrap().editor_sources.clone() else {
+        return 0;
+    };
+    let Ok(asset_id) = Id::try_parse_ascii(unsafe { std::ffi::CStr::from_ptr(asset) }.to_bytes())
+    else {
+        return 0;
+    };
+    if count == 0
+        || window
+            .offset
+            .checked_add(window.cycle.max(window.length))
+            .is_none()
+        || window.phase >= window.cycle.max(1)
+        || !frames_per_point.is_finite()
+        || frames_per_point <= 0.0
+    {
+        return 0;
+    }
+    let mut clip = Clip::from(&daw_core::SamplerInput {
+        asset_id,
+        name: String::new(),
+        reversed: window.reversed,
+        source_offset_frame: window.offset,
+        length_frames: window.length,
+        repeat: (window.cycle > 0).then_some(daw_core::ClipLoop {
+            length_frames: window.cycle,
+            phase_frame: window.phase,
+        }),
+        stretch: daw_core::ClipStretch::new(window.source_frames, window.output_frames),
+    });
+    clip.transpose = window.transpose;
+    let sources = Sources {
+        audio: &index.audio,
+        prepared: &index.prepared,
+        compounds: &index.compounds,
+        engine: index.engine,
+        sample_rate_hz: index.sample_rate_hz,
+    };
+    let prepared = daw_media::clip_audio(&clip, sources.audio, sources.prepared, sources.engine);
+    let source = prepared.or_else(|| sources.audio.get(&asset_id));
+    let channels = match source {
+        Some(data) => usize::from(data.metadata.channels).clamp(1, 2),
+        None if sources.compounds.contains_key(&asset_id) => 2,
+        None => return 0,
+    };
+    let output = unsafe { std::slice::from_raw_parts_mut(output, channels * count) };
+    let mut waiting = false;
+    for (channel, plane) in output.chunks_mut(count).enumerate() {
+        for (i, peak) in plane.iter_mut().enumerate() {
+            let (local, length) = column_window((first + i) as f64, frames_per_point);
+            let [minimum, maximum] = if let Some(data) = source {
+                let stretch = if prepared.is_none() {
+                    clip.stretch
+                } else {
+                    None
+                };
+                read_extrema(data, &clip, local, length, channel, stretch, &mut waiting)
+            } else {
+                sources.compound_clip_extrema(&clip, local, length, channel, 0, &mut waiting)
+            };
+            *peak = EditorPeak { minimum, maximum };
+        }
+    }
+    unsafe { *pending = waiting && frames_per_point < PEAK_BLOCK_FRAMES as f64 };
+    channels
 }

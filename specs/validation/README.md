@@ -34,6 +34,29 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Audio Editor waveform detail, 2027-01-01
+
+On arm64 macOS, the previous Swift segment and column calculation failed
+the impulse check at column 8. Native playback smoke now checks columns
+8 and 520 with a trim and loop phase, then doubles the horizontal zoom.
+It also checks distinct stereo channels and a missing source.
+
+Compared with the `72ff2ee7` workflow captures, the Swift
+`audio-viewport-before.png` shows separate peaks in each bass note where
+the old preview filled the envelope. Both stereo lanes and the dimmed
+second cycle remain visible in `timeline-audio-editor-repeat.png`.
+The egui single, repeated and zoomed Audio Editor captures matched their
+baseline files byte for byte. The iPad simulator retained both stereo lanes.
+
+The split workflow passed formatting, strict Clippy, debug and release
+workspace tests, Audio Unit registration, CLI checks and egui capture.
+Native project and playback smoke and both editor viewport handoffs
+passed. The first native run stopped at `Reveal the EQ catalog folder label`
+before screenshot verification. A fresh run passed all steps including
+screenshot verification. The separate iPad simulator workflow passed.
+The captures use the demo project. The original recordings and physical
+iPad input were not tested.
+
 ## Swift Timeline selection with panels open, 2027-01-01
 
 On arm64 macOS, optimized AppKit builds compared `72ff2ee7` and the

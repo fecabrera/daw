@@ -2923,7 +2923,7 @@ struct PlaybackSmoke {
         let openedManifest = folder.appending(path: "opened-project.json")
         let audio = manifest.deletingLastPathComponent().deletingLastPathComponent().appending(path: "audio")
         try files.copyItem(at: audio.appending(path: "keys.wav"), to: folder.appending(path: "keys.wav"))
-        try writeMonoSource(folder.appending(path: "mono.wav"))
+        try writeMonoSource(folder.appending(path: "mono.wav"), impulse: 103)
 
         guard var document = try JSONSerialization.jsonObject(with: original) as? [String: Any],
               var assets = document["assets"] as? [[String: Any]], assets.count == 4
@@ -2951,7 +2951,26 @@ struct PlaybackSmoke {
                   "Relative stereo source keeps distinct channels through the blend")
         try check(waveforms[clips[2].assetId]?.channels.count == 1 && waveforms[clips[2].assetId]?.frameCount == 4_096,
                   "Keep one channel and use the actual frame count for a replaced mono source")
-        try check(waveforms[clips[3].assetId] == nil, "Missing sources have no waveform")
+        // A single transient inside one 256-frame overview block must stay narrow at both occurrences.
+        let repeated = SoundDeskProject.Clip(id: clips[2].id, assetId: clips[2].assetId, name: "Pulse",
+            startFrame: 0, lengthFrames: 4096, sourceOffsetFrame: 64, stretch: nil,
+            repeat: .init(lengthFrames: 2048, phaseFrame: 7), color: nil, muted: nil,
+            reversed: false, gainDb: nil, fades: nil)
+        for column in [8, 520] {
+            let detail = playback.editorColumns(repeated, columns: (column - 2)..<(column + 2), framesPerPoint: 4)
+            try check(detail?.channels.count == 1 && detail?.channels.first?.map(\.maximum) == [0.25, 1, 1, 0.25],
+                      "Audio Editor must read the visible source frames at column \(column) across repeats")
+        }
+        let zoomed = playback.editorColumns(repeated, columns: 1039..<1042, framesPerPoint: 2)
+        try check(zoomed?.channels.first?.map(\.maximum) == [1, 1, 0.25],
+                  "Zoom must resolve the same transient at the new column width")
+        let stereo = playback.editorColumns(clips[1], columns: 0..<1024, framesPerPoint: 128)
+        try check(stereo?.channels.count == 2 &&
+                  stereo?.channels.first?.map(\.maximum) != stereo?.channels.last?.map(\.maximum),
+                  "Audio Editor must preserve distinct stereo peaks beyond the overview resolution")
+        try check(waveforms[clips[3].assetId] == nil &&
+                  playback.editorColumns(clips[3], columns: 0..<8, framesPerPoint: 4) == nil,
+                  "Missing sources have no waveform")
         let duplicate = await playback.takeWaveforms()
         try check(duplicate.isEmpty, "Publish source previews once")
         try check(Data(contentsOf: openedManifest) == fixture, "Preparing previews preserves the opened project")
@@ -3017,7 +3036,7 @@ struct PlaybackSmoke {
                   "Sampler selects the full visible clip and preserves the arrangement and source set")
     }
 
-    private static func writeMonoSource(_ url: URL) throws {
+    private static func writeMonoSource(_ url: URL, impulse: Int? = nil) throws {
         guard let format = AVAudioFormat(standardFormatWithSampleRate: 48_000, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4_096),
               let channel = buffer.floatChannelData?[0]
@@ -3026,6 +3045,7 @@ struct PlaybackSmoke {
         for index in 0..<Int(buffer.frameLength) {
             channel[index] = index.isMultiple(of: 2) ? 0.25 : -0.25
         }
+        if let impulse { channel[impulse] = 1 }
         let file = try AVAudioFile(forWriting: url, settings: format.settings)
         try file.write(from: buffer)
     }

@@ -2526,6 +2526,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func monitorPlayback() async {
+        var waveformRevision: UInt64 = 0
         while !Task.isCancelled {
             if pluginCatalogRevision != playback.pluginCatalogRevision {
                 pluginCatalogRevision = playback.pluginCatalogRevision
@@ -2538,6 +2539,10 @@ struct SoundDeskWorkspace: View {
             }
             let status = playback.status
             if status.ready {
+                if waveformRevision != status.waveform_revision {
+                    waveformRevision = status.waveform_revision
+                    sourceRevision &+= 1
+                }
                 if !audioReady {
                     sourceWaveforms = await playback.takeWaveforms()
                     audioReady = true
@@ -4213,7 +4218,7 @@ struct SoundDeskWorkspace: View {
                 guard let track else { return false }
                 return clipCommandAvailable(action, target: .init(clip: clip, track: .init(track: track.id)))
             },
-            waveform: { clip in sourceWaveforms[clip.assetId]?.segment(for: clip) },
+            editorColumns: playback.editorColumns,
             fadeWaveforms: { clip, geometry, bounds, clips, context in
                 if let waveformRow {
                     crossfadeArtwork(clip, geometry: geometry, bounds: bounds, clips: clips, track: waveformRow, context: context)

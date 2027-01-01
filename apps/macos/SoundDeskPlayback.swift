@@ -923,6 +923,27 @@ final class SoundDeskPlayback {
         decode(timeline_audio_take_track_move(pointer))
     }
 
+    struct EditorColumns {
+        let channels: [ArraySlice<TimelineEditorPeak>]
+        let pending: Bool
+    }
+
+    func editorColumns(_ clip: SoundDeskProject.Clip, columns: Range<Int>, framesPerPoint: Double) -> EditorColumns? {
+        guard !columns.isEmpty, columns.lowerBound >= 0 else { return nil }
+        let window = TimelineEditorWindow(offset: clip.sourceOffsetFrame ?? 0, length: clip.lengthFrames,
+            cycle: clip.repeat?.lengthFrames ?? 0, phase: clip.repeat?.phaseFrame ?? 0,
+            source_frames: clip.stretch?.sourceFrames ?? 0, output_frames: clip.stretch?.outputFrames ?? 0,
+            reversed: clip.reversed == true, transpose: Int8(clamping: clip.transpose ?? 0))
+        var peaks = [TimelineEditorPeak](repeating: .init(), count: columns.count * 2)
+        var pending = false
+        let count = timeline_audio_editor_columns(pointer, clip.assetId.uuidString, window, columns.lowerBound,
+                                                  framesPerPoint, columns.count, &peaks, &pending)
+        guard count > 0 else { return nil }
+        return EditorColumns(channels: (0..<count).map { channel in
+            peaks[(channel * columns.count)..<((channel + 1) * columns.count)]
+        }, pending: pending)
+    }
+
     func takeWaveforms() async -> [UUID: SoundDeskProject.Waveform] {
         guard let payload = waveformPayload() else { return [:] }
         return await Task.detached(priority: .userInitiated) {

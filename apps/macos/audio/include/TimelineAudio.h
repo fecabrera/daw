@@ -9,6 +9,7 @@ typedef struct TimelineAudio TimelineAudio;
 
 typedef struct {
     uint64_t frame;
+    uint64_t waveform_revision;
     bool ready;
     bool playing;
     bool buffering;
@@ -153,6 +154,16 @@ bool timeline_audio_clip_command_enabled(const TimelineAudio *audio, const char 
 char *timeline_audio_take_clip_edit(TimelineAudio *audio);
 // Take the prepared source previews once. Release the result with timeline_audio_free_string.
 char *timeline_audio_take_waveforms(TimelineAudio *audio);
+typedef struct {
+    uint64_t offset, length, cycle, phase, source_frames, output_frames;
+    bool reversed;
+    int8_t transpose;
+} TimelineEditorWindow;
+typedef struct { float minimum, maximum; } TimelineEditorPeak;
+// Supply space for two planes of count peaks. Returns the number of planes written.
+size_t timeline_audio_editor_columns(const TimelineAudio *audio, const char *asset,
+    TimelineEditorWindow window, size_t first, double frames_per_point,
+    size_t count, TimelineEditorPeak *output, bool *pending);
 uint64_t timeline_audio_analyze_transients(const TimelineAudio *audio, const char *clips);
 void timeline_audio_cancel_transients(const TimelineAudio *audio, uint64_t revision);
 char *timeline_audio_take_transients(const TimelineAudio *audio, uint64_t revision);
