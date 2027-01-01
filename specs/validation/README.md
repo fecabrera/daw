@@ -748,6 +748,25 @@ at the later **Reveal the EQ catalog folder label** check. Both editor
 viewport handoffs passed on that run. The retry passed project smoke,
 playback smoke, native screenshot verification, and both handoffs.
 
+### BPM labels and haptics for coincident Tempo points
+
+The egui arrangement regression checks that each point has a separate BPM
+label. Compare `timeline-tempo-copy.png` before and after in both desktop
+apps. The native drag scenario checks the request for a haptic pulse on
+contact, another request on returning after leaving, and no extra request
+on release. The automated check does not measure physical feedback from a
+trackpad.
+
+Formatting, strict Clippy, debug and release workspace tests, Audio Unit
+registration, CLI checks, egui screenshot verification, and egui fixture
+export passed on arm64 macOS. The release run used
+`CARGO_PROFILE_RELEASE_LTO=false` and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+Swift project smoke, playback smoke, the native Tempo capture, and both
+editor viewport handoffs passed. The first native capture run stopped at
+the later **Reveal the EQ catalog folder label** check. The retry passed
+the full native workflow, screenshot verification, and both handoffs.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

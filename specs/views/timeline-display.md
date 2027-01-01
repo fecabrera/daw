@@ -131,7 +131,12 @@ in place. Use a Tempo point's context menu for numeric entry. Hold Option
 Commit the copy with a new ID on release. Two points at the same frame must
 have different BPM values. Releasing a point at the same frame and BPM as
 another point keeps the destination point and merges the dragged point into
-it. If the origin takes part in the merge, retain the origin ID.
+it. If the origin takes part in the merge, retain the origin ID. Show both BPM
+labels at a shared frame. Separate the labels vertically when the points are
+too close for the labels to fit beside them. In the native app, pulse once
+when a drag reaches another Tempo point at the same frame and BPM. Pulse
+again only after leaving and reaching a match. A matching snap requests one
+pulse even when the drag reaches both the frame and BPM on the same sample.
 The View menu and arrangement lane headers expose visibility for each lane.
 Save and Save As capture the current Timeline zoom, horizontal and vertical
 scroll, track height, editor height, and lane expansion in the shared project

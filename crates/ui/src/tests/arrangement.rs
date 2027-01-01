@@ -902,6 +902,19 @@ fn option_drag_and_merge_tempo_points_follow_map_order_at_the_same_frame() {
     assert_eq!((events[2].start_frame, events[2].bpm), (96_000, 132.0));
     assert_ne!(events[2].id, original[1].id);
     let lower = tempo_point(&mut app, &ctx, 96_000);
+    let shapes = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+    let label = |value| {
+        shapes
+            .iter()
+            .find_map(|shape| match &shape.shape {
+                egui::Shape::Text(text) if text.galley.text() == value && text.pos.x > lower.x => {
+                    Some(Rect::from_min_size(text.pos, text.galley.size()))
+                }
+                _ => None,
+            })
+            .expect("each coincident tempo point has a label")
+    };
+    assert!(label("132 BPM").bottom() <= label("120 BPM").top());
     let moved = lower - Vec2::new(0.0, 12.0);
     frame(
         &mut app,

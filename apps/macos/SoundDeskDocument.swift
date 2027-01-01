@@ -198,6 +198,7 @@ final class DisplaySnapshot {
     var workflowTempoHover: String?
     var workflowTempoCopyPreview = false
     var workflowTempoDropBPM: Double?
+    var workflowTempoContactPulses = 0
     var workflowTimelineSelectionPoints: [String: CGPoint] = [:]
     var workflowTimelineSelectionHeaders: [SoundDeskProject.Row.ID: CGPoint] = [:]
     var workflowFixture: String?

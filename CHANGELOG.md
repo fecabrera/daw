@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Tempo changes linearly between points in both desktop apps. Place two points with different BPM values at the same position for an instant change. Hold Option (Alt) while dragging a point to create a copy.
+- The Swift app gives haptic feedback when a dragged Tempo point reaches the same position and BPM as another point.
 
 ### Changed
 

@@ -114,6 +114,7 @@ struct TimelineArrangement: View {
     @State private var clicks = PointerClickSequence<ClickTarget>()
     @GestureState private var pointerDragging = false
     @State private var snapFeedback = TimelineSnapFeedback<UInt64>()
+    @State private var tempoContactFeedback = TimelineSnapFeedback<Key>()
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
     @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
@@ -271,9 +272,7 @@ struct TimelineArrangement: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 ForEach(display) { event in
-                    if tempoGroups[event.frame]?.last?.id == event.id {
-                        tempoLabel(event, range: tempoRange)
-                    }
+                    tempoLabel(event, coincident: tempoGroups[event.frame] ?? [], range: tempoRange)
                 }
             }
             ForEach(display) { event in
@@ -445,13 +444,8 @@ struct TimelineArrangement: View {
                 move(original, events: events, startX: gesture.startLocation.x, translation: gesture.translation)
                 guard let drag, drag.delta != 0 || drag.bpm != nil else { return }
                 let ids = selection.filter { $0.lane == original.id.lane }.compactMap(\.id)
-                if tempo, let bpm = drag.bpm ?? original.bpm {
-                    let frame = original.isProtected && drag.copyID == nil ? original.frame : shifted(original.frame, by: drag.delta)
-                    let matching = events.first { candidate in
-                        (candidate.id != original.id || drag.copyID != nil)
-                            && candidate.frame == frame && candidate.bpm.map { Float($0) } == Float(bpm)
-                    }
-                    if let matching, !original.isProtected || drag.copyID != nil {
+                if tempo {
+                    if let matching = matchingTempoPoint(for: drag, in: events), !original.isProtected || drag.copyID != nil {
                         select(matching.id, extending: false)
                     } else if let id = drag.copyID {
                         select(.init(lane: .tempo, id: id), extending: false)
@@ -510,19 +504,27 @@ struct TimelineArrangement: View {
         return CGRect(x: point.x - Self.tempoHitRadius, y: top, width: 2 * Self.tempoHitRadius, height: bottom - top)
     }
 
-    private func tempoLabel(_ event: Event, range: ClosedRange<Double>) -> some View {
+    private func tempoLabel(_ event: Event, coincident: [Event], range: ClosedRange<Double>) -> some View {
         let point = tempoPosition(event, range: range)
         let inset: CGFloat = 8
         let labelHeight = Self.rowHeight
         let left = max(0, point.x)
         let width = max(0, min(grid.viewport, point.x + 84) - left)
+        let gap: CGFloat = 14
+        let siblings = coincident.sorted { ($0.bpm ?? 120) > ($1.bpm ?? 120) }
+        var center = 8 - gap
+        for (index, sibling) in siblings.enumerated() {
+            let lowest = Self.rowHeight(for: .tempo) - 8 - CGFloat(siblings.count - index - 1) * gap
+            center = min(lowest, max(center + gap, tempoPosition(sibling, range: range).y))
+            if sibling.id == event.id { break }
+        }
         return Text(event.title)
             .font(.caption)
             .lineLimit(1)
             .padding(.leading, inset)
             .frame(width: width, height: labelHeight, alignment: .leading)
             .clipped()
-            .offset(x: left, y: min(Self.rowHeight(for: .tempo) - labelHeight, max(0, point.y - labelHeight / 2)))
+            .offset(x: left, y: center - labelHeight / 2)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -692,9 +694,9 @@ struct TimelineArrangement: View {
             cursor.previousY = y
         }
         let horizontal = tempoTranslation?.width ?? (translation.width + grid.offset - cursor.initialOffset)
+        var frameTarget: UInt64?
         if tempoTranslation != nil && horizontal == 0 {
             cursor.delta = 0
-            snapFeedback.update(nil)
         } else {
             let anchor = cursor.edge == .right ? event.end ?? event.frame : event.frame
             let delta = horizontal / grid.scale * Double(project.sampleRateHz)
@@ -709,9 +711,29 @@ struct TimelineArrangement: View {
                                                  events: events, key: event.id)
             let displacement = Double(destination.frame) - Double(anchor)
             cursor.delta = Int64(min(Double(Int64.max).nextDown, max(Double(Int64.min), displacement)))
-            snapFeedback.update(cursor.delta == 0 ? nil : destination.target)
+            if cursor.delta != 0 { frameTarget = destination.target }
         }
+        let contact = matchingTempoPoint(for: cursor, in: events)
+        let reachedContact = tempoContactFeedback.reached(contact?.id)
+        let reachedFrame = snapFeedback.reached(frameTarget)
+        if reachedContact || reachedFrame { TimelineSnapFeedback<UInt64>.pulse() }
+#if WORKFLOW_EVIDENCE
+        if reachedContact, workflowScenario?.tempoEvidence == true {
+            workflowDisplay?.workflowTempoContactPulses += 1
+        }
+#endif
         drag = cursor
+    }
+
+    private func matchingTempoPoint(for drag: Drag, in events: [Event]) -> Event? {
+        let source = drag.event
+        guard source.id.lane == .tempo, drag.delta != 0 || drag.bpm != nil,
+              let bpm = drag.bpm ?? source.bpm else { return nil }
+        let frame = source.isProtected && drag.copyID == nil ? source.frame : shifted(source.frame, by: drag.delta)
+        return events.first { candidate in
+            (candidate.id != source.id || drag.copyID != nil)
+                && candidate.frame == frame && candidate.bpm.map { Float($0) } == Float(bpm)
+        }
     }
 
     private func snappedDestination(_ position: Double, bounds: ClosedRange<UInt64>, events: [Event], key: Key)
@@ -770,6 +792,7 @@ struct TimelineArrangement: View {
         drag = nil
         dragging = false
         snapFeedback.reset()
+        tempoContactFeedback.reset()
     }
 
 #if WORKFLOW_EVIDENCE

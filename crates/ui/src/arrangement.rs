@@ -531,6 +531,11 @@ impl DawUi {
             } else {
                 Vec::new()
             };
+            let label_centers = if kind == Kind::Tempo {
+                tempo::label_centers(&tempos, &heights, lane)
+            } else {
+                Vec::new()
+            };
             let hover = if kind == Kind::Tempo
                 && self.arrangement.drag.is_none()
                 && !egui::Popup::is_any_open(ui.ctx())
@@ -698,32 +703,28 @@ impl DawUi {
                 if self.section_name_input(ui, item, text_rect) {
                     continue;
                 }
-                if kind != Kind::Tempo
-                    || items.get(i + 1).is_none_or(|next| next.frame != item.frame)
-                {
-                    painter.with_clip_rect(text_rect).text(
-                        Pos2::new(
-                            x + 6.0,
-                            if kind == Kind::Tempo {
-                                heights[i].clamp(lane.top() + 8.0, lane.bottom() - 8.0)
-                            } else {
-                                block.center().y
-                            },
-                        ),
-                        egui::Align2::LEFT_CENTER,
-                        &item.label,
+                painter.with_clip_rect(text_rect).text(
+                    Pos2::new(
+                        x + 6.0,
                         if kind == Kind::Tempo {
-                            egui::TextStyle::Small.resolve(ui.style())
+                            label_centers[i]
                         } else {
-                            fonts::semibold(panels::HEADER_FONT_SIZE)
+                            block.center().y
                         },
-                        if kind == Kind::Tempo {
-                            palette.text
-                        } else {
-                            panels::unit_header_text(ui.ctx(), selected)
-                        },
-                    );
-                }
+                    ),
+                    egui::Align2::LEFT_CENTER,
+                    &item.label,
+                    if kind == Kind::Tempo {
+                        egui::TextStyle::Small.resolve(ui.style())
+                    } else {
+                        fonts::semibold(panels::HEADER_FONT_SIZE)
+                    },
+                    if kind == Kind::Tempo {
+                        palette.text
+                    } else {
+                        panels::unit_header_text(ui.ctx(), selected)
+                    },
+                );
                 let response = ui
                     .interact(
                         if kind == Kind::Tempo {

@@ -60,9 +60,11 @@ cannot be deleted. Use a point's **Edit…** context action for numeric entry.
 Hold Option (Alt) while dragging a point to create a copy. To create an instant
 tempo change, Option-drag up or down without moving horizontally. You can also
 drag a point onto another point's position. Two points can share a position
-when their BPM values differ. The first point ends the incoming ramp and the
-second starts the outgoing ramp. The last point holds its BPM to the end.
-Release a point at the same position and BPM as another point to merge them.
+when their BPM values differ. Both points show their BPM labels. The first
+point ends the incoming ramp and the second starts the outgoing ramp. The
+last point holds its BPM to the end. Release a point at the same position and
+BPM as another point to merge them. In the native app, the drag gives haptic
+feedback when the points meet.
 
 ### Select and resize sections and signatures
 

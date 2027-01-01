@@ -768,16 +768,30 @@ struct SoundDeskWorkflowEvidence: View {
             throw AudioPreferences.Error(message: "The Tempo merge source lost readiness. " + detail())
         }
         let mergeDestination = CGPoint(x: mergeSource.x, y: mergeSource.y - 12)
+        let beforeContact = display.workflowTempoContactPulses
         try postDrag(.leftMouseDown, at: mergeSource)
         try postDrag(.leftMouseDragged, at: mergeDestination)
         try await waitFor("Preview equal BPM before the Tempo merge", detail: detail) {
             display.workflowTempoDropBPM == survivor.bpm
+        }
+        guard display.workflowTempoContactPulses == beforeContact + 1 else {
+            throw AudioPreferences.Error(message: "Matching Tempo points did not request exactly one haptic pulse.")
+        }
+        try postDrag(.leftMouseDragged, at: CGPoint(x: mergeSource.x, y: mergeSource.y - 8))
+        try await waitFor("Leave the matching Tempo point", detail: detail) { display.workflowTempoDropBPM == 105 }
+        try postDrag(.leftMouseDragged, at: mergeDestination)
+        try await waitFor("Return to the matching Tempo point", detail: detail) { display.workflowTempoDropBPM == survivor.bpm }
+        guard display.workflowTempoContactPulses == beforeContact + 2 else {
+            throw AudioPreferences.Error(message: "Returning to a matching Tempo point did not request one more haptic pulse.")
         }
         try postDrag(.leftMouseUp, at: mergeDestination)
         _ = try await awaitEditedProject("Merge the matching Tempo points", using: playback) {
             guard let tempos = $0.timing?.tempos, tempos.count == original.count else { return false }
             return tempos.first?.id == original.first?.id && tempos.last?.id == survivor.id
                 && tempos.last?.bpm == survivor.bpm
+        }
+        guard display.workflowTempoContactPulses == beforeContact + 2 else {
+            throw AudioPreferences.Error(message: "Releasing matching Tempo points repeated the haptic pulse.")
         }
         let merged = "timeline-tempo-merged.png"
         try await saveSettled(window, to: output.appending(path: merged))

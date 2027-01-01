@@ -30,6 +30,29 @@ pub(super) fn value_range(events: &[TempoEvent]) -> (f32, f32) {
     let padding = ((high - low) * 0.1).max(10.0);
     ((low - padding).max(0.01), (high + padding).min(f32::MAX))
 }
+
+pub(super) fn label_centers(events: &[TempoEvent], heights: &[f32], lane: Rect) -> Vec<f32> {
+    let top = lane.top() + 8.0;
+    let bottom = lane.bottom() - 8.0;
+    let gap = 14.0;
+    let mut centers: Vec<_> = heights.iter().map(|y| y.clamp(top, bottom)).collect();
+    let mut start = 0;
+    for group in events.chunk_by(|a, b| a.start_frame == b.start_frame) {
+        let end = start + group.len();
+        if group.len() > 1 {
+            let mut order: Vec<_> = (start..end).collect();
+            order.sort_by(|&a, &b| heights[a].total_cmp(&heights[b]));
+            let mut next = top;
+            for (index, &point) in order.iter().enumerate() {
+                let last = bottom - (order.len() - index - 1) as f32 * gap;
+                centers[point] = heights[point].max(next).min(last);
+                next = centers[point] + gap;
+            }
+        }
+        start = end;
+    }
+    centers
+}
 impl DawUi {
     pub(super) fn arrangement_tempos(&self) -> Vec<TempoEvent> {
         let mut events = self.session.project.tempo_events();
