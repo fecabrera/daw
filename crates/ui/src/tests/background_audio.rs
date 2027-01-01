@@ -20,6 +20,115 @@ fn pending_sampler() -> (DawUi, TestWav, Id) {
     app.ensure_history();
     (app, file, clip)
 }
+
+pub(super) fn tempo_preparation_fixture() -> (DawUi, TestWav) {
+    let (mut app, file, _) = pending_sampler();
+    let sampler = app.session.project.tracks[0]
+        .instrument
+        .as_mut()
+        .unwrap()
+        .layers[0]
+        .sampler
+        .as_mut()
+        .unwrap();
+    sampler.mode = daw_core::SamplerMode::Bars;
+    sampler.bars = 1;
+    app.session.prepare_stretches().unwrap();
+    app.arrangement.collapsed = false;
+    (app, file)
+}
+
+#[test]
+fn tempo_edits_keep_the_candidate_visible_until_audio_preparation_is_acknowledged() {
+    let (mut app, _file) = tempo_preparation_fixture();
+    let ctx = context();
+    let id = Id::new_v4();
+    for bpm in [Some(90.0), Some(100.0), None] {
+        let before = app.session.project.clone();
+        let mut events = before.tempo_events();
+        events.retain(|event| event.id != id);
+        if let Some(bpm) = bpm {
+            events.push(daw_core::TempoEvent {
+                id,
+                start_frame: 48_000,
+                bpm,
+            });
+        }
+        if bpm.is_none() {
+            // Exercise preparation even when all required BPM variants were cached.
+            app.session.sampler_audio.clear();
+        }
+        let command = Edit::SetTempoEvents { events };
+        let expected = before.edited(command.clone()).unwrap().tempo_events();
+        app.edit(command);
+        let worker = app.job.take().unwrap_or_else(|| {
+            panic!("Tempo edit must prepare audio for {bpm:?}: {:?}", app.error)
+        });
+        let (hold, pending) = mpsc::channel();
+        app.job = Some(pending);
+        let drawn = frame_shapes(&mut app, &ctx, vec![], Vec2::new(1280.0, 800.0));
+        assert_eq!(app.session.project, before);
+        assert_eq!(
+            app.arrangement.pending_tempo_points.as_deref(),
+            Some(expected.as_slice())
+        );
+        let has_label = |bpm| {
+            drawn.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == format!("{bpm} BPM"))
+        })
+        };
+        if let Some(bpm) = bpm {
+            assert!(has_label(bpm));
+        }
+        if let Some(previous) = before.tempo_events().iter().find(|event| event.id == id) {
+            assert!(!has_label(previous.bpm));
+        }
+        app.job = Some(worker);
+        drop(hold);
+        let deadline = std::time::Instant::now() + Duration::from_secs(30);
+        while app.job.is_some() {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "Tempo preparation did not finish"
+            );
+            app.poll();
+            std::thread::yield_now();
+        }
+        assert_eq!(app.session.project.tempo_events(), expected);
+        assert!(app.arrangement.pending_tempo_points.is_none());
+    }
+}
+
+#[test]
+fn rejected_audio_preparation_restores_the_confirmed_tempo_curve() {
+    let (mut app, _file) = tempo_preparation_fixture();
+    let before = app.session.project.clone();
+    let mut events = before.tempo_events();
+    events.push(daw_core::TempoEvent {
+        id: Id::new_v4(),
+        start_frame: 48_000,
+        bpm: 90.0,
+    });
+    app.edit(Edit::SetTempoEvents { events });
+    let worker = app.job.take().expect("Tempo edit must prepare audio");
+    assert_eq!(
+        app.arrangement.pending_tempo_points.as_ref().unwrap().len(),
+        2
+    );
+    worker
+        .recv_timeout(Duration::from_secs(30))
+        .unwrap()
+        .unwrap();
+    let (reply, receiver) = mpsc::channel();
+    reply
+        .send(Err("The fixture rejected the prepared Tempo edit".into()))
+        .unwrap();
+    app.job = Some(receiver);
+    app.poll();
+    assert_eq!(app.session.project, before);
+    assert!(app.arrangement.pending_tempo_points.is_none());
+    assert!(app.error.is_some());
+}
 fn pitch_edit(app: &mut DawUi, clip: Id, pitch: u8) {
     app.edit(Edit::ReplaceMidiPattern {
         clip_id: clip,

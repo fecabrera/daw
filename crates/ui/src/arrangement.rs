@@ -59,6 +59,7 @@ struct Drag {
 }
 pub(super) struct State {
     pub(super) ruler_bounds: Rect,
+    pub(super) pending_tempo_points: Option<Vec<TempoEvent>>,
     visible: [bool; 3],
     pub(super) collapsed: bool,
     drag: Option<Drag>,
@@ -72,6 +73,7 @@ impl Default for State {
     fn default() -> Self {
         Self {
             ruler_bounds: Rect::NOTHING,
+            pending_tempo_points: None,
             visible: [true; 3],
             collapsed: !daw_core::ProjectDisplay::default().arrangement_expanded,
             drag: None,
@@ -190,8 +192,10 @@ impl DawUi {
             .musical_clock()
             .map_or(p.time_signature, |c| c.signature_at(item.frame));
         let text = if item.kind == Kind::Tempo {
-            p.musical_clock()
-                .map_or(p.tempo_bpm, |c| c.tempo_at(item.frame))
+            p.tempo_events()
+                .into_iter()
+                .find(|event| event.id == item.id)
+                .map_or(p.tempo_bpm, |event| event.bpm)
                 .to_string()
         } else {
             item.label.clone()

@@ -564,6 +564,71 @@ fn capture_clip_release(
     }
 }
 
+fn capture_pending_tempo(
+    ctx: &egui::Context,
+    textures: &mut HashMap<egui::TextureId, ColorImage>,
+    output: &Path,
+) {
+    let (mut app, _file) = super::background_audio::tempo_preparation_fixture();
+    capture(
+        &mut app,
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-preparation-before",
+    );
+    let mut events = app.session.project.tempo_events();
+    let added = Id::new_v4();
+    events.push(daw_core::TempoEvent {
+        id: added,
+        start_frame: 48_000,
+        bpm: 90.0,
+    });
+    app.edit(Edit::SetTempoEvents { events });
+    let worker = app
+        .job
+        .take()
+        .expect("Tempo fixture must wait for audio preparation");
+    let (hold, pending) = mpsc::channel();
+    app.job = Some(pending);
+    capture(
+        &mut app,
+        ctx,
+        textures,
+        output,
+        "timeline-tempo-update-pending",
+    );
+    let preview = app
+        .arrangement
+        .pending_tempo_points
+        .clone()
+        .expect("visible Tempo preview");
+    assert!(
+        preview
+            .iter()
+            .any(|point| point.id == added && point.bpm == 90.0)
+    );
+    assert!(
+        !app.session
+            .project
+            .tempo_events()
+            .iter()
+            .any(|point| point.id == added)
+    );
+    app.job = Some(worker);
+    drop(hold);
+    let deadline = std::time::Instant::now() + Duration::from_secs(30);
+    while app.job.is_some() {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Tempo capture preparation did not finish"
+        );
+        app.poll();
+        std::thread::yield_now();
+    }
+    assert_eq!(app.session.project.tempo_events(), preview);
+}
+
 #[test]
 #[ignore = "run through tools/check_workflows.py to collect screenshots"]
 fn capture_workflow_evidence() {
@@ -660,6 +725,7 @@ fn capture_workflow_evidence() {
     app.set_settings(&ctx, original_settings);
 
     capture_arrangement_blocks(&ctx, &mut textures, &output);
+    capture_pending_tempo(&ctx, &mut textures, &output);
     capture_timeline_track_selection(&output, &demo, scale);
 
     app.set_effects_lane_visible(false);

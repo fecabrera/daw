@@ -524,6 +524,7 @@ def main():
                               required=editing_images + ("open-recent.png", "open-recent-after-save.png",
                                                           "timeline-group-gutter-before.png",
                                                           "timeline-clip-move-before.png", "timeline-loop-active.png",
+                                                          "timeline-tempo-preparation-before.png", "timeline-tempo-update-pending.png",
                                                           "timeline-midi-editor.png", "timeline-midi-scrollbar-hover.png",
                                                           "timeline-beat-editor.png", "toolbar-custom-titlebar.png",
                                                           "toolbar-native-titlebar.png", "toolbar-timeline-light.png",
@@ -569,7 +570,7 @@ def main():
                               + ("timeline-track-selection-marquee-clips.png",
                                  "effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
                                  "mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
-                                 "catalog-click-before.png", "catalog-click-after.png")
+                                 "catalog-click-before.png", "catalog-click-after.png", "timeline-tempo-update-pending.png")
                               + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + timeline_background + mixer_drag_gutters + ("mixer-opened-gutters.png",)
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",

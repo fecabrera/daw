@@ -2498,6 +2498,50 @@ unsafe extern "C" fn timeline_audio_edit_arrangement(
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn timeline_audio_preview_tempo(
+    audio: *const TimelineAudio,
+    frame: u64,
+    bpm: f32,
+    arrangement: *const c_char,
+) -> *mut c_char {
+    let reading = &unsafe { &*audio }.shared.reading;
+    let Some(project) = reading.lock().unwrap().arrangement.clone() else {
+        return ptr::null_mut();
+    };
+    let edit = if arrangement.is_null() {
+        TimingEdit::Tempo(bpm)
+    } else {
+        let Ok(request) = serde_json::from_slice(unsafe { CStr::from_ptr(arrangement) }.to_bytes())
+        else {
+            return ptr::null_mut();
+        };
+        TimingEdit::Arrangement(request)
+    };
+    let Ok(command) = edit.command(&project, frame) else {
+        return ptr::null_mut();
+    };
+    // The Tempo curve only needs conductor data. The edit worker owns track
+    // retiming and audio preparation.
+    let conductor = Project {
+        project_id: project.project_id,
+        sample_rate_hz: project.sample_rate_hz,
+        tempo_bpm: project.tempo_bpm,
+        time_signature: project.time_signature,
+        timing: project.timing.clone(),
+        markers: project.markers.clone(),
+        transport: project.transport.clone(),
+        ..Project::default()
+    };
+    let Ok(next) = conductor.edited(command) else {
+        return ptr::null_mut();
+    };
+    CString::new(
+        serde_json::json!({ "bpm": next.tempo_bpm, "events": next.timing.tempos }).to_string(),
+    )
+    .map_or(ptr::null_mut(), CString::into_raw)
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn timeline_audio_library_catalog() -> *mut c_char {
     CString::new(catalog::entries(&plugins::catalog()).to_string())
         .map_or(ptr::null_mut(), CString::into_raw)

@@ -1605,6 +1605,7 @@ impl DawUi {
     ) {
         let (tx, rx) = mpsc::channel();
         self.placement_preview = None;
+        self.arrangement.pending_tempo_points = None;
         self.job = Some(rx);
         self.busy = label.into();
         self.source_operation_message = None;
@@ -1972,6 +1973,7 @@ impl DawUi {
         if let Some(message) = message {
             self.job = None;
             self.placement_preview = None;
+            self.arrangement.pending_tempo_points = None;
             self.busy.clear();
             self.settings_cancel = None;
             match message {
@@ -3129,6 +3131,7 @@ impl DawUi {
                             // Other preparation jobs reject late publication.
                             self.job = None;
                             self.placement_preview = None;
+                            self.arrangement.pending_tempo_points = None;
                             self.busy.clear();
                         }
                     }

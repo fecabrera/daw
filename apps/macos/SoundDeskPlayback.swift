@@ -23,6 +23,11 @@ final class SoundDeskPlayback {
         var processingChanged: Bool? = nil
     }
 
+    struct TempoPreview: Decodable {
+        let bpm: Double
+        let events: [SoundDeskProject.Timing.Tempo]
+    }
+
     struct TrackMoveReply: Decodable {
         let error: String?
         let tracks: [SoundDeskProject.Track]?
@@ -407,6 +412,18 @@ final class SoundDeskPlayback {
 
     func takeTimingEdit() async -> TimingReply? {
         await projectReply(timeline_audio_take_timing_edit(pointer))
+    }
+
+    func previewTempo(_ change: TimingChange) -> TempoPreview? {
+        switch change {
+        case .tempo(let frame, let bpm):
+            return decode(timeline_audio_preview_tempo(pointer, frame, Float(bpm), nil))
+        case .arrangement(let request) where request.affectsTempo:
+            guard let json = try? Self.encoded(request) else { return nil }
+            return json.withCString { decode(timeline_audio_preview_tempo(pointer, 0, 0, $0)) }
+        default:
+            return nil
+        }
     }
 
     func canTransferEffect(_ request: CatalogUnitEdit) -> Bool {

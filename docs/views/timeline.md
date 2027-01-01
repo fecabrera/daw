@@ -66,6 +66,9 @@ last point holds its BPM to the end. Release a point at the same position and
 BPM as another point to merge them. In the native app, the drag gives haptic
 feedback when the points meet.
 
+The edited Tempo curve stays visible while audio prepares. If an edit fails
+or is canceled, the lane restores the last confirmed curve.
+
 ### Select and resize sections and signatures
 
 Section and signature labels use the unit-header text style. Click to select

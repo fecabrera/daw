@@ -655,7 +655,10 @@ struct SoundDeskWorkflowEvidence: View {
               let content = window.contentView else { throw CocoaError(.fileReadCorruptFile) }
         let wasAcceptingMouseMoves = window.acceptsMouseMovedEvents
         window.acceptsMouseMovedEvents = true
-        defer { window.acceptsMouseMovedEvents = wasAcceptingMouseMoves }
+        defer {
+            window.acceptsMouseMovedEvents = wasAcceptingMouseMoves
+            display.workflowHoldTempoReply = false
+        }
 
         func readyTargets() -> DisplaySnapshot.TempoTargets? {
             guard let targets = display.workflowTempoTargets, display.workflowCanEditTracks,
@@ -665,7 +668,30 @@ struct SoundDeskWorkflowEvidence: View {
         }
         func detail() -> String {
             "Tempo targets: \(String(describing: display.workflowTempoTargets)). Hover: "
-                + "\(display.workflowTempoHover ?? "none"). " + inputState(window)
+                + "\(display.workflowTempoHover ?? "none"). Presentation: \(String(describing: display.workflowTempoPresentation)). "
+                + inputState(window)
+        }
+        func capturePendingTempo(_ name: String,
+                                 matching: ([DisplaySnapshot.TempoPresentation.Point]) -> Bool) async throws
+            -> [DisplaySnapshot.TempoPresentation.Point] {
+            try await waitFor("Render \(name) with the Tempo reply held", detail: detail) {
+                guard let presentation = display.workflowTempoPresentation, presentation.pending else { return false }
+                return matching(presentation.points)
+            }
+            guard let points = display.workflowTempoPresentation?.points else { throw CocoaError(.featureUnsupported) }
+            let file = name + ".png"
+            try await saveSettled(window, to: output.appending(path: file))
+            guard display.workflowTempoPresentation == .init(points: points, pending: true) else {
+                throw AudioPreferences.Error(message: "The pending Tempo curve changed before publication.")
+            }
+            writeReceipt("SCREENSHOT " + file)
+            display.workflowHoldTempoReply = false
+            return points
+        }
+        func confirmPublishedTempo(_ points: [DisplaySnapshot.TempoPresentation.Point]) async throws {
+            try await waitFor("Keep the same Tempo points through publication", detail: detail) {
+                display.workflowTempoPresentation == .init(points: points, pending: false)
+            }
         }
         func hover(_ target: KeyPath<DisplaySnapshot.TempoTargets, CGPoint>, expected: String) async throws {
             try await requireKeyWindow(window, for: "Tempo \(expected)")
@@ -698,7 +724,11 @@ struct SoundDeskWorkflowEvidence: View {
                 try clickWorkspace(at: point, in: window, queued: true, clickCount: count)
             }
         }
+        display.workflowHoldTempoReply = true
         try doubleClick(at: targets.space)
+        let insertPreview = try await capturePendingTempo("timeline-tempo-inserted") { points in
+            points.count == original.count + 1 && points.contains { $0.frame == targets.frame && $0.bpm == active.bpm }
+        }
         _ = try await awaitEditedProject("Insert a Tempo point at the previewed frame", using: playback) {
             guard let tempos = $0.timing?.tempos, tempos.count == original.count + 1,
                   let added = tempos.first(where: { $0.startFrame == targets.frame }) else { return false }
@@ -706,9 +736,7 @@ struct SoundDeskWorkflowEvidence: View {
                 tempos.contains { $0.id == initial.id && $0.startFrame == initial.startFrame && $0.bpm == initial.bpm }
             }
         }
-        let inserted = "timeline-tempo-inserted.png"
-        try save(window, to: output.appending(path: inserted))
-        writeReceipt("SCREENSHOT " + inserted)
+        try await confirmPublishedTempo(insertPreview)
 
         try await waitFor("Reveal the inserted Tempo point", detail: detail) {
             readyTargets() != nil && display.workflowTempoHover == "point"
@@ -717,16 +745,20 @@ struct SoundDeskWorkflowEvidence: View {
         guard let point = readyTargets()?.insertion, window.isKeyWindow else {
             throw AudioPreferences.Error(message: "The inserted Tempo point lost readiness. " + detail())
         }
+        display.workflowHoldTempoReply = true
         try doubleClick(at: point)
+        let removePreview = try await capturePendingTempo("timeline-tempo-removed") { points in
+            points.count == original.count && zip(points, original).allSatisfy { point, event in
+                point.id == event.id && point.frame == event.startFrame && point.bpm == event.bpm
+            }
+        }
         _ = try await awaitEditedProject("Remove the double-clicked Tempo point", using: playback) {
             guard let tempos = $0.timing?.tempos, tempos.count == original.count else { return false }
             return zip(tempos, original).allSatisfy { pair in
                 pair.0.id == pair.1.id && pair.0.startFrame == pair.1.startFrame && pair.0.bpm == pair.1.bpm
             }
         }
-        let removed = "timeline-tempo-removed.png"
-        try save(window, to: output.appending(path: removed))
-        writeReceipt("SCREENSHOT " + removed)
+        try await confirmPublishedTempo(removePreview)
 
         try await waitFor("Reveal the Tempo copy source", detail: detail) { readyTargets() != nil }
         try await requireKeyWindow(window, for: "Option-drag a Tempo point")
@@ -747,7 +779,11 @@ struct SoundDeskWorkflowEvidence: View {
         try postDrag(.leftMouseDown, at: source, modifiers: .option)
         try postDrag(.leftMouseDragged, at: destination, modifiers: .option)
         try await waitFor("Preview the Tempo copy", detail: detail) { display.workflowTempoCopyPreview }
+        display.workflowHoldTempoReply = true
         try postDrag(.leftMouseUp, at: destination, modifiers: .option)
+        let copyPreview = try await capturePendingTempo("timeline-tempo-copy") { points in
+            points.count == original.count + 1 && points.last?.frame == active.startFrame && points.last?.bpm == 109
+        }
         let copied = try await awaitEditedProject("Publish the coincident Tempo copy", using: playback) {
             guard let tempos = $0.timing?.tempos, tempos.count == original.count + 1,
                   let copy = tempos.last, copy.startFrame == active.startFrame, copy.bpm == 109 else { return false }
@@ -755,9 +791,7 @@ struct SoundDeskWorkflowEvidence: View {
                 a.id == b.id && a.startFrame == b.startFrame && a.bpm == b.bpm
             }
         }
-        let copy = "timeline-tempo-copy.png"
-        try save(window, to: output.appending(path: copy))
-        writeReceipt("SCREENSHOT " + copy)
+        try await confirmPublishedTempo(copyPreview)
 
         try await waitFor("Reveal the Tempo merge source", detail: detail) {
             readyTargets() != nil && display.workflowTempoDropBPM == nil
@@ -784,7 +818,11 @@ struct SoundDeskWorkflowEvidence: View {
         guard display.workflowTempoContactPulses == beforeContact + 2 else {
             throw AudioPreferences.Error(message: "Returning to a matching Tempo point did not request one more haptic pulse.")
         }
+        display.workflowHoldTempoReply = true
         try postDrag(.leftMouseUp, at: mergeDestination)
+        let mergePreview = try await capturePendingTempo("timeline-tempo-merged") { points in
+            points.count == original.count && points.last?.id == survivor.id && points.last?.bpm == survivor.bpm
+        }
         _ = try await awaitEditedProject("Merge the matching Tempo points", using: playback) {
             guard let tempos = $0.timing?.tempos, tempos.count == original.count else { return false }
             return tempos.first?.id == original.first?.id && tempos.last?.id == survivor.id
@@ -793,9 +831,26 @@ struct SoundDeskWorkflowEvidence: View {
         guard display.workflowTempoContactPulses == beforeContact + 2 else {
             throw AudioPreferences.Error(message: "Releasing matching Tempo points repeated the haptic pulse.")
         }
-        let merged = "timeline-tempo-merged.png"
-        try await saveSettled(window, to: output.appending(path: merged))
-        writeReceipt("SCREENSHOT " + merged)
+        try await confirmPublishedTempo(mergePreview)
+
+        try await waitFor("Reveal the Tempo update source", detail: detail) { readyTargets() != nil }
+        try await requireKeyWindow(window, for: "Update a Tempo point")
+        guard let updateSource = readyTargets()?.point, window.isKeyWindow else {
+            throw AudioPreferences.Error(message: "The Tempo update source lost readiness. " + detail())
+        }
+        let updateDestination = CGPoint(x: updateSource.x, y: updateSource.y - 8)
+        try postDrag(.leftMouseDown, at: updateSource)
+        try postDrag(.leftMouseDragged, at: updateDestination)
+        try await waitFor("Preview the updated BPM", detail: detail) { display.workflowTempoDropBPM == 117 }
+        display.workflowHoldTempoReply = true
+        try postDrag(.leftMouseUp, at: updateDestination)
+        let updatePreview = try await capturePendingTempo("timeline-tempo-update-pending") { points in
+            points.count == original.count && points.last?.id == survivor.id && points.last?.bpm == 117
+        }
+        _ = try await awaitEditedProject("Publish the updated Tempo point", using: playback) {
+            $0.timing?.tempos?.last?.id == survivor.id && $0.timing?.tempos?.last?.bpm == 117
+        }
+        try await confirmPublishedTempo(updatePreview)
 
         func navigationMonitor(in view: NSView) -> WorkspaceZoomInput.MonitorView? {
             if let monitor = view as? WorkspaceZoomInput.MonitorView,

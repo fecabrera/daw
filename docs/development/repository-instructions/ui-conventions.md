@@ -14,6 +14,22 @@ documentation or validation record.
   or while a press waits for movement, even if the press reserves the pointer.
   Restore normal brightness when the drag ends or is cancelled.
 
+## Pending edits
+
+- In egui and Swift, show the proposed result as soon as an edit is submitted.
+  Keep it visible until the app displays the confirmed result. Carry any drag,
+  dialog, or inline preview into the pending state when the input ends. Apply
+  this rule to additions, removals, moves, and updates, including edits without
+  a drag preview.
+- Keep the confirmed project and undo history separate from the pending display.
+  Preserve the edit's existing behavior for audio audition. Replace the pending
+  display in the same update that installs the confirmed result. If the edit
+  fails or is canceled, restore the last confirmed display and keep the
+  existing error or cancellation feedback.
+- For changes to an asynchronous edit, hold its result in the workflow test.
+  Check the rendered result after submission and again after publication.
+  Exercise failure or cancellation when the workflow supports it.
+
 ## Shared controls and catalogs
 
 The egui titlebar, side toolbars, status bar, and frameless lower pane use the

@@ -142,6 +142,7 @@ struct SoundDeskWorkspace: View {
     private struct PendingTimingEdit {
         let change: SoundDeskPlayback.TimingChange
         let loop: ClosedRange<UInt64>
+        let tempoPreview: SoundDeskPlayback.TempoPreview?
     }
 
     private struct TrackDrop {
@@ -452,6 +453,13 @@ struct SoundDeskWorkspace: View {
     }
     @State private var timingProject: SoundDeskProject?
     @State private var pendingTimingEdit: PendingTimingEdit?
+    private var canConsumeTimingReply: Bool {
+#if WORKFLOW_EVIDENCE
+        !displaySnapshot.workflowHoldTempoReply
+#else
+        true
+#endif
+    }
     @State private var reflectedLoop: LoopState?
     @State private var queuedTiming: SoundDeskPlayback.TimingChange?
     @State private var effectKnobSession = EffectKnobSession()
@@ -667,7 +675,8 @@ struct SoundDeskWorkspace: View {
                 Rectangle().fill(trackBorder).frame(height: 1)
                 if arrangementExpanded, !visibleArrangementLanes.isEmpty {
                     TimelineArrangement(
-                        project: currentProject, lanes: TimelineArrangementEdit.Lane.allCases.filter(visibleArrangementLanes.contains),
+                        project: currentProject, pendingTempo: pendingTimingEdit?.tempoPreview,
+                        lanes: TimelineArrangementEdit.Lane.allCases.filter(visibleArrangementLanes.contains),
                         visibility: arrangementVisibility, grid: grid, headerWidth: headerWidth, gutter: gutter,
                         trackBackground: trackBackground, laneBackground: laneBackground, trackBorder: trackBorder,
                         accent: accent, playhead: { playhead }, frameLimit: lastSeekFrame, editable: canEditTracks && !playing,
@@ -2466,7 +2475,7 @@ struct SoundDeskWorkspace: View {
             if let reply = playback.takeTrackMove() {
                 finishTrackEdit(reply)
             }
-            if let reply = await playback.takeTimingEdit() {
+            if canConsumeTimingReply, let reply = await playback.takeTimingEdit() {
                 finishTimingEdit(reply)
             }
             if let reply = await playback.takeHistory() {
@@ -7707,10 +7716,13 @@ struct SoundDeskWorkspace: View {
               pendingTrackMove == nil, trackDragSelection == nil, !historyPending else { return }
         if let pendingTimingEdit {
             queuedTiming = pendingTimingEdit.change == change ? nil : change
-        } else if playback.changeTiming(change) {
-            pendingTimingEdit = PendingTimingEdit(change: change, loop: loopRange)
         } else {
-            submitAudio(false)
+            let preview = playback.previewTempo(change)
+            if playback.changeTiming(change) {
+                pendingTimingEdit = PendingTimingEdit(change: change, loop: loopRange, tempoPreview: preview)
+            } else {
+                submitAudio(false)
+            }
         }
     }
 

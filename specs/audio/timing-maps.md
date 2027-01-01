@@ -77,6 +77,11 @@ preparation retain prepare-before-publication semantics; conflicting changes
 cannot publish over a newer map. Marker-only changes enter history/save without
 rebuilding audio.
 
+When a Tempo edit needs preparation or publication, display its validated
+Tempo points immediately. Keep them visible until the project update arrives.
+Use the committed map if the worker rejects or cancels the change. The preview
+does not change playback, persistence, or history.
+
 ## Timeline
 
 ### Lane display and grid

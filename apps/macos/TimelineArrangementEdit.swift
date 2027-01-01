@@ -43,4 +43,12 @@ struct TimelineArrangementEdit: Encodable, Equatable {
     var edge: Edge?
     var linked: Bool?
     var copyId: UUID?
+
+    var affectsTempo: Bool {
+        switch operation {
+        case .add: lane == .tempo
+        case .edit, .move: item?.lane == .tempo
+        case .delete: items?.contains { $0.lane == .tempo } == true
+        }
+    }
 }

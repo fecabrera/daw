@@ -767,6 +767,28 @@ editor viewport handoffs passed. The first native capture run stopped at
 the later **Reveal the EQ catalog folder label** check. The retry passed
 the full native workflow, screenshot verification, and both handoffs.
 
+### Tempo curve while edits apply
+
+The egui regression uses a Bar-fit Sampler to exercise audio preparation.
+It holds the worker result for an addition, a BPM change, and a removal.
+Each view shows the proposed points before project publication. The failure
+case restores the confirmed curve after a rejected result. Compare
+`timeline-tempo-preparation-before.png` with `timeline-tempo-update-pending.png`.
+
+The Swift capture holds the timing reply for insertion, removal, copying,
+merging, and a BPM change. It checks the rendered point IDs, frames, and
+BPM values through publication. Compare `timeline-tempo-merged.png` with
+`timeline-tempo-update-pending.png` for the change from 109 to 117 BPM.
+
+Formatting, strict Clippy, debug and release workspace tests, Audio Unit
+registration, CLI checks, egui screenshot verification, and fixture export
+passed on arm64 macOS. The release run used `CARGO_PROFILE_RELEASE_LTO=false`
+and `CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16`.
+
+The Swift project and playback smoke checks passed. The held-reply scenario
+passed for all five Tempo edits, with the same visible points after publication.
+Native screenshot verification and both editor viewport handoffs passed.
+
 ## Timeline clip Enable and Disable
 
 Compare the before, disabled, and enabled captures in both desktop

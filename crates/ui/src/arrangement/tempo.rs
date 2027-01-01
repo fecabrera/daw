@@ -55,7 +55,11 @@ pub(super) fn label_centers(events: &[TempoEvent], heights: &[f32], lane: Rect) 
 }
 impl DawUi {
     pub(super) fn arrangement_tempos(&self) -> Vec<TempoEvent> {
-        let mut events = self.session.project.tempo_events();
+        let mut events = self
+            .arrangement
+            .pending_tempo_points
+            .clone()
+            .unwrap_or_else(|| self.session.project.tempo_events());
         if let Some(drag) = &self.arrangement.drag
             && let Some(tempo) = &drag.tempo
         {

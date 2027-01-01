@@ -60,6 +60,9 @@ impl DawUi {
         let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let flag = cancel.clone();
         let preview = placement.as_ref().map(|_| project.clone());
+        let pending_tempo_points = (project.tempo_bpm != self.session.project.tempo_bpm
+            || project.timing.tempos != self.session.project.timing.tempos)
+            .then(|| project.tempo_events());
         self.run_job("Preparing audio", move || {
             session
                 .prepare_stretches_cancellable(&|| flag.load(std::sync::atomic::Ordering::Relaxed))
@@ -71,6 +74,7 @@ impl DawUi {
             })
         });
         self.placement_preview = preview;
+        self.arrangement.pending_tempo_points = pending_tempo_points;
         self.settings_cancel = Some(cancel);
         true
     }

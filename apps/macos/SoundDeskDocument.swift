@@ -195,6 +195,17 @@ final class DisplaySnapshot {
         let frame: UInt64
     }
     var workflowTempoTargets: TempoTargets?
+    struct TempoPresentation: Equatable {
+        struct Point: Equatable {
+            let id: UUID?
+            let frame: UInt64
+            let bpm: Double
+        }
+        let points: [Point]
+        let pending: Bool
+    }
+    var workflowTempoPresentation: TempoPresentation?
+    var workflowHoldTempoReply = false
     var workflowTempoHover: String?
     var workflowTempoCopyPreview = false
     var workflowTempoDropBPM: Double?

@@ -85,6 +85,7 @@ struct TimelineArrangement: View {
     }
 
     let project: SoundDeskProject
+    let pendingTempo: SoundDeskPlayback.TempoPreview?
     let lanes: [Lane]
     let visibility: TimelineArrangementVisibility
     let grid: TimelineGrid
@@ -129,7 +130,8 @@ struct TimelineArrangement: View {
         lanes.reduce(0) { $0 + rowHeight(for: $1) }
     }
 
-    static func events(in project: SoundDeskProject, lane: Lane) -> [Event] {
+    static func events(in project: SoundDeskProject, lane: Lane,
+                       pendingTempo: SoundDeskPlayback.TempoPreview? = nil) -> [Event] {
         switch lane {
         case .marker:
             return (project.markers ?? []).compactMap { marker in
@@ -139,9 +141,10 @@ struct TimelineArrangement: View {
                              end: end >= Double(UInt64.max) ? UInt64.max : UInt64(end), name: marker.name)
             }
         case .tempo:
-            let events = project.timing?.tempos ?? []
+            let events = pendingTempo?.events ?? project.timing?.tempos ?? []
             if events.isEmpty {
-                return [Event(id: .init(lane: lane, id: nil), frame: 0, bpm: project.tempoBpm ?? 120, tempoOrigin: true)]
+                return [Event(id: .init(lane: lane, id: nil), frame: 0,
+                              bpm: pendingTempo?.bpm ?? project.tempoBpm ?? 120, tempoOrigin: true)]
             }
             return events.enumerated().map { index, tempo in
                 Event(id: .init(lane: lane, id: tempo.id), frame: tempo.startFrame, bpm: tempo.bpm, tempoOrigin: index == 0)
@@ -236,7 +239,7 @@ struct TimelineArrangement: View {
     }
 
     private func laneView(_ lane: Lane) -> some View {
-        let events = Self.events(in: project, lane: lane)
+        let events = Self.events(in: project, lane: lane, pendingTempo: pendingTempo)
         let originals = Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) })
         let display = displayedEvents(events)
         let tempoGroups = lane == .tempo ? Dictionary(grouping: display, by: \.frame) : [:]
@@ -249,6 +252,10 @@ struct TimelineArrangement: View {
         } else {
             nil
         }
+        let workflowPresentation: DisplaySnapshot.TempoPresentation? = if lane == .tempo, workflowScenario?.tempoEvidence == true {
+            .init(points: display.map { .init(id: $0.id.id, frame: $0.frame, bpm: $0.bpm ?? 120) },
+                  pending: pendingTempo != nil)
+        } else { nil }
 #endif
         return ZStack(alignment: .topLeading) {
             Color.clear
@@ -339,6 +346,9 @@ struct TimelineArrangement: View {
             if lane == .tempo, workflowScenario?.tempoEvidence == true {
                 workflowDisplay?.workflowTempoDropBPM = bpm
             }
+        }
+        .onChange(of: workflowPresentation, initial: true) { _, presentation in
+            if lane == .tempo { workflowDisplay?.workflowTempoPresentation = presentation }
         }
 #endif
         .clipped()
