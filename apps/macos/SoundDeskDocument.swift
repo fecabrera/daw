@@ -183,10 +183,14 @@ struct SoundDeskDocumentUpdate: Identifiable {
 @MainActor
 final class DisplaySnapshot {
     var display: SoundDeskProject.Display?
+    let exportSelection = ExportSelectionSource()
 #if WORKFLOW_EVIDENCE
     var workflowStage = "Launch"
     var workflowDropSpace: Result<Void, Error>?
-    var workflowClipSelection: Set<UUID> = []
+    var workflowSelection = TimelineClipMarquee.Selection(ids: [], primary: nil)
+    var workflowClipSelection: Set<UUID> { workflowSelection.ids }
+    var workflowHighlightedClips: Set<UUID> = []
+    var workflowDraggingClip = false
     var workflowMarqueeWidth: CGFloat?
     var workflowMasterSelected = false
     struct TempoTargets: Equatable {
@@ -361,6 +365,19 @@ struct ProjectSettingsDialog: View {
                 Text("Integrated (experimental)").tag(true)
             }
         }
+    }
+}
+
+// The File menu only needs availability. Read the latest bounds when the dialog opens.
+@MainActor @Observable
+final class ExportSelectionSource {
+    @ObservationIgnored private(set) var selection: ExportSelection?
+    private(set) var available = false
+
+    func update(_ value: ExportSelection?) {
+        selection = value
+        let enabled = value != nil
+        if available != enabled { available = enabled }
     }
 }
 

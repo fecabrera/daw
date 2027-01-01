@@ -406,8 +406,9 @@ muted tint and waveform. The outline surrounds the full clip in both
 selection states.
 
 Click a clip to select it. Shift-click toggles group membership. Drag from
-empty space to draw a selection rectangle. Clips highlight as the rectangle
-touches them. Shift-drag toggles those clips against the starting selection.
+empty space to draw a selection rectangle. Each clip stays highlighted while
+the rectangle touches it. Release to select the highlighted clips and their
+tracks. Shift-drag toggles those clips against the starting selection.
 Press Escape during the drag to restore the starting selection.
 
 On iPad, tap a clip to select it. Hold a finger in the clip lanes for 0.2 seconds, then drag to select the clips inside the box.

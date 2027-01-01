@@ -1,6 +1,8 @@
 import AppKit
 import Foundation
+import Observation
 import SwiftUI
+import Synchronization
 
 @main
 struct ProjectSmoke {
@@ -37,19 +39,59 @@ struct ProjectSmoke {
                 preconditionFailure("Plain selection must not search the project for a primary clip")
             }
         }
+        // Track the same read as a clip button. A different clip crossing must not wake it.
+        let firstInvalidated = Mutex(false)
+        let firstHighlight = withObservationTracking {
+            let highlight = drag.highlight(for: first)
+            precondition(!highlight.selected)
+            return highlight
+        } onChange: {
+            firstInvalidated.withLock { $0 = true }
+        }
         precondition(move(160, 25) == nil)
+        precondition(!firstInvalidated.withLock { $0 })
         precondition(drag.rectangle == CGRect(x: 160, y: 10, width: 20, height: 15))
         precondition(move(110, 10) == .init(ids: [first], primary: first))
+        precondition(firstInvalidated.withLock { $0 } && firstHighlight.selected)
+        let firstRedrawn = Mutex(false)
+        withObservationTracking {
+            precondition(drag.highlight(for: first).selected)
+        } onChange: {
+            firstRedrawn.withLock { $0 = true }
+        }
         precondition(move(100, 50) == .init(ids: [first, second], primary: first))
+        let secondHighlight = drag.highlight(for: second)
+        precondition(secondHighlight.selected)
+        precondition(move(100, 30) == .init(ids: [first], primary: first))
+        precondition(!secondHighlight.selected)
+        precondition(move(100, 50) == .init(ids: [first, second], primary: first))
+        precondition(drag.highlight(for: second) === secondHighlight && secondHighlight.selected)
+        precondition(!firstRedrawn.withLock { $0 })
         precondition(move(90, 60) == nil)
         precondition(drag.rectangle == CGRect(x: 90, y: 10, width: 90, height: 50))
         precondition(move(90, 60, offset: CGPoint(x: 0, y: 45)) == .init(ids: [second], primary: second))
         precondition(move(90, 60) == .init(ids: [first, second], primary: second))
         precondition(move(160, 60) == .init(ids: [], primary: nil))
         precondition(move(100, 30) == .init(ids: [first], primary: first))
+        precondition(firstHighlight.selected && !secondHighlight.selected)
+        precondition(move(100, 30, offset: CGPoint(x: 125, y: 0)) == .init(ids: [], primary: nil))
+        precondition(!firstHighlight.selected)
+        let edge = layout.bounds(rows[0].clips[0], row: 0).maxX
+        precondition(move(edge, 30) == nil && !firstHighlight.selected)
+        precondition(move(edge - 1, 30) == .init(ids: [first], primary: first))
         drag.layout = .init(rows: rows, scale: 5, sampleRate: demo.sampleRateHz,
                             rowHeight: 40, viewport: layout.viewport)
         precondition(move(100, 30) == .init(ids: [], primary: nil))
+
+        let both = TimelineClipMarquee.Selection(ids: [first, second], primary: nil)
+        let primaryOnly = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: both, toggles: false))
+        withObservationTracking {
+            precondition(primaryOnly.highlight(for: first).selected && primaryOnly.highlight(for: second).selected)
+        } onChange: {
+            preconditionFailure("Changing only the primary clip must not redraw a highlight")
+        }
+        precondition(primaryOnly.update(to: CGPoint(x: 100, y: 50), offset: .zero) { _ in nil }
+                     == .init(ids: both.ids, primary: first))
 
         let hidden = rows[3].clips[0].id
         let previous = TimelineClipMarquee.Selection(ids: [first, hidden], primary: first)
@@ -61,8 +103,10 @@ struct ProjectSmoke {
             }
         }
         precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
+        precondition(!shift.highlight(for: first).selected && shift.highlight(for: hidden).selected)
         precondition(toggle(90) == nil)
         precondition(toggle(160) == previous)
+        precondition(shift.highlight(for: first).selected && shift.highlight(for: hidden).selected)
         precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
     }
 

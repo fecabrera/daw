@@ -289,7 +289,6 @@ struct SoundDeskWorkspace: View {
     let inputDevice: AudioPreferences.Device?
     let midiConnected: Bool
     let recordingChanged: (Bool) -> Void
-    let exportSelectionChanged: (ExportSelection?) -> Void
     let displaySnapshot: DisplaySnapshot
     let recoveredProject: (SoundDeskProject, String?) -> Void
     let separationAvailable: Bool
@@ -489,8 +488,7 @@ struct SoundDeskWorkspace: View {
     @State private var canStop = false
     @State private var playbackError: String?
     @State private var selectedTracks: Set<SoundDeskProject.Row.ID> = []
-    @State private var selectedClips: Set<UUID> = []
-    @State private var primaryClipID: UUID?
+    @State private var restingSelection = TimelineClipMarquee.Selection(ids: [], primary: nil)
     @State private var normalizationRequest: TimelineClipCommandRequest?
     @GestureState private var draggingTrack = false
     @State private var cancelledTrackDrag = false
@@ -1528,7 +1526,7 @@ struct SoundDeskWorkspace: View {
                             .frame(height: rulerHeight)
                         Rectangle().fill(trackBorder).frame(height: 1)
                         switch inspector {
-                        case .clips: clipInspector
+                        case .clips: SoundDeskLiveView { clipInspector }
                         case .mixer: trackMixerInspector
                         }
                     }
@@ -1609,7 +1607,8 @@ struct SoundDeskWorkspace: View {
     }
 
     private var clipInspector: some View {
-        let clips = previewTracks.flatMap(\.clips).filter { selectedClips.contains($0.id) }
+        let ids = selectedClips
+        let clips = previewTracks.flatMap(\.clips).filter { ids.contains($0.id) }
         return ClipInspector(clips: clips, clip: primaryClip, tracks: previewTracks,
                                      assets: catalogAssets, editable: canEditLowerEditor,
                                      sampleRate: currentProject.sampleRateHz, shiftHeld: shiftHeld,
@@ -1686,7 +1685,7 @@ struct SoundDeskWorkspace: View {
                     }
                     Group {
                         if lowerPane == .editor {
-                            if editorViewportsReady { lowerEditorPane }
+                            if editorViewportsReady { SoundDeskLiveView { lowerEditorPane } }
                         } else {
                             effectsLane()
                                 .simultaneousGesture(TapGesture().onEnded {
@@ -1837,9 +1836,6 @@ struct SoundDeskWorkspace: View {
             playback.auditionChord(nil, on: nil)
         }
         .onChange(of: instrumentPage) { _, _ in instrumentTrackEffectsTarget = false }
-        .onChange(of: trackMeterIDs, initial: true) { _, ids in
-            playbackReadings.trackMeterIDs = ids
-        }
         .onChange(of: meteredInstrument, initial: true) { _, track in
             playback.monitorInstrument(track)
             playbackReadings.layers = [:]
@@ -1927,7 +1923,10 @@ struct SoundDeskWorkspace: View {
         }
 #endif
         .onChange(of: project.projectId) { _, _ in
-            if selectionDrag != nil { resetSelectionDrag() }
+            if selectionDrag != nil {
+                resetSelectionDrag()
+                restingSelection = .init(ids: [], primary: nil)
+            }
         }
         .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
             playbackReadings.frame = frame
@@ -2101,14 +2100,8 @@ struct SoundDeskWorkspace: View {
         .onChange(of: mixerMasterSelected, initial: true) { _, selected in
             displaySnapshot.workflowMasterSelected = selected
         }
-        .onChange(of: selectedClips, initial: true) { _, clips in
-            displaySnapshot.workflowClipSelection = clips
-        }
         .onChange(of: workflowFixture, initial: true) { _, fixture in
             displaySnapshot.workflowFixture = fixture
-        }
-        .onChange(of: lowerPane == .editor ? selectedEditorClip?.id : nil, initial: true) { _, clip in
-            displaySnapshot.workflowEditorClip = clip
         }
         .onChange(of: lowerPane == .effects ? catalogSelectedRow?.id : nil, initial: true) { _, row in
             displaySnapshot.workflowEffectsRow = row
@@ -2122,9 +2115,6 @@ struct SoundDeskWorkspace: View {
         .onChange(of: DisplaySnapshot.TrackKeyboardState(selection: selectedTracks,
                                                          navigationOwner: trackNavigationOwner), initial: true) { _, input in
             displaySnapshot.workflowTrackKeyboard = input
-        }
-        .onChange(of: lowerPane == .editor ? editorTrack?.kind : nil, initial: true) { _, kind in
-            displaySnapshot.workflowEditorKind = kind
         }
         .onChange(of: beatViewport.workflowObservedY, initial: true) { _, y in
             displaySnapshot.workflowBeatOffsetY = y
@@ -2142,9 +2132,7 @@ struct SoundDeskWorkspace: View {
             }
             reflectedLoop = nil
         }
-        .onChange(of: exportSelection, initial: true) { _, selection in
-            exportSelectionChanged(selection)
-        }
+        .background { selectionObservers }
         .onChange(of: metronomeEnabled) { submitAudio(playback.setMetronome(metronomeEnabled)) }
         .onChange(of: recordingBusy) { _, busy in recordingChanged(busy) }
         .onDisappear {
@@ -2445,6 +2433,38 @@ struct SoundDeskWorkspace: View {
                 @unknown default: break
                 }
             }
+    }
+
+    // Keep aggregate selection observers out of the workspace and Timeline view bodies.
+    @ViewBuilder private var selectionObservers: some View {
+        SoundDeskLiveView {
+            Color.clear
+                .allowsHitTesting(false)
+                .onChange(of: exportSelection, initial: true) { _, selection in
+                    displaySnapshot.exportSelection.update(selection)
+                }
+#if WORKFLOW_EVIDENCE
+                .onChange(of: currentSelection, initial: true) { _, selection in
+                    displaySnapshot.workflowSelection = selection
+                }
+                .onChange(of: draggingClip, initial: true) { _, dragging in
+                    displaySnapshot.workflowDraggingClip = dragging
+                }
+                .onChange(of: lowerPane == .editor ? selectedEditorClip?.id : nil, initial: true) { _, clip in
+                    displaySnapshot.workflowEditorClip = clip
+                }
+                .onChange(of: lowerPane == .editor ? editorTrack?.kind : nil, initial: true) { _, kind in
+                    displaySnapshot.workflowEditorKind = kind
+                }
+#endif
+        }
+        SoundDeskLiveView {
+            Color.clear
+                .allowsHitTesting(false)
+                .onChange(of: trackMeterIDs, initial: true) { _, ids in
+                    playbackReadings.trackMeterIDs = ids
+                }
+        }
     }
 
     private var trackMeterIDs: Set<UUID> {
@@ -3920,10 +3940,35 @@ struct SoundDeskWorkspace: View {
         return event?.type != .keyDown || event?.isARepeat == false
     }
 
+    private var activeMarquee: TimelineMarqueeDrag? {
+        guard case .marquee(let drag) = selectionDrag?.mode else { return nil }
+        return drag
+    }
+
+    // Commands and panels see the live result. Only release commits it to the workspace.
+    private var currentSelection: TimelineClipMarquee.Selection {
+        activeMarquee?.selection ?? restingSelection
+    }
+
+    private var selectedClips: Set<UUID> {
+        get { currentSelection.ids }
+        nonmutating set { restingSelection.ids = newValue }
+    }
+
+    private var primaryClipID: UUID? {
+        get { currentSelection.primary }
+        nonmutating set { restingSelection.primary = newValue }
+    }
+
+    private func clipSelected(_ id: UUID) -> Bool {
+        activeMarquee?.highlight(for: id).selected ?? restingSelection.ids.contains(id)
+    }
+
     private var primaryClip: SoundDeskProject.Clip? {
-        guard !selectedClips.isEmpty else { return nil }
-        let clips = previewTracks.lazy.flatMap(\.clips).filter { selectedClips.contains($0.id) }
-        return clips.first { $0.id == primaryClipID } ?? clips.first
+        let selection = currentSelection
+        guard !selection.ids.isEmpty else { return nil }
+        let clips = previewTracks.lazy.flatMap(\.clips).filter { selection.ids.contains($0.id) }
+        return clips.first { $0.id == selection.primary } ?? clips.first
     }
 
     private func editClipOptions(_ edit: TimelineClipPlacement.EditorEdit) {
@@ -3942,9 +3987,10 @@ struct SoundDeskWorkspace: View {
     }
 
     private var selectedEditorClip: SoundDeskProject.Clip? {
-        let pinned = pinnedEditorTrack
-        return pinned == nil ? primaryClip : pinned?.clips.first { $0.id == primaryClipID }
-            ?? pinned?.clips.first { selectedClips.contains($0.id) }
+        guard let pinned = pinnedEditorTrack else { return primaryClip }
+        let selection = currentSelection
+        return pinned.clips.first { $0.id == selection.primary }
+            ?? pinned.clips.first { selection.ids.contains($0.id) }
     }
 
     @ViewBuilder private var lowerEditorPane: some View {
@@ -3965,8 +4011,9 @@ struct SoundDeskWorkspace: View {
             $0.clip == focused?.id ? $0.beatStepChanges : nil
         }
         let waveformRow = project.visibleRows(collapsed: [], in: previewTracks).first { $0.id.track == track?.id }
+        let selectedIDs = selectedClips
         let selectedAudio = previewTracks.flatMap(\.clips).filter { clip in
-            selectedClips.contains(clip.id) && catalogAssets.contains { $0.id == clip.assetId && $0.catalogType == "Audio" }
+            selectedIDs.contains(clip.id) && catalogAssets.contains { $0.id == clip.assetId && $0.catalogType == "Audio" }
         }
         let patternIDs = Set(track?.clips.map(\.assetId) ?? [])
         let midiPatterns = Dictionary(catalogAssets.compactMap { asset in
@@ -3974,7 +4021,7 @@ struct SoundDeskWorkspace: View {
         }, uniquingKeysWith: { _, last in last })
         let clipControls = EditorClipControls(
             active: $lowerEditorGestureActive, cancellation: lowerEditorGestureCancellation,
-            selection: .init(ids: selectedClips, primary: primaryClip?.id),
+            selection: .init(ids: selectedIDs, primary: primaryClip?.id),
             select: { selection in
                 guard let track else { return }
                 clipKeyboardScope = .editor
@@ -5292,6 +5339,7 @@ struct SoundDeskWorkspace: View {
         var points = [
             "clip": CGPoint(x: clipX, y: firstY),
             "track-lane": CGPoint(x: blankX, y: firstY),
+            "outside-clip": CGPoint(x: (blankX + clipRight) / 2, y: firstY + 8),
             "subtrack-lane": CGPoint(x: blankX, y: childY),
             "empty-header": CGPoint(x: 88, y: emptyY),
             "empty-lane": CGPoint(x: blankX, y: emptyY),
@@ -6436,7 +6484,7 @@ struct SoundDeskWorkspace: View {
 
     private func startMarquee(at point: CGPoint, layout: TimelineMarqueeDrag.Layout,
                                toggle: Bool, touch: Bool = false) -> ClipSelectionDrag {
-        let previous = TimelineClipMarquee.Selection(ids: selectedClips, primary: primaryClipID)
+        let previous = currentSelection
         let marquee = TimelineClipMarquee(origin: lanePoint(point), previous: previous, toggles: toggle)
         return ClipSelectionDrag(mode: .marquee(.init(layout: layout, marquee: marquee)), origin: marquee.origin,
                                  previous: previous.ids, primary: previous.primary, pointer: point, touchSelection: touch)
@@ -6458,12 +6506,9 @@ struct SoundDeskWorkspace: View {
                 return
             }
             let offset = CGPoint(x: horizontalOffset, y: verticalOffset)
-            if let next = marquee.update(to: target, offset: offset, firstSelected: { ids in
+            marquee.update(to: target, offset: offset) { ids in
                 // Shift can retain a primary candidate on a hidden track.
                 previewTracks.lazy.flatMap(\.clips).first { ids.contains($0.id) }?.id
-            }) {
-                selectedClips = next.ids
-                primaryClipID = next.primary
             }
         case .timeRange:
             let rows = timelineRows(in: previewTracks, collapsed: collapsedTracks)
@@ -6505,7 +6550,8 @@ struct SoundDeskWorkspace: View {
     private func finishSelectionDrag() {
         guard let drag = selectionDrag else { return }
         switch drag.mode {
-        case .marquee:
+        case .marquee(let marquee):
+            restingSelection = marquee.selection
             timeRange = nil
             selectTracksForClips()
         case .timeRange:
@@ -6524,8 +6570,7 @@ struct SoundDeskWorkspace: View {
 
     private func cancelSelectionDrag() {
         guard let drag = selectionDrag else { return }
-        selectedClips = drag.previous
-        primaryClipID = drag.primary
+        restingSelection = .init(ids: drag.previous, primary: drag.primary)
         cancelledClipDrag = !drag.touchSelection
         resetSelectionDrag()
     }
@@ -7176,7 +7221,7 @@ struct SoundDeskWorkspace: View {
 
     private func crossfadeChrome(_ clips: [SoundDeskProject.Clip], track: SoundDeskProject.Row, grid: TimelineGrid,
                                  layouts: [SoundDeskProject.Clip.ID: TimelineCrossfadeLayout],
-                                 background: Bool) -> some View {
+                                 background: Bool, selectedIDs: Set<UUID> = []) -> some View {
         Canvas { context, size in
             for clip in clips {
                 guard let layout = layouts[clip.id] else { continue }
@@ -7207,7 +7252,7 @@ struct SoundDeskWorkspace: View {
                     .foregroundColor(.primary.opacity(muted ? 0.55 : 1)),
                     at: CGPoint(x: start + clipTitleInset(for: bounds.width), y: title.midY), anchor: .leading)
                 let ghost = clipPreview != nil && clipRequest?.clips.contains { $0.id == clip.id } == true
-                let selected = selectedClips.contains(clip.id)
+                let selected = selectedIDs.contains(clip.id)
                 let lineWidth: CGFloat = selected || ghost ? 2 : 1
                 let outline = clipShape.inset(by: lineWidth / 2).path(in: bounds)
                 style.opacity = ghost ? 0.75 : muted ? 0.55 : 1
@@ -7335,8 +7380,9 @@ struct SoundDeskWorkspace: View {
 
     private func selectTracksForClips(fallback: SoundDeskProject.Row.ID? = nil) {
         primaryClipID = primaryClip?.id
-        let owners = selectedClips.isEmpty ? [] : previewTracks.compactMap { track -> SoundDeskProject.Row.ID? in
-            track.clips.contains { selectedClips.contains($0.id) } ? .init(track: track.id) : nil
+        let ids = selectedClips
+        let owners = ids.isEmpty ? [] : previewTracks.compactMap { track -> SoundDeskProject.Row.ID? in
+            track.clips.contains { ids.contains($0.id) } ? .init(track: track.id) : nil
         }
         if !owners.isEmpty {
             selectedTracks = Set(owners)
@@ -7484,7 +7530,10 @@ struct SoundDeskWorkspace: View {
         }
         .overlay(alignment: .topLeading) {
             if !layouts.isEmpty {
-                crossfadeChrome(visibleClips, track: track, grid: grid, layouts: layouts, background: false)
+                SoundDeskLiveView {
+                    crossfadeChrome(visibleClips, track: track, grid: grid, layouts: layouts,
+                                    background: false, selectedIDs: Set(layouts.keys.filter(clipSelected)))
+                }
             }
         }
         .overlay(alignment: .topLeading) {
@@ -7594,7 +7643,7 @@ struct SoundDeskWorkspace: View {
         let tint = color(clip.color ?? track.color)
         let shape = RoundedRectangle(cornerRadius: crossfade == nil ? clipCornerRadius : 0)
         let titleHeight = clipTitleHeight
-        return Button {
+        let button = Button {
             selectClip(clip, on: track.id)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
@@ -7640,29 +7689,39 @@ struct SoundDeskWorkspace: View {
             if hovered { hoveredClip = clip.id }
             else if hoveredClip == clip.id { hoveredClip = nil }
         }
-        .overlay {
-            let selected = selectedClips.contains(clip.id)
-            if crossfade == nil {
-                shape.strokeBorder(ghost ?? (selected ? accent : tint.opacity(0.7)),
-                                   style: StrokeStyle(lineWidth: selected || ghost != nil ? 2 : 1,
-                                                      dash: ghost == nil ? [] : [4, 3]))
-            }
+        return SoundDeskLiveView {
+            let selected = clipSelected(clip.id)
+            button
+                .overlay {
+                    if crossfade == nil {
+                        shape.strokeBorder(ghost ?? (selected ? accent : tint.opacity(0.7)),
+                                           style: StrokeStyle(lineWidth: selected || ghost != nil ? 2 : 1,
+                                                              dash: ghost == nil ? [] : [4, 3]))
+                    }
+                }
+                .opacity(ghost != nil ? 0.75 : clip.muted == true || mutedTracks.contains(track.id) ? 0.55 : 1)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .background(alignment: .top) {
+                    if crossfade == nil {
+                        // Keep the grid out of the title even when the clip is dimmed.
+                        trackBackground.frame(height: titleHeight)
+                    }
+                }
+                .clipShape(shape)
+                .help(clip.name)
+                .accessibilityLabel(clip.name)
+                .accessibilityValue(clip.repeat == nil
+                    ? Text("\(currentProject.seconds(clip.lengthFrames), specifier: "%.2f") seconds")
+                    : Text("\(currentProject.seconds(clip.lengthFrames), specifier: "%.2f") seconds, looped"))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+#if WORKFLOW_EVIDENCE
+                .onChange(of: selected, initial: true) { _, highlighted in
+                    guard workflowScenario?.timelineSelection == true else { return }
+                    if highlighted { displaySnapshot.workflowHighlightedClips.insert(clip.id) }
+                    else { displaySnapshot.workflowHighlightedClips.remove(clip.id) }
+                }
+#endif
         }
-        .opacity(ghost != nil ? 0.75 : clip.muted == true || mutedTracks.contains(track.id) ? 0.55 : 1)
-        .accessibilityAddTraits(selectedClips.contains(clip.id) ? .isSelected : [])
-        .background(alignment: .top) {
-            if crossfade == nil {
-                // Keep the grid out of the title even when the clip is dimmed.
-                trackBackground.frame(height: titleHeight)
-            }
-        }
-        .clipShape(shape)
-        .help(clip.name)
-        .accessibilityLabel(clip.name)
-        .accessibilityValue(clip.repeat == nil
-            ? Text("\(currentProject.seconds(clip.lengthFrames), specifier: "%.2f") seconds")
-            : Text("\(currentProject.seconds(clip.lengthFrames), specifier: "%.2f") seconds, looped"))
-        .accessibilityAddTraits(selectedClips.contains(clip.id) ? .isSelected : [])
     }
 
     private func loopIndicators(_ clip: SoundDeskProject.Clip, track: SoundDeskProject.Row,

@@ -118,7 +118,7 @@ struct SoundDeskWorkflowEvidence: View {
                              documentUpdate: nil, documentActivity: nil, documentExclusive: false,
                              sourceOperationRunning: false, sourceWarnings: [], sourceActionsAvailable: { _ in },
                              inputDevice: nil, midiConnected: false, recordingChanged: { _ in },
-                             exportSelectionChanged: { _ in }, displaySnapshot: display,
+                             displaySnapshot: display,
                              recoveredProject: { _, _ in }, separationAvailable: false, separateClip: { _ in },
                              loadBeatSample: { _, _, _ in }, loadLayerSample: { track, layer, _, clip, _ in
                                  Task {
@@ -925,6 +925,7 @@ struct SoundDeskWorkflowEvidence: View {
         fixtureID = manualZoom ? "timeline-manual-marquee" : "timeline-track-selection"
         project = document
         self.playback = playback
+        display.workflowHighlightedClips = []
         display.workflowTimelineSelectionPoints = [:]
         display.workflowTimelineSelectionHeaders = [:]
         scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 1, timelineSelection: true,
@@ -992,9 +993,15 @@ struct SoundDeskWorkflowEvidence: View {
             let marqueeStart = try await revealPoint("the marquee start") { display.workflowTimelineSelectionPoints["track-lane"] }
             let marqueeEnd = try await revealPoint("the marquee end") { display.workflowTimelineSelectionPoints["second-clip"] }
             guard let content = window.contentView, window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
-            let middle = CGPoint(x: (marqueeStart.x + marqueeEnd.x) / 2, y: (marqueeStart.y + marqueeEnd.y) / 2)
+            let outside = try await revealPoint("empty space beyond the first clip") {
+                display.workflowTimelineSelectionPoints["outside-clip"]
+            }
+            let firstOnly = CGPoint(x: marqueeEnd.x + 4, y: outside.y)
+            let both: Set<UUID> = [clip.id, secondClip.id]
             func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
-                guard window.isKeyWindow else { throw CocoaError(.featureUnsupported) }
+                guard window.isKeyWindow, CGRect(origin: .zero, size: content.bounds.size).contains(point) else {
+                    throw CocoaError(.featureUnsupported)
+                }
                 let y = content.isFlipped ? point.y : content.bounds.height - point.y
                 let location = content.convert(CGPoint(x: point.x, y: y), to: nil)
                 guard let event = NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
@@ -1004,33 +1011,70 @@ struct SoundDeskWorkflowEvidence: View {
                 }
                 NSApp.postEvent(event, atStart: false)
             }
+            func detail() -> String {
+                "Width \(String(describing: display.workflowMarqueeWidth)), selection \(display.workflowSelection), "
+                    + "export \(String(describing: display.exportSelection.selection?.clips)), "
+                    + "highlights \(display.workflowHighlightedClips), tracks \(display.workflowTrackKeyboard.selection). "
+                    + inputState(window)
+            }
+            func matches(_ ids: Set<UUID>) -> Bool {
+                display.workflowClipSelection == ids && display.workflowHighlightedClips == ids
+                    && display.exportSelection.selection?.clips == ids
+                    && display.workflowSelection.primary == (ids.isEmpty ? nil : clip.id)
+            }
+            func hold(_ endpoint: CGPoint, clips: Set<UUID>) async throws {
+                let owners = display.workflowTrackKeyboard.selection
+                let width = marqueeStart.x - endpoint.x
+                try send(.leftMouseDragged, endpoint)
+                try await waitFor("Hold the Timeline marquee at width \(width) over \(clips.count) clips", detail: detail) {
+                    guard let actual = display.workflowMarqueeWidth else { return false }
+                    return abs(actual - width) < 1 && matches(clips) && display.workflowTrackKeyboard.selection == owners
+                }
+            }
             try send(.leftMouseDown, marqueeStart)
-            try send(.leftMouseDragged, middle)
+            try await hold(outside, clips: [])
+            try await hold(firstOnly, clips: [clip.id])
+            try await hold(marqueeEnd, clips: both)
+            try await hold(firstOnly, clips: [clip.id])
+            try await hold(outside, clips: [])
             if manualZoom {
                 for offset: CGFloat in [8, 0] {
-                    let endpoint = CGPoint(x: marqueeEnd.x + offset, y: marqueeEnd.y)
-                    try send(.leftMouseDragged, endpoint)
-                    let width = marqueeStart.x - endpoint.x
-                    try await waitFor("Show the held Timeline marquee at width \(width)", detail: {
-                        "Width \(String(describing: display.workflowMarqueeWidth)), clips \(display.workflowClipSelection). "
-                            + inputState(window)
-                    }) {
-                        guard let actual = display.workflowMarqueeWidth else { return false }
-                        return abs(actual - width) < 1 && display.workflowClipSelection == [clip.id, secondClip.id]
-                    }
+                    try await hold(CGPoint(x: marqueeEnd.x + offset, y: marqueeEnd.y), clips: both)
                 }
                 let held = "timeline-track-selection-marquee-held.png"
                 try save(window, to: output.appending(path: held))
                 writeReceipt("SCREENSHOT " + held)
             } else {
-                try send(.leftMouseDragged, marqueeEnd)
+                // Cross the second row on mouse-up, without an intervening drag event.
+                try await hold(firstOnly, clips: [clip.id])
             }
             try send(.leftMouseUp, marqueeEnd)
-            try await waitFor("Select clips and their tracks with the Timeline marquee", detail: {
-                "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). " + inputState(window)
-            }) {
-                display.workflowMarqueeWidth == nil && display.workflowClipSelection == [clip.id, secondClip.id]
-                    && display.workflowTrackKeyboard.selection == [track, secondTrack] && NSEvent.pressedMouseButtons == 0
+            let owners: Set<SoundDeskProject.Row.ID> = [track, secondTrack]
+            func released() -> Bool {
+                display.workflowMarqueeWidth == nil && matches(both) && !display.workflowDraggingClip
+                    && display.workflowTrackKeyboard.selection == owners && NSEvent.pressedMouseButtons == 0
+            }
+            try await waitFor("Select clips and their tracks with the Timeline marquee", detail: detail) { released() }
+            if manualZoom {
+                let start = try await revealPoint("the cancellation start") { display.workflowTimelineSelectionPoints["track-lane"] }
+                try send(.leftMouseDown, start)
+                try await hold(firstOnly, clips: [clip.id])
+                try await requireKeyWindow(window, for: "Cancel the held Timeline marquee")
+                try postKey(to: window, code: 53, character: "\u{1b}", modifiers: [])
+                // The drag tracking loop defers queued keys. Dispatch our pair through AppKit
+                // while the rectangle is still held so the workspace monitor receives Escape.
+                for mask in [NSEvent.EventTypeMask.keyDown, .keyUp] {
+                    guard let key = NSApp.nextEvent(matching: mask, until: .distantPast, inMode: .eventTracking, dequeue: false),
+                          key.window === window, key.keyCode == 53,
+                          let event = NSApp.nextEvent(matching: mask, until: .distantPast, inMode: .eventTracking, dequeue: true)
+                    else { throw AudioPreferences.Error(message: "Missing queued Escape event during Timeline drag") }
+                    NSApp.sendEvent(event)
+                }
+                try await waitFor("Restore both clips on Escape", detail: detail) {
+                    display.workflowMarqueeWidth == nil && matches(both) && display.workflowTrackKeyboard.selection == owners
+                }
+                try send(.leftMouseUp, firstOnly)
+                try await waitFor("Ignore the cancelled Timeline release", detail: detail) { released() }
             }
         }
 

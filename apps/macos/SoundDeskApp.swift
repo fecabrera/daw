@@ -156,7 +156,6 @@ struct SoundDeskApp: App {
     @State private var started = false
     @State private var fileDialog: FileDialog?
     @State private var dialogProject: SoundDeskProject?
-    @State private var exportSelection: ExportSelection?
     @State private var dialogExportSelection = ExportSelection()
     @State private var exportSettings = ExportSettings()
     @State private var editorAuditionEnabled = SoundDeskDefaults.shared.editorAudition
@@ -242,7 +241,7 @@ struct SoundDeskApp: App {
             .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(fileBusy || project == nil)
         Divider()
         Button("Export…") { showFileDialog(.export) }
-            .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(fileBusy || exportSelection == nil)
+            .keyboardShortcut("e", modifiers: [.command, .shift]).disabled(fileBusy || !displaySnapshot.exportSelection.available)
         Divider()
         Menu("Project") {
             Button("Settings") { showFileDialog(.projectSettings) }
@@ -288,7 +287,6 @@ struct SoundDeskApp: App {
                                  sourceWarnings: sourceWarnings, sourceActionsAvailable: { sourceActionsReady = $0 },
                                  inputDevice: deviceSelection.inputDevice,
                                  midiConnected: midiStatus.connected, recordingChanged: recordingChanged,
-                                 exportSelectionChanged: { exportSelection = $0 },
                                  displaySnapshot: displaySnapshot,
                                  recoveredProject: installRecoveredProject,
                                  separationAvailable: separationModels.configured
@@ -850,7 +848,7 @@ struct SoundDeskApp: App {
     private func showFileDialog(_ dialog: FileDialog) {
         guard let playback = project?.playback else { return }
         if dialog == .export {
-            guard let exportSelection else { return }
+            guard let exportSelection = displaySnapshot.exportSelection.selection else { return }
             dialogExportSelection = exportSelection
         }
         choosingDestination = true
@@ -922,6 +920,7 @@ struct SoundDeskApp: App {
             project = LoadedProject(timeline: timeline, playback: playback, location: folder, recovered: folder == nil)
             documentUpdate = nil
             recoveryDialog = false
+            displaySnapshot = DisplaySnapshot()
             loadID = UUID()
             if let warnings = reply.warnings, !warnings.isEmpty { documentNotice = warnings.joined(separator: "\n") }
         } catch {
@@ -1138,6 +1137,7 @@ struct SoundDeskApp: App {
             documentUpdate = nil
             project = LoadedProject(timeline: timeline, playback: playback,
                                     location: manifest?.deletingLastPathComponent())
+            displaySnapshot = DisplaySnapshot()
             loadID = UUID()
             if let url { recordRecentProject(at: url, name: timeline.name, parent: parent) }
         } catch {

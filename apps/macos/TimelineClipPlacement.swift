@@ -161,8 +161,16 @@ final class TimelineMarqueeDrag {
         }
     }
 
+    @MainActor @Observable
+    final class Highlight {
+        fileprivate(set) var selected: Bool
+
+        init(selected: Bool) { self.selected = selected }
+    }
+
     @ObservationIgnored var layout: Layout
-    @ObservationIgnored private(set) var selection: Selection
+    @ObservationIgnored private var highlights: [UUID: Highlight] = [:]
+    private(set) var selection: Selection
     private(set) var rectangle: CGRect?
     private let marquee: TimelineClipMarquee
 
@@ -172,7 +180,16 @@ final class TimelineMarqueeDrag {
         selection = marquee.previous
     }
 
+    // Seed from the immutable starting set so mounting a button never observes the whole selection.
+    func highlight(for id: UUID) -> Highlight {
+        if let existing = highlights[id] { return existing }
+        let highlight = Highlight(selected: marquee.previous.ids.contains(id))
+        highlights[id] = highlight
+        return highlight
+    }
+
     /// Timeline allows zero-width and zero-height rectangles. The lower editors use a one-point minimum.
+    @discardableResult
     func update(to target: CGPoint, offset: CGPoint, firstSelected: (Set<UUID>) -> UUID?) -> Selection? {
         let origin = marquee.origin
         let rect = CGRect(x: min(origin.x, target.x), y: min(origin.y, target.y),
@@ -207,6 +224,10 @@ final class TimelineMarqueeDrag {
         }
         // Compare with the last delivery, even if SwiftUI has not yet drawn it.
         guard primary != selection.primary || ids != selection.ids else { return nil }
+        // Record changes even for clips that have not mounted or have scrolled out of view.
+        for id in selection.ids.symmetricDifference(ids) {
+            highlight(for: id).selected = ids.contains(id)
+        }
         selection = .init(ids: ids, primary: primary)
         return selection
     }

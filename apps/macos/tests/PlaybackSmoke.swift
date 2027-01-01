@@ -804,6 +804,20 @@ struct PlaybackSmoke {
         let start = clips.map(\.startFrame).min() ?? 0
         let end = clips.map(\.endFrame).max() ?? 0
         var selection = ExportSelection(clips: Set(clips.map(\.id)))
+        let source = ExportSelectionSource()
+        source.update(ExportSelection())
+        let menuChanged = Mutex(false)
+        withObservationTracking {
+            _ = source.available
+        } onChange: {
+            menuChanged.withLock { $0 = true }
+        }
+        source.update(selection)
+        try check(source.selection == selection && source.available && !menuChanged.withLock { $0 },
+                  "Selecting clips updates the export target without refreshing the File menu")
+        source.update(nil)
+        try check(source.selection == nil && !source.available && menuChanged.withLock { $0 },
+                  "An unavailable export clears the target and refreshes the File menu")
         try check(selection.bounds(in: saved) == .init(startFrame: start, endFrame: end),
                   "Export uses the span of the selected clips")
         try check(ExportSelection().bounds(in: saved) == .init(startFrame: 0, endFrame: saved.lastFrame),

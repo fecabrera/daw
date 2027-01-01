@@ -34,6 +34,53 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Swift Timeline clip crossings, 2027-01-01
+
+On arm64 macOS, optimized AppKit test windows compared `c9d0d22c` with
+the per-clip highlight change. Both used the File menu and the bundled
+demo with playback stopped. The larger fixtures split clips on two
+untouched tracks. Each run measured 40 changes to one clip and 40 moves
+with no change. Times below are medians from the drag handler to SwiftUI's
+rectangle width callback. They exclude event queue time and display
+presentation. Other workspace tests ran during these measurements.
+
+| Clips | Manual zoom before | Manual zoom after | Fit before | Fit after |
+| ---: | ---: | ---: | ---: | ---: |
+| 4 | 25.35 ms | 2.02 ms | 23.73 ms | 1.55 ms |
+| 66 | 35.36 ms | 3.81 ms | 31.41 ms | 3.89 ms |
+| 258 | 61.18 ms | 3.46 ms | 58.13 ms | 3.04 ms |
+
+With 258 clips, a fast sweep crossed the first clip edge 20 times.
+The longest gap between width callbacks fell from 107 to 20 ms at manual
+zoom and from 99 to 19 ms in Fit. The slower sweep crossed four times.
+Neither sweep rebuilt unrelated lanes or clip buttons after the change.
+With four clips at manual zoom, the inspector and Audio Editor still
+added work. Median crossings fell from 19.5 to 8.3 ms with the inspector
+and from 27.2 to 12.2 ms with the editor. The editor's 95th percentile
+was 25.8 ms after the change.
+
+The native workflow checked the selected IDs, primary clip, highlights,
+export target and unchanged owner tracks through zero, one, two, one and
+zero hits. Fit crossed into the second row at mouse-up. Manual zoom
+checked release with unchanged hits, Escape and a late release. AppKit's
+tracking loop deferred the synthetic Escape in the first focused run.
+The test dispatches the queued key pair through AppKit during tracking.
+Physical mouse, keyboard, trackpad and iPad input remain unverified.
+
+The manual and Fit macOS screenshots matched the previous build pixel
+for pixel, as did the inspector and editor captures. The egui held
+rectangle matched. After selection only the red R indicator differed
+between Bass and Keys. The iPad simulator showed the same rectangle and
+highlighted clips. The clock and a few edge pixels differed.
+
+The [split workflow](../../docs/development/workflow-validation.md#platform-runs)
+with `--export-egui-fixtures` and `--ipad` passed formatting, strict Clippy,
+debug and release workspace tests, Audio Unit registration, CLI checks,
+egui evidence and iPad validation. The subsequent `--native-fixtures` run
+passed project smoke, playback smoke, native capture, screenshot
+verification, the current Swift project export and both editor viewport
+handoffs.
+
 ## Swift Timeline clip selection, 2027-01-01
 
 On arm64 macOS, the manual zoom fixture moved a held rectangle from 426 to
