@@ -10,7 +10,9 @@ struct EditorClipControls {
 
     @Binding var active: Bool
     let cancellation: Int
-    let selection: TimelineClipMarquee.Selection
+    let readSelection: () -> TimelineClipMarquee.Selection
+    let isSelected: (UUID) -> Bool
+    var selection: TimelineClipMarquee.Selection { readSelection() }
     let select: (TimelineClipMarquee.Selection) -> Void
     let moveSources: (Set<UUID>, UUID) -> [TimelineClipPlacement.MoveSource]
     let preview: (TimelineClipPlacement?) -> Preview?

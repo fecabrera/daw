@@ -611,6 +611,7 @@ struct EditorNavigation: ViewModifier {
     let range: ClosedRange<Double>
     var pinnedWidth: Double = 0
     var rulerHeight: CGFloat = 0
+    var navigationEnabled = true
     var pianoRollHeader: CGFloat? = nil
     var touchNavigationEnabled: () -> Bool = { true }
     var touchSelection: (CGPoint, WorkspaceZoom.TouchPhase) -> Void = { _, _ in }
@@ -639,8 +640,8 @@ struct EditorNavigation: ViewModifier {
                 }
             }
             .background {
-                navigationInput
-                if let livePlayhead { LiveFollow(read: livePlayhead, update: followPlayback) }
+                if navigationEnabled { navigationInput }
+                if navigationEnabled, let livePlayhead { LiveFollow(read: livePlayhead, update: followPlayback) }
             }
     }
 

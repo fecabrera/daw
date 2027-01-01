@@ -190,6 +190,13 @@ final class DisplaySnapshot {
     var workflowSelection = TimelineClipMarquee.Selection(ids: [], primary: nil)
     var workflowClipSelection: Set<UUID> { workflowSelection.ids }
     var workflowHighlightedClips: Set<UUID> = []
+    struct ClipOptions: Equatable {
+        let editor: Bool
+        let focus: UUID?
+        let targets: [UUID]
+        let editable: Bool
+    }
+    var workflowClipOptions: ClipOptions?
     var workflowDraggingClip = false
     var workflowMarqueeWidth: CGFloat?
     var workflowMasterSelected = false

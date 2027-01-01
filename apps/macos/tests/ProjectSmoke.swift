@@ -53,6 +53,12 @@ struct ProjectSmoke {
         precondition(drag.rectangle == CGRect(x: 160, y: 10, width: 20, height: 15))
         precondition(move(110, 10) == .init(ids: [first], primary: first))
         precondition(firstInvalidated.withLock { $0 } && firstHighlight.selected)
+        let focusChanged = Mutex(false)
+        withObservationTracking {
+            precondition(drag.primary == first)
+        } onChange: {
+            focusChanged.withLock { $0 = true }
+        }
         let firstRedrawn = Mutex(false)
         withObservationTracking {
             precondition(drag.highlight(for: first).selected)
@@ -67,11 +73,14 @@ struct ProjectSmoke {
         precondition(move(100, 50) == .init(ids: [first, second], primary: first))
         precondition(drag.highlight(for: second) === secondHighlight && secondHighlight.selected)
         precondition(!firstRedrawn.withLock { $0 })
+        precondition(!focusChanged.withLock { $0 })
         precondition(move(90, 60) == nil)
         precondition(drag.rectangle == CGRect(x: 90, y: 10, width: 90, height: 50))
         precondition(move(90, 60, offset: CGPoint(x: 0, y: 45)) == .init(ids: [second], primary: second))
+        precondition(focusChanged.withLock { $0 } && drag.primary == second)
         precondition(move(90, 60) == .init(ids: [first, second], primary: second))
         precondition(move(160, 60) == .init(ids: [], primary: nil))
+        precondition(drag.primary == nil && drag.selection.ids.isEmpty)
         precondition(move(100, 30) == .init(ids: [first], primary: first))
         precondition(firstHighlight.selected && !secondHighlight.selected)
         precondition(move(100, 30, offset: CGPoint(x: 125, y: 0)) == .init(ids: [], primary: nil))
@@ -980,7 +989,8 @@ struct ProjectSmoke {
         var selection = initial
         var active = false
         let controls = EditorClipControls(active: Binding(get: { active }, set: { active = $0 }),
-            cancellation: 0, selection: initial, select: { selection = $0 }, moveSources: { _, _ in [] },
+            cancellation: 0, readSelection: { selection }, isSelected: { selection.ids.contains($0) },
+            select: { selection = $0 }, moveSources: { _, _ in [] },
             preview: { _ in nil }, commit: { _ in preconditionFailure("A marquee must not edit clips") })
         var gesture = EditorClipGestures()
         let viewport = CGSize(width: 210, height: 19)

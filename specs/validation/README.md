@@ -34,6 +34,56 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Swift Timeline selection with panels open, 2027-01-01
+
+On arm64 macOS, optimized AppKit builds compared `72ff2ee7` and the
+working tree in the same 1420 × 900 demo window with playback stopped.
+Each fast sweep sent 120 moves across the first clip edge and one final
+position. The table shows the 95th percentile of the gaps between SwiftUI
+rectangle width callbacks in one back-to-back pair per case. Scheduling
+and other builds affected the timings. These are not screen frame times.
+
+| Clips | Panel | Previous | Updated |
+| ---: | --- | ---: | ---: |
+| 4 | Audio Editor | 31.0 ms | 17.5 ms |
+| 4 | Clip Options inspector | 20.1 ms | 17.8 ms |
+| 4 | Both | 24.1 ms | 17.1 ms |
+| 66 | Audio Editor | 34.7 ms | 21.5 ms |
+| 66 | Clip Options inspector | 17.4 ms | 18.1 ms |
+| 258 | Audio Editor | 48.4 ms | 34.3 ms |
+| 258 | Clip Options inspector | 19.3 ms | 21.5 ms |
+
+In ten passes through empty space, one clip, two clips, one clip and
+empty space, the updated editor stayed mounted after the first hit.
+No additional Invert controls were created during those passes.
+Adding or removing a second clip with the Audio Editor open on the demo
+took a median 4.7 ms from handler to width callback, down from 11.5 ms.
+The first editor mount still took 42 ms. Returning to empty space took
+9.3 ms, up from 4.8 ms. The inspector alone showed mixed results. On the
+258-clip fixture its median crossing increased from 6.8 to 12.5 ms.
+Some initial drag events in the larger diagnostic fixtures did not start
+a rectangle. The paired runs checked the mounted input target, window,
+project readiness and both endpoints before dispatch.
+
+The before and after images of the held rectangle matched with both
+panels closed and with the inspector alone. With the editor open, only
+the field widths near the overlay scrollbar changed. The egui held image
+matched. On release only the recording indicator changed rows. The iPad
+simulator images differed in the status bar and by at most two color
+levels per channel below it. Physical mouse, trackpad and iPad input and
+selection during playback remain unverified.
+
+The [split workflow](../../docs/development/workflow-validation.md#platform-runs)
+passed formatting, strict Clippy, debug and release workspace tests, native
+Audio Unit registration, CLI checks, egui screenshots and the iPad simulator
+workflow. Native project and playback smoke passed. The first capture
+stopped at `Reveal the EQ catalog folder label` after all three panel
+fixtures. Both viewport handoffs passed. A fresh run passed the complete
+capture, screenshot verification, Swift export and both handoffs.
+The compact `timeline-marquee-editor.png`, `timeline-marquee-inspector.png`
+and `timeline-marquee-both.png` fixtures checked row changes at constant
+width, ordered targets, focus, editing availability, release and Escape.
+
 ## Swift Timeline clip crossings, 2027-01-01
 
 On arm64 macOS, optimized AppKit test windows compared `c9d0d22c` with

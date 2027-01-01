@@ -171,6 +171,12 @@ final class TimelineMarqueeDrag {
     @ObservationIgnored var layout: Layout
     @ObservationIgnored private var highlights: [UUID: Highlight] = [:]
     private(set) var selection: Selection
+    // Editor focus changes less often than membership. Keep both reads synchronous.
+    private(set) var primary: UUID?
+    // Remember only views that actually mounted. Empty hits must not search
+    // the project or turn a previous owner into an active edit target.
+    @ObservationIgnored var lastOptionsClip: SoundDeskProject.Clip?
+    @ObservationIgnored var lastAudioTrack: SoundDeskProject.Track?
     private(set) var rectangle: CGRect?
     private let marquee: TimelineClipMarquee
 
@@ -178,6 +184,7 @@ final class TimelineMarqueeDrag {
         self.layout = layout
         self.marquee = marquee
         selection = marquee.previous
+        primary = marquee.previous.primary
     }
 
     // Seed from the immutable starting set so mounting a button never observes the whole selection.
@@ -229,6 +236,7 @@ final class TimelineMarqueeDrag {
             highlight(for: id).selected = ids.contains(id)
         }
         selection = .init(ids: ids, primary: primary)
+        if self.primary != primary { self.primary = primary }
         return selection
     }
 }

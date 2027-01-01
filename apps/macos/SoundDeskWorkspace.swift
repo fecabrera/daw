@@ -445,7 +445,15 @@ struct SoundDeskWorkspace: View {
     @State private var clipPreview: [SoundDeskProject.Track]?
     @State private var previewPatterns: [UUID: ClipPattern] = [:]
     @State private var editedPatterns: [UUID: ClipPattern] = [:]
-    @State private var sourceWaveforms: [UUID: SoundDeskProject.Waveform] = [:]
+    @State private var sourceRevision: UInt64 = 0
+    @State private var sourceWaveforms: [UUID: SoundDeskProject.Waveform] = [:] {
+        didSet { sourceRevision &+= 1 }
+    }
+
+    private var analysisSource: ClipAnalysisSource {
+        .init(session: ObjectIdentifier(playback), project: currentProject.projectId,
+              revision: sourceRevision, sampleRate: currentProject.sampleRateHz)
+    }
     @State private var hoveredClip: UUID?
     @State private var clipRequest: TimelineClipPlacement?
     @State private var pendingClipPlacement: TimelineClipPlacement.Pending?
@@ -1526,7 +1534,10 @@ struct SoundDeskWorkspace: View {
                             .frame(height: rulerHeight)
                         Rectangle().fill(trackBorder).frame(height: 1)
                         switch inspector {
-                        case .clips: SoundDeskLiveView { clipInspector }
+                        case .clips:
+                            // The inspector owns its available space. Changes to the form's
+                            // ideal height must not lay out every Timeline clip again.
+                            GeometryReader { _ in clipInspector(editor: false) }
                         case .mixer: trackMixerInspector
                         }
                     }
@@ -1606,15 +1617,48 @@ struct SoundDeskWorkspace: View {
         })
     }
 
-    private var clipInspector: some View {
+    private var selectedOptionClips: [SoundDeskProject.Clip] {
         let ids = selectedClips
-        let clips = previewTracks.flatMap(\.clips).filter { ids.contains($0.id) }
-        return ClipInspector(clips: clips, clip: primaryClip, tracks: previewTracks,
-                                     assets: catalogAssets, editable: canEditLowerEditor,
-                                     sampleRate: currentProject.sampleRateHz, shiftHeld: shiftHeld,
-                                     border: trackBorder, background: trackBackground,
-                                     analyze: { await playback.analyzeAudio($0) }, edit: editClipOptions,
-                                     reportError: { playbackError = $0 })
+        guard !ids.isEmpty else { return [] }
+        let pending = pendingClipPlacement
+        return previewTracks.flatMap { track in
+            let shown = pending?.track(over: track, destination: nil) ?? track
+            return shown.clips.filter { ids.contains($0.id) }
+        }
+    }
+
+    private func audioOptions(_ clips: [SoundDeskProject.Clip]) -> [SoundDeskProject.Clip] {
+        clips.filter { clip in catalogAssets.contains { $0.id == clip.assetId && $0.catalogType == "Audio" } }
+    }
+
+    private func clipInspector(editor: Bool, focus: SoundDeskProject.Clip? = nil) -> ClipInspector {
+        let clips = selectedOptionClips
+        let audio = audioOptions(clips)
+        let primary = primaryClipID
+        let clip = editor ? audio.first { $0.id == focus?.id } : (clips.first { $0.id == primary } ?? clips.first)
+        let drag = activeMarquee
+        let source = analysisSource
+        let targets = editor ? audio : clips
+        let inspector = ClipInspector(clips: targets, audio: audio, clip: clip, marquee: drag,
+            editor: editor, tracks: previewTracks, assets: catalogAssets,
+            editable: canEditLowerEditor, source: source, shiftHeld: shiftHeld,
+            border: trackBorder, background: trackBackground,
+            analyze: { await playback.analyzeAudio($0) },
+            edit: { edit in
+                guard drag == nil, clip != nil, canEditLowerEditor, analysisSource == source, primaryClipID == primary,
+                      (visibleInspector != .clips) == editor,
+                      !editor || (lowerPane == .editor && selectedEditorClip?.id == clip?.id),
+                      (editor ? audioOptions(selectedOptionClips) : selectedOptionClips) == targets else { return }
+                editClipOptions(edit)
+            }, reportError: { playbackError = $0 })
+#if WORKFLOW_EVIDENCE
+        if workflowScenario?.selectionPanels != nil {
+            var observed = inspector
+            observed.workflowDisplay = displaySnapshot
+            return observed
+        }
+#endif
+        return inspector
     }
 
     private var trackMixerInspector: some View {
@@ -2005,9 +2049,9 @@ struct SoundDeskWorkspace: View {
             if scenario.timelineSelection {
                 clearSelection()
                 fittingArrangement = !scenario.manualSelectionZoom
-                if scenario.manualSelectionZoom { zoom = 20 }
-                savedLowerPane = LowerPane.none.rawValue
-                timelineInspector = nil
+                if scenario.manualSelectionZoom { zoom = scenario.selectionPanels?.inspector == true ? 10 : 20 }
+                savedLowerPane = scenario.selectionPanels?.editor == true ? LowerPane.editor.rawValue : LowerPane.none.rawValue
+                timelineInspector = scenario.selectionPanels?.inspector == true ? .clips : nil
                 verticalScrollPosition.scrollTo(y: 0)
                 scrollPosition.scrollTo(x: 0)
                 return
@@ -3345,15 +3389,16 @@ struct SoundDeskWorkspace: View {
     }
 
     @discardableResult
-    private func submitClipPlacement(_ request: TimelineClipPlacement) -> Bool {
+    private func submitClipPlacement(_ request: TimelineClipPlacement,
+                                     optionPreview: [SoundDeskProject.Track]? = nil) -> Bool {
         guard pendingClipPlacement == nil else { return false }
         guard playback.place(request) else {
             submitAudio(false)
             return false
         }
-        let displayed = clipRequest == request ? clipPreview : nil
+        let displayed = optionPreview ?? (clipRequest == request ? clipPreview : nil)
         pendingClipPlacement = .init(request: request, tracks: displayed,
-                                     patterns: displayed == nil ? [:] : previewPatterns)
+                                     patterns: optionPreview == nil && displayed != nil ? previewPatterns : [:])
         return true
     }
 
@@ -3956,7 +4001,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private var primaryClipID: UUID? {
-        get { currentSelection.primary }
+        get { if let drag = activeMarquee { drag.primary } else { restingSelection.primary } }
         nonmutating set { restingSelection.primary = newValue }
     }
 
@@ -3965,6 +4010,10 @@ struct SoundDeskWorkspace: View {
     }
 
     private var primaryClip: SoundDeskProject.Clip? {
+        if let drag = activeMarquee, let primary = drag.primary,
+           let clip = previewTracks.lazy.flatMap(\.clips).first(where: { $0.id == primary }) {
+            return clip
+        }
         let selection = currentSelection
         guard !selection.ids.isEmpty else { return nil }
         let clips = previewTracks.lazy.flatMap(\.clips).filter { selection.ids.contains($0.id) }
@@ -3973,7 +4022,14 @@ struct SoundDeskWorkspace: View {
 
     private func editClipOptions(_ edit: TimelineClipPlacement.EditorEdit) {
         guard canEditLowerEditor else { return }
-        submitClipPlacement(.init(tracks: [], clips: [], editor: edit))
+        let request = TimelineClipPlacement(tracks: [], clips: [], editor: edit)
+        // Options have no pointer preview. Validate once before queuing the edit so
+        // the form and waveform can show the same values through publication.
+        guard let tracks = playback.preview(request)?.tracks else {
+            playbackError = "Could not apply the clip settings to this selection."
+            return
+        }
+        submitClipPlacement(request, optionPreview: tracks)
     }
 
     private var pinnedEditorTrack: SoundDeskProject.Track? {
@@ -3988,9 +4044,9 @@ struct SoundDeskWorkspace: View {
 
     private var selectedEditorClip: SoundDeskProject.Clip? {
         guard let pinned = pinnedEditorTrack else { return primaryClip }
-        let selection = currentSelection
-        return pinned.clips.first { $0.id == selection.primary }
-            ?? pinned.clips.first { selection.ids.contains($0.id) }
+        let primary = primaryClipID
+        return pinned.clips.first { $0.id == primary }
+            ?? pinned.clips.first { clipSelected($0.id) }
     }
 
     @ViewBuilder private var lowerEditorPane: some View {
@@ -4000,8 +4056,13 @@ struct SoundDeskWorkspace: View {
         let destination = selection.flatMap { clip in pending?.request.clips.first { $0.id == clip.id }?.track }
         let track = pending?.track(over: original, destination: destination) ?? original
         let selected = selection.flatMap { clip in track?.clips.first { $0.id == clip.id } }
+        let marquee = activeMarquee
         EditorClipFocus(clips: track?.clips ?? [], selected: selected, playhead: { timelinePlayhead }) { clip in
             lowerEditor(track: track, focused: clip)
+        }
+        .onChange(of: marquee == nil ? nil : track?.id, initial: true) { _, _ in
+            guard let marquee, let track else { return }
+            marquee.lastAudioTrack = track.kind == nil || track.kind == "audio" ? track : nil
         }
     }
 
@@ -4010,18 +4071,22 @@ struct SoundDeskWorkspace: View {
         let pendingBeatSteps = pendingClipEdit?.editor.flatMap {
             $0.clip == focused?.id ? $0.beatStepChanges : nil
         }
-        let waveformRow = project.visibleRows(collapsed: [], in: previewTracks).first { $0.id.track == track?.id }
-        let selectedIDs = selectedClips
-        let selectedAudio = previewTracks.flatMap(\.clips).filter { clip in
-            selectedIDs.contains(clip.id) && catalogAssets.contains { $0.id == clip.assetId && $0.catalogType == "Audio" }
+        let waveformRow = track.flatMap { owner in
+            project.visibleRows(collapsed: [], in: previewTracks).first { $0.id.track == owner.id }
         }
-        let patternIDs = Set(track?.clips.map(\.assetId) ?? [])
-        let midiPatterns = Dictionary(catalogAssets.compactMap { asset in
-            patternIDs.contains(asset.id) ? asset.midiPattern.map { (asset.id, $0) } : nil
-        }, uniquingKeysWith: { _, last in last })
+        let midiPatterns: [UUID: SoundDeskProject.Asset.MIDI]
+        if let track, track.kind == "midi" {
+            let patternIDs = Set(track.clips.map(\.assetId))
+            midiPatterns = Dictionary(catalogAssets.compactMap { asset in
+                patternIDs.contains(asset.id) ? asset.midiPattern.map { (asset.id, $0) } : nil
+            }, uniquingKeysWith: { _, last in last })
+        } else {
+            midiPatterns = [:]
+        }
         let clipControls = EditorClipControls(
             active: $lowerEditorGestureActive, cancellation: lowerEditorGestureCancellation,
-            selection: .init(ids: selectedIDs, primary: primaryClip?.id),
+            readSelection: { .init(ids: selectedClips, primary: primaryClip?.id) },
+            isSelected: clipSelected,
             select: { selection in
                 guard let track else { return }
                 clipKeyboardScope = .editor
@@ -4082,8 +4147,12 @@ struct SoundDeskWorkspace: View {
                 return createPattern(in: track.id, at: x, scale: scale, free: free, fromEditor: true)
             }
         )
+        // The last audio view can stay mounted behind the empty prompt until
+        // release. Only the actual owner supplies focus, commands and meters.
         return LowerEditorPane(
-            track: track, clip: focused, asset: asset, selectedAudio: selectedAudio,
+            track: track, retainedAudioTrack: activeMarquee?.lastAudioTrack, clip: focused, asset: asset,
+            selectedAudio: { audioOptions(selectedOptionClips) },
+            clipOptions: { clipInspector(editor: true, focus: focused) }, analysisSource: analysisSource,
             midiPatterns: midiPatterns, pianoViewport: pianoViewport, accent: accent, background: laneBackground,
             border: trackBorder, headerBackground: trackBackground, palette: palette, playhead: { playhead },
             playing: playing && !buffering && rulerPointer == nil,
@@ -5334,7 +5403,8 @@ struct SoundDeskWorkspace: View {
         let clipLeft = laneX + currentProject.seconds(clip.startFrame) * scale - horizontalOffset
         let clipRight = laneX + currentProject.seconds(clip.endFrame) * scale - horizontalOffset
         let clipX = max(clipLeft, laneX) + 16
-        guard firstY > laneTop, childY < bank.top, emptyY < bank.top - 8, masterY > bank.top,
+        let needsAllRows = workflowScenario?.selectionPanels == nil
+        guard firstY > laneTop, !needsAllRows || (childY < bank.top && emptyY < bank.top - 8 && masterY > bank.top),
               clipX < min(clipRight - 8, size.width), blankX > max(laneX, clipRight) else { return [:] }
         var points = [
             "clip": CGPoint(x: clipX, y: firstY),

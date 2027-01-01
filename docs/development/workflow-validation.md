@@ -52,6 +52,13 @@ with both clips selected and checks the owner tracks on release. A second
 drag checks Escape and the subsequent mouse-up. In Fit
 Arrangement, mouse-up crosses the second clip. Check the final outlines
 and track selection in `timeline-track-selection-marquee-clips.png`.
+
+Check `timeline-marquee-inspector.png`, `timeline-marquee-editor.png` and
+`timeline-marquee-both.png` in the native report. Each compact fixture
+starts with an empty selection. The visible Clip Options form must follow
+the primary clip and the ordered targets while disabled. Release and Escape
+must restore editable controls for the final selection. With both panels
+open, only the inspector shows the form.
 Native Preview checks selection on the first release for Beat and Group
 headers and for Beat, Group, and MIDI lanes. The test gives each of those
 selections a 250 ms deadline. The subsequent double-clicks must still

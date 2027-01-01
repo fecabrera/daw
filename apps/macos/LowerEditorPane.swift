@@ -52,9 +52,12 @@ struct LowerEditorPane: View {
     typealias EditorEdit = TimelineClipPlacement.EditorEdit
 
     let track: SoundDeskProject.Track?
+    let retainedAudioTrack: SoundDeskProject.Track?
     let clip: Clip?
     let asset: Asset?
-    let selectedAudio: [Clip]
+    let selectedAudio: () -> [Clip]
+    let clipOptions: () -> ClipInspector
+    let analysisSource: ClipAnalysisSource
     let midiPatterns: [UUID: Asset.MIDI]
     let pianoViewport: PianoRoll.Viewport
     let accent: Color
@@ -212,13 +215,21 @@ struct LowerEditorPane: View {
                 .id(clip.id)
         } else if let track, track.kind == "beat" {
             emptyBeatEditor(track)
-        } else if let track, track.kind == nil || track.kind == "audio" {
-            audioEditor(track)
+        } else if let audio = track ?? retainedAudioTrack, audio.kind == nil || audio.kind == "audio" {
+            audioEditor(audio)
+                .opacity(track == nil ? 0 : 1)
+                .accessibilityHidden(track == nil)
+                .allowsHitTesting(track != nil)
+                .overlay { if track == nil { emptyPrompt } }
         } else {
-            Text(track == nil ? "Select an audio, MIDI, or beat track" : "Select a pattern clip")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            emptyPrompt
         }
+    }
+
+    private var emptyPrompt: some View {
+        Text(track == nil ? "Select an audio, MIDI, or beat track" : "Select a pattern clip")
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var title: String {
@@ -263,13 +274,14 @@ struct LowerEditorPane: View {
 
     private func audioEditor(_ track: SoundDeskProject.Track) -> some View {
         AudioEditor(
-            track: track, clip: clip, asset: asset, selection: selectedAudio, selectedAudio: selectedAudio, accent: accent, border: border,
+            track: track, visible: self.track != nil, clip: clip, selectedAudio: selectedAudio, clipOptions: clipOptions,
+            analysisSource: analysisSource, accent: accent, border: border,
             headerBackground: headerBackground, palette: palette, clock: clock, playhead: playhead, playing: playing,
             sampleRate: sampleRate, editable: editable, showsClipOptions: showsClipOptions,
             optionHeld: optionHeld, savedViewport: audioViewport, clipControls: clipControls,
             clipEditMenu: clipEditMenu,
             loopRange: $loopRange, shiftHeld: $shiftHeld, loopEnabled: $loopEnabled, loopTint: loopTint,
-            frameLimit: frameLimit, select: select, seek: seek, playheadDrag: $playheadDrag, edit: edit, reportError: reportError,
+            frameLimit: frameLimit, select: select, seek: seek, playheadDrag: $playheadDrag,
             audioCommand: audioCommand, canAudioCommand: canAudioCommand,
             clipColor: clipColor, waveform: waveform, fadeWaveforms: fadeWaveforms, analyze: analyzeAudio
         )

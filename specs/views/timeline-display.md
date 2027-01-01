@@ -189,8 +189,18 @@ Keep the live clip IDs and primary clip together on the drag. Each clip
 observes its own highlight for its outline and accessibility state. Update
 only the highlights that change, including those on crossfades. A crossing
 must not rebuild unrelated lanes or clips. The inspector, lower editor,
-meter targets and export command use the live selection. Avoid a project
-search when the selection becomes empty. Apply the selection at the release
+meter targets and export command use the live selection. Observe the primary
+clip separately for editor focus. On a pinned track, use the primary clip
+if it belongs to that track, or the first selected clip on that track.
+Adding another clip with the same focus updates the form and the affected
+Audio Editor outlines and accessibility states. Keep the waveform viewport
+and peak drawing independent of those membership changes.
+
+Avoid a project search when the selection becomes empty. During a drag,
+the last audio view can stay mounted behind the empty prompt. Keep it
+out of input, navigation, analysis and accessibility. It must not supply
+a selected track, meter target or edit target. Discard it on release or
+cancellation. Apply the selection at the release
 position even if the last move had the same result. Select the owner tracks
 on release. Restore the starting clips and primary on cancellation.
 

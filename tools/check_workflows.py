@@ -568,6 +568,7 @@ def main():
                               required=editing_images + prompt_track_selection + provider_delete + grouped_tracks
                               + timeline_gutters + mixer_overflow + eq_handle_selection
                               + ("timeline-track-selection-marquee-clips.png",
+                                 "timeline-marquee-editor.png", "timeline-marquee-inspector.png", "timeline-marquee-both.png",
                                  "effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
                                  "mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png", "timeline-tempo-update-pending.png")

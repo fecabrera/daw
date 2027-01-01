@@ -162,6 +162,15 @@ struct PlaybackSmoke {
             try check(markers.allSatisfy { $0.frame < clip.lengthFrames && $0.period == nil },
                       "Map transient frames into the visible, unlooped clip")
         }
+        async let markerAnalysis = playback.analyzeAudio(.init(clips: audioClips.map(\.id)))
+        async let optionAnalysis = playback.analyzeAudio(.init(clips: [], focusClip: audioClips.first?.id,
+                                                               tempoAsset: audioClips.first?.assetId))
+        let (markers, options) = await (markerAnalysis, optionAnalysis)
+        try check(markers?.markers.count == audioClips.count && markers?.sourceTempo == nil,
+                  "Analyze the waveform without an options target")
+        try check(options?.markers.isEmpty == true && options?.sourceTempo == transients?.sourceTempo
+            && options?.crossfadeLimits == transients?.crossfadeLimits,
+                  "Analyze clip settings without requesting waveform markers")
         let anchor = UInt64(project.sampleRateHz) / 4
         let end = anchor * 3
         try check(playback.setMasterGain(-12), "Queue Master Gain")
@@ -2280,7 +2289,14 @@ struct PlaybackSmoke {
 
         let keys = project.tracks[1]
         let source = keys.clips[0]
-        let gained = try await edit(.init(operation: .audioGain, clip: source.id, gainDb: -3))
+        let gainRequest = TimelineClipPlacement(tracks: [], clips: [],
+            editor: .init(operation: .audioGain, clip: source.id, gainDb: -3))
+        let pendingGain = TimelineClipPlacement.Pending(request: gainRequest, tracks: playback.preview(gainRequest)?.tracks)
+        let displayed = pendingGain.track(over: keys, destination: nil)
+        try check(displayed?.clips.first?.gainDb == -3 && keys.clips.first?.gainDb == source.gainDb,
+                  "Show the submitted gain without modifying the confirmed clip")
+        let gained = try await editPlacement(gainRequest)
+        try check(displayed?.clips == gained.tracks?.first?.clips, "Publish the displayed clip settings")
         try check(gained.tracks?.first?.clips.first?.gainDb == -3, "Audio editor sets clip gain")
         let renamed = try await edit(.init(operation: .audioName, clip: source.id, name: "Edited Keys"))
         try check(renamed.tracks?.first?.clips.first?.name == "Edited Keys", "Clip options rename the clip")

@@ -7,7 +7,6 @@ import SwiftUI
 
 struct AudioEditor: View {
     typealias Clip = SoundDeskProject.Clip
-    typealias EditorEdit = TimelineClipPlacement.EditorEdit
     typealias Edge = TimelineClipPlacement.Edge
 
     @Observable final class Viewport {
@@ -23,10 +22,11 @@ struct AudioEditor: View {
     }
 
     let track: SoundDeskProject.Track
+    let visible: Bool
     let clip: Clip?
-    let asset: SoundDeskProject.Asset?
-    let selection: [Clip]
-    let selectedAudio: [Clip]
+    let selectedAudio: () -> [Clip]
+    let clipOptions: () -> ClipInspector
+    let analysisSource: ClipAnalysisSource
     let accent: Color
     let border: Color
     let headerBackground: Color
@@ -49,8 +49,6 @@ struct AudioEditor: View {
     let select: (Clip) -> Void
     let seek: (UInt64) -> Void
     @Binding var playheadDrag: EditorRuler.PlayheadDrag
-    let edit: (EditorEdit) -> Void
-    let reportError: (String) -> Void
     let audioCommand: (TimelineClipCommand, Clip) -> Void
     let canAudioCommand: (TimelineClipCommand, Clip) -> Bool
     let clipColor: (Clip) -> Color
@@ -64,9 +62,8 @@ struct AudioEditor: View {
     private var horizontalOffset: CGFloat { savedViewport.offset }
     @State private var showTransients = false
     @State private var transientDetails = false
-    @State private var transientReply: SoundDeskPlayback.TransientReply?
-    @State private var sourceTempos: [UUID: String] = [:]
-    @State private var fadeLimits: [UInt64] = []
+    @State private var transients: (MarkerInput, SoundDeskPlayback.TransientReply)?
+    private var transientReply: SoundDeskPlayback.TransientReply? { transients?.1 }
     @State private var viewportAttached = false
     @State private var scroll = ScrollPosition(x: 0)
     @Environment(\.appearsActive) private var appearsActive
@@ -85,10 +82,9 @@ struct AudioEditor: View {
     private let waveformTop: CGFloat = 30
     private let clipCornerRadius: CGFloat = 5
 
-    private struct AnalysisInput: Equatable {
+    private struct MarkerInput: Equatable {
+        let source: ClipAnalysisSource
         let visible: [Clip]
-        let focus: Clip?
-        let neighbors: [Clip]
     }
 
     private var trackEnd: UInt64 { track.clips.map(\.endFrame).max() ?? 0 }
@@ -106,16 +102,8 @@ struct AudioEditor: View {
                 Rectangle().fill(border).frame(height: 1)
                 HStack(spacing: 0) {
                     if showsClipOptions {
-                        AudioClipOptions(
-                            clip: clip.flatMap { clipControls.selection.ids.contains($0.id) ? $0 : nil },
-                            asset: asset, sourceTempo: clip.flatMap { sourceTempos[$0.assetId] },
-                            sampleRate: sampleRate, border: border, background: headerBackground,
-                            editable: editable, fadeLimits: fadeLimits, selection: selection,
-                            audioSelection: selectedAudio.isEmpty ? nil : selectedAudio, shiftHeld: shiftHeld,
-                            edit: edit, reportError: reportError
-                        )
-                        .id(selection.map(\.id) + [clip?.id].compactMap { $0 })
-                        .frame(width: panelWidth)
+                        GeometryReader { _ in clipOptions() }
+                            .frame(width: panelWidth)
                         Rectangle().fill(border).frame(width: 1)
                     }
                     waveformViewport(viewport)
@@ -137,7 +125,6 @@ struct AudioEditor: View {
             viewportAttached = false
             _ = cancelInteraction()
         }
-        .onChange(of: clip?.id) { _, _ in fadeLimits = [] }
         .sheet(isPresented: $transientDetails) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Transient Details").font(.headline)
@@ -209,10 +196,8 @@ struct AudioEditor: View {
             }
             let grid = TimelineGrid(clock: clock, scale: scale, offset: horizontalOffset,
                                     viewport: viewport, palette: palette)
-            let input = AnalysisInput(visible: showTransients ? originalClips : [], focus: clip,
-                neighbors: track.clips.filter { neighbor in
-                    clip.map { neighbor.endFrame == $0.startFrame || neighbor.startFrame == $0.endFrame } ?? false
-                })
+            let input = self.visible && showTransients ? MarkerInput(source: analysisSource, visible: originalClips) : nil
+            let markers = transients?.0 == input ? transientReply?.markers : nil
             VStack(spacing: 0) {
                 EditorRuler(label: "Audio ruler", grid: grid, clock: clock,
                                     framesPerPoint: Double(sampleRate) / scale, limit: frameLimit, border: border,
@@ -230,12 +215,17 @@ struct AudioEditor: View {
                             let clipWidth = max(1, x(clip.endFrame, scale) - left)
                             audioClip(clip, width: clipWidth, height: height, scale: scale,
                                       visible: (visible.lowerBound - left)..<(visible.upperBound - left),
-                                      hasCrossfade: layouts[clip.id] != nil)
+                                      hasCrossfade: layouts[clip.id] != nil,
+                                      markers: markers?[clip.id.uuidString.lowercased()])
                                 .offset(x: left)
                         }
                         fadeArtwork(shown, scale: scale, visible: visible, height: height)
                         if !layouts.isEmpty {
-                            crossfadeChrome(shown, layouts: layouts, scale: scale, visible: visible, height: height)
+                            SoundDeskLiveView {
+                                let selected = Set(layouts.keys.filter(clipControls.isSelected))
+                                crossfadeChrome(shown, layouts: layouts, selectedIDs: selected,
+                                                scale: scale, visible: visible, height: height)
+                            }
                         }
                         ForEach(originalClips) { clip in
                             clipHitArea(clip, start: x(clip.startFrame, scale),
@@ -275,7 +265,7 @@ struct AudioEditor: View {
                 }
                 .coordinateSpace(.named(Self.viewportCoordinates))
                 .modifier(EditorNavigation(position: $scroll, zoom: $savedViewport.zoom, range: zoomRange,
-                    rulerHeight: rulerHeight + 1,
+                    rulerHeight: rulerHeight + 1, navigationEnabled: self.visible,
                     verticalZoom: { savedViewport.waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
                     livePlayhead: {
                         let frame = playhead()
@@ -284,7 +274,7 @@ struct AudioEditor: View {
                                      looping: loopEnabled)
                     }))
                 .onScrollGeometryChange(for: ScrollGeometry.self) { $0 } action: { _, geometry in
-                    guard viewportAttached else { return }
+                    guard self.visible, viewportAttached else { return }
                     let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
                     let offset = min(limit, max(0, geometry.visibleRect.minX))
                     let moved = horizontalOffset != offset
@@ -301,7 +291,7 @@ struct AudioEditor: View {
             }
             .overlay(alignment: .topLeading) {
                 SoundDeskLiveView {
-                    let position = x(playhead(), scale) - horizontalOffset
+                    let position = self.visible ? x(playhead(), scale) - horizontalOffset : -1
                     let band = TimelineRulerMetrics.loopBandHeight
                     if (0..<viewport).contains(position) {
                         VStack(spacing: 0) {
@@ -316,7 +306,22 @@ struct AudioEditor: View {
                 }
             }
             .clipped()
-            .task(id: input) { await updateAnalysis(input) }
+            .task(id: input) {
+                guard !Task.isCancelled else { return }
+                guard let input else {
+                    if !showTransients, transients != nil { transients = nil }
+                    return
+                }
+                guard transients?.0 != input || transientReply?.error != nil else { return }
+                guard !input.visible.isEmpty else {
+                    transients = (input, .init(markers: [:], error: nil))
+                    return
+                }
+                if transients != nil { transients = nil }
+                let reply = await analyze(.init(clips: input.visible.map(\.id)))
+                guard !Task.isCancelled else { return }
+                transients = (input, reply ?? .init(markers: [:], error: "Audio analysis could not start."))
+            }
             .onAppear {
                 viewportAttached = true
                 if let view = savedViewport.pendingView {
@@ -333,7 +338,7 @@ struct AudioEditor: View {
                 }
             }
             .onChange(of: scale) { _, scale in
-                if viewportAttached { savedViewport.scale = scale }
+                if self.visible && viewportAttached { savedViewport.scale = scale }
             }
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
             .onChange(of: savedViewport.workflowMove) { _, _ in
@@ -365,26 +370,11 @@ struct AudioEditor: View {
         Double(frame) / Double(sampleRate) * scale
     }
 
-    private func updateAnalysis(_ input: AnalysisInput) async {
-        let asset = input.focus?.assetId
-        let tempoAsset = asset.flatMap { sourceTempos[$0] == nil ? $0 : nil }
-        guard input.focus != nil || !input.visible.isEmpty else {
-            transientReply = .init(markers: [:], error: nil)
-            return
-        }
-        transientReply = input.visible.isEmpty ? .init(markers: [:], error: nil) : nil
-        let reply = await analyze(.init(clips: input.visible.map(\.id), focusClip: input.focus?.id, tempoAsset: tempoAsset))
-        guard !Task.isCancelled else { return }
-        transientReply = reply ?? .init(markers: [:], error: "Audio analysis could not start.")
-        fadeLimits = reply?.crossfadeLimits ?? []
-        if let tempoAsset { sourceTempos[tempoAsset] = reply?.sourceTempo ?? "Unavailable" }
-    }
-
     private func audioClip(_ clip: SoundDeskProject.Clip, width: CGFloat, height: CGFloat, scale: Double,
-                           visible: Range<CGFloat>, hasCrossfade: Bool) -> some View {
+                           visible: Range<CGFloat>, hasCrossfade: Bool,
+                           markers: [SoundDeskPlayback.TransientReply.Marker]?) -> some View {
         let tint = clipColor(clip)
         let header = clipHeaderColor(tint)
-        let selected = clipControls.selection.ids.contains(clip.id)
         let moving = isMoving(clip)
         let framesPerPoint = Double(sampleRate) / scale
         let firstWidth = min(width, Double(clip.firstCycleFrames) / framesPerPoint)
@@ -420,7 +410,7 @@ struct AudioEditor: View {
                     paintPeakColumns(source, clip: clip, in: layer, body: body, visible: left..<right,
                                      ink: foreground.opacity(0.57))
                 }
-                if showTransients, let markers = transientReply?.markers[clip.id.uuidString.lowercased()] {
+                if let markers {
                     let step = scale / Double(sampleRate)
                     var lines = Path()
                     var columns: Set<Int> = []
@@ -448,12 +438,15 @@ struct AudioEditor: View {
                 let line = CGRect(x: (frame - start) / framesPerPoint, y: 0, width: 1, height: size.height)
                 context.fill(Path(line), with: .color(foreground.opacity(0.25)))
             }
+        }
+        .overlay {
             if !hasCrossfade {
-                let highlighted = selected || moving
-                let line: CGFloat = highlighted ? 2 : 1
-                let outline = shape.inset(by: line / 2).path(in: bounds)
-                context.stroke(outline, with: .color(highlighted ? accent : tint.opacity(0.7)),
-                               style: .init(lineWidth: line, dash: moving ? [4, 3] : []))
+                SoundDeskLiveView {
+                    let highlighted = moving || clipControls.isSelected(clip.id)
+                    shape.strokeBorder(highlighted ? accent : tint.opacity(0.7),
+                                       style: .init(lineWidth: highlighted ? 2 : 1, dash: moving ? [4, 3] : []))
+                }
+                .allowsHitTesting(false)
             }
         }
         .overlay(alignment: .topLeading) {
@@ -518,11 +511,13 @@ struct AudioEditor: View {
 
     private func clipHitArea(_ clip: Clip, start: CGFloat, width: CGFloat, height: CGFloat,
                              scale: Double) -> some View {
-        Color.clear.frame(width: width, height: height).contentShape(Rectangle())
-        .onTapGesture { select(clip) }
-        .accessibilityLabel(clip.name)
-        .accessibilityAddTraits(clipControls.selection.ids.contains(clip.id) ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { select(clip) }
+        SoundDeskLiveView {
+            Color.clear.frame(width: width, height: height).contentShape(Rectangle())
+                .onTapGesture { select(clip) }
+                .accessibilityLabel(clip.name)
+                .accessibilityAddTraits(clipControls.isSelected(clip.id) ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { select(clip) }
+        }
         .overlay(alignment: .top) {
             if editable {
                 Color.clear.frame(width: width, height: min(titleHeight, height))
@@ -650,7 +645,7 @@ struct AudioEditor: View {
     }
 
     private func crossfadeChrome(_ clips: [Clip], layouts: [UUID: TimelineCrossfadeLayout],
-                                 scale: Double, visible: Range<CGFloat>, height: CGFloat) -> some View {
+                                 selectedIDs: Set<UUID>, scale: Double, visible: Range<CGFloat>, height: CGFloat) -> some View {
         Canvas { context, size in
             for clip in clips {
                 guard let layout = layouts[clip.id] else { continue }
@@ -659,7 +654,7 @@ struct AudioEditor: View {
                 guard end > start, start < size.width, end > 0 else { continue }
                 let bounds = CGRect(x: start, y: 0, width: end - start, height: size.height)
                 let moving = isMoving(clip)
-                let selected = clipControls.selection.ids.contains(clip.id)
+                let selected = selectedIDs.contains(clip.id)
                 let title = CGRect(x: start, y: 0, width: bounds.width, height: titleHeight)
                 var header = context
                 header.clip(to: Path(title))
@@ -738,6 +733,7 @@ struct AudioEditor: View {
                     guard !gestureCancelled, editable, appearsActive else { return }
                     if edgeDrag == nil {
                         guard !clipControls.active, !kind.isFade || !optionHeld else { return }
+                        let selectedAudio = selectedAudio()
                         let includesClip = selectedAudio.contains { $0.id == clip.id }
                         let extends = !SoundDeskEvent.modifierFlags.intersection([.shift, .command]).isEmpty
                         let targets = includesClip ? selectedAudio.map(\.id) :
@@ -801,13 +797,23 @@ struct AudioEditor: View {
 }
 
 
+struct ClipAnalysisSource: Equatable {
+    let session: ObjectIdentifier
+    let project: UUID?
+    let revision: UInt64
+    let sampleRate: UInt32
+}
+
 struct ClipInspector: View {
     let clips: [SoundDeskProject.Clip]
+    let audio: [SoundDeskProject.Clip]
     let clip: SoundDeskProject.Clip?
+    let marquee: TimelineMarqueeDrag?
+    let editor: Bool
     let tracks: [SoundDeskProject.Track]
     let assets: [SoundDeskProject.Asset]
     let editable: Bool
-    let sampleRate: UInt32
+    let source: ClipAnalysisSource
     let shiftHeld: Bool
     let border: Color
     let background: Color
@@ -816,37 +822,63 @@ struct ClipInspector: View {
     let reportError: (String) -> Void
 
     private struct AnalysisInput: Equatable {
+        let source: ClipAnalysisSource
         let reference: SoundDeskProject.Clip?
         let neighbors: [SoundDeskProject.Clip]
-        let tempoAsset: UUID?
+    }
+
+    private struct OptionRequest: Equatable {
+        let input: AnalysisInput
+        let tempo: Bool
     }
 
     @State private var analysis: (AnalysisInput, SoundDeskPlayback.TransientReply)?
+#if WORKFLOW_EVIDENCE
+    var workflowDisplay: DisplaySnapshot?
+#endif
 
     var body: some View {
-        let asset = assets.first { $0.id == clip?.assetId }
-        let audio = clips.filter { item in assets.contains { $0.id == item.assetId && $0.catalogType == "Audio" } }
-        let reference = audio.first { $0.id == clip?.id } ?? audio.first
-        let track = tracks.first { $0.clips.contains { $0.id == reference?.id } }
-        let neighbors = track?.clips.filter { neighbor in
-            reference.map { neighbor.endFrame == $0.startFrame || neighbor.startFrame == $0.endFrame } ?? false
+        let displayed = clip ?? marquee?.lastOptionsClip
+        let asset = displayed.flatMap { clip in
+            editor ? assets.last { $0.id == clip.assetId } : assets.first { $0.id == clip.assetId }
+        }
+        let reference = clip == nil ? nil : (audio.first { $0.id == clip?.id } ?? audio.first)
+        let neighbors = reference.flatMap { reference in
+            tracks.first { $0.clips.contains { $0.id == reference.id } }?.clips.filter {
+                $0.endFrame == reference.startFrame || $0.startFrame == reference.endFrame
+            }
         } ?? []
-        let input = AnalysisInput(reference: reference, neighbors: neighbors,
-                                  tempoAsset: audio.count == 1 ? reference?.assetId : nil)
+        let input = AnalysisInput(source: source, reference: reference, neighbors: neighbors)
         let reply = analysis?.0 == input ? analysis?.1 : nil
-        return AudioClipOptions(clip: clip, asset: asset, sourceTempo: reply?.sourceTempo,
-            sampleRate: sampleRate, border: border, background: background,
-            editable: editable, fadeLimits: reply?.crossfadeLimits ?? [], showsHeader: false,
-            selection: clips, audioSelection: audio,
-            beatAssets: assets.filter { $0.beatPattern != nil }.map(\.id),
-            shiftHeld: shiftHeld, edit: edit, reportError: reportError)
-        .id(clips.map(\.id) + [clip?.id].compactMap { $0 })
-        .task(id: input) {
-            analysis = nil
-            guard let reference,
-                  let result = await analyze(.init(clips: [], focusClip: reference.id, tempoAsset: input.tempoAsset)),
-                  !Task.isCancelled else { return }
-            analysis = (input, result)
+        let needsTempo = clips.count == 1 && reference != nil
+        let request = OptionRequest(input: input, tempo: needsTempo)
+        let retainedAudio = clip == nil && asset?.catalogType == "Audio"
+        let targets = marquee == nil ? AudioClipOptions.Targets(source: source, editor: editor,
+            ordered: clips.map(\.id), primary: clip?.id, reference: reference?.id) : nil
+        return AudioClipOptions(clip: displayed, asset: asset, sourceTempo: reply?.sourceTempo,
+            sampleRate: source.sampleRate, border: border, background: background,
+            editable: editable, fadeLimits: reply?.crossfadeLimits ?? [], showsHeader: editor,
+            selection: clips, audioSelection: retainedAudio ? [displayed].compactMap { $0 } : audio,
+            beatAssets: editor || displayed == nil ? [] : assets.filter { $0.beatPattern != nil }.map(\.id),
+            shiftHeld: shiftHeld, targets: targets, empty: clip == nil, edit: edit, reportError: reportError)
+        .onChange(of: marquee == nil ? nil : clip?.id, initial: true) { _, _ in
+            if let clip { marquee?.lastOptionsClip = clip }
+        }
+#if WORKFLOW_EVIDENCE
+        .onChange(of: DisplaySnapshot.ClipOptions(editor: editor, focus: clip?.id,
+            targets: clips.map(\.id), editable: editable), initial: true) { _, value in
+            workflowDisplay?.workflowClipOptions = value
+        }
+        .onDisappear { workflowDisplay?.workflowClipOptions = nil }
+#endif
+        .task(id: request) {
+            // Keep one matching result across empty space and changes to secondary targets.
+            guard !Task.isCancelled, let reference,
+                  reply == nil || reply?.error != nil || (needsTempo && reply?.sourceTempo == nil) else { return }
+            let result = await analyze(.init(clips: [], focusClip: reference.id,
+                                             tempoAsset: needsTempo ? reference.assetId : nil))
+            guard !Task.isCancelled else { return }
+            analysis = (input, result ?? .init(markers: [:], error: "Audio analysis could not start.", sourceTempo: "Unavailable"))
         }
     }
 }
@@ -854,6 +886,14 @@ struct ClipInspector: View {
 private struct AudioClipOptions: View {
     typealias Clip = SoundDeskProject.Clip
     typealias Edit = TimelineClipPlacement.EditorEdit
+
+    struct Targets: Equatable {
+        let source: ClipAnalysisSource
+        let editor: Bool
+        let ordered: [UUID]
+        let primary: UUID?
+        let reference: UUID?
+    }
 
     let clip: Clip?
     let asset: SoundDeskProject.Asset?
@@ -863,13 +903,18 @@ private struct AudioClipOptions: View {
     let background: Color
     let editable: Bool
     let fadeLimits: [UInt64]
-    var showsHeader = true
-    var selection: [Clip] = []
-    var audioSelection: [Clip]? = nil
-    var beatAssets: [UUID] = []
-    var shiftHeld = false
+    let showsHeader: Bool
+    let selection: [Clip]
+    let audioSelection: [Clip]
+    let beatAssets: [UUID]
+    let shiftHeld: Bool
+    let targets: Targets?
+    let empty: Bool
     let edit: (Edit) -> Void
     let reportError: (String) -> Void
+
+    @State private var scroll = ScrollPosition(edge: .top)
+    @State private var draftCancellation = 0
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -880,8 +925,14 @@ private struct AudioClipOptions: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     if let clip {
-                        fields(for: clip).id(clip.id)
-                    } else {
+                        fields(for: clip)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(height: empty ? 0 : nil)
+                            .opacity(empty ? 0 : 1)
+                            .accessibilityHidden(empty)
+                            .allowsHitTesting(!empty)
+                    }
+                    if empty {
                         Text("Select a clip").foregroundStyle(.secondary).frame(height: 30)
                     }
                 }
@@ -889,6 +940,14 @@ private struct AudioClipOptions: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 8)
                 .background { OverlayScrollers().accessibilityHidden(true) }
+            }
+            .scrollPosition($scroll)
+            // The marquee disables editing and cancels drafts. Keep the form mounted
+            // through release and reset the scroll position for the next edit.
+            .onChange(of: targets) { previous, current in
+                guard current != nil else { return }
+                if previous != nil { draftCancellation &+= 1 }
+                scroll.scrollTo(edge: .top)
             }
         }
         .font(.caption)
@@ -898,7 +957,7 @@ private struct AudioClipOptions: View {
 
     private func fields(for clip: Clip) -> some View {
         let clips = selection.isEmpty ? [clip] : selection
-        let audio = audioSelection ?? [clip]
+        let audio = audioSelection
         let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first
         return VStack(alignment: .leading, spacing: 8) {
             EditorOptionsGroup(title: "General", background: background, border: border) {
@@ -924,7 +983,7 @@ private struct AudioClipOptions: View {
                 if multiple {
                     Text("Multiple clips selected").foregroundStyle(.secondary)
                 } else {
-                    TransportReadout(label: "Clip name", value: clip.name, dragEnabled: false,
+                    TransportReadout(label: "Clip name", value: clip.name, dragEnabled: false, cancellation: draftCancellation,
                         editor: .init(text: { $0 }, parse: { name in
                             guard !name.isEmpty,
                                   !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return nil }
@@ -1052,7 +1111,7 @@ private struct AudioClipOptions: View {
         return row(number.rawValue) {
             TransportReadout(label: number.rawValue, value: ClipNumberChange.saved, shiftHeld: shiftHeld,
                 commitsOnRelease: true, dragLimits: { _ in (range.lowerBound / number.step)...(range.upperBound / number.step) },
-                editor: .init(text: { _ in number.text(primaryValue) },
+                cancellation: draftCancellation, editor: .init(text: { _ in number.text(primaryValue) },
                               parse: { number.parse($0).map(ClipNumberChange.absolute) },
                               invalidMessage: "Enter a valid \(number.rawValue.lowercased())."),
                 text: readout, adjusted: { _, units in
@@ -1092,7 +1151,8 @@ private struct AudioClipOptions: View {
         let fade = (left ? clip.fades?.fadeIn : clip.fades?.fadeOut) ?? .standard
         let crossfade = fade.crossfade == true
         let index = left ? 0 : 1
-        let crossfadeLimit = fadeLimits.indices.contains(index) ? fadeLimits[index] : 0
+        // Keep the validated duration visible while refreshed limits are pending.
+        let crossfadeLimit = fadeLimits.indices.contains(index) ? fadeLimits[index] : (crossfade ? fade.lengthFrames : 0)
         let limit = crossfade ? crossfadeLimit : clip.lengthFrames - 1
         let rate = Double(sampleRate)
         let effectiveFrames = min(fade.lengthFrames, limit)
@@ -1142,7 +1202,7 @@ private struct AudioClipOptions: View {
         return row(label) {
             TransportReadout(label: name, value: value, shiftHeld: shiftHeld, commitsOnRelease: true,
                 dragLimits: { origin in ((range.lowerBound - origin) / step)...((range.upperBound - origin) / step) },
-                editor: .init(text: text, parse: { draft in
+                cancellation: draftCancellation, editor: .init(text: text, parse: { draft in
                     let number = draft.hasSuffix(unit)
                         ? String(draft.dropLast(unit.count)).trimmingCharacters(in: .whitespaces)
                         : draft

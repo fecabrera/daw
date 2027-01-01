@@ -16,6 +16,12 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineDropSpace = false
     var timelineSelection = false
     var manualSelectionZoom = false
+    enum SelectionPanels: String, CaseIterable {
+        case inspector, editor, both
+        var editor: Bool { self != .inspector }
+        var inspector: Bool { self != .editor }
+    }
+    var selectionPanels: SelectionPanels?
     var timelineSelectionEffects = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
@@ -345,6 +351,10 @@ struct SoundDeskWorkflowEvidence: View {
                                                     manualZoom: true)
             try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery,
                                                     manualZoom: false)
+            for panels in SoundDeskWorkflowScenario.SelectionPanels.allCases {
+                try await captureTimelineTrackSelection(window, output: output, manifest: manifest, recovery: recovery,
+                                                        manualZoom: true, panels: panels)
+            }
             try await captureMasterEffectsSelection(window, output: output, manifest: manifest, recovery: recovery)
             logStage("Capture the fixed Timeline background at both scroll edges")
             try await captureTimelineBackground(window, output: output, manifest: manifest, recovery: recovery)
@@ -903,7 +913,8 @@ struct SoundDeskWorkflowEvidence: View {
 
     @MainActor
     private func captureTimelineTrackSelection(_ window: NSWindow, output: URL, manifest: URL, recovery: URL,
-                                               manualZoom: Bool) async throws {
+                                               manualZoom: Bool,
+                                               panels: SoundDeskWorkflowScenario.SelectionPanels? = nil) async throws {
         let playback = try SoundDeskPlayback(manifest: manifest, accessURL: nil, recoveryRoot: recovery)
         for kind in ["beat", "group", "midi"] {
             try await addTrack(kind, using: playback)
@@ -922,14 +933,16 @@ struct SoundDeskWorkflowEvidence: View {
         guard let subtrack = document.tracks.first(where: { $0.id == beat.id })?.beat?.subtracks.first else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        fixtureID = manualZoom ? "timeline-manual-marquee" : "timeline-track-selection"
+        fixtureID = panels.map { "timeline-marquee-" + $0.rawValue }
+            ?? (manualZoom ? "timeline-manual-marquee" : "timeline-track-selection")
+        display.workflowClipOptions = nil
         project = document
         self.playback = playback
         display.workflowHighlightedClips = []
         display.workflowTimelineSelectionPoints = [:]
         display.workflowTimelineSelectionHeaders = [:]
         scenario = .init(workspace: .timeline, catalog: .effects, timelineTrackSize: 1, timelineSelection: true,
-                         manualSelectionZoom: manualZoom)
+                         manualSelectionZoom: manualZoom, selectionPanels: panels)
         try await waitForWorkspace("Mount the Timeline track selection fixture")
         try await waitForScenario("Show the Timeline track selection fixture")
 
@@ -996,7 +1009,8 @@ struct SoundDeskWorkflowEvidence: View {
             let outside = try await revealPoint("empty space beyond the first clip") {
                 display.workflowTimelineSelectionPoints["outside-clip"]
             }
-            let firstOnly = CGPoint(x: marqueeEnd.x + 4, y: outside.y)
+            // In the panel fixtures change rows without changing the rectangle width.
+            let firstOnly = CGPoint(x: panels == nil ? marqueeEnd.x + 4 : marqueeEnd.x, y: outside.y)
             let both: Set<UUID> = [clip.id, secondClip.id]
             func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
                 guard window.isKeyWindow, CGRect(origin: .zero, size: content.bounds.size).contains(point) else {
@@ -1014,11 +1028,21 @@ struct SoundDeskWorkflowEvidence: View {
             func detail() -> String {
                 "Width \(String(describing: display.workflowMarqueeWidth)), selection \(display.workflowSelection), "
                     + "export \(String(describing: display.exportSelection.selection?.clips)), "
+                    + "options \(String(describing: display.workflowClipOptions)), "
                     + "highlights \(display.workflowHighlightedClips), tracks \(display.workflowTrackKeyboard.selection). "
                     + inputState(window)
             }
             func matches(_ ids: Set<UUID>) -> Bool {
-                display.workflowClipSelection == ids && display.workflowHighlightedClips == ids
+                if let panels {
+                    let expected = DisplaySnapshot.ClipOptions(
+                        editor: !panels.inspector, focus: ids.isEmpty ? nil : clip.id,
+                        targets: [clip.id, secondClip.id].filter(ids.contains),
+                        editable: display.workflowMarqueeWidth == nil)
+                    // With no owner the lower editor can be absent or behind its empty prompt.
+                    let absent = ids.isEmpty && !panels.inspector && display.workflowClipOptions == nil
+                    guard absent || display.workflowClipOptions == expected else { return false }
+                }
+                return display.workflowClipSelection == ids && display.workflowHighlightedClips == ids
                     && display.exportSelection.selection?.clips == ids
                     && display.workflowSelection.primary == (ids.isEmpty ? nil : clip.id)
             }
@@ -1041,7 +1065,8 @@ struct SoundDeskWorkflowEvidence: View {
                 for offset: CGFloat in [8, 0] {
                     try await hold(CGPoint(x: marqueeEnd.x + offset, y: marqueeEnd.y), clips: both)
                 }
-                let held = "timeline-track-selection-marquee-held.png"
+                let held = panels.map { "timeline-marquee-" + $0.rawValue + ".png" }
+                    ?? "timeline-track-selection-marquee-held.png"
                 try save(window, to: output.appending(path: held))
                 writeReceipt("SCREENSHOT " + held)
             } else {

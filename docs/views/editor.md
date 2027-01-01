@@ -14,7 +14,9 @@ MIDI tracks have an **R** button in its own group after M/S on the same row. Ena
 
 For beat tracks, the lower editor shows the [beat step grid](beat-editor.md) and shared subtrack headers.
 
-Clips in the Timeline arrangement and audio editor have a small visual gap between them and stay borderless when selected. At a crossfade, the gap follows the owning clip’s fade endpoint. Selecting a clip uses a lighter shade of its color family in the header. Headers have rounded top corners and square bottom corners.
+Selected clips in the Timeline and Audio Editor have a thicker accent outline.
+At a crossfade, the boundary follows the owning clip’s fade endpoint.
+The Audio Editor draws one outline around the clip and its repetitions.
 
 ### See which clips appear in the lower pane
 
