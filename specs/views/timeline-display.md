@@ -162,8 +162,12 @@ below the scrolling track rows in either pane clears track, subtrack,
 Master, and clip selection. Clip hits and drag gestures retain their
 existing owners. On macOS, use the first click release to select a Beat
 or Group row or a clip-free MIDI lane. Use the AppKit click count and the
-previous target to recognize a second click on the same name or lane.
-Use the second click to rename a track or create a MIDI or Beat pattern.
+previous target to recognize a second click on the same name, lane or clip.
+Include crossfade hit areas in the clip target. A single click on a clip
+after clicking Master or a track header must still select or toggle that
+clip, even within the double-click interval. A double-click opens and fits
+the clip, renames a track or creates a MIDI or Beat pattern according to
+the target.
 Shift-click or Command-click toggles membership in the track or clip
 selection. Drag the name or empty space of a selected track's header to move
 the selected tracks in project order. Drop at row edges to reorder or in the

@@ -34,6 +34,48 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Rapid Timeline clip selection on macOS, 2027-01-02
+
+Swift evidence in [run 53231122113](https://github.com/fecabrera/sounddesk/actions/runs/53231122113/job/164867957303)
+and [run 53193899965](https://github.com/fecabrera/sounddesk/actions/runs/53193899965/job/164755224120)
+stopped at `Select Timeline rows for clip-before-master`. Master remained
+selected. The key window was active and the target at (546, 113) was
+inside Bass 1. Both project handoffs passed. The failed captures did not
+reach screenshot verification.
+
+An AppKit replay of `be2a759d` on macOS 27.3 used the same 1024 × 674
+point window as the macOS 27.0.1 runner. With local 2048 × 1348 PNGs the
+two Bass clicks were 560 ms apart. At the hosted 1024 × 674 pixel size
+they were 250 ms apart, within the 500 ms double-click interval. The
+local replay called the editor action with AppKit click count 1 and
+lost the Master lane target. The hosted failure image instead showed
+Master still selected. The hosted log did not record the handler.
+
+Removing the delay around the second Shift-click exposed the earlier
+`Select Timeline rows for remove-second-clip` failure at both scales.
+The old code opened the Keys editor. The new code routes clip and
+crossfade clicks through the workspace's AppKit click sequence. Replaying
+the hosted egui fixtures at both scales kept the editor closed with about
+100 ms between clip clicks across Master. The same replay opened and
+fitted Audio, MIDI and Beat clips on a real double-click.
+
+Compare `timeline-track-selection-clip-before-master.png` and
+`timeline-track-selection-remove-second-clip.png` in the Swift evidence.
+Both show only Bass selected and the full arrangement visible.
+
+The arm64 macOS desktop workflow passed the runner tests, formatting,
+strict Clippy, debug and release workspace tests, Audio Unit registration,
+CLI build and checks, and egui screenshot checks. The egui captures for
+`clip-before-subtrack`, `clip-before-master` and `master-lane` matched
+the previous local run byte for byte.
+
+The local Swift CI command with the new egui fixture export passed
+project smoke, playback smoke against the release audio library, native
+screenshot verification and both editor viewport handoffs. Swift opened
+the egui project and egui opened the Swift export from this run. The
+AppKit checks used queued mouse events. Physical mouse input and a new
+hosted macOS run remain unverified.
+
 ## Swift Timeline first audio selection, 2027-01-01
 
 On arm64 macOS, optimized AppKit probes compared `e2e1738d` with the

@@ -90,6 +90,7 @@ private final class WorkspaceInputGeometry {
     enum TrackClick: Equatable {
         case header(SoundDeskProject.Row.ID)
         case lane(SoundDeskProject.Row.ID)
+        case clip(UUID)
     }
 
     var trackClicks = PointerClickSequence<TrackClick>()
@@ -7546,6 +7547,17 @@ struct SoundDeskWorkspace: View {
         }
     }
 
+    private func activateTimelineClip(_ clip: SoundDeskProject.Clip, on track: SoundDeskProject.Row.ID) {
+#if os(macOS)
+        // A hosted row cannot see intervening clicks outside its own view.
+        if inputGeometry.trackClicks.isDoubleClick(on: .clip(clip.id), event: SoundDeskInput.event) {
+            showLowerEditor(for: clip, track: track, fit: true)
+            return
+        }
+#endif
+        selectClip(clip, on: track)
+    }
+
     private func selectClip(_ clip: SoundDeskProject.Clip, on track: SoundDeskProject.Row.ID, fromEditor: Bool = false) {
         guard !draggingClip else { return }
         finishTrackRename()
@@ -7576,8 +7588,10 @@ struct SoundDeskWorkspace: View {
                 Color.clear
                     .frame(width: geometry.duration, height: rowHeight)
                     .contentShape(Rectangle())
-                    .onTapGesture { selectClip(clip, on: track.id) }
+                    .onTapGesture { activateTimelineClip(clip, on: track.id) }
+#if os(iOS)
                     .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id, fit: true) })
+#endif
                     .contextMenu { clipContextMenu(clip, on: track.id) }
                     .onHover { hovered in
                         if hovered { hoveredClip = clip.id }
@@ -7860,7 +7874,7 @@ struct SoundDeskWorkspace: View {
         let shape = RoundedRectangle(cornerRadius: crossfade == nil ? clipCornerRadius : 0)
         let titleHeight = clipTitleHeight
         let button = Button {
-            selectClip(clip, on: track.id)
+            activateTimelineClip(clip, on: track.id)
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 if crossfade != nil {
@@ -7899,7 +7913,9 @@ struct SoundDeskWorkspace: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+#if os(iOS)
         .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id, fit: true) })
+#endif
         .contextMenu { clipContextMenu(clip, on: track.id) }
         .onHover { hovered in
             if hovered { hoveredClip = clip.id }

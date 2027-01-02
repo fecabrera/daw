@@ -74,6 +74,14 @@ headers and for Beat, Group, and MIDI lanes. The test gives each of those
 selections a 250 ms deadline. The subsequent double-clicks must still
 create a MIDI pattern, create a Beat pattern, and open a group rename.
 
+The native selection check also toggles the second clip after a header
+click and clicks a clip, Master and the same clip again. It checks each
+selection with the editor closed. It skips PNG encoding between the rapid
+clicks so a high-resolution display cannot hide a false double-click.
+Compare `timeline-track-selection-remove-second-clip.png` and
+`timeline-track-selection-clip-before-master.png`. Both should show
+only the first clip selected with the arrangement at full height.
+
 Compare the Timeline clip power captures in both desktop reports. The
 `timeline-clip-power-before.png` capture shows two selected clips.
 `timeline-clip-power-disabled.png` shows both selected clips in grey.

@@ -1047,7 +1047,7 @@ struct SoundDeskWorkflowEvidence: View {
 
         func click(_ target: String, _ stage: String, rows: Set<SoundDeskProject.Row.ID> = [],
                    clips: Set<UUID> = [], master: Bool = false, modifiers: NSEvent.ModifierFlags = [],
-                   prompt: Bool = false) async throws {
+                   prompt: Bool = false, capture: Bool = true) async throws {
             func targetPoint() -> CGPoint? {
                 switch target {
                 case "track-header": display.workflowTimelineSelectionHeaders[track]
@@ -1059,7 +1059,8 @@ struct SoundDeskWorkflowEvidence: View {
             }
             func detail() -> String {
                 "Tracks: \(display.workflowTrackKeyboard.selection). Clips: \(display.workflowClipSelection). "
-                    + "Master: \(display.workflowMasterSelected). Target: \(String(describing: targetPoint())). "
+                    + "Master: \(display.workflowMasterSelected). Editor: \(display.workflowEditorKind ?? "closed"). "
+                    + "Target: \(String(describing: targetPoint())). "
                     + inputState(window)
             }
             let point = try await revealPoint(target, at: targetPoint)
@@ -1068,7 +1069,9 @@ struct SoundDeskWorkflowEvidence: View {
             try await waitFor("Select Timeline rows for \(stage)", timeout: timeout, detail: detail) {
                 display.workflowTrackKeyboard.selection == rows && display.workflowClipSelection == clips
                     && display.workflowMasterSelected == master && NSEvent.pressedMouseButtons == 0
+                    && display.workflowEditorKind == nil
             }
+            guard capture else { return }
             let name = "timeline-track-selection-\(stage).png"
             try save(window, to: output.appending(path: name))
             writeReceipt("SCREENSHOT " + name)
@@ -1189,11 +1192,7 @@ struct SoundDeskWorkflowEvidence: View {
         try await click("clip", "before", rows: [track], clips: [clip.id])
         try await click("track-header", "same-header", rows: [track], clips: [clip.id])
         try await click("second-clip", "multi-clip", rows: [track, secondTrack], clips: [clip.id, secondClip.id], modifiers: .shift)
-        let nextSingleClick = ContinuousClock.now + .seconds(NSEvent.doubleClickInterval)
         try await click("track-header", "selected-member-header", rows: [track, secondTrack], clips: [clip.id, secondClip.id])
-        try await waitFor("End the double-click interval before toggling the second clip") {
-            ContinuousClock.now >= nextSingleClick
-        }
         try await click("second-clip", "remove-second-clip", rows: [track], clips: [clip.id], modifiers: .shift)
         try await marqueeSelection()
         let marquee = "timeline-track-selection-marquee-clips.png"
@@ -1207,6 +1206,10 @@ struct SoundDeskWorkflowEvidence: View {
         try await click("subtrack-header", "subtrack-header", rows: [track, child], modifiers: .shift)
         try await click("empty-header", "empty-header")
         try await click("master-header", "master-header", master: true)
+        // A Retina PNG can take longer to encode than the double-click interval.
+        // Exercise separate single clicks on the same clip with Master in between.
+        try await click("clip", "rapid-clip", rows: [track], clips: [clip.id], capture: false)
+        try await click("master-header", "rapid-master", master: true, capture: false)
         try await click("clip", "clip-before-master", rows: [track], clips: [clip.id])
         try await click("master-lane", "master-lane", master: true)
         try await click("empty-lane", "empty-after-master")

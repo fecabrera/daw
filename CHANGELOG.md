@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Double-clicking an audio, MIDI, or beat clip in the Timeline now opens its editor and applies Fit Clip in both desktop apps, even if the editor is already open.
+- Double-clicking an audio, MIDI, or beat clip in the Timeline now opens its editor and applies Fit Clip in both desktop apps, even if the editor is already open. In the Swift app, quickly returning to a clip after clicking another target selects the clip without opening the editor.
 - Show fine waveform detail in the Swift Audio Editor when zooming in or viewing repeated clips. Short peaks keep their timing and width across repeats.
 - Reduce lag when dragging the Swift Timeline selection rectangle across clips and empty space, including in Fit Arrangement, when the Audio Editor first shows a clip, and with Clip Options open in large projects.
 - Keep Tempo point edits visible while audio prepares so the Tempo lane does not briefly revert to the previous curve.
