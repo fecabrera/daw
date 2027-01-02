@@ -142,6 +142,39 @@ struct TimelineClipMarquee {
     }
 }
 
+/// Move the native clip host by whole pages, keeping the visible lane
+/// inside it while SwiftUI reports a new scroll offset.
+struct TimelineClipWindow: Equatable {
+    let start: CGFloat
+    let width: CGFloat
+
+    init(offset: CGFloat, viewport: CGFloat) {
+        let page = max(1, viewport.rounded(.up))
+        start = max(0, (floor(offset / page) - 1) * page)
+        width = 3 * page
+    }
+}
+
+/// The same observation key survives press, drag, commit and Escape. A clip that
+/// scrolls into view reads current membership without allocating a per-clip cache.
+@MainActor
+final class TimelineClipHighlights: Observable {
+    private let changes = ObservationRegistrar()
+    private var ids: Set<UUID> = []
+
+    subscript(id: UUID) -> Bool {
+        changes.access(self, keyPath: \Self[id])
+        return ids.contains(id)
+    }
+
+    func display(_ selection: Set<UUID>) {
+        let changed = ids.symmetricDifference(selection)
+        for id in changed { changes.willSet(self, keyPath: \Self[id]) }
+        ids = selection
+        for id in changed { changes.didSet(self, keyPath: \Self[id]) }
+    }
+}
+
 /// A Timeline gesture uses the displayed row order, including empty Beat subtrack slots.
 /// Only the overlay observes pointer motion. Publish membership changes separately.
 @MainActor @Observable
@@ -161,38 +194,31 @@ final class TimelineMarqueeDrag {
         }
     }
 
-    @MainActor @Observable
-    final class Highlight {
-        fileprivate(set) var selected: Bool
-
-        init(selected: Bool) { self.selected = selected }
-    }
-
     @ObservationIgnored var layout: Layout
-    @ObservationIgnored private var highlights: [UUID: Highlight] = [:]
+    let highlights: TimelineClipHighlights
     private(set) var selection: Selection
     // Editor focus changes less often than membership. Keep both reads synchronous.
     private(set) var primary: UUID?
     // Remember only views that actually mounted. Empty hits must not search
     // the project or turn a previous owner into an active edit target.
-    @ObservationIgnored var lastOptionsClip: SoundDeskProject.Clip?
+    struct Options: Equatable {
+        let clip: SoundDeskProject.Clip
+        let clips: [SoundDeskProject.Clip]
+        let audio: [SoundDeskProject.Clip]
+    }
+
+    @ObservationIgnored var lastOptions: Options?
     @ObservationIgnored var lastAudioTrack: SoundDeskProject.Track?
     private(set) var rectangle: CGRect?
     private let marquee: TimelineClipMarquee
 
-    init(layout: Layout, marquee: TimelineClipMarquee) {
+    init(layout: Layout, marquee: TimelineClipMarquee, highlights: TimelineClipHighlights) {
+        self.highlights = highlights
+        highlights.display(marquee.previous.ids)
         self.layout = layout
         self.marquee = marquee
         selection = marquee.previous
         primary = marquee.previous.primary
-    }
-
-    // Seed from the immutable starting set so mounting a button never observes the whole selection.
-    func highlight(for id: UUID) -> Highlight {
-        if let existing = highlights[id] { return existing }
-        let highlight = Highlight(selected: marquee.previous.ids.contains(id))
-        highlights[id] = highlight
-        return highlight
     }
 
     /// Timeline allows zero-width and zero-height rectangles. The lower editors use a one-point minimum.
@@ -231,10 +257,7 @@ final class TimelineMarqueeDrag {
         }
         // Compare with the last delivery, even if SwiftUI has not yet drawn it.
         guard primary != selection.primary || ids != selection.ids else { return nil }
-        // Record changes even for clips that have not mounted or have scrolled out of view.
-        for id in selection.ids.symmetricDifference(ids) {
-            highlight(for: id).selected = ids.contains(id)
-        }
+        highlights.display(ids)
         selection = .init(ids: ids, primary: primary)
         if self.primary != primary { self.primary = primary }
         return selection

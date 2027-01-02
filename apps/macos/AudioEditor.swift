@@ -21,6 +21,7 @@ struct AudioEditor: View {
 #endif
     }
 
+    let paneWidth: CGFloat
     let track: SoundDeskProject.Track
     let visible: Bool
     let clip: Clip?
@@ -66,6 +67,7 @@ struct AudioEditor: View {
     private var transientReply: SoundDeskPlayback.TransientReply? { transients?.1 }
     @State private var viewportAttached = false
     @State private var scroll = ScrollPosition(x: 0)
+    @State private var requestedOffset: CGFloat?
     @Environment(\.editorFitRequest) private var fitRequest
     @Environment(\.appearsActive) private var appearsActive
 #if WORKFLOW_EVIDENCE
@@ -95,20 +97,18 @@ struct AudioEditor: View {
     }
 
     var body: some View {
-        GeometryReader { geometry in
-            let panelWidth = showsClipOptions ? timelineEditorOptionsWidth(in: geometry.size.width) : 0
-            let viewport = max(1, geometry.size.width - panelWidth - (showsClipOptions ? 1 : 0))
-            VStack(spacing: 0) {
-                toolbar(compact: geometry.size.width < 850)
-                Rectangle().fill(border).frame(height: 1)
-                HStack(spacing: 0) {
-                    if showsClipOptions {
-                        GeometryReader { _ in clipOptions() }
-                            .frame(width: panelWidth)
-                        Rectangle().fill(border).frame(width: 1)
-                    }
-                    waveformViewport(viewport)
+        let panelWidth = showsClipOptions ? timelineEditorOptionsWidth(in: paneWidth) : 0
+        let viewport = max(1, paneWidth - panelWidth - (showsClipOptions ? 1 : 0))
+        VStack(spacing: 0) {
+            toolbar(compact: paneWidth < 850)
+            Rectangle().fill(border).frame(height: 1)
+            HStack(spacing: 0) {
+                if showsClipOptions {
+                    GeometryReader { _ in clipOptions() }
+                        .frame(width: panelWidth)
+                    Rectangle().fill(border).frame(width: 1)
                 }
+                waveformViewport(viewport)
             }
         }
         .onChange(of: appearsActive) { _, active in if !active { _ = cancelInteraction() } }
@@ -124,6 +124,7 @@ struct AudioEditor: View {
         }
         .onDisappear {
             viewportAttached = false
+            requestedOffset = nil
             _ = cancelInteraction()
         }
         .sheet(isPresented: $transientDetails) {
@@ -179,14 +180,13 @@ struct AudioEditor: View {
 
     private func waveformViewport(_ viewport: CGFloat) -> some View {
         GeometryReader { geometry in
-            let unzoomed = viewport / (zoomSpan ?? trackLength) * Double(sampleRate)
-            let scale = savedViewport.pendingView?.zoom ?? unzoomed * exp2(zoom)
-            let visible = horizontalOffset..<(horizontalOffset + viewport)
+            let window = audioWindow(viewport)
+            let scale = window.scale
+            let visible = CGFloat(window.offset)..<(CGFloat(window.offset) + viewport)
             let shown = clipDrag.preview?.clips ?? track.clips
             let end = max(frameLimit, trackEnd, clipDrag.preview?.clips.map(\.endFrame).max() ?? 0)
-            let restoredOffset = savedViewport.scale.map { horizontalOffset / $0 * scale } ?? horizontalOffset
             // A shorter track still needs enough space to show the saved position.
-            let width = max(viewport + restoredOffset, x(end, scale))
+            let width = max(viewport + window.offset, x(end, scale))
             let layouts = TimelineCrossfadeLayout.resolve(shown, pointsPerFrame: scale / Double(sampleRate))
             let clips = shown.filter {
                 x($0.startFrame, scale) < visible.upperBound && x($0.endFrame, scale) > visible.lowerBound
@@ -195,7 +195,7 @@ struct AudioEditor: View {
                 edgeDrag?.clip.id == $0.id || clipDrag.movingClip == $0.id ||
                     (x($0.startFrame, scale) - 6 < visible.upperBound && x($0.endFrame, scale) + 6 > visible.lowerBound)
             }
-            let grid = TimelineGrid(clock: clock, scale: scale, offset: horizontalOffset,
+            let grid = TimelineGrid(clock: clock, scale: scale, offset: window.offset,
                                     viewport: viewport, palette: palette)
             let input = self.visible && showTransients ? MarkerInput(source: analysisSource, visible: originalClips) : nil
             let markers = transients?.0 == input ? transientReply?.markers : nil
@@ -209,7 +209,7 @@ struct AudioEditor: View {
                 ScrollView(.horizontal) {
                     let height = max(0, geometry.size.height - rulerHeight - 1)
                     ZStack(alignment: .topLeading) {
-                        grid.lines(.lanes).frame(width: viewport).offset(x: horizontalOffset).allowsHitTesting(false)
+                        grid.lines(.lanes).frame(width: viewport).offset(x: window.offset).allowsHitTesting(false)
                         emptyWaveform(width: width, height: height, viewport: viewport, scale: scale)
                         ForEach(clips) { clip in
                             let left = x(clip.startFrame, scale)
@@ -265,7 +265,7 @@ struct AudioEditor: View {
                     .background { OverlayScrollers().accessibilityHidden(true) }
                 }
                 .coordinateSpace(.named(Self.viewportCoordinates))
-                .modifier(EditorNavigation(position: $scroll, zoom: $savedViewport.zoom, range: zoomRange,
+                .modifier(EditorNavigation(position: scrollPosition(window), zoom: $savedViewport.zoom, range: zoomRange,
                     rulerHeight: rulerHeight + 1, navigationEnabled: self.visible,
                     verticalZoom: { savedViewport.waveformZoom = min(3, max(0, waveformZoom + log2($0))) },
                     livePlayhead: {
@@ -278,6 +278,11 @@ struct AudioEditor: View {
                     guard self.visible, viewportAttached else { return }
                     let limit = max(0, geometry.contentSize.width - geometry.containerSize.width)
                     let offset = min(limit, max(0, geometry.visibleRect.minX))
+                    // AppKit can report the old origin while installing a new window.
+                    if let target = requestedOffset {
+                        guard abs(target - offset) <= 0.5 else { return }
+                        requestedOffset = nil
+                    }
                     let moved = horizontalOffset != offset
                     savedViewport.offset = offset
                     savedViewport.scale = scale
@@ -292,7 +297,7 @@ struct AudioEditor: View {
             }
             .overlay(alignment: .topLeading) {
                 SoundDeskLiveView {
-                    let position = self.visible ? x(playhead(), scale) - horizontalOffset : -1
+                    let position = self.visible ? x(playhead(), scale) - window.offset : -1
                     let band = TimelineRulerMetrics.loopBandHeight
                     if (0..<viewport).contains(position) {
                         VStack(spacing: 0) {
@@ -323,29 +328,22 @@ struct AudioEditor: View {
                 guard !Task.isCancelled else { return }
                 transients = (input, reply ?? .init(markers: [:], error: "Audio analysis could not start."))
             }
-            .onEditorViewportActivation(for: clip?.id, request: fitRequest, attached: $viewportAttached) { refit in
-                if refit {
-                    savedViewport.pendingView = nil
-                    if zoomSpan == nil { savedViewport.zoomSpan = trackLength }
-                    fit(viewport)
-                } else if let view = savedViewport.pendingView {
-                    savedViewport.zoomSpan = trackLength
-                    savedViewport.zoom = log2(view.zoom / unzoomed)
-                    savedViewport.scale = scale
-                    savedViewport.pendingView = nil
-                    scroll.scrollTo(x: restoredOffset)
-                } else if zoomSpan == nil {
-                    savedViewport.zoomSpan = trackLength
-                    fit(viewport)
-                } else {
-                    scroll.scrollTo(x: restoredOffset)
-                }
+            .onEditorViewportActivation(for: clip?.id, request: fitRequest, attached: $viewportAttached,
+                                        ready: self.visible && geometry.size.width > 0) { _ in
+                savedViewport.zoomSpan = window.span
+                savedViewport.zoom = window.zoom
+                savedViewport.offset = window.offset
+                savedViewport.scale = window.scale
+                savedViewport.pendingView = nil
+                requestedOffset = window.offset
+                scroll.scrollTo(x: window.offset)
             }
             .onChange(of: scale) { _, scale in
                 if self.visible && viewportAttached { savedViewport.scale = scale }
             }
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
             .onChange(of: savedViewport.workflowMove) { _, _ in
+                requestedOffset = nil
                 savedViewport.zoom += 1
                 savedViewport.waveformZoom = 1
                 scroll.scrollTo(x: horizontalOffset + 90)
@@ -354,20 +352,27 @@ struct AudioEditor: View {
         }
     }
 
-    private func fit(_ viewport: CGFloat) {
-        if let clip { fitClip(clip, viewport: viewport) }
+    private func scrollPosition(_ window: AudioEditorWindow) -> Binding<ScrollPosition> {
+        Binding(get: { viewportAttached ? scroll : ScrollPosition(x: window.offset) }, set: { position in
+            // User navigation and playback follow supersede any initial scroll.
+            requestedOffset = nil
+            scroll = position
+        })
     }
 
-    private func fitClip(_ clip: Clip, viewport: CGFloat) {
-        let firstCycle = min(clip.lengthFrames, clip.firstCycleFrames)
+    private func audioWindow(_ viewport: CGFloat) -> AudioEditorWindow {
+        let pending = savedViewport.pendingView
+        let initialFit = !viewportAttached && zoomSpan == nil && pending == nil
+        var fit: (start: UInt64, frames: UInt64)?
+        if visible, let clip, initialFit || fitRequest.wrappedValue == clip.id {
+            fit = (clip.startFrame, min(clip.lengthFrames, clip.firstCycleFrames))
 #if WORKFLOW_EVIDENCE
-        let target = workflowScenario?.fitAudioRepeat == true ? clip.lengthFrames : firstCycle
-#else
-        let target = firstCycle
+            if workflowScenario?.fitAudioRepeat == true { fit = (clip.startFrame, clip.lengthFrames) }
 #endif
-        let length = Double(max(1, target))
-        savedViewport.zoom = log2((zoomSpan ?? trackLength) / length)
-        scroll.scrollTo(x: Double(clip.startFrame) * viewport / length)
+        }
+        return AudioEditorWindow(width: viewport, rate: Double(sampleRate), length: trackLength, span: zoomSpan,
+                                 zoom: zoom, offset: horizontalOffset, previousScale: savedViewport.scale,
+                                 pending: pending, fit: fit, attaching: !viewportAttached)
     }
 
     private func x(_ frame: UInt64, _ scale: Double) -> Double {
@@ -875,7 +880,8 @@ struct ClipInspector: View {
 #endif
 
     var body: some View {
-        let displayed = clip ?? marquee?.lastOptionsClip
+        let current = clip.map { TimelineMarqueeDrag.Options(clip: $0, clips: clips, audio: audio) }
+        let displayed = clip ?? marquee?.lastOptions?.clip
         let asset = displayed.flatMap { clip in
             editor ? assets.last { $0.id == clip.assetId } : assets.first { $0.id == clip.assetId }
         }
@@ -889,17 +895,20 @@ struct ClipInspector: View {
         let reply = analysis?.0 == input ? analysis?.1 : nil
         let needsTempo = clips.count == 1 && reference != nil
         let request = OptionRequest(input: input, tempo: needsTempo)
-        let retainedAudio = clip == nil && asset?.catalogType == "Audio"
+        // Hidden rows retain their display values only. Requests and commands
+        // above always follow the live selection, including the empty set.
+        let retained = clip == nil ? marquee?.lastOptions : nil
+        let values = reply ?? (retained != nil && analysis?.0.source == source ? analysis?.1 : nil)
         let targets = marquee == nil ? AudioClipOptions.Targets(source: source, editor: editor,
             ordered: clips.map(\.id), primary: clip?.id, reference: reference?.id) : nil
-        return AudioClipOptions(clip: displayed, asset: asset, sourceTempo: reply?.sourceTempo,
+        return AudioClipOptions(clip: displayed, asset: asset, sourceTempo: values?.sourceTempo,
             sampleRate: source.sampleRate, border: border, background: background,
-            editable: editable, fadeLimits: reply?.crossfadeLimits ?? [], showsHeader: editor,
-            selection: clips, audioSelection: retainedAudio ? [displayed].compactMap { $0 } : audio,
+            editable: editable, fadeLimits: values?.crossfadeLimits ?? [], showsHeader: editor,
+            selection: retained?.clips ?? clips, audioSelection: retained?.audio ?? audio,
             beatAssets: editor || displayed == nil ? [] : assets.filter { $0.beatPattern != nil }.map(\.id),
             shiftHeld: shiftHeld, targets: targets, empty: clip == nil, edit: edit, reportError: reportError)
-        .onChange(of: marquee == nil ? nil : clip?.id, initial: true) { _, _ in
-            if let clip { marquee?.lastOptionsClip = clip }
+        .onChange(of: marquee == nil ? nil : current, initial: true) { _, options in
+            if let options { marquee?.lastOptions = options }
         }
 #if WORKFLOW_EVIDENCE
         .onChange(of: DisplaySnapshot.ClipOptions(editor: editor, focus: clip?.id,
@@ -964,13 +973,6 @@ private struct AudioClipOptions: View {
                     if let clip {
                         fields(for: clip)
                             .fixedSize(horizontal: false, vertical: true)
-                            .frame(height: empty ? 0 : nil)
-                            .opacity(empty ? 0 : 1)
-                            .accessibilityHidden(empty)
-                            .allowsHitTesting(!empty)
-                    }
-                    if empty {
-                        Text("Select a clip").foregroundStyle(.secondary).frame(height: 30)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -979,6 +981,15 @@ private struct AudioClipOptions: View {
                 .background { OverlayScrollers().accessibilityHidden(true) }
             }
             .scrollPosition($scroll)
+            .opacity(empty ? 0 : 1)
+            .accessibilityHidden(empty)
+            .allowsHitTesting(!empty)
+            .overlay(alignment: .topLeading) {
+                if empty {
+                    Text("Select a clip").foregroundStyle(.secondary).frame(height: 30)
+                        .padding(.horizontal, 10).padding(.vertical, 8)
+                }
+            }
             // The marquee disables editing and cancels drafts. Keep the form mounted
             // through release and reset the scroll position for the next edit.
             .onChange(of: targets) { previous, current in
@@ -992,22 +1003,53 @@ private struct AudioClipOptions: View {
         .background(background)
     }
 
+    private struct GeneralValues: Equatable {
+        let clip: Clip
+        let clips: [Clip]
+        let audio: [Clip]
+        let name: String?
+        let path: String?
+        let kind: String?
+        let beatAssets: [UUID]
+        let tempo: String?
+        let border: Color
+        let background: Color
+    }
+
+    private struct FadeValues: Equatable {
+        let clip: Clip
+        let limits: [UInt64]
+        let rate: UInt32
+        let border: Color
+        let background: Color
+    }
+
     private func fields(for clip: Clip) -> some View {
         let clips = selection.isEmpty ? [clip] : selection
         let audio = audioSelection
         let reference = audio.first(where: { $0.id == clip.id }) ?? audio.first
+        let preview = targets == nil && !editable
+        let general = GeneralValues(clip: clip, clips: clips, audio: audio, name: asset?.name,
+                                    path: asset?.source?.path, kind: asset?.catalogType,
+                                    beatAssets: beatAssets, tempo: sourceTempo, border: border, background: background)
         return VStack(alignment: .leading, spacing: 8) {
-            EditorOptionsGroup(title: "General", background: background, border: border) {
-                generalFields(clip, clips: clips, audio: audio)
-                if let reference, audio.count > 1 {
-                    Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
-                        .foregroundStyle(.secondary)
-                        .padding(.vertical, 5)
+            StablePreview(value: preview ? general : nil) {
+                EditorOptionsGroup(title: "General", background: background, border: border) {
+                    generalFields(clip, clips: clips, audio: audio)
+                    if let reference, audio.count > 1 {
+                        Text("Values shown for \(reference.name). Changes apply to the selected audio clips.")
+                            .foregroundStyle(.secondary)
+                            .padding(.vertical, 5)
+                    }
                 }
-            }
+            }.equatable()
             if let reference {
-                fadeOptions(reference, targets: audio, left: true)
-                fadeOptions(reference, targets: audio, left: false)
+                let fades = FadeValues(clip: reference, limits: fadeLimits, rate: sampleRate,
+                                       border: border, background: background)
+                StablePreview(value: preview ? fades : nil) {
+                    fadeOptions(reference, targets: audio, left: true)
+                    fadeOptions(reference, targets: audio, left: false)
+                }.equatable()
             }
         }
     }

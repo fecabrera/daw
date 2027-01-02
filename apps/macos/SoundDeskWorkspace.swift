@@ -7,6 +7,56 @@ import AVFoundation
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Equal render inputs can preserve a subtree while its own observations stay
+/// live. Without a key, install the new bindings even if the values look equal.
+struct StablePreview<Value: Equatable & Sendable, Content: View>: View, Equatable {
+    private final class Update: Sendable {}
+    private let update: Update?
+    private let value: Value?
+    private let content: () -> Content
+
+    init(value: Value?, @ViewBuilder content: @escaping () -> Content) {
+        self.value = value
+        self.content = content
+        update = value == nil ? Update() : nil
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.update === rhs.update && lhs.value == rhs.value
+    }
+
+    var body: some View { content() }
+}
+
+#if os(macOS)
+/// Give a row of buttons its own SwiftUI layout graph. The Timeline owns
+/// scrolling and hit geometry, so the buttons never resize the lane.
+private struct TimelineClipHost<Content: View>: NSViewRepresentable {
+    @ViewBuilder let content: () -> Content
+
+    struct Root: View {
+        let environment: EnvironmentValues
+        let buttons: () -> Content
+
+        var body: some View {
+            SoundDeskLiveView(content: buttons)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .environment(\.self, environment)
+        }
+    }
+
+    func makeNSView(context: Context) -> NSHostingView<Root> {
+        let view = NSHostingView(rootView: Root(environment: context.environment, buttons: content))
+        view.sizingOptions = []
+        return view
+    }
+
+    func updateNSView(_ view: NSHostingView<Root>, context: Context) {
+        view.rootView = Root(environment: context.environment, buttons: content)
+    }
+}
+#endif
+
 #if WORKFLOW_EVIDENCE || (os(iOS) && targetEnvironment(simulator))
 enum TimelineGroupGutterStage: Equatable {
     case prepare, hold, outside, enter, leave, finish
@@ -497,6 +547,7 @@ struct SoundDeskWorkspace: View {
     @State private var canStop = false
     @State private var playbackError: String?
     @State private var selectedTracks: Set<SoundDeskProject.Row.ID> = []
+    @State private var clipHighlights = TimelineClipHighlights()
     @State private var restingSelection = TimelineClipMarquee.Selection(ids: [], primary: nil)
     @State private var normalizationRequest: TimelineClipCommandRequest?
     @GestureState private var draggingTrack = false
@@ -1974,6 +2025,7 @@ struct SoundDeskWorkspace: View {
             if selectionDrag != nil {
                 resetSelectionDrag()
                 restingSelection = .init(ids: [], primary: nil)
+                clipHighlights.display([])
             }
         }
         .onChange(of: project.transport.playheadFrame, initial: true) { _, frame in
@@ -2127,9 +2179,6 @@ struct SoundDeskWorkspace: View {
                 editorViewportsReady = true
             }
         }
-        .onChange(of: editorViewports) { _, _ in
-            if editorViewportsReady { rememberEditorViewports() }
-        }
 #if WORKFLOW_EVIDENCE
         .task(id: workflowScenario?.trackRenameLocation) {
             guard let location = workflowScenario?.trackRenameLocation, let clip = workflowScenario?.editorClip else { return }
@@ -2168,9 +2217,6 @@ struct SoundDeskWorkspace: View {
             displaySnapshot.workflowBeatOffsetY = y
         }
 #endif
-        .onChange(of: savedDisplay, initial: true) { _, display in
-            displaySnapshot.display = display
-        }
         .onChange(of: canEditLowerEditor && canTogglePanels, initial: true) { _, ready in
             sourceActionsAvailable(ready)
         }
@@ -2180,7 +2226,7 @@ struct SoundDeskWorkspace: View {
             }
             reflectedLoop = nil
         }
-        .background { selectionObservers }
+        .background { workspaceObservers }
         .onChange(of: metronomeEnabled) { submitAudio(playback.setMetronome(metronomeEnabled)) }
         .onChange(of: recordingBusy) { _, busy in recordingChanged(busy) }
         .onDisappear {
@@ -2484,7 +2530,18 @@ struct SoundDeskWorkspace: View {
     }
 
     // Keep aggregate selection observers out of the workspace and Timeline view bodies.
-    @ViewBuilder private var selectionObservers: some View {
+    @ViewBuilder private var workspaceObservers: some View {
+        // Saving a newly attached editor's viewport must not rebuild the Timeline.
+        SoundDeskLiveView {
+            Color.clear
+                .allowsHitTesting(false)
+                .onChange(of: editorViewports) { _, _ in
+                    if editorViewportsReady { rememberEditorViewports() }
+                }
+                .onChange(of: savedDisplay, initial: true) { _, display in
+                    displaySnapshot.display = display
+                }
+        }
         SoundDeskLiveView {
             Color.clear
                 .allowsHitTesting(false)
@@ -4006,7 +4063,10 @@ struct SoundDeskWorkspace: View {
 
     private var selectedClips: Set<UUID> {
         get { currentSelection.ids }
-        nonmutating set { restingSelection.ids = newValue }
+        nonmutating set {
+            restingSelection.ids = newValue
+            if activeMarquee == nil { clipHighlights.display(newValue) }
+        }
     }
 
     private var primaryClipID: UUID? {
@@ -4015,7 +4075,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func clipSelected(_ id: UUID) -> Bool {
-        activeMarquee?.highlight(for: id).selected ?? restingSelection.ids.contains(id)
+        clipHighlights[id]
     }
 
     private var primaryClip: SoundDeskProject.Clip? {
@@ -6577,7 +6637,8 @@ struct SoundDeskWorkspace: View {
                                toggle: Bool, touch: Bool = false) -> ClipSelectionDrag {
         let previous = currentSelection
         let marquee = TimelineClipMarquee(origin: lanePoint(point), previous: previous, toggles: toggle)
-        return ClipSelectionDrag(mode: .marquee(.init(layout: layout, marquee: marquee)), origin: marquee.origin,
+        return ClipSelectionDrag(mode: .marquee(.init(layout: layout, marquee: marquee, highlights: clipHighlights)),
+                                 origin: marquee.origin,
                                  previous: previous.ids, primary: previous.primary, pointer: point, touchSelection: touch)
     }
 
@@ -6667,6 +6728,7 @@ struct SoundDeskWorkspace: View {
     }
 
     private func resetSelectionDrag() {
+        clipHighlights.display(restingSelection.ids)
         selectionDrag = nil
         liveTimeRange = nil
         rangeSnapFeedback.reset()
@@ -7560,6 +7622,65 @@ struct SoundDeskWorkspace: View {
             .overlay(alignment: .bottom) { Rectangle().fill(laneDivider).frame(height: 1) }
     }
 
+    // Plain audio buttons have no clock-dependent pattern or loop marks. Keep
+    // their artwork stable while the surrounding lane changes input modes.
+    // Individual highlights remain live inside the layer.
+    private struct AudioLaneContent: Equatable {
+        let row: SoundDeskProject.Row.ID
+        let clips: [SoundDeskProject.Clip]
+        let source: ClipAnalysisSource
+        let height: CGFloat
+        let scale: Double
+        let tint: Color
+        let accent: Color
+        let background: Color
+        let muted: Bool
+        let window: TimelineClipWindow
+    }
+
+    private func audioLaneContent(_ track: SoundDeskProject.Row, grid: TimelineGrid) -> AudioLaneContent? {
+        guard track.icon == "waveform", finderHover == nil, arrangementClipPreview == nil,
+              !track.clips.contains(where: { $0.repeat != nil }) else { return nil }
+        return .init(row: track.id, clips: track.clips, source: analysisSource,
+                     height: rowHeight, scale: grid.scale, tint: color(track.color),
+                     accent: accent, background: trackBackground, muted: mutedTracks.contains(track.id),
+                     window: TimelineClipWindow(offset: grid.offset, viewport: grid.viewport))
+    }
+
+    @ViewBuilder
+    private func clipButtons(_ track: SoundDeskProject.Row, grid: TimelineGrid, preview: SoundDeskProject.Track?,
+                             layouts: [UUID: TimelineCrossfadeLayout]) -> some View {
+        let buttons = ZStack(alignment: .topLeading) {
+            ForEach(track.clips) { clip in
+                clipButton(clip, track: track, grid: grid, crossfade: layouts[clip.id])
+                    .opacity(preview?.clips.contains(clip) == false ? 0 : 1)
+                    .offset(x: currentProject.seconds(clip.startFrame) * grid.scale)
+            }
+        }
+#if os(macOS)
+        if track.icon == "waveform" && !track.clips.isEmpty {
+            // Limit the native view to the visible strip and one viewport of
+            // overscan on either side, even at the maximum project zoom.
+            let window = TimelineClipWindow(offset: grid.offset, viewport: grid.viewport)
+            TimelineClipHost {
+                // The hosting view receives clicks in the gaps between clips.
+                // Keep the same lane action behind the buttons inside it.
+                ZStack(alignment: .topLeading) {
+                    Color.clear.contentShape(Rectangle()).accessibilityHidden(true)
+                        .onTapGesture { tapLane(track.id) }
+                    buttons.offset(x: -window.start)
+                }
+            }
+            .frame(width: window.width, height: rowHeight)
+            .offset(x: window.start)
+        } else {
+            buttons
+        }
+#else
+        buttons
+#endif
+    }
+
     private func lane(_ track: SoundDeskProject.Row, index: Int, width: CGFloat, grid: TimelineGrid,
                       layout: TimelineMarqueeDrag.Layout, isNew: Bool = false) -> some View {
         let preview = track.id.subtrack == nil ? displayedArrangementTrack(track.id.track) : nil
@@ -7572,11 +7693,9 @@ struct SoundDeskWorkspace: View {
                 crossfadeChrome(visibleClips, track: track, grid: grid, layouts: layouts, background: true)
             }
             if !isNew {
-                ForEach(track.clips) { clip in
-                    clipButton(clip, track: track, grid: grid, crossfade: layouts[clip.id])
-                        .opacity(preview?.clips.contains(clip) == false ? 0 : 1)
-                        .offset(x: currentProject.seconds(clip.startFrame) * grid.scale)
-                }
+                StablePreview(value: audioLaneContent(track, grid: grid)) {
+                    clipButtons(track, grid: grid, preview: preview, layouts: layouts)
+                }.equatable()
             }
             if let preview {
                 ForEach(preview.clips.filter { isNew || !track.clips.contains($0) }) { clip in
@@ -7659,22 +7778,28 @@ struct SoundDeskWorkspace: View {
         .allowsHitTesting(!isNew)
     }
 
+#if os(macOS)
+    private func tapLane(_ id: SoundDeskProject.Row.ID, pattern: (x: CGFloat, scale: Double)? = nil) {
+        let event = SoundDeskInput.event
+        let flags = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
+        guard !flags.contains(.control) else { return }
+        let doubleClick = inputGeometry.trackClicks.isDoubleClick(on: .lane(id), event: event)
+        if doubleClick, let pattern {
+            _ = createPattern(in: id.track, at: pattern.x, scale: pattern.scale,
+                              free: flags.contains(.shift), fromEditor: false)
+        } else {
+            selectTrackFromTimelineLane(id)
+        }
+    }
+#endif
+
     @ViewBuilder
     private func laneClickSurface(_ track: SoundDeskProject.Row, index: Int, scale: Double) -> some View {
         let surface = laneSurface(track, index: index).contentShape(Rectangle()).accessibilityHidden(true)
         let canCreatePattern = track.id.subtrack == nil && (track.icon == "pianokeys" || track.icon == "square.grid.3x3")
 #if os(macOS)
         surface.onTapGesture(coordinateSpace: .local) { point in
-            let event = SoundDeskInput.event
-            let flags = event?.modifierFlags ?? SoundDeskEvent.modifierFlags
-            guard !flags.contains(.control) else { return }
-            let doubleClick = inputGeometry.trackClicks.isDoubleClick(on: .lane(track.id), event: event)
-            if doubleClick && canCreatePattern {
-                _ = createPattern(in: track.id.track, at: point.x, scale: scale,
-                                  free: flags.contains(.shift), fromEditor: false)
-            } else {
-                selectTrackFromTimelineLane(track.id)
-            }
+            tapLane(track.id, pattern: canCreatePattern ? (point.x, scale) : nil)
         }
 #else
         if canCreatePattern {

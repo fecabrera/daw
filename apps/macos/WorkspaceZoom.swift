@@ -5,6 +5,40 @@ import UIKit
 #endif
 import SwiftUI
 
+/// The ruler, clip window and scroll position need the same transform on the
+/// first layout, before the editor publishes its viewport to the workspace.
+struct AudioEditorWindow {
+    let span: Double
+    let zoom: Double
+    let scale: Double
+    let offset: Double
+
+    init(width: Double, rate: Double, length: Double, span: Double?, zoom: Double,
+         offset: Double, previousScale: Double?, pending: ProjectEditorViewport?,
+         fit: (start: UInt64, frames: UInt64)?, attaching: Bool) {
+        self.span = span ?? length
+        let base = width / self.span * rate
+        if let fit {
+            let frames = Double(max(1, fit.frames))
+            self.zoom = log2(self.span / frames)
+            scale = base * exp2(self.zoom)
+            self.offset = Double(fit.start) * width / frames
+        } else if let pending {
+            self.zoom = log2(pending.zoom / base)
+            scale = pending.zoom
+            self.offset = pending.scroll * scale
+        } else {
+            self.zoom = zoom
+            scale = base * exp2(zoom)
+            if attaching, let previousScale {
+                self.offset = offset / previousScale * scale
+            } else {
+                self.offset = offset
+            }
+        }
+    }
+}
+
 /// Apply a saved Beat offset only after the scroll view can show it.
 struct BeatVerticalRestore {
     enum Update: Equatable {

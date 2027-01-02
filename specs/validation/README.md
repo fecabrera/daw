@@ -34,6 +34,67 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Swift Timeline first audio selection, 2027-01-01
+
+On arm64 macOS, optimized AppKit probes compared `e2e1738d` with the
+working tree. Both used the same release audio library as playback smoke.
+The 1420 × 900 demo window used 20 points per second with playback and
+transient markers off. The rectangle crossed two clips. Only the other two
+tracks grew. Times run from the drag handler to SwiftUI's rectangle width
+callback. They exclude queue time and display presentation.
+
+Each pair shows the previous and updated medians in milliseconds over
+three launches per build. Re-entry and adding a second clip use the
+median of five passes in each launch.
+
+| Clips | Panel | First empty motion | First hit | Re-entry | Add second clip |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 4 | Audio Editor | 16.5 → 16.8 | 39.6 → 41.5 | 10.4 → 7.4 | 5.0 → 4.1 |
+| 4 | Clip Options | 15.0 → 15.5 | 16.9 → 16.8 | 5.4 → 1.3 | 5.7 → 7.5 |
+| 1,026 | Audio Editor | 175.9 → 23.7 | 76.8 → 40.6 | 45.9 → 6.4 | 15.4 → 3.8 |
+| 1,026 | Clip Options | 156.7 → 22.7 | 28.7 → 18.3 | 14.6 → 1.1 | 15.5 → 4.4 |
+
+On the 1,026-clip fixture with the editor open, the first empty motion and
+first hit called the Timeline clip button builder 2,052 and 1,026 times
+in the original run. Neither event called it after the change. First hits
+still mounted the editor and created its channel controls. They took
+40–45 ms on the large fixture and 39–42 ms on the small one. The small
+fixture showed no clear first-hit improvement. Adding a second clip
+with the inspector open took 1.8 ms longer on that fixture.
+
+In rapid sweeps with 20 selection changes, all 121 width callbacks
+arrived in each run. The 95th percentile gap fell from 31.6 to 17.0 ms
+with the inspector open at 1,026 clips and from 24.6 to 17.2 ms with
+both panels closed. With 258 clips and the editor open, the gap fell
+from 29.7 to 16.9 ms. A 66-clip run with extra clips in the two selected
+lanes also checked release, Escape and the late mouse-up event.
+
+The desktop workflow passed formatting, strict Clippy, debug and release
+workspace tests, Audio Unit registration, CLI checks and egui capture.
+The iPad simulator workflow passed with the exported fixtures. The held
+selection matched below the status bar. Small differences remained in
+the iPad form text. All six egui comparisons and all four large-project
+held rectangles matched pixel for pixel.
+
+Extending the native clip host to single-clip rows first failed at
+`Select Timeline rows for track-lane`. Empty space in the host intercepted
+the lane click. Both viewport handoffs passed, but capture stopped before
+the panel fixtures and screenshot verification. After routing the gaps
+through the lane action, a fresh run passed native project and playback
+smoke, capture, screenshot verification, Swift export and both handoffs.
+All three `timeline-marquee-*.png` images matched. The released selection
+and lane click images differed only at clip edges.
+
+The two runs captured different offsets in `audio-viewport-before.png`.
+Within each run the ruler and waveform matched that image after closing,
+switching editors and reopening the project. With the same 0.25-second
+offset from egui, the ruler and waveform in `audio-viewport-from-egui.png`
+matched across builds. They also matched before and after Fit Clip in
+the corresponding double-click captures.
+
+Physical pointer and iPad input, VoiceOver, large selected groups and
+drag timing during playback remain unverified.
+
 ## Timeline double-click and Fit Clip, 2027-01-01
 
 On arm64 macOS, the previous egui code kept a 2.5-second scroll offset

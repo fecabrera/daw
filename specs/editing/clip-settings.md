@@ -14,7 +14,8 @@ reference and apply relative changes to the selected audio clips.
 While a Swift Timeline selection rectangle is active, update the disabled
 fields in place. The inspector uses all selected clips in project order.
 The lower audio form requires a selected focus and uses audio clips only.
-On an empty hit show only the prompt. A retained field has no input,
+On an empty hit show only the prompt. Keep the last form at its normal
+size behind the prompt until the drag ends. A retained field has no input,
 accessibility or analysis target. Reset drafts before editing new targets.
 Only the visible form requests source tempo and fade limits. The Audio
 Editor requests transient markers separately for the visible clips.

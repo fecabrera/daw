@@ -6,6 +6,29 @@ import Synchronization
 
 @main
 struct ProjectSmoke {
+    private static func checkAudioEditorWindow() {
+        let saved = ProjectEditorViewport(zoom: 240, scroll: 6, verticalZoom: 1, verticalScroll: nil)
+        func window(span: Double? = nil, pending: ProjectEditorViewport? = nil,
+                    fit: (UInt64, UInt64)? = nil, attaching: Bool = true) -> AudioEditorWindow {
+            .init(width: 600, rate: 48_000, length: 480_000, span: span, zoom: 1,
+                  offset: 300, previousScale: 60, pending: pending, fit: fit, attaching: attaching)
+        }
+        // The first window must show the requested cycle even with a saved view pending.
+        for attaching in [true, false] {
+            let fit = window(pending: saved, fit: (96_000, 24_000), attaching: attaching)
+            precondition(abs(fit.scale - 1200) < 1e-8 && fit.offset == 2400)
+            precondition(abs(fit.scale * 0.5 - 600) < 1e-8)
+        }
+        let restored = window(pending: saved)
+        precondition(restored.scale == 240 && restored.offset == 1440)
+        let resized = window(span: 240_000)
+        precondition(resized.scale == 240 && resized.offset == 1200)
+        let attached = window(span: 240_000, attaching: false)
+        precondition(attached.scale == 240 && attached.offset == 300)
+        let empty = window()
+        precondition(empty.span == 480_000 && empty.scale == 120 && empty.offset == 600)
+    }
+
     private static func checkBeatVerticalRestore() {
         var restore = BeatVerticalRestore()
         precondition(restore.update(offset: 0, limit: 80) == .wait)
@@ -27,13 +50,28 @@ struct ProjectSmoke {
 
     @MainActor
     private static func checkTimelineMarquee(_ demo: SoundDeskProject) {
+        // Crossing a page must keep both edges of the visible Timeline in
+        // the clip host. Its size is independent of the project duration.
+        for offset: CGFloat in [0, 199.5, 200, 399.5, 400, 12_345_678] {
+            let window = TimelineClipWindow(offset: offset, viewport: 199.5)
+            precondition(window.start <= offset && offset + 199.5 <= window.start + window.width)
+            precondition(window.width == 600)
+            precondition(window == TimelineClipWindow(offset: floor(offset / 200) * 200, viewport: 199.5))
+        }
         let rows = demo.visibleRows(collapsed: [])
         let first = rows[0].clips[0].id, second = rows[1].clips[0].id
         let layout = TimelineMarqueeDrag.Layout(rows: rows, scale: 10, sampleRate: demo.sampleRateHz,
                                                rowHeight: 40, viewport: CGSize(width: 200, height: 80))
         let origin = CGPoint(x: 180, y: 10)
         let gesture = TimelineClipMarquee(origin: origin, previous: .init(ids: [], primary: nil), toggles: false)
-        let drag = TimelineMarqueeDrag(layout: layout, marquee: gesture)
+        let highlights = TimelineClipHighlights()
+        let unaffected = Mutex(false)
+        withObservationTracking {
+            precondition(!highlights[rows[2].clips[0].id])
+        } onChange: {
+            unaffected.withLock { $0 = true }
+        }
+        let drag = TimelineMarqueeDrag(layout: layout, marquee: gesture, highlights: highlights)
         func move(_ x: CGFloat, _ y: CGFloat, offset: CGPoint = .zero) -> TimelineClipMarquee.Selection? {
             drag.update(to: CGPoint(x: x, y: y), offset: offset) { _ in
                 preconditionFailure("Plain selection must not search the project for a primary clip")
@@ -41,10 +79,8 @@ struct ProjectSmoke {
         }
         // Track the same read as a clip button. A different clip crossing must not wake it.
         let firstInvalidated = Mutex(false)
-        let firstHighlight = withObservationTracking {
-            let highlight = drag.highlight(for: first)
-            precondition(!highlight.selected)
-            return highlight
+        withObservationTracking {
+            precondition(!highlights[first])
         } onChange: {
             firstInvalidated.withLock { $0 = true }
         }
@@ -52,7 +88,7 @@ struct ProjectSmoke {
         precondition(!firstInvalidated.withLock { $0 })
         precondition(drag.rectangle == CGRect(x: 160, y: 10, width: 20, height: 15))
         precondition(move(110, 10) == .init(ids: [first], primary: first))
-        precondition(firstInvalidated.withLock { $0 } && firstHighlight.selected)
+        precondition(firstInvalidated.withLock { $0 } && highlights[first])
         let focusChanged = Mutex(false)
         withObservationTracking {
             precondition(drag.primary == first)
@@ -61,17 +97,16 @@ struct ProjectSmoke {
         }
         let firstRedrawn = Mutex(false)
         withObservationTracking {
-            precondition(drag.highlight(for: first).selected)
+            precondition(highlights[first])
         } onChange: {
             firstRedrawn.withLock { $0 = true }
         }
         precondition(move(100, 50) == .init(ids: [first, second], primary: first))
-        let secondHighlight = drag.highlight(for: second)
-        precondition(secondHighlight.selected)
+        precondition(highlights[second])
         precondition(move(100, 30) == .init(ids: [first], primary: first))
-        precondition(!secondHighlight.selected)
+        precondition(!highlights[second])
         precondition(move(100, 50) == .init(ids: [first, second], primary: first))
-        precondition(drag.highlight(for: second) === secondHighlight && secondHighlight.selected)
+        precondition(drag.highlights === highlights && highlights[second])
         precondition(!firstRedrawn.withLock { $0 })
         precondition(!focusChanged.withLock { $0 })
         precondition(move(90, 60) == nil)
@@ -82,29 +117,35 @@ struct ProjectSmoke {
         precondition(move(160, 60) == .init(ids: [], primary: nil))
         precondition(drag.primary == nil && drag.selection.ids.isEmpty)
         precondition(move(100, 30) == .init(ids: [first], primary: first))
-        precondition(firstHighlight.selected && !secondHighlight.selected)
+        precondition(highlights[first] && !highlights[second])
         precondition(move(100, 30, offset: CGPoint(x: 125, y: 0)) == .init(ids: [], primary: nil))
-        precondition(!firstHighlight.selected)
+        precondition(!highlights[first])
         let edge = layout.bounds(rows[0].clips[0], row: 0).maxX
-        precondition(move(edge, 30) == nil && !firstHighlight.selected)
+        precondition(move(edge, 30) == nil && !highlights[first])
         precondition(move(edge - 1, 30) == .init(ids: [first], primary: first))
         drag.layout = .init(rows: rows, scale: 5, sampleRate: demo.sampleRateHz,
                             rowHeight: 40, viewport: layout.viewport)
         precondition(move(100, 30) == .init(ids: [], primary: nil))
 
         let both = TimelineClipMarquee.Selection(ids: [first, second], primary: nil)
-        let primaryOnly = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: both, toggles: false))
+        let membershipChanged = Mutex(false)
+        let primaryOnly = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: both, toggles: false),
+                                              highlights: highlights)
         withObservationTracking {
-            precondition(primaryOnly.highlight(for: first).selected && primaryOnly.highlight(for: second).selected)
+            precondition(highlights[first] && highlights[second])
         } onChange: {
-            preconditionFailure("Changing only the primary clip must not redraw a highlight")
+            membershipChanged.withLock { $0 = true }
         }
         precondition(primaryOnly.update(to: CGPoint(x: 100, y: 50), offset: .zero) { _ in nil }
                      == .init(ids: both.ids, primary: first))
+        precondition(!membershipChanged.withLock { $0 }, "Changing only the primary clip must not redraw a highlight")
 
         let hidden = rows[3].clips[0].id
         let previous = TimelineClipMarquee.Selection(ids: [first, hidden], primary: first)
-        let shift = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: previous, toggles: true))
+        let shift = TimelineMarqueeDrag(layout: layout, marquee: .init(origin: origin, previous: previous, toggles: true),
+                                        highlights: highlights)
+        // The next drag drops the second clip from the initial set.
+        precondition(membershipChanged.withLock { $0 })
         func toggle(_ x: CGFloat) -> TimelineClipMarquee.Selection? {
             shift.update(to: CGPoint(x: x, y: 30), offset: .zero) { ids in
                 precondition(ids == [hidden])
@@ -112,15 +153,26 @@ struct ProjectSmoke {
             }
         }
         precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
-        precondition(!shift.highlight(for: first).selected && shift.highlight(for: hidden).selected)
+        precondition(!highlights[first] && highlights[hidden])
         precondition(toggle(90) == nil)
         precondition(toggle(160) == previous)
-        precondition(shift.highlight(for: first).selected && shift.highlight(for: hidden).selected)
+        precondition(highlights[first] && highlights[hidden])
         precondition(toggle(100) == .init(ids: [hidden], primary: hidden))
+        // Escape restores the previous set. Committing it again is a no-op.
+        highlights.display(previous.ids)
+        precondition(highlights[first] && highlights[hidden])
+        withObservationTracking {
+            precondition(highlights[first])
+        } onChange: {
+            preconditionFailure("Committing the visible selection must not redraw it")
+        }
+        highlights.display(previous.ids)
+        precondition(!unaffected.withLock { $0 })
     }
 
     static func main() async throws {
         checkBeatVerticalRestore()
+        checkAudioEditorWindow()
         if CommandLine.arguments.dropFirst().first == "--workflow-screenshots" {
             try captureWorkflowScreenshots(
                 at: URL(filePath: CommandLine.arguments[2], directoryHint: .isDirectory),

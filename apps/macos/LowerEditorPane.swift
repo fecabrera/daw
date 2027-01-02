@@ -9,9 +9,9 @@ extension EnvironmentValues {
 /// target editor to have its layout before consuming it.
 extension View {
     func onEditorViewportActivation(for clip: UUID?, request: Binding<UUID?>,
-                                    attached: Binding<Bool>, perform: @escaping (Bool) -> Void) -> some View {
-        onChange(of: clip != nil && request.wrappedValue == clip, initial: true) { _, fit in
-            guard !attached.wrappedValue || fit else { return }
+                                    attached: Binding<Bool>, ready: Bool = true, perform: @escaping (Bool) -> Void) -> some View {
+        onChange(of: ready ? (clip != nil && request.wrappedValue == clip) : nil, initial: true) { _, fit in
+            guard let fit, !attached.wrappedValue || fit else { return }
             attached.wrappedValue = true
             if fit { request.wrappedValue = nil }
             perform(fit)
@@ -233,14 +233,20 @@ struct LowerEditorPane: View {
                 .id(clip.id)
         } else if let track, track.kind == "beat" {
             emptyBeatEditor(track)
-        } else if let audio = track ?? retainedAudioTrack, audio.kind == nil || audio.kind == "audio" {
-            audioEditor(audio)
-                .opacity(track == nil ? 0 : 1)
-                .accessibilityHidden(track == nil)
-                .allowsHitTesting(track != nil)
-                .overlay { if track == nil { emptyPrompt } }
         } else {
-            emptyPrompt
+            // Measure the open pane once, even before it has an audio owner.
+            // The prompt owns no controls, viewport or waveform requests.
+            GeometryReader { pane in
+                if let audio = track ?? retainedAudioTrack, audio.kind == nil || audio.kind == "audio" {
+                    audioEditor(audio, width: pane.size.width)
+                        .opacity(track == nil ? 0 : 1)
+                        .accessibilityHidden(track == nil)
+                        .allowsHitTesting(track != nil)
+                }
+            }
+            .overlay {
+                if track == nil || (track?.kind != nil && track?.kind != "audio") { emptyPrompt }
+            }
         }
     }
 
@@ -290,9 +296,9 @@ struct LowerEditorPane: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func audioEditor(_ track: SoundDeskProject.Track) -> some View {
+    private func audioEditor(_ track: SoundDeskProject.Track, width: CGFloat) -> some View {
         AudioEditor(
-            track: track, visible: self.track != nil, clip: clip, selectedAudio: selectedAudio, clipOptions: clipOptions,
+            paneWidth: width, track: track, visible: self.track != nil, clip: clip, selectedAudio: selectedAudio, clipOptions: clipOptions,
             analysisSource: analysisSource, accent: accent, border: border,
             headerBackground: headerBackground, palette: palette, clock: clock, playhead: playhead, playing: playing,
             sampleRate: sampleRate, editable: editable, showsClipOptions: showsClipOptions,

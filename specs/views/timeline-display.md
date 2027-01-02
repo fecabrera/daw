@@ -187,14 +187,24 @@ only the rectangle overlay observe pointer motion. Reuse the displayed row
 order, scale and viewport for hit testing, including in Fit Arrangement.
 Keep the live clip IDs and primary clip together on the drag. Each clip
 observes its own highlight for its outline and accessibility state. Update
-only the highlights that change, including those on crossfades. A crossing
-must not rebuild unrelated lanes or clips. The inspector, lower editor,
-meter targets and export command use the live selection. Observe the primary
-clip separately for editor focus. On a pinned track, use the primary clip
+only the highlights that change, including those on crossfades. Keep each
+clip's observation key stable through release or cancellation. A crossing
+must not rebuild unrelated lanes or clips. On macOS, isolate the layout of
+audio rows that contain clips. Keep the native view bounded to the visible
+page and adjacent pages. Use the full lane for selection and scrolling.
+The inspector, lower editor, meter targets and export command use the live
+selection. Observe the primary clip separately for editor focus. On a
+pinned track, use the primary clip
 if it belongs to that track, or the first selected clip on that track.
 Adding another clip with the same focus updates the form and the affected
 Audio Editor outlines and accessibility states. Keep the waveform viewport
 and peak drawing independent of those membership changes.
+
+Use the same initial Audio Editor scale and offset for the ruler, visible
+clip window, waveform requests and scroll position. A matching Fit Clip
+request takes priority over a saved view. Otherwise restore the saved view,
+fit the first cycle on first use, or keep the current time position when
+reattaching. Observe saved viewport changes outside the Timeline layout.
 
 Avoid a project search when the selection becomes empty. During a drag,
 the last audio view can stay mounted behind the empty prompt. Keep it

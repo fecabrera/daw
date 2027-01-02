@@ -59,6 +59,16 @@ starts with an empty selection. The visible Clip Options form must follow
 the primary clip and the ordered targets while disabled. Release and Escape
 must restore editable controls for the final selection. With both panels
 open, only the inspector shows the form.
+
+For a timing comparison, use optimized builds with the same window size
+and manual zoom. Start with the pane open and no track or clip selected.
+Measure the first movement in empty space, first hit, second clip, return
+to empty space and next hit separately. Repeat with both panels closed.
+To check the cost of unrelated rows, split the clips on the other two
+demo tracks in a temporary copy. Keep their total duration fixed. Compare
+the same two selected clips in each run. Report SwiftUI update times
+separately from frame presentation.
+
 Native Preview checks selection on the first release for Beat and Group
 headers and for Beat, Group, and MIDI lanes. The test gives each of those
 selections a 250 ms deadline. The subsequent double-clicks must still
