@@ -83,6 +83,7 @@ struct PianoRoll: View {
     @State private var auditionPitch: UInt8?
     @State private var auditioningPressedNote = false
     @AccessibilityFocusState(for: .voiceOver) private var focusedPianoKey: Int?
+    @Environment(\.editorFitRequest) private var fitRequest
     @Environment(\.appearsActive) private var appearsActive
 
     private var offset: CGPoint { savedViewport.offset }
@@ -99,6 +100,7 @@ struct PianoRoll: View {
         return horizontalRailHovered
     }
     @State private var scroll = ScrollPosition()
+    @State private var fittedPosition: CGPoint?
     @State private var gridDrag: GridDrag?
     @State private var releasedDraw: GridDrag.Drawing?
     @State private var releasedGap: MIDIGapDraw.Preview?
@@ -243,7 +245,7 @@ struct PianoRoll: View {
             let base = width / (zoomSpan ?? trackLength)
             let unit = savedViewport.pendingView.map { $0.zoom / Double(sampleRate) } ?? base * exp2(zoom)
             VStack(spacing: 0) {
-                toolbar(width: width, base: base, compact: geometry.size.width < 830)
+                toolbar(compact: geometry.size.width < 830)
                 Rectangle().fill(border).frame(height: 1)
                 HStack(spacing: 0) {
                     midiOptions.frame(width: panelWidth)
@@ -332,9 +334,12 @@ struct PianoRoll: View {
                     updateClipMarquee()
                 }
             }
-            .onAppear {
-                viewportAttached = true
-                if savedViewport.pendingView != nil {
+            .onEditorViewportActivation(for: activeClip?.id, request: fitRequest, attached: $viewportAttached) { refit in
+                if refit && (zoomSpan != nil || savedViewport.pendingView != nil) {
+                    savedViewport.pendingView = nil
+                    if zoomSpan == nil { savedViewport.zoomSpan = trackLength }
+                    fit(width: width, base: base)
+                } else if savedViewport.pendingView != nil {
                     savedViewport.zoomSpan = trackLength
                     savedViewport.zoom = log2(unit / base)
                     savedViewport.unit = unit
@@ -350,6 +355,12 @@ struct PianoRoll: View {
             }
             .onChange(of: unit) { _, unit in
                 if viewportAttached { savedViewport.unit = unit }
+            }
+            .onChange(of: zoom) { _, _ in
+                if let target = fittedPosition {
+                    fittedPosition = nil
+                    scroll.scrollTo(x: target.x, y: target.y)
+                }
             }
             .onChange(of: noteHeight) { previous, current in
                 let halfHeight = max(0, viewport.size.height - top) / 2
@@ -683,7 +694,7 @@ struct PianoRoll: View {
         selection.formIntersection(available)
     }
 
-    private func toolbar(width: Double, base: Double, compact: Bool) -> some View {
+    private func toolbar(compact: Bool) -> some View {
         EditorToolbar {
             Picker("Mode", selection: $draw) {
                 Text("Edit").tag(false)
@@ -702,7 +713,7 @@ struct PianoRoll: View {
                 vertical: .init(value: $savedViewport.noteHeight, range: 0.5...2, label: "Note height", increment: 0.05),
                 horizontal: .init(value: $savedViewport.zoom, range: zoomRange, label: "Piano roll zoom"),
                 compact: compact
-            ) { fit(width: width, base: base) }
+            ) { fitRequest.wrappedValue = activeClip?.id }
         }
     }
 
@@ -762,8 +773,12 @@ struct PianoRoll: View {
         }
         let span = ClipPatternTime(clip: clip, clock: clock).firstSpan
         let fitted = width / max(1, span.upperBound - span.lowerBound)
-        zoom = log2(fitted / base)
-        scroll.scrollTo(x: x(Double(clip.startFrame), fitted), y: y ?? offset.y)
+        let target = CGPoint(x: x(Double(clip.startFrame), fitted), y: y ?? offset.y)
+        let newZoom = log2(fitted / base)
+        // A pending restore can overwrite a scroll sent with the previous note layout.
+        fittedPosition = zoom == newZoom ? nil : target
+        zoom = newZoom
+        scroll.scrollTo(x: target.x, y: target.y)
     }
 
     private func centeredPitchOffset(height: Double) -> CGFloat {

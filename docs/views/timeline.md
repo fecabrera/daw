@@ -10,8 +10,9 @@ Select a track header to focus the track panel. Press Left or Up to select the p
 Select an audio, MIDI, or beat clip or track, then click **Timeline Editor**
 just above the Effects Lane button in the left toolbar. The lower pane shows
 the selected track’s waveform, piano roll, or beat grid while keeping the
-arrangement visible above it. Double-click a clip to open the
-[Timeline editor](editor.md). Each editor keeps its own scroll position and zoom.
+arrangement visible above it. Each editor keeps its own scroll position and zoom.
+Double-click a clip in the arrangement to open the [Timeline editor](editor.md)
+and apply **Fit Clip**, even if the pane is already open.
 
 Drag the divider at the top of the pane up to make the editor taller or down
 to give the arrangement more space. Press Escape to cancel a resize. Click the active

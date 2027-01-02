@@ -4,7 +4,10 @@
 
 ### Open the lower pane
 
-Double-click an audio, MIDI, or beat clip in Timeline to open the editor pane.
+Double-click an audio, MIDI, or beat clip in the arrangement to open its editor
+and apply **Fit Clip**. Double-click again after scrolling or zooming to fit
+the same clip. This also works for looped clips and leaves the arrangement
+view unchanged.
 Use [Timeline Editor](timeline.md#lower-editor) on the left toolbar to show or
 hide the pane. The pane header names the editor and shows the active clip or
 track. Drag the divider above the header to resize the pane. Use **Close
@@ -54,7 +57,7 @@ app also remembers local navigation when you close without saving. A view
 saved in the project by another app takes precedence over older local
 navigation. The playback toolbar’s zoom control and the scrollbar below the arrangement control the arrangement. **Fit all clips**, immediately left of that zoom control, shows all clips in the arrangement, including gaps between them. It leaves the lower editor’s view unchanged and is disabled when the project has no clips. Use **Fit clip**, the horizontal zoom control, or the bottom scrollbar to adjust the lower editor. Pinch or scroll horizontally over the pane you want to change. Fit clip fills the lower editor width with the selected clip.
 
-Zoom out in either audio or MIDI content to see other clips on that track. Selecting or opening a clip keeps the editor at its current position after the first visit. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Release the pointer to apply the range during playback. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. Drag in the lower band to preview the playhead. Release to seek, or press Escape to discard the preview. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
+Zoom out in either audio or MIDI content to see other clips on that track. A single click selects a clip and keeps the current editor view. Both rulers control the same project loop. In either ruler’s upper band, drag the loop body to move it, drag an edge to resize it, or drag empty space to select a new range. Release the pointer to apply the range during playback. Click the range to turn looping on or off. Hold Shift to bypass snapping. Escape or loss of window focus cancels a drag. Drag in the lower band to preview the playhead. Release to seek, or press Escape to discard the preview. The lower ruler uses its own zoom and scroll, and loop gestures keep both viewports unchanged. Zoom, scroll, and Fit clip do not modify the project. Seeking retains the arrangement ruler’s saved-navigation behavior.
 
 You can pinch, scroll, and use the horizontal zoom slider in the piano roll
 with only the MIDI track selected. **Fit clip** requires a selected clip.

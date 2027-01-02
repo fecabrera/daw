@@ -515,6 +515,8 @@ def main():
         )
         piano_return = ("piano-viewport-reopened.png", "piano-viewport-returned.png")
         piano_viewport = ("piano-viewport-before.png",) + piano_return
+        editor_refits = tuple(f"{editor}-double-click-{stage}.png" for editor in ("audio", "midi", "beat")
+                              for stage in ("before", "fitted"))
         editor_viewports = tuple(f"{editor}-viewport-{stage}.png"
                                  for editor in ("audio", "beat")
                                  for stage in ("before", "reopened", "returned"))
@@ -540,7 +542,7 @@ def main():
                                       for state in ("enabled", "disabled") for suffix in ("", "-menu"))
                               + tuple(f"accent-{accent}-{view}.png"
                                       for accent in ("lime", "red") for view in ("tracks", "mixer"))
-                              + piano_viewport + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
+                              + piano_viewport + editor_refits + editor_viewports + reopened_viewports + tuple(f"timeline-clip-duplicate-{stage}.png"
                                       for stage in ("before", "preview", "committed")), editing=True)
         if capture_native:
             swift_manifest = Path(scratch) / "editor-viewports-swift.json"
@@ -572,7 +574,7 @@ def main():
                                  "effects-lane-master-selected.png", "effects-lane-selection-cleared.png",
                                  "mixer-stack-overflow-effects-hover.png", "mixer-stack-overflow-sends-hover.png",
                                  "catalog-click-before.png", "catalog-click-after.png", "timeline-tempo-update-pending.png")
-                              + piano_viewport + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
+                              + piano_viewport + editor_refits + editor_viewports + reopened_viewports + egui_handoff + modulation_copy
                               + timeline_background + mixer_drag_gutters + ("mixer-opened-gutters.png",)
                               + ("project-settings.png", "settings-themes.png", "settings-plugins.png",
                                  "settings-page-frame-on.png", "settings-page-frame-off.png",

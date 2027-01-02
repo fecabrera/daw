@@ -1243,6 +1243,62 @@ fn capture_workflow_evidence() {
         );
         assert_eq!(reopened.midi_editor.saved_viewports(), saved);
     }
+    // Preserve the handoff evidence above before exercising intentional refits.
+    reopened.timeline_track_size = 0.0;
+    for (name, track, clip) in [
+        ("audio", audio_track, audio_clip),
+        ("midi", midi, midi_clip),
+        ("beat", beat, beat_clip),
+    ] {
+        reopened.open_clip_editor(clip, track, &ctx);
+        capture(
+            &mut reopened,
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-double-click-before"),
+        );
+        let lane = reopened.lane_bounds[&track];
+        let data = reopened
+            .session
+            .project
+            .tracks
+            .iter()
+            .find(|row| row.id == track)
+            .unwrap()
+            .clips
+            .iter()
+            .find(|c| c.id == clip)
+            .unwrap();
+        let block = reopened
+            .clip_block(lane, data, data.start_frame)
+            .intersect(lane);
+        assert!(block.is_positive());
+        let point = block.center();
+        let before = reopened.midi_editor.content.zoom;
+        capture_ui_frames_after(
+            &ctx,
+            &mut textures,
+            &output,
+            &format!("{name}-double-click-fitted"),
+            ([WIDTH, HEIGHT], 7, 0.05),
+            &mut |frame| match frame {
+                0 => vec![egui::Event::PointerMoved(point)],
+                1 | 3 => vec![button(point, true)],
+                2 | 4 => vec![button(point, false)],
+                _ => vec![],
+            },
+            |ui| show_capture_app(&mut reopened, ui),
+        );
+        let content = &reopened.midi_editor.content;
+        assert_eq!(content.clip, Some(clip));
+        assert_ne!(
+            content.zoom, before,
+            "{name} double-click must change the restored zoom"
+        );
+        assert_eq!(content.zoom, content.fit_zoom);
+        assert_eq!(content.scroll, content.start);
+    }
     app.select_clip(beat_clip, beat, false);
     app.open_project_settings();
     capture(&mut app, &ctx, &mut textures, &output, "project-settings");

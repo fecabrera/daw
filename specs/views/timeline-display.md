@@ -237,8 +237,11 @@ Show selection with a neutral highlight on the glass. The Timeline Editor
 toggle shows a waveform with a pencil badge. Click the active toggle again
 to hide its panel. The Timeline Editor keeps its resizable
 height. The Effects Lane uses the expanded egui unit height of 218 points
-plus the native header and lane margins. Double-click a clip
-or choose Edit to open the editor. The Effects Lane shows the shared serial
+plus the native header and lane margins. Choose Edit to open the editor.
+In both desktop apps, double-clicking an audio, MIDI, or beat clip in the
+arrangement opens its editor and applies Fit Clip. Use the same time range
+as the editor button, including for loops. Repeat the fit when the editor
+already shows that clip. The Effects Lane shows the shared serial
 chain for the selected track, beat subtrack, or Master. Add effects from the
 lane menu or Catalogs. Reorder, duplicate, bypass, collapse, and remove units
 in the lane. Native controls edit built-in settings through shared project

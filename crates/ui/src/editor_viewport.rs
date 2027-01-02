@@ -175,10 +175,23 @@ impl EditorViewport {
         self.finish_preparation(width, self.fit_zoom);
     }
 
+    /// Fit immediately when the layout is current. Recompute on the next
+    /// layout too, since opening an editor can change its ruler width.
+    pub fn fit_clip(&mut self, clip: Id) {
+        self.fitted = true;
+        if self.clip == Some(clip) {
+            self.apply_fit();
+        }
+    }
+
+    fn apply_fit(&mut self) {
+        self.zoom = self.fit_zoom;
+        self.scroll = self.start;
+    }
+
     fn finish_preparation(&mut self, width: f32, minimum_zoom: f32) {
         if std::mem::take(&mut self.fitted) {
-            self.zoom = self.fit_zoom;
-            self.scroll = self.start;
+            self.apply_fit();
         }
         self.minimum_zoom = minimum_zoom.min(self.zoom);
         self.maximum_zoom = (self.fit_zoom * 128.0).max(self.zoom);

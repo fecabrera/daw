@@ -34,6 +34,35 @@ Dated records that name the standalone Editor describe the layout tested at the 
 | Workflow evidence | [Swift CI readiness](#swift-ci-readiness), [macOS and Windows Test & Build](#macos-and-windows-test--build-2026-12-17), [Cross-platform workflow runner](#cross-platform-workflow-runner), [GTK window screenshots](#gtk-window-screenshots) |
 | EQ and unit plots | [Shared unit plot layout](#shared-unit-plot-layout-2026-12-06), [Multiband EQ spectrum resolution](#multiband-eq-measured-spectrum-resolution--2026-11-13) |
 
+## Timeline double-click and Fit Clip, 2027-01-01
+
+On arm64 macOS, the previous egui code kept a 2.5-second scroll offset
+when the user double-clicked the same audio clip again. The regression now
+compares the Fit Clip button with a Timeline double-click on audio, MIDI
+and beat clips, including loops starting after zero. It covers first use,
+an open editor and a closed pane. The arrangement zoom, scroll and project
+stay unchanged.
+
+In both desktop apps, compare the `audio-`, `midi-` and `beat-` pairs ending
+in `double-click-before.png` and `double-click-fitted.png`. The first image
+shows a saved view partway through the clip. The second shows the full
+unlooped fixture from the start at the editor width. The Swift workflow
+uses fresh workspaces to compare the visible ruler after each action. This
+keeps the Beat handoff's last visible subtrack from hiding the Timeline clips.
+
+The desktop workflow passed formatting, strict Clippy, debug and release
+workspace tests, Audio Unit registration, CLI checks and egui capture. The
+first native run stopped at `Show the restored audio editor for double-click`
+because the locked Mac could not give the workflow window keyboard focus.
+On the unlocked Mac, project smoke, playback smoke, native capture,
+screenshot verification and both viewport handoffs passed. Five more
+fresh launches repeated the AppKit gesture and button checks successfully.
+An independent temporary check that reapplied the workspace scenario at
+the same time as a fit sometimes retained the old Audio or MIDI offset.
+The AppKit checks did not reproduce that behavior.
+The iPad simulator workflow passed with 60 captures, including the three
+reopened editor views. Physical iPad input was not tested.
+
 ## Audio Editor waveform detail, 2027-01-01
 
 On arm64 macOS, the previous Swift segment and column calculation failed

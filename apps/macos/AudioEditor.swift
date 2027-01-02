@@ -66,6 +66,7 @@ struct AudioEditor: View {
     private var transientReply: SoundDeskPlayback.TransientReply? { transients?.1 }
     @State private var viewportAttached = false
     @State private var scroll = ScrollPosition(x: 0)
+    @Environment(\.editorFitRequest) private var fitRequest
     @Environment(\.appearsActive) private var appearsActive
 #if WORKFLOW_EVIDENCE
     @Environment(\.soundDeskWorkflowScenario) private var workflowScenario
@@ -98,7 +99,7 @@ struct AudioEditor: View {
             let panelWidth = showsClipOptions ? timelineEditorOptionsWidth(in: geometry.size.width) : 0
             let viewport = max(1, geometry.size.width - panelWidth - (showsClipOptions ? 1 : 0))
             VStack(spacing: 0) {
-                toolbar(viewport: viewport, compact: geometry.size.width < 850)
+                toolbar(compact: geometry.size.width < 850)
                 Rectangle().fill(border).frame(height: 1)
                 HStack(spacing: 0) {
                     if showsClipOptions {
@@ -145,7 +146,7 @@ struct AudioEditor: View {
         }
     }
 
-    private func toolbar(viewport: CGFloat, compact: Bool) -> some View {
+    private func toolbar(compact: Bool) -> some View {
         EditorToolbar {
             clipEditMenu
             Divider().frame(height: 20)
@@ -171,7 +172,7 @@ struct AudioEditor: View {
                 fitLabel: "Fit Clip", fitEnabled: clip != nil, accent: accent,
                 vertical: .init(value: $savedViewport.waveformZoom, range: 0...3, label: "Waveform height"),
                 horizontal: .init(value: $savedViewport.zoom, range: zoomRange, label: "Audio editor zoom"),
-                compact: compact, fit: { fit(viewport) }
+                compact: compact, fit: { fitRequest.wrappedValue = clip?.id }
             )
         }
     }
@@ -322,9 +323,12 @@ struct AudioEditor: View {
                 guard !Task.isCancelled else { return }
                 transients = (input, reply ?? .init(markers: [:], error: "Audio analysis could not start."))
             }
-            .onAppear {
-                viewportAttached = true
-                if let view = savedViewport.pendingView {
+            .onEditorViewportActivation(for: clip?.id, request: fitRequest, attached: $viewportAttached) { refit in
+                if refit {
+                    savedViewport.pendingView = nil
+                    if zoomSpan == nil { savedViewport.zoomSpan = trackLength }
+                    fit(viewport)
+                } else if let view = savedViewport.pendingView {
                     savedViewport.zoomSpan = trackLength
                     savedViewport.zoom = log2(view.zoom / unzoomed)
                     savedViewport.scale = scale

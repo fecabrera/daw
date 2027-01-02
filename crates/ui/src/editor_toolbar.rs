@@ -89,7 +89,7 @@ impl DawUi {
                 &mut right,
                 (can_edit, bright, has_time),
                 track.kind,
-                clip.is_some(),
+                clip.map(|clip| clip.id),
                 rail_width,
             )
         };
@@ -156,7 +156,7 @@ impl DawUi {
         ui: &mut egui::Ui,
         (enabled, bright, has_time): (bool, bool, bool),
         kind: TrackKind,
-        has_clip: bool,
+        clip: Option<Id>,
         rail_width: f32,
     ) -> f32 {
         let vertical = matches!(kind, TrackKind::Midi | TrackKind::Audio);
@@ -212,8 +212,8 @@ impl DawUi {
         transport_controls::readout_separator(ui);
         let fit = drag::guarded(
             ui,
-            enabled && has_clip,
-            bright && has_clip,
+            enabled && clip.is_some(),
+            bright && clip.is_some(),
             icons::fit_clip_button,
         )
         .inner;
@@ -221,10 +221,8 @@ impl DawUi {
         {
             content.fit_bounds = fit.rect;
         }
-        if fit.clicked() {
-            content.fitted = true;
-            content.zoom = content.fit_zoom;
-            content.scroll = content.start;
+        if let Some(clip) = clip.filter(|_| fit.clicked()) {
+            content.fit_clip(clip);
         }
         fit.rect.left()
     }

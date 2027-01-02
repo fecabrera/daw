@@ -1,6 +1,24 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+extension EnvironmentValues {
+    @Entry var editorFitRequest: Binding<UUID?> = .constant(nil)
+}
+
+/// Fit Clip and Timeline double-click share one request. Wait for the
+/// target editor to have its layout before consuming it.
+extension View {
+    func onEditorViewportActivation(for clip: UUID?, request: Binding<UUID?>,
+                                    attached: Binding<Bool>, perform: @escaping (Bool) -> Void) -> some View {
+        onChange(of: clip != nil && request.wrappedValue == clip, initial: true) { _, fit in
+            guard !attached.wrappedValue || fit else { return }
+            attached.wrappedValue = true
+            if fit { request.wrappedValue = nil }
+            perform(fit)
+        }
+    }
+}
+
 struct EditorToolbar<Content: View>: View {
     @ViewBuilder let content: () -> Content
 
@@ -436,6 +454,7 @@ private struct BeatGrid: View {
     @State private var lengthPreview: ClipDuration?
     @State private var lengthCancellation = 0
     @GestureState private var draggingSteps = false
+    @Environment(\.editorFitRequest) private var fitRequest
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.self) private var environment
     private let rowWidth = BeatEditorRows.headerWidth
@@ -485,7 +504,7 @@ private struct BeatGrid: View {
                 FitZoomControls(
                     fitLabel: "Fit Clip", fitEnabled: true, accent: accent,
                     horizontal: .init(value: $scrollViewport.zoom, range: zoomRange, label: "Beat editor zoom")
-                ) { fit() }
+                ) { fitRequest.wrappedValue = clip.id }
             }
             GeometryReader { geometry in
                 let viewport = max(1, geometry.size.width - fixedColumnsWidth)
@@ -612,15 +631,19 @@ private struct BeatGrid: View {
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                 }
-                .onAppear {
-                    viewportAttached = true
-                    if scrollViewport.zoomLength == nil { scrollViewport.zoomLength = grid.length }
-                    if scrollViewport.pendingView != nil {
-                        scrollViewport.zoom = log2(tickScale / unzoomed)
-                        scrollViewport.scroll(to: restoredX, scale: tickScale)
+                .onEditorViewportActivation(for: clip.id, request: fitRequest, attached: $viewportAttached) { refit in
+                    if refit {
                         scrollViewport.pendingView = nil
+                        fit()
+                    } else {
+                        if scrollViewport.zoomLength == nil { scrollViewport.zoomLength = grid.length }
+                        if scrollViewport.pendingView != nil {
+                            scrollViewport.zoom = log2(tickScale / unzoomed)
+                            scrollViewport.scroll(to: restoredX, scale: tickScale)
+                            scrollViewport.pendingView = nil
+                        }
+                        scroll.scrollTo(x: restoredX)
                     }
-                    scroll.scrollTo(x: restoredX)
                     verticalRestore.begin(at: scrollViewport.y)
                     if let verticalLayout { applyVerticalLayout(verticalLayout) }
                 }
@@ -695,7 +718,10 @@ private struct BeatGrid: View {
     private func fit() {
         scrollViewport.zoom = 0
         scrollViewport.zoomLength = grid.length
-        scroll.scrollTo(x: 0)
+        // The grid includes the saved offset in its width. Drop that extra
+        // space before SwiftUI lays out the fitted grid.
+        scrollViewport.scroll(to: 0, scale: scrollViewport.scale)
+        scroll = ScrollPosition(x: 0)
     }
 
     private func applyVerticalLayout(_ layout: VerticalLayout) {

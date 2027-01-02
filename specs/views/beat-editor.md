@@ -4,7 +4,7 @@ Implementation requirements and design records. For user instructions, see the [
 
 Status: Beat MVP implemented across the project model, storage, renderer, CLI and the desktop workspace; native platform acceptance remains open. Last updated: 2026-11-21.
 
-The beat editor opens below the arrangement in Timeline. Double-click a beat clip to open it. The step grid fits on the first visit. It shows one step row per beat subtrack. Instrument opens the selected subtrack’s Layers page with source layers, local LFO, Envelope and Output. Selecting the beat parent shows the standard empty Layers pane and the parent Effects Lane. The shared Tracks panel lists subtracks as children of their parent. Both views share subtrack creation, single/group selection, deletion, rename, reorder, gain and pan. Mixer controls both the parent beat track and its expandable subtrack strips.
+The beat editor opens below the arrangement in Timeline. Double-click a beat clip in the arrangement to open it and fit the step grid. It shows one step row per beat subtrack. Instrument opens the selected subtrack’s Layers page with source layers, local LFO, Envelope and Output. Selecting the beat parent shows the standard empty Layers pane and the parent Effects Lane. The shared Tracks panel lists subtracks as children of their parent. Both views share subtrack creation, single/group selection, deletion, rename, reorder, gain and pan. Mixer controls both the parent beat track and its expandable subtrack strips.
 
 The [staged implementation plan](beat-tracks-plan.md) defines delivery gates, shared-code boundaries and remaining data/UI decisions. It supersedes the older Units-view placement and D33's historical exclusion of beat processing from Instrument. Current views are Timeline, Instrument, and Mixer. A beat subtrack is the child previously called a beat lane; it is not a project track group or a MIDI instrument layer.
 
@@ -293,7 +293,8 @@ source users.
 The lower viewport fits its first pattern. It then retains time zoom, horizontal
 scroll, and subtrack scroll across clip and track selection, editor switches,
 and close and reopen. A shorter grid can show empty space at the saved position.
-Fit Clip fits the selected pattern on the time axis. The ruler starts at 1.1
+Each double-click on an arranged beat clip applies Fit Clip to the selected
+pattern on the time axis. The ruler starts at 1.1
 and uses the shared musical tick painter. The upper ruler owns
 project seeking and loop selection. Show the playhead in the current loop pass.
 Subdivision captions and beat spacing follow source ticks and the project time

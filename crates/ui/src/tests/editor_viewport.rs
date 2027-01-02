@@ -110,12 +110,15 @@ fn editor_and_timeline_scrollbars_use_standard_theme_handles_without_clipping() 
 }
 
 #[test]
-fn timeline_double_click_fits_each_editor_on_first_use() {
-    for kind in [
+fn timeline_double_click_refits_each_editor_after_navigation_and_reopening() {
+    for (kind, looped) in [
         daw_core::TrackKind::Audio,
         daw_core::TrackKind::Midi,
         daw_core::TrackKind::Beat,
-    ] {
+    ]
+    .into_iter()
+    .flat_map(|kind| [(kind, false), (kind, true)])
+    {
         let (mut app, track, clip) = match kind {
             daw_core::TrackKind::Audio => {
                 let (app, track) = super::fixture();
@@ -137,14 +140,27 @@ fn timeline_double_click_fits_each_editor_on_first_use() {
                 (app, track, clip)
             }
         };
+        if looped {
+            let data = &mut app.session.project.tracks[0].clips[0];
+            data.start_frame = 48000;
+            data.repeat = Some(daw_core::ClipLoop {
+                length_frames: data.length_frames,
+                phase_frame: 0,
+            });
+            data.length_frames *= 2;
+        }
         let ctx = context();
         let project = app.session.project.clone();
         let clip_data = &project.tracks[0].clips[0];
         let duration = project.seconds(clip_data.length_frames);
         frame(&mut app, &ctx, vec![]);
         let view = (app.zoom, app.scroll);
-        for attempt in 0..2 {
-            assert_eq!(app.timeline_editor_visible(), attempt > 0);
+        for attempt in 0..3 {
+            if attempt == 2 {
+                app.set_timeline_editor_visible(false);
+                frame(&mut app, &ctx, vec![]);
+            }
+            assert_eq!(app.timeline_editor_visible(), attempt == 1);
             let lane = app.lane_bounds[&track];
             let block = app
                 .clip_block(lane, clip_data, clip_data.start_frame)
@@ -170,18 +186,29 @@ fn timeline_double_click_fits_each_editor_on_first_use() {
             }
             assert!(!content.fitted);
             assert_eq!(content.scroll, content.start);
-            let zoom_multiplier = if attempt > 0 { 2.0 } else { 1.0 };
-            assert!(
-                (f64::from(content.zoom) * duration
-                    - f64::from(content.ruler.width()) * zoom_multiplier)
-                    .abs()
-                    < 0.1
-            );
+            if !looped {
+                assert!(
+                    (f64::from(content.zoom) * duration - f64::from(content.ruler.width())).abs()
+                        < 0.1
+                );
+            }
             assert_eq!((app.zoom, app.scroll), view);
             assert_eq!(app.session.project, project);
             assert!(!app.dirty);
-            app.midi_editor.content.fitted = false;
+            let double_click_view = (content.zoom, content.scroll);
+            let fit_button = content.fit_bounds.center();
             app.midi_editor.content.zoom *= 2.0;
+            app.midi_editor.content.scroll += duration * 0.25;
+            click(&mut app, &ctx, fit_button);
+            frame(&mut app, &ctx, vec![]);
+            let content = &mut app.midi_editor.content;
+            assert_eq!(
+                (content.zoom, content.scroll),
+                double_click_view,
+                "{kind:?}, looped={looped}"
+            );
+            content.zoom *= 2.0;
+            content.scroll += duration * 0.25;
         }
     }
 }

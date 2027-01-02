@@ -7,7 +7,7 @@ Use beat tracks to build rhythms from independently configured instruments. Mixe
 ### Set up a beat track and pattern
 
 1. Choose **Add beat track** from the Track menu, the Tracks panel Plus menu, or its empty-space context menu.
-2. Double-click empty space on that track to create a pattern. Double-click the clip to open the Timeline editor. The first pattern fits the step grid.
+2. Double-click empty space on that track to create a pattern. Double-click the clip to open the Beat Editor and fit the pattern to the step grid.
 3. Click the **Plus** button in the Timeline editor’s **Beat subtracks** header, or choose **Add subtrack** from the Track menu with a beat selected. You can also right-click the beat parent and choose **Add subtrack**. New subtracks start with an empty source layer.
 4. Switch to Instrument, open **Tracks**, and select the subtrack. Add Oscillator, Sampler or Granulizer to its layer through the shared component catalog. Each subtrack is an instrument; there is no audio/MIDI type choice.
 5. Return to the beat editor pane in Timeline. Click a step to toggle it, or drag across several steps to edit them together. Press Play to hear the pattern.
@@ -174,7 +174,8 @@ The horizontal scrollbar stays below the step grid while subtracks scroll
 vertically. It appears when you scroll or hover at the bottom of the step grid
 and hides when idle. It scrolls the Beat Editor without moving the arrangement.
 The Beat Editor restores its scroll and zoom when you reopen it or return from
-another editor. Use **Fit Clip** to fit the selected pattern.
+another editor. Use **Fit Clip** or double-click the clip in the arrangement
+to fit the pattern again.
 
 Deleting a subtrack removes its stop links. Its old pattern steps remain dormant and do not transfer to a newly added subtrack.
 

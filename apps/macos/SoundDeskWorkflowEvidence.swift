@@ -25,6 +25,7 @@ struct SoundDeskWorkflowScenario: Equatable {
     var timelineSelectionEffects = false
     var groupGutter: TimelineGroupGutterStage? = nil
     var editorClip: UUID? = nil
+    var checkEditorFit = false
     var fitAudioRepeat = false
     var clipOptions = false
     var editorPlayheadPreview: UInt64? = nil
@@ -589,6 +590,77 @@ struct SoundDeskWorkflowEvidence: View {
             try save(window, to: output.appending(path: file))
             writeReceipt("SCREENSHOT " + file)
         }
+        if suffix == "from-egui" {
+            let clicks = try await captureEditorRefits(window, output: output, project: loaded, useButton: false)
+            let buttons = try await captureEditorRefits(window, output: output, project: loaded, useButton: true)
+            guard clicks == buttons else {
+                throw AudioPreferences.Error(message: "Double-click rulers \(clicks) differ from Fit Clip \(buttons).")
+            }
+        }
+    }
+
+    @MainActor
+    private func captureEditorRefits(_ window: NSWindow, output: URL, project: SoundDeskProject,
+                                     useButton: Bool) async throws -> [DisplaySnapshot.EditorRulerReading] {
+        // Start both gestures at the same saved zoom and scroll, independent of the Beat handoff.
+        let action = useButton ? "Fit Clip" : "double-click"
+        scenario = nil
+        fixtureID = "editor-refits-" + action
+        display.workflowFitClipButton = nil
+        display.workflowTimelineSelectionPoints = [:]
+        try await waitForWorkspace("Mount a fresh Timeline for \(action)")
+        var readings: [DisplaySnapshot.EditorRulerReading] = []
+        for kind in ["audio", "midi", "beat"] {
+            guard let clip = project.tracks.first(where: { $0.kind == kind })?.clips.first else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            scenario = .init(workspace: .timeline, catalog: .sources, timelineTrackSize: 0,
+                             editorClip: clip.id, checkEditorFit: true)
+            try await waitForEditor(clip.id, step: "Show the restored \(kind) editor for \(action)")
+            func target() -> CGPoint? {
+                guard display.workflowCanEditTracks, display.workflowEditorKind == kind,
+                      display.workflowEditorClip == clip.id, display.workflowFixture == fixtureID,
+                      let point = useButton ? display.workflowFitClipButton : display.workflowTimelineSelectionPoints[clip.id.uuidString],
+                      let content = window.contentView, CGRect(origin: .zero, size: content.bounds.size).contains(point),
+                      NSEvent.pressedMouseButtons == 0 else { return nil }
+                return point
+            }
+            func state() -> String {
+                "Target \(String(describing: target())), Fit Clip \(String(describing: display.workflowFitClipButton)), "
+                    + "editable \(display.workflowCanEditTracks), ruler \(String(describing: display.workflowEditorRuler)). "
+                    + inputState(window)
+            }
+            func matches(_ ruler: DisplaySnapshot.EditorRulerReading) -> Bool {
+                ruler.label.lowercased() == kind + " ruler" && ruler.width > 0 && ruler.framesPerPoint > 0
+            }
+            try await requireKeyWindow(window, for: "\(action) for \(kind)")
+            try await waitFor("Reveal the \(kind) clip and restored ruler", detail: state) {
+                guard let ruler = display.workflowEditorRuler, matches(ruler) else { return false }
+                if kind == "beat", let y = project.display?.editorViewports?.beat?.verticalScroll {
+                    guard let visible = display.workflowBeatOffsetY, abs(visible - y) < 1 else { return false }
+                }
+                return target() != nil && ruler.offset > 1 && Double(clip.lengthFrames) / ruler.framesPerPoint > ruler.width + 1
+            }
+            func capture(_ stage: String) throws {
+                let file = kind + "-double-click-" + stage + ".png"
+                try save(window, to: output.appending(path: file))
+                writeReceipt("SCREENSHOT " + file)
+            }
+            if !useButton { try capture("before") }
+            guard let point = target(), window.isKeyWindow else { throw AudioPreferences.Error(message: state()) }
+            for count in 1...(useButton ? 1 : 2) {
+                try clickWorkspace(at: point, in: window, queued: true, clickCount: count)
+            }
+            try await waitFor("Fit the \(kind) clip with \(action)", detail: state) {
+                guard display.workflowEditorClip == clip.id, let ruler = display.workflowEditorRuler,
+                      matches(ruler) else { return false }
+                return abs(ruler.offset) < 1 && abs(Double(clip.lengthFrames) / ruler.framesPerPoint - ruler.width) < 1
+            }
+            guard let ruler = display.workflowEditorRuler else { throw AudioPreferences.Error(message: state()) }
+            readings.append(ruler)
+            if !useButton { try capture("fitted") }
+        }
+        return readings
     }
 
     @MainActor

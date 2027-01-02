@@ -103,6 +103,14 @@ the visible vertical scroll position and the saved viewport values. The Beat
 Editor waits for SwiftUI to report enough scroll range before requesting the
 offset. The workflow waits for the visible position before taking the capture.
 
+In both desktop apps, compare the Audio, MIDI, and Beat
+`-double-click-before.png` and `-double-click-fitted.png` pairs. Each check
+double-clicks the arranged clip with its editor already open at a saved zoom
+and scroll position. The clip should fill the editor width from its start.
+The Fit Clip button must produce the same time range as the double-click.
+The macOS workflow opens a fresh workspace for each action so both start at
+the same saved position.
+
 Compare egui `effects-lane-added.png` with Native Preview
 `effects-lane-frameless.png` for the full-width Effects Lane header and the
 unit row below it. The egui interaction tests check that the header stays in

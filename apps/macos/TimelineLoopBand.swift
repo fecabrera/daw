@@ -28,6 +28,9 @@ struct TimelineRangeSurface: View {
 }
 
 struct EditorRuler: View {
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
+#endif
     struct PlayheadDrag {
         private(set) var preview: UInt64?
         private var cancelled = false
@@ -88,6 +91,12 @@ struct EditorRuler: View {
         }
         .background { grid.lines(.ruler(loopBandHeight: band)) }
         .frame(width: grid.viewport, height: TimelineRulerMetrics.height)
+#if WORKFLOW_EVIDENCE
+        .onChange(of: DisplaySnapshot.EditorRulerReading(label: label, width: grid.viewport, offset: grid.offset,
+                                                         framesPerPoint: framesPerPoint), initial: true) { _, value in
+            workflowDisplay?.workflowEditorRuler = value
+        }
+#endif
         .onChange(of: shiftHeld) { _, _ in
             if let pointer { updatePlayhead(at: pointer) }
         }

@@ -355,6 +355,7 @@ struct SoundDeskWorkspace: View {
     @State private var mixerReturnScroll = ScrollPosition(idType: SoundDeskProject.Row.ID.self, x: 0)
     @GestureState private var catalogResize: CGFloat?
     @State private var catalogResizeCancelled = false
+    @State private var editorFitRequest: UUID?
     @State private var pianoViewport = PianoRoll.Viewport()
     @State private var audioViewport = AudioEditor.Viewport()
     @State private var beatViewport = BeatScrollViewport()
@@ -865,7 +866,7 @@ struct SoundDeskWorkspace: View {
             .frame(width: geometry.size.width, alignment: .leading)
 #if WORKFLOW_EVIDENCE
             .background {
-                if workflowScenario?.timelineSelection == true {
+                if workflowScenario?.timelineSelection == true || workflowScenario?.checkEditorFit == true {
                     let points = workflowTimelineSelectionPoints(size: geometry.size, rows: rows,
                                                                  scale: scale, bank: bank)
                     Color.clear
@@ -1729,7 +1730,10 @@ struct SoundDeskWorkspace: View {
                     }
                     Group {
                         if lowerPane == .editor {
-                            if editorViewportsReady { SoundDeskLiveView { lowerEditorPane } }
+                            if editorViewportsReady {
+                                SoundDeskLiveView { lowerEditorPane }
+                                    .environment(\.editorFitRequest, $editorFitRequest)
+                            }
                         } else {
                             effectsLane()
                                 .simultaneousGesture(TapGesture().onEnded {
@@ -2094,7 +2098,7 @@ struct SoundDeskWorkspace: View {
                     }
                     return
                 }
-                if track.kind == "beat" {
+                if track.kind == "beat", !scenario.checkEditorFit {
                     collapsedTracks.remove(track.id)
                     verticalScrollPosition.scrollTo(edge: .bottom)
                 }
@@ -4350,7 +4354,8 @@ struct SoundDeskWorkspace: View {
         startTrackRename(.init(track: track.id, subtrack: id), name: row.name, in: .beatEditor)
     }
 
-    private func showLowerEditor(for clip: SoundDeskProject.Clip, track: SoundDeskProject.Row.ID) {
+    private func showLowerEditor(for clip: SoundDeskProject.Clip, track: SoundDeskProject.Row.ID, fit: Bool = false) {
+        editorFitRequest = fit ? clip.id : nil
         finishTrackRename()
         lowerEditorTrack = nil
         arrangementSelection.removeAll()
@@ -5388,6 +5393,17 @@ struct SoundDeskWorkspace: View {
     private func workflowTimelineSelectionPoints(
         size: CGSize, rows: [SoundDeskProject.Row], scale: Double, bank: ReturnBankLayout
     ) -> [String: CGPoint] {
+        if workflowScenario?.checkEditorFit == true, let id = workflowScenario?.editorClip,
+           let index = rows.firstIndex(where: { $0.clips.contains { $0.id == id } }),
+           let clip = rows[index].clips.first(where: { $0.id == id }) {
+            let start = headerWidth + gutter + currentProject.seconds(clip.startFrame) * scale - horizontalOffset
+            let end = start + currentProject.seconds(clip.lengthFrames) * scale
+            let y = laneTop + (CGFloat(index) + 0.5) * rowHeight - verticalOffset
+            guard y > laneTop, y < bank.top, start >= headerWidth + gutter, min(end, size.width) > start + 12 else {
+                return [:]
+            }
+            return [id.uuidString: CGPoint(x: (start + min(size.width, end)) / 2, y: y)]
+        }
         if workflowScenario?.timelineSelectionEffects == true {
             let blankY = laneTop + CGFloat(rows.count) * rowHeight - verticalOffset
             let masterY = size.height - masterHeight / 2
@@ -7499,7 +7515,7 @@ struct SoundDeskWorkspace: View {
                     .frame(width: geometry.duration, height: rowHeight)
                     .contentShape(Rectangle())
                     .onTapGesture { selectClip(clip, on: track.id) }
-                    .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id) })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id, fit: true) })
                     .contextMenu { clipContextMenu(clip, on: track.id) }
                     .onHover { hovered in
                         if hovered { hoveredClip = clip.id }
@@ -7758,7 +7774,7 @@ struct SoundDeskWorkspace: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded { showLowerEditor(for: clip, track: track.id, fit: true) })
         .contextMenu { clipContextMenu(clip, on: track.id) }
         .onHover { hovered in
             if hovered { hoveredClip = clip.id }

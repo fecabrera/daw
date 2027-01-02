@@ -105,6 +105,9 @@ impl DawUi {
                 return;
             }
             self.open_clip_editor(click_clip.id, track_id, ui.ctx());
+            if !self.midi_editor.content_active {
+                self.midi_editor.content.fit_clip(click_clip.id);
+            }
         } else if response.clicked() {
             self.select_clip(
                 click_clip.id,

@@ -934,6 +934,9 @@ struct WorkspaceZoomInput: View {
 #endif
 
 struct FitZoomControls: View {
+#if WORKFLOW_EVIDENCE
+    @Environment(\.soundDeskWorkflowDisplay) private var workflowDisplay
+#endif
     struct Axis {
         let value: Binding<Double>
         let range: ClosedRange<Double>
@@ -965,6 +968,15 @@ struct FitZoomControls: View {
             .help(fitLabel)
             .accessibilityLabel(fitLabel)
             .disabled(!fitEnabled)
+#if WORKFLOW_EVIDENCE
+            .onGeometryChange(for: CGPoint?.self) { geometry in
+                guard fitEnabled, fitLabel == "Fit Clip" else { return nil }
+                let frame = geometry.frame(in: .global)
+                return CGPoint(x: frame.midX, y: frame.midY)
+            } action: { point in
+                if fitLabel == "Fit Clip" { workflowDisplay?.workflowFitClipButton = point }
+            }
+#endif
             Divider().frame(height: 20)
             HStack(spacing: 6) {
                 if let vertical {

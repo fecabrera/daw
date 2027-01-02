@@ -252,6 +252,14 @@ final class DisplaySnapshot {
     var workflowMIDINoteClicks = 0
     var workflowMIDIDeleted: Set<UUID> = []
     var workflowInputMonitors: Set<UUID> = []
+    struct EditorRulerReading: Equatable {
+        let label: String
+        let width: CGFloat
+        let offset: CGFloat
+        let framesPerPoint: Double
+    }
+    var workflowEditorRuler: EditorRulerReading?
+    var workflowFitClipButton: CGPoint?
     var workflowEditorKind: String?
     var workflowBeatOffsetY: CGFloat?
     var workflowComponentDrop: Result<Void, Error>?
