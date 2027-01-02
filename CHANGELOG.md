@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.4] - 2027-01-02
+
 ### Added
 
 - Tempo changes linearly between points in both desktop apps. Place two points with different BPM values at the same position for an instant change. Hold Option (Alt) while dragging a point to create a copy.
@@ -369,7 +371,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Initial release
 
-[Unreleased]: https://github.com/fecabrera/daw/compare/v0.2.3...main
+[Unreleased]: https://github.com/fecabrera/sounddesk/compare/v0.2.4...main
+[0.2.4]: https://github.com/fecabrera/sounddesk/compare/v0.2.3...v0.2.4
 [0.2.3]: https://github.com/fecabrera/daw/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/fecabrera/daw/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/fecabrera/daw/compare/v0.2.0...v0.2.1
